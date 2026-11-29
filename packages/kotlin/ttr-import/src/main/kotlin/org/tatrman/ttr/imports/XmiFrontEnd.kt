@@ -98,6 +98,15 @@ object XmiFrontEnd : FrontEnd {
         val trees: List<ForeignTree>,
         val ignored: List<ImportReport.Ignored>,
         val warnings: List<String>,
+        val physicalAssociations: List<MdgPhysicalAssociation>,
+    )
+
+    internal data class MdgPhysicalAssociation(
+        val location: ProfileSpan,
+        val xmiId: String,
+        val name: String?,
+        val tableIds: List<String>,
+        val directed: Boolean,
     )
 
     override fun parse(files: List<Path>): List<ForeignTree> =
@@ -110,6 +119,7 @@ object XmiFrontEnd : FrontEnd {
     ): MdgInput {
         val ignored = mutableListOf<ImportReport.Ignored>()
         val warnings = mutableListOf<String>()
+        val physicalAssociations = mutableListOf<MdgPhysicalAssociation>()
         val trees =
             parsePackages(files) { file, name ->
                 val builder =
@@ -117,9 +127,10 @@ object XmiFrontEnd : FrontEnd {
                 builder.json().also {
                     ignored += builder.ignored
                     warnings += builder.warnings
+                    physicalAssociations += builder.physicalAssociations
                 }
             }
-        return MdgInput(trees, ignored, warnings)
+        return MdgInput(trees, ignored, warnings, physicalAssociations)
     }
 
     private fun parsePackages(
@@ -288,6 +299,7 @@ object XmiFrontEnd : FrontEnd {
     ) {
         val ignored = mutableListOf<ImportReport.Ignored>()
         val warnings = mutableListOf<String>()
+        val physicalAssociations = mutableListOf<MdgPhysicalAssociation>()
         private val byId = LinkedHashMap<String, XNode>()
         private val stereotypes = HashMap<String, MutableList<String>>()
         private val tags = HashMap<String, LinkedHashMap<String, String>>()
@@ -299,6 +311,7 @@ object XmiFrontEnd : FrontEnd {
         private val model: XNode?
         private val elements = mutableListOf<Element>()
         private val packagesById: Map<String, String>
+        private val omittedAssociations: Set<String>
 
         /** A collected `packagedElement`: its `xmi:id`, node and package path. */
         private class Element(
@@ -323,6 +336,7 @@ object XmiFrontEnd : FrontEnd {
             val others = root.children.filter { it.name != "uml:Model" && it.name != "xmi:Documentation" }
             others.filter { it.name != "xmi:Extension" }.forEach(::application)
             others.filter { it.name == "xmi:Extension" }.forEach(::extension)
+            omittedAssociations = elements.filter(::omitAssociation).mapTo(HashSet()) { it.id }
             connectors()
         }
 
@@ -450,6 +464,7 @@ object XmiFrontEnd : FrontEnd {
          */
         private fun connectors() {
             for (element in elements) {
+                if (element.id in omittedAssociations) continue
                 val type = element.node.attr("xmi:type")
                 if (type != "uml:Association" && type != "uml:Dependency") continue
                 val source = end(element, "source", "client") ?: continue
@@ -470,12 +485,7 @@ object XmiFrontEnd : FrontEnd {
 
         private fun omitAssociation(element: Element): Boolean {
             val node = element.node
-            if (!mdg ||
-                node.attr("xmi:type") != "uml:Association" ||
-                "relation" !in stereotypes[element.id].orEmpty()
-            ) {
-                return false
-            }
+            if (!mdg || node.attr("xmi:type") != "uml:Association") return false
             val ea = ends[element.id]
             // Direction is immaterial here. When EA supplies ends, keep its evidence even if an ID does not resolve.
             val endIds =
@@ -499,6 +509,7 @@ object XmiFrontEnd : FrontEnd {
                     "table" in stereotypes[it].orEmpty() &&
                         byId[it]?.attr("xmi:type") == "uml:Class"
                 }
+            if (tableEnds != 2 && "relation" !in stereotypes[element.id].orEmpty()) return false
             val path = "/elements/" + element.id.replace("~", "~0").replace("/", "~1")
             val unresolved = endIds.count { it != null && it !in byId }
             if (unresolved > 0 || tableEnds == 1) {
@@ -512,6 +523,16 @@ object XmiFrontEnd : FrontEnd {
                     ea != null && unresolved == 2 -> "XMI association has two unresolved EA endpoints"
                     else -> return false
                 }
+            if (tableEnds == 2) {
+                physicalAssociations +=
+                    MdgPhysicalAssociation(
+                        XmlInput.span(label, node.line, node.column).copy(path = path),
+                        element.id,
+                        node.attr("name"),
+                        endIds.filterNotNull(),
+                        directed = ea != null,
+                    )
+            }
             ignored += ImportReport.Ignored(label, node.line, node.column, path, reason, node.attr("name"))
             return true
         }
@@ -565,7 +586,7 @@ object XmiFrontEnd : FrontEnd {
             out.append("}, ")
             key("elements")
             out.append("{")
-            elements.filterNot(::omitAssociation).forEachIndexed { i, e ->
+            elements.filterNot { it.id in omittedAssociations }.forEachIndexed { i, e ->
                 if (i > 0) out.append(", ")
                 at(e.node.line)
                 key(e.id)
@@ -642,6 +663,15 @@ object XmiFrontEnd : FrontEnd {
                     sep()
                     key("@properties")
                     map(it)
+                }
+                if (mdg && node.name == "ownedAttribute" && "column" in stereotypes[id].orEmpty()) {
+                    val typeId = node.attr("type") ?: node.children.firstOrNull { it.name == "type" }?.attr("xmi:idref")
+                    val primitive = byId[typeId]?.takeIf { it.attr("xmi:type") == "uml:PrimitiveType" }?.attr("name")
+                    if (!primitive.isNullOrEmpty()) {
+                        sep()
+                        key("@primitive")
+                        string(primitive)
+                    }
                 }
                 ends[id]?.let { e ->
                     for (end in listOf("source", "target")) {

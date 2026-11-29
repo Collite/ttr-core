@@ -1,5 +1,5 @@
-# ttr-mdg/1 — an XMI 2.1 export carrying our MDG Technology (`ttr-mdg`, XM-P1: `ttr-metadata export xmi`) → TTR cn, er and
-# md packages (MW-P5 S5.3, readers contracts §3; XM 06 §3 "EA"). Shipped with ttr-core:
+# ttr-mdg/1 — an XMI 2.1 export carrying our MDG Technology (`ttr-mdg`, XM-P1: `ttr-metadata export xmi`) → TTR cn, er,
+# md and physical table definitions (MW-P5 S5.3 and S5.5z). Shipped with ttr-core:
 # `ttr-metadata import-xmi --from <model.xmi> --profile ttr-mdg/1 [--package <name>]`.
 #
 # Packages (MW-P5 S5.3a, ✅D-MW-91): each UML package is its TTR package, its path as written (`/` → `.`; the XM-P1
@@ -15,7 +15,10 @@
 # forms, the attribute `type="X"` and EA's child `<type xmi:idref="X"/>` (✅R372-A); a generalization's `general` only in
 # the attribute form, which is the one EA and the XM-P1 writer write (the child form needs an engine operand: S5.3
 # Found (g)). Logical association ends come from EA's connector. Two table ends (EA or UML owned ends when EA
-# supplies none) cause a located ignore. Two unresolved EA IDs also cause a located ignore, with a warning carrying
+# supplies none) cause a located ignore and a `physicalAssociations` report entry. Each entry includes the association's
+# XMI ID and location, plus both table IDs and generated qualified names. EA ends carry source/target direction.
+# UML-only ends are unordered. The reader does not generate a foreign key when the XMI carries only table ends.
+# Two unresolved EA IDs also cause a located ignore, with a warning carrying
 # both IDs. Without EA ends, a projected association has no `from`/`to`, with a warning for each missing end
 # (✅R372-B, ✅D-MW-98). The sidecar keeps each element's xmi:id
 # (`sourceName`) and a UUIDv5 of it (`foreignId`, the xmi front-end's NAMESPACE), so a later snapshot's renames show as a
@@ -27,6 +30,8 @@
 # decode from the MDG's string encodings (`period` "at=<quality>", `synonyms` "<locale>:<form>;…"); the groundings
 # («grounds» dependencies: their binding kind is not in the export, readers never emit `grounds:`); diagrams; and the
 # MDG's own bookkeeping (`qname`, `tier`, EA's properties). Curated: any other key is `ys/unknown-key`.
+# Physical tables preserve their named columns and UML primitive types. A generated db document keeps its one explicit
+# schema. Conflicting explicit schemas within an output package are refused at the source table.
 profile: ttr-mdg/1
 grammar: '>=0.22 <1.0'
 sourceName: /@xmi/id
@@ -38,7 +43,7 @@ operations:
     id: /name
     kind: /@stereotypes
     unmapped: skip
-    mapping: {entity: entity, relation: relation, dimension: dimension, metric: measure, domain: domain, concept: null, involves: null, grounds: null}
+    mapping: {entity: entity, relation: relation, dimension: dimension, metric: measure, domain: domain, table: table, concept: null, involves: null, grounds: null}
   - op: kinds
     at: /elements
     id: /name
@@ -47,6 +52,7 @@ operations:
     mapping: {kind: kind, role: role, phase: phase, quality: quality, event: event, relation_type: relation_type}
   - {op: kinds, in: entity, at: /ownedAttribute, id: /name, mapping: {attribute: attribute}}
   - {op: kinds, in: dimension, at: /ownedAttribute, id: /name, mapping: {attribute: attribute}}
+  - {op: kinds, in: table, at: /ownedAttribute, id: /name, mapping: {column: column}}
   - {op: ignore, at: /model, reason: 'the world (its name is not a package)'}
   - {op: ignore, at: /@diagrams, reason: diagrams are not model facts}
 
@@ -108,6 +114,31 @@ operations:
   - {op: rename, in: domain, at: /@properties/documentation, to: {kind: domain, property: description}}
   - {op: ignore, in: dimension, at: /@outgoing, reason: groundings are their own elements}
   - {op: ignore, in: measure, at: /@outgoing, reason: groundings are their own elements}
+
+  # db — only the table, schema, and column facts present in XMI.
+  - {op: rename, in: column, at: /@primitive, to: {kind: column, path: [type, type]}}
+  - {op: ignore, in: table, at: /@tags/schema, reason: the XMI reader uses the explicit DB namespace}
+  - {op: ignore, in: table, at: /@outgoing/relation, reason: associations are reported separately}
+  - {op: ignore, in: table, at: /@outgoing/grounds, reason: groundings are their own elements}
+  - {op: ignore, in: column, at: /@outgoing/grounds, reason: groundings are their own elements}
+  - {op: ignore, in: column, at: /type/$ref, reason: the UML PrimitiveType is read through @primitive}
+  - {op: ignore, in: column, at: /type/@name, reason: the UML PrimitiveType is read through @primitive}
+  - {op: ignore, in: column, at: /type/0/$ref, reason: the UML PrimitiveType is read through @primitive}
+  - {op: ignore, in: column, at: /type/0/@name, reason: the UML PrimitiveType is read through @primitive}
+  - {op: ignore, in: column, at: /@tags/type, reason: the type is read from the UML PrimitiveType}
+  - {op: ignore, in: table, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}
+  - {op: ignore, in: column, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}
+  - {op: ignore, in: table, at: /@stereotypes, reason: the record kind}
+  - {op: ignore, in: column, at: /@stereotypes, reason: the record kind}
+  - {op: ignore, in: table, at: /@tags/qname, reason: the MDG bookkeeping}
+  - {op: ignore, in: column, at: /@tags/qname, reason: the MDG bookkeeping}
+  - {op: ignore, in: table, at: /@tags/synonyms, reason: the MDG bookkeeping}
+  - {op: ignore, in: column, at: /@tags/synonyms, reason: the MDG bookkeeping}
+  - {op: ignore, in: table, at: /@properties, reason: EA's element properties}
+  - {op: ignore, in: column, at: /@properties, reason: EA's element properties}
+  - {op: ignore, in: table, at: /visibility, reason: UML visibility}
+  - {op: ignore, in: column, at: /visibility, reason: UML visibility}
+  - {op: ignore, in: table, at: /isAbstract, reason: a DB table is never abstract}
 
   # The MDG's and the front-end's bookkeeping, on every record kind.
   - {op: ignore, in: kind, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}

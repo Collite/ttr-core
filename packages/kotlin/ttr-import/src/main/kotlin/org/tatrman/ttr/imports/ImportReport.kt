@@ -43,6 +43,8 @@ data class ImportReport(
     val emptied: List<String> = emptyList(),
     /** Each emptied package's own model files, derived from its previous sidecar (S5.4 T0, review-378 N1). */
     val emptiedFiles: Map<String, List<String>> = emptyMap(),
+    /** Table-only XMI associations carry no FK column identities. */
+    val physicalAssociations: List<PhysicalAssociation> = emptyList(),
 ) {
     /**
      * One rename: the record with this foreign id was [from] in the previous generation and is [to] now; [moved] names
@@ -91,6 +93,23 @@ data class ImportReport(
         val definitions: Int,
     )
 
+    data class PhysicalAssociation(
+        val file: String,
+        val line: Int,
+        val column: Int,
+        val path: String,
+        val xmiId: String,
+        val name: String?,
+        val ends: List<PhysicalEnd>,
+    )
+
+    data class PhysicalEnd(
+        val xmiId: String,
+        val qname: String,
+        /** EA source or target. UML membership alone has no direction. */
+        val direction: String? = null,
+    )
+
     fun json(): String =
         pretty.encodeToString(
             JsonObject.serializer(),
@@ -130,6 +149,29 @@ data class ImportReport(
                     }
                 }
                 putJsonArray("warnings") { warnings.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
+                if (physicalAssociations.isNotEmpty()) {
+                    putJsonArray("physicalAssociations") {
+                        physicalAssociations.forEach { association ->
+                            addJsonObject {
+                                put("file", association.file)
+                                put("line", association.line)
+                                put("column", association.column)
+                                put("path", association.path)
+                                put("xmiId", association.xmiId)
+                                association.name?.let { put("name", it) }
+                                putJsonArray("ends") {
+                                    association.ends.forEach { end ->
+                                        addJsonObject {
+                                            put("xmiId", end.xmiId)
+                                            put("qname", end.qname)
+                                            end.direction?.let { put("direction", it) }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 if (renamed.isNotEmpty() || removed.isNotEmpty() || emptied.isNotEmpty()) {
                     put(
                         "delta",
@@ -187,6 +229,20 @@ data class ImportReport(
             appendLine("| generated | model | definitions |")
             appendLine("|---|---|---|")
             packages.forEach { appendLine("| `${it.file}` | ${it.model} | ${it.definitions} |") }
+            if (physicalAssociations.isNotEmpty()) {
+                appendLine()
+                appendLine("#### Physical associations (${physicalAssociations.size})")
+                appendLine()
+                appendLine("| location | table endpoints |")
+                appendLine("|---|---|")
+                physicalAssociations.forEach {
+                    val tables =
+                        it.ends.joinToString(" · ") { end ->
+                            (end.direction?.let { direction -> "$direction: " } ?: "") + "`${end.qname}`"
+                        }
+                    appendLine("| `${cell(it.file)}:${it.line}:${it.column}` | $tables |")
+                }
+            }
             appendLine()
             appendLine("#### Ignored (${ignored.size})")
             appendLine()
@@ -309,6 +365,7 @@ data class ImportReport(
             emptied: List<String> = emptyList(),
             emptiedFiles: Map<String, List<String>> = emptyMap(),
             frontEndIgnored: List<Ignored> = emptyList(),
+            physicalAssociations: List<PhysicalAssociation> = emptyList(),
         ): ImportReport =
             ImportReport(
                 frontEnd,
@@ -341,6 +398,12 @@ data class ImportReport(
                 removed.sortedWith(compareBy(Bytewise) { it.qname }),
                 emptied.sortedWith(Bytewise),
                 emptiedFiles,
+                physicalAssociations.sortedWith(
+                    compareBy<PhysicalAssociation, String>(Bytewise) { it.file }
+                        .thenBy { it.line }
+                        .thenBy { it.column }
+                        .thenBy(Bytewise) { it.xmiId },
+                ),
             )
     }
 }
