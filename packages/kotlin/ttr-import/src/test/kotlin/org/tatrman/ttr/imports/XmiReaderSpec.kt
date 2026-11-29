@@ -429,15 +429,21 @@ class XmiReaderSpec :
         test("MDG records the physical association and retains its identically named logical control") {
             val root = workspace()
             val model = root.resolve("source")
-            model.resolve("storage").createDirectories().resolve("db.ttrm").writeText(
+            val db = model.resolve("storage").createDirectories().resolve("db.ttrm")
+            val dbBody =
                 """
                 package storage
                 model db schema stock
-                def table bins { primaryKey: [id], columns: [def column id { type: int }] }
-                def table items { columns: [def column bin_id { type: int }] }
+                def table bins {
+                    primaryKey: [id]
+                    columns: [def column id { type: int }, def column code { type: text }]
+                }
+                def table items {
+                    columns: [def column bin_id { type: int }, def column label { type: text }, def column rating { type: decimal }]
+                }
                 def fk stored_in { from: [storage.db.stock.items.bin_id], to: [storage.db.stock.bins.id] }
-                """.trimIndent(),
-            )
+                """.trimIndent()
+            db.writeText(dbBody)
             model.resolve("inventory").createDirectories().resolve("er.ttrm").writeText(
                 """
                 package inventory
@@ -447,7 +453,12 @@ class XmiReaderSpec :
                 def relation stored_in { from: item, to: bin, cardinality: { from: "0..*", to: "1" } }
                 """.trimIndent(),
             )
-            val xmi = String(export(model, "xmi"), Charsets.UTF_8)
+            val firstExport = export(model, "xmi")
+            // The writer carries the same table endpoints even when the source FK uses different columns.
+            db.writeText(dbBody.replace("items.bin_id]", "items.label]").replace("bins.id]", "bins.code]"))
+            val secondExport = export(model, "xmi")
+            secondExport.contentEquals(firstExport) shouldBe true
+            val xmi = firstExport.toString(Charsets.UTF_8)
             val source = root.resolve("sources/associations.xmi").also { it.writeText(xmi) }
             val originalTree =
                 Json
