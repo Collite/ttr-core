@@ -485,8 +485,11 @@ class XmiReaderSpec :
             loadStrict(root.resolve("model"))
 
             fun definitions(path: Path): JsonObject =
-                Json.parseToJsonElement(export(path, "defs.json").toString(Charsets.UTF_8))
-                    .jsonObject.getValue("definitions").jsonObject
+                Json
+                    .parseToJsonElement(export(path, "defs.json").toString(Charsets.UTF_8))
+                    .jsonObject
+                    .getValue("definitions")
+                    .jsonObject
 
             val originalDefs = definitions(model)
             val generatedDefs = definitions(root.resolve("model"))
@@ -495,13 +498,32 @@ class XmiReaderSpec :
             columns.size shouldBe 5
             generatedDefs.filterKeys { it.startsWith("db.") }.keys shouldBe (tables + columns.keys).toSet()
             for ((name, definition) in columns) {
-                generatedDefs.getValue(name).jsonObject.getValue("properties").jsonObject["type"] shouldBe
-                    definition.jsonObject.getValue("properties").jsonObject.getValue("type")
+                generatedDefs
+                    .getValue(name)
+                    .jsonObject
+                    .getValue("properties")
+                    .jsonObject["type"] shouldBe
+                    definition.jsonObject
+                        .getValue("properties")
+                        .jsonObject
+                        .getValue("type")
             }
-            val entries = Json.parseToJsonElement(result.sidecars.getValue("storage.sources.json"))
-                .jsonObject.getValue("entries").jsonArray
-            entries.map { it.jsonObject.getValue("qname").jsonPrimitive.content }.toSet() shouldBe
-                generatedDefs.keys.filter { it.startsWith("db.") }.map { "storage.$it" }.toSet()
+            val entries =
+                Json
+                    .parseToJsonElement(result.sidecars.getValue("storage.sources.json"))
+                    .jsonObject
+                    .getValue("entries")
+                    .jsonArray
+            entries
+                .map {
+                    it.jsonObject
+                        .getValue("qname")
+                        .jsonPrimitive.content
+                }.toSet() shouldBe
+                generatedDefs.keys
+                    .filter { it.startsWith("db.") }
+                    .map { "storage.$it" }
+                    .toSet()
 
             val explicitSchema = """schema="stock""""
             val conflictingSchema = xmi.replaceFirst(explicitSchema, """schema="supply"""")
@@ -525,7 +547,38 @@ class XmiReaderSpec :
             } + 1
             entry["reason"] shouldBe
                 JsonPrimitive("physical XMI association has table endpoints outside logical ER import")
+            val expectedEnds =
+                listOf("source" to "items", "target" to "bins").map { (direction, table) ->
+                    JsonObject(
+                        mapOf(
+                            "xmiId" to physical.getValue("@$direction").jsonObject.getValue("\$ref"),
+                            "qname" to JsonPrimitive("storage.db.stock.$table"),
+                            "direction" to JsonPrimitive(direction),
+                        ),
+                    )
+                }
+            val association =
+                JsonObject(
+                    mapOf(
+                        "file" to entry.getValue("file"),
+                        "line" to entry.getValue("line"),
+                        "column" to entry.getValue("column"),
+                        "path" to entry.getValue("path"),
+                        "name" to JsonPrimitive("stored_in"),
+                        "xmiId" to JsonPrimitive(id),
+                        "ends" to JsonArray(expectedEnds),
+                    ),
+                )
+            report(result).getValue("physicalAssociations").jsonArray.single() shouldBe association
+            source.writeText(secondExport.toString(Charsets.UTF_8))
             run(root, "associations.xmi", "ttr-mdg/1", null).outputs() shouldBe result.outputs()
+
+            val flattened = run(root, "associations.xmi", "ttr-mdg/1", "combined")
+            flattened.report.physicalAssociations
+                .single()
+                .ends
+                .map { it.qname } shouldBe
+                listOf("combined.db.stock.items", "combined.db.stock.bins")
 
             val eaConnector =
                 Regex("""<connector xmi:idref="$id">[\s\S]*?</connector>""").find(xmi)
@@ -542,6 +595,16 @@ class XmiReaderSpec :
                 val withoutEa = run(root, "associations.xmi", "ttr-mdg/1", null)
                 withoutEa.files.keys shouldContainExactly expectedFiles
                 report(withoutEa).getValue("ignored").jsonArray shouldContain entry
+                val unorderedEnds = expectedEnds.map { JsonObject(it - "direction") }
+                val reported =
+                    report(withoutEa)
+                        .getValue("physicalAssociations")
+                        .jsonArray
+                        .single()
+                        .jsonObject
+                (reported - "ends") shouldBe (association - "ends")
+                reported.getValue("ends").jsonArray.toSet() shouldBe unorderedEnds.toSet()
+                run(root, "associations.xmi", "ttr-mdg/1", null).outputs() shouldBe withoutEa.outputs()
             }
             val target =
                 physical
@@ -561,6 +624,7 @@ class XmiReaderSpec :
                 source.writeText(xmi.replaceRange(eaConnector.range, mutated))
                 val partial = run(root, "associations.xmi", "ttr-mdg/1", null)
                 partial.files.keys shouldContain "storage/er.ttrm"
+                report(partial)["physicalAssociations"] shouldBe null
                 partial.report.warnings.single { it.startsWith("xm/association-ends:") } shouldContain replacement
             }
             val unresolvedEnds =
@@ -570,6 +634,7 @@ class XmiReaderSpec :
             source.writeText(xmi.replaceRange(eaConnector.range, unresolvedEnds))
             val unresolved = run(root, "associations.xmi", "ttr-mdg/1", null)
             unresolved.files.keys shouldContainExactly expectedFiles
+            report(unresolved)["physicalAssociations"] shouldBe null
             report(unresolved).getValue("ignored").jsonArray shouldContain
                 JsonObject(entry + ("reason" to JsonPrimitive("XMI association has two unresolved EA endpoints")))
             val warning = unresolved.report.warnings.single { it.startsWith("xm/association-ends:") }

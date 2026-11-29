@@ -124,7 +124,8 @@ object Reader {
             val model = canonical.value.text("model")
             val path = outputPath(pkg, "$model.ttrm")
             val dbSchema = schemas[pkg].takeIf { model == "db" }
-            if (files.put(path, header.header(path).line(GeneratedHeader.Form.TTRM) + render(canonical, dbSchema)) != null) {
+            val generated = header.header(path).line(GeneratedHeader.Form.TTRM) + render(canonical, dbSchema)
+            if (files.put(path, generated) != null) {
                 throw ReaderInputException("two generated documents render to $path; the profile's packages collide")
             }
             packages += ImportReport.Package(pkg, model, path, canonical.ast.definitions.size)
@@ -160,11 +161,12 @@ object Reader {
             foreignIds(result.sources, result.origins, trees, profile.options.foreignId).map { entry ->
                 val schema = schemas[entry.pkg]
                 // The shared profile engine assumes `dbo`. Use the namespace the MDG reader actually renders.
-                val defaultPrefix = listOfNotNull(entry.pkg.ifEmpty { null }, "db", "dbo").joinToString(".") + "."
+                val prefix = if (entry.pkg.isEmpty()) "db." else "${entry.pkg}.db."
+                val defaultPrefix = "${prefix}dbo."
                 if (schema == null || !entry.qname.startsWith(defaultPrefix)) {
                     entry
                 } else {
-                    entry.copy(qname = defaultPrefix.removeSuffix("dbo.") + schema + "." + entry.qname.removePrefix(defaultPrefix))
+                    entry.copy(qname = "$prefix$schema." + entry.qname.removePrefix(defaultPrefix))
                 }
             }
         sources.groupBy { it.pkg }.forEach { (pkg, entries) ->
@@ -188,8 +190,40 @@ object Reader {
                 delta.emptied,
                 delta.emptiedFiles,
                 frontEndIgnored = parsed?.ignored.orEmpty() + mdg?.ignored.orEmpty(),
+                physicalAssociations = physicalAssociations(mdg?.physicalAssociations.orEmpty(), sources),
             ),
         )
+    }
+
+    private fun physicalAssociations(
+        associations: List<XmiFrontEnd.MdgPhysicalAssociation>,
+        sources: List<SourceEntry>,
+    ): List<ImportReport.PhysicalAssociation> {
+        if (associations.isEmpty()) return emptyList()
+        val tables = sources.filter { it.kind == "table" }.associateBy { it.sourceName }
+        return associations.map { association ->
+            val location = association.location
+            val ends =
+                association.tableIds.mapIndexed { index, id ->
+                    val table =
+                        tables[id] ?: throw ProfileException(
+                            "ys/profile-invalid",
+                            location,
+                            "XMI association endpoint '$id' does not name a generated table",
+                        )
+                    val direction = if (association.directed) listOf("source", "target")[index] else null
+                    ImportReport.PhysicalEnd(id, table.qname, direction)
+                }
+            ImportReport.PhysicalAssociation(
+                location.file,
+                location.line,
+                location.column,
+                location.path,
+                association.xmiId,
+                association.name,
+                if (association.directed) ends else ends.sortedWith(compareBy(Bytewise) { it.xmiId }),
+            )
+        }
     }
 
     /** A generated DB document has one namespace per effective output package. */
