@@ -6,6 +6,10 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.io.path.createDirectories
@@ -83,5 +87,58 @@ class ImportXmiCommandSpec :
                 it.stdout shouldContain "shop/cn.ttrm"
             }
             root.resolve("dry").exists() shouldBe false
+        }
+
+        test("import-xmi writes a schema-qualified physical model and an unordered table association") {
+            val root = workspace()
+            root.resolve("sources/physical.xmi").writeText(
+                """
+                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+                  <uml:Model xmi:id="world" name="invented">
+                    <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
+                      <packagedElement xmi:type="uml:Class" xmi:id="A" name="items">
+                        <ownedAttribute xmi:type="uml:Property" xmi:id="C1" name="bin_id" type="P"/>
+                      </packagedElement>
+                      <packagedElement xmi:type="uml:Class" xmi:id="B" name="bins">
+                        <ownedAttribute xmi:type="uml:Property" xmi:id="C2" name="id"><type xmi:idref="P"/></ownedAttribute>
+                      </packagedElement>
+                      <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
+                        <ownedEnd xmi:type="uml:Property" xmi:id="E1" type="A"/>
+                        <ownedEnd xmi:type="uml:Property" xmi:id="E2" type="B"/>
+                      </packagedElement>
+                    </packagedElement>
+                    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="int"/>
+                  </uml:Model>
+                  <ttr-mdg:table base_Class="A" schema="stock"/>
+                  <ttr-mdg:table base_Class="B" schema="stock"/>
+                  <ttr-mdg:column base_Property="C1"/>
+                  <ttr-mdg:column base_Property="C2"/>
+                </xmi:XMI>
+                """.trimIndent(),
+            )
+            val output = import(root, "physical.xmi", "ttr-mdg/1", "archive", "model", "--format", "json")
+            withClue(output.stderr) { output.exitCode shouldBe 0 }
+            val report = root.resolve("model/report.json").readText()
+            output.stdout shouldBe report
+            val association =
+                Json
+                    .parseToJsonElement(report)
+                    .jsonObject
+                    .getValue("physicalAssociations")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            association.getValue("xmiId").jsonPrimitive.content shouldBe "pair"
+            association.getValue("ends").jsonArray.map { end ->
+                val data = end.jsonObject
+                data["direction"] shouldBe null
+                data.getValue("qname").jsonPrimitive.content
+            } shouldBe listOf("archive.db.stock.items", "archive.db.stock.bins")
+            val model = files(root.resolve("model"))
+            model.keys shouldBe setOf("archive/db.ttrm", "archive.sources.json", "report.json")
+            model.getValue("archive/db.ttrm").shouldContain("model db schema stock")
+            model.getValue("archive/db.ttrm").shouldContain("def column bin_id { type: int")
+            model.getValue("archive/db.ttrm").shouldContain("def column id { type: int")
         }
     })
