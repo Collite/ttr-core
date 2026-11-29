@@ -477,11 +477,42 @@ class XmiReaderSpec :
                     .getValue("id")
                     .jsonPrimitive.content
             val result = run(root, "associations.xmi", "ttr-mdg/1", null)
-            result.files.keys shouldContainExactly listOf("inventory/er.ttrm")
+            val expectedFiles = listOf("inventory/er.ttrm", "storage/db.ttrm")
+            result.files.keys shouldContainExactly expectedFiles
             body(result.files.getValue("inventory/er.ttrm")) shouldContain
                 "def relation stored_in { from: item, to: bin"
             write(root, "model", result)
             loadStrict(root.resolve("model"))
+
+            fun definitions(path: Path): JsonObject =
+                Json.parseToJsonElement(export(path, "defs.json").toString(Charsets.UTF_8))
+                    .jsonObject.getValue("definitions").jsonObject
+
+            val originalDefs = definitions(model)
+            val generatedDefs = definitions(root.resolve("model"))
+            val tables = listOf("db.stock.bins", "db.stock.items")
+            val columns = originalDefs.filterKeys { key -> tables.any { key.startsWith("$it.") } }
+            columns.size shouldBe 5
+            generatedDefs.filterKeys { it.startsWith("db.") }.keys shouldBe (tables + columns.keys).toSet()
+            for ((name, definition) in columns) {
+                generatedDefs.getValue(name).jsonObject.getValue("properties").jsonObject["type"] shouldBe
+                    definition.jsonObject.getValue("properties").jsonObject.getValue("type")
+            }
+            val entries = Json.parseToJsonElement(result.sidecars.getValue("storage.sources.json"))
+                .jsonObject.getValue("entries").jsonArray
+            entries.map { it.jsonObject.getValue("qname").jsonPrimitive.content }.toSet() shouldBe
+                generatedDefs.keys.filter { it.startsWith("db.") }.map { "storage.$it" }.toSet()
+
+            val explicitSchema = """schema="stock""""
+            val conflictingSchema = xmi.replaceFirst(explicitSchema, """schema="supply"""")
+            conflictingSchema shouldNotBe xmi
+            source.writeText(conflictingSchema)
+            val schemaConflict = shouldThrow<ProfileException> { run(root, "associations.xmi", "ttr-mdg/1", null) }
+            schemaConflict.code shouldBe "ys/profile-invalid"
+            schemaConflict.location.file shouldBe "associations.xmi"
+            schemaConflict.location.path shouldContain "/@tags/schema"
+            schemaConflict.message.orEmpty() shouldContain "Conflicting XMI table schemas"
+            source.writeText(xmi)
             val entry =
                 report(result)
                     .getValue("ignored")
@@ -509,7 +540,7 @@ class XmiReaderSpec :
             for (umlEnds in listOf(noEa, childEnds)) {
                 source.writeText(umlEnds)
                 val withoutEa = run(root, "associations.xmi", "ttr-mdg/1", null)
-                withoutEa.files.keys shouldContainExactly listOf("inventory/er.ttrm")
+                withoutEa.files.keys shouldContainExactly expectedFiles
                 report(withoutEa).getValue("ignored").jsonArray shouldContain entry
             }
             val target =
@@ -538,7 +569,7 @@ class XmiReaderSpec :
                     .replace(Regex("""(<target xmi:idref=")[^"]+"""), "$1missing-target")
             source.writeText(xmi.replaceRange(eaConnector.range, unresolvedEnds))
             val unresolved = run(root, "associations.xmi", "ttr-mdg/1", null)
-            unresolved.files.keys shouldContainExactly listOf("inventory/er.ttrm")
+            unresolved.files.keys shouldContainExactly expectedFiles
             report(unresolved).getValue("ignored").jsonArray shouldContain
                 JsonObject(entry + ("reason" to JsonPrimitive("XMI association has two unresolved EA endpoints")))
             val warning = unresolved.report.warnings.single { it.startsWith("xm/association-ends:") }

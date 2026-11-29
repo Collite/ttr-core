@@ -643,6 +643,15 @@ object XmiFrontEnd : FrontEnd {
                     key("@properties")
                     map(it)
                 }
+                if (mdg && node.name == "ownedAttribute" && "column" in stereotypes[id].orEmpty()) {
+                    val typeId = node.attr("type") ?: node.children.firstOrNull { it.name == "type" }?.attr("xmi:idref")
+                    val primitive = byId[typeId]?.takeIf { it.attr("xmi:type") == "uml:PrimitiveType" }?.attr("name")
+                    if (!primitive.isNullOrEmpty()) {
+                        sep()
+                        key("@primitive")
+                        string(primitive)
+                    }
+                }
                 ends[id]?.let { e ->
                     for (end in listOf("source", "target")) {
                         val found = e[end] ?: continue

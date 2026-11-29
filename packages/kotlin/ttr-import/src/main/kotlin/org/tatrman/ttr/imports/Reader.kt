@@ -9,11 +9,13 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import org.tatrman.ttr.metadata.export.GeneratedHeader
 import org.tatrman.ttr.metadata.export.GeneratedInputs
+import org.tatrman.ttr.parser.loader.TtrLoader
 import org.tatrman.ttr.parser.model.Definition
 import org.tatrman.ttr.profile.Bytewise
 import org.tatrman.ttr.profile.ForeignTree
 import org.tatrman.ttr.profile.JsonPointer
 import org.tatrman.ttr.profile.ProfileEngine
+import org.tatrman.ttr.profile.ProfileException
 import org.tatrman.ttr.profile.ProfileWarning
 import org.tatrman.ttr.profile.byIdentity
 import org.tatrman.ttr.profile.RecordOrigin
@@ -104,6 +106,7 @@ object Reader {
                 request.root,
                 sourceName = profile.options.sourceName,
             )
+        val schemas = if (mdg == null) emptyMap() else xmiDbSchemas(result.origins, trees)
         val header =
             GeneratedInputs(
                 provenance,
@@ -120,7 +123,8 @@ object Reader {
             val pkg = canonical.value.text("package")
             val model = canonical.value.text("model")
             val path = outputPath(pkg, "$model.ttrm")
-            if (files.put(path, header.header(path).line(GeneratedHeader.Form.TTRM) + render(canonical)) != null) {
+            val dbSchema = schemas[pkg].takeIf { model == "db" }
+            if (files.put(path, header.header(path).line(GeneratedHeader.Form.TTRM) + render(canonical, dbSchema)) != null) {
                 throw ReaderInputException("two generated documents render to $path; the profile's packages collide")
             }
             packages += ImportReport.Package(pkg, model, path, canonical.ast.definitions.size)
@@ -152,7 +156,17 @@ object Reader {
             }
         }
         val sidecars = TreeMap<String, String>(Bytewise)
-        val sources = foreignIds(result.sources, result.origins, trees, profile.options.foreignId)
+        val sources =
+            foreignIds(result.sources, result.origins, trees, profile.options.foreignId).map { entry ->
+                val schema = schemas[entry.pkg]
+                // The shared profile engine assumes `dbo`. Use the namespace the MDG reader actually renders.
+                val defaultPrefix = listOfNotNull(entry.pkg.ifEmpty { null }, "db", "dbo").joinToString(".") + "."
+                if (schema == null || !entry.qname.startsWith(defaultPrefix)) {
+                    entry
+                } else {
+                    entry.copy(qname = defaultPrefix.removeSuffix("dbo.") + schema + "." + entry.qname.removePrefix(defaultPrefix))
+                }
+            }
         sources.groupBy { it.pkg }.forEach { (pkg, entries) ->
             val name = "$pkg.sources.json"
             sidecars[name] = SourcesJsonWriter.write(header.header(name).text, entries)
@@ -176,6 +190,35 @@ object Reader {
                 frontEndIgnored = parsed?.ignored.orEmpty() + mdg?.ignored.orEmpty(),
             ),
         )
+    }
+
+    /** A generated DB document has one namespace per effective output package. */
+    private fun xmiDbSchemas(
+        origins: List<RecordOrigin>,
+        trees: List<ForeignTree>,
+    ): Map<String, String> {
+        val byIdentity = trees.byIdentity()
+        val schemas = mutableMapOf<String, String>()
+        for (origin in origins.filter { it.kind == "table" }) {
+            val tree = byIdentity[origin.file to origin.tree] ?: continue
+            val node = JsonPointer("${origin.path}/@tags/schema").resolve(tree.root) ?: continue
+            val schema = (node.value as? JsonPrimitive)?.contentOrNull ?: continue
+            val previous = schemas.putIfAbsent(origin.pkg, schema)
+            if (previous != null && previous != schema) {
+                throw ProfileException(
+                    "ys/profile-invalid",
+                    node.span(),
+                    "Conflicting XMI table schemas '$previous' and '$schema' in output package '${origin.pkg}'",
+                )
+            }
+            if (previous == null) {
+                val parsed = TtrLoader.parseString("model db schema $schema")
+                if (!parsed.ok || parsed.modelDirective?.schema != schema) {
+                    throw ProfileException("ys/profile-invalid", node.span(), "Invalid XMI table schema '$schema'")
+                }
+            }
+        }
+        return schemas
     }
 
     /**
@@ -252,13 +295,16 @@ object Reader {
      * by [TtrRenderer.renderDef] in bytewise qname order (contracts §1, XM GI-2). Within one document every definition
      * shares the package, model and namespace, so qname order is name order.
      */
-    internal fun render(document: CanonicalDocument): String {
+    internal fun render(
+        document: CanonicalDocument,
+        dbSchema: String? = null,
+    ): String {
         val ast = document.ast
         val directive = ast.modelDirective
         val head =
             TtrRenderer.renderFile(
                 directive?.modelCode,
-                directive?.schema,
+                dbSchema ?: directive?.schema,
                 emptyList(),
                 ast.packageName,
                 ast.imports.map { if (it.wildcard) "${it.target}.*" else it.target },
