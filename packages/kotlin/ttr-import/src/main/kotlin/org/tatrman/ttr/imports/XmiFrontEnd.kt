@@ -634,6 +634,16 @@ object XmiFrontEnd : FrontEnd {
                 first = false
             }
             val id = node.id
+            val dbSchema =
+                if (mdg &&
+                    pkg != null &&
+                    node.attr("xmi:type") == "uml:Class" &&
+                    "table" in stereotypes[id].orEmpty()
+                ) {
+                    tags[id]?.get("schema")
+                } else {
+                    null
+                }
             val xmi =
                 buildList {
                     id?.let {
@@ -712,6 +722,8 @@ object XmiFrontEnd : FrontEnd {
                     out.append("}")
                 } else if (k != "name" && v in byId) {
                     ref(v, node)
+                } else if (k == "name" && dbSchema != null) {
+                    string(v.removePrefix("db.$dbSchema."))
                 } else {
                     string(v)
                 }

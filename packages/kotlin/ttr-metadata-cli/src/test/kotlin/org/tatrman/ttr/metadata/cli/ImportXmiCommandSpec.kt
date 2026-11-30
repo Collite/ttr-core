@@ -45,8 +45,8 @@ class ImportXmiCommandSpec :
                 </packagedElement>
                 <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="int"/>
               </uml:Model>
-              <ttr-mdg:table base_Class="A" schema="stock"/>
-              <ttr-mdg:table base_Class="B" schema="stock"/>
+              <ttr-mdg:table base_Class="A" schema="stock" qname="db.stock.items"/>
+              <ttr-mdg:table base_Class="B" schema="stock" qname="db.stock.bins"/>
               <ttr-mdg:column base_Property="C1"/>
               <ttr-mdg:column base_Property="C2"/>
             </xmi:XMI>
@@ -163,20 +163,74 @@ class ImportXmiCommandSpec :
                         </xmi:XMI>
                         """.trimIndent(),
                     )
-            val qualified = bare.replace("""name="items"""", """name="db.stock.items"""")
-            for ((input, xml) in mapOf("bare" to bare, "qualified" to qualified)) {
+            val dotted = bare.replace("""name="items"""", """name="current.items"""")
+            val qualified = dotted.replace("""name="current.items"""", """name="db.stock.current.items"""")
+            val ea =
+                qualified.replace(
+                    "</xmi:XMI>",
+                    """
+                    <xmi:Extension><connectors><connector xmi:idref="pair">
+                      <source xmi:idref="B"/><target xmi:idref="A"/>
+                    </connector></connectors></xmi:Extension>
+                    </xmi:XMI>
+                    """.trimIndent(),
+                )
+            for ((input, xml) in mapOf("bare" to dotted, "qualified" to qualified, "ea" to ea)) {
                 root.resolve("sources/$input.xmi").writeText(xml)
                 val result = import(root, "$input.xmi", "ttr-mdg/1", "archive", input, "--format", "json")
                 withClue(result.stderr) { result.exitCode shouldBe 0 }
                 val report = Json.parseToJsonElement(result.stdout).jsonObject
-                val ends = report.getValue("physicalAssociations").jsonArray.single().jsonObject.getValue("ends").jsonArray
-                val byId = ends.associate { end ->
-                    end.jsonObject.getValue("xmiId").jsonPrimitive.content to end.jsonObject.getValue("qname").jsonPrimitive.content
+                val ends =
+                    report
+                        .getValue(
+                            "physicalAssociations",
+                        ).jsonArray
+                        .single()
+                        .jsonObject
+                        .getValue("ends")
+                        .jsonArray
+                val byId =
+                    ends.associate { end ->
+                        end.jsonObject
+                            .getValue("xmiId")
+                            .jsonPrimitive.content to
+                            end.jsonObject
+                                .getValue("qname")
+                                .jsonPrimitive.content
+                    }
+                byId shouldBe mapOf("A" to "archive.db.stock.current.items", "B" to "archive.db.stock.bins")
+                val directions = ends.map { it.jsonObject["direction"]?.jsonPrimitive?.content }
+                if (input == "ea") {
+                    byId.keys.toList() shouldBe listOf("B", "A")
+                    directions shouldBe listOf("source", "target")
+                } else {
+                    directions shouldBe listOf(null, null)
                 }
-                val item = if (input == "qualified") "db.stock.items" else "items"
-                byId shouldBe mapOf("A" to "archive.db.stock.$item", "B" to "archive.db.stock.bins")
-                root.resolve("$input/archive.sources.json").readText() shouldContain "archive.db.stock.$item.bin_id"
-                report.getValue("ignored").jsonArray.any { it.jsonObject["reason"]?.jsonPrimitive?.content == "kind unmapped (view)" } shouldBe true
+                val sources = Json.parseToJsonElement(root.resolve("$input/archive.sources.json").readText()).jsonObject
+                val provenance =
+                    sources.getValue("entries").jsonArray.associate { entry ->
+                        entry.jsonObject
+                            .getValue("sourceName")
+                            .jsonPrimitive.content to
+                            entry.jsonObject
+                                .getValue("qname")
+                                .jsonPrimitive.content
+                    }
+                provenance.filterKeys { it in byId } shouldBe byId
+                provenance["C1"] shouldBe "archive.db.stock.current.items.bin_id"
+                root.resolve("$input/archive/db.ttrm").readText() shouldContain "def table current.items"
+                report.getValue("ignored").jsonArray.any {
+                    it.jsonObject["reason"]?.jsonPrimitive?.content ==
+                        "kind unmapped (view)"
+                } shouldBe
+                    true
             }
+
+            val collision = qualified.replace("""name="bins"""", """name="current.items"""")
+            root.resolve("sources/collision.xmi").writeText(collision)
+            val refused = import(root, "collision.xmi", "ttr-mdg/1", "archive", "collision")
+            refused.exitCode shouldBe 1
+            refused.stderr shouldContain "ys/profile-conflict /elements/B"
+            refused.stderr shouldContain "collision.xmi"
         }
     })
