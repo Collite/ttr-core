@@ -5,6 +5,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -25,6 +26,32 @@ import kotlin.io.path.writeText
 class ImportXmiCommandSpec :
     FunSpec({
         val fixture = Path.of("../../../tests/conformance/readers/xmi").toAbsolutePath().normalize()
+
+        val physicalXmi =
+            """
+            <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                     xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+              <uml:Model xmi:id="world" name="invented">
+                <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
+                  <packagedElement xmi:type="uml:Class" xmi:id="A" name="items">
+                    <ownedAttribute xmi:type="uml:Property" xmi:id="C1" name="bin_id" type="P"/>
+                  </packagedElement>
+                  <packagedElement xmi:type="uml:Class" xmi:id="B" name="bins">
+                    <ownedAttribute xmi:type="uml:Property" xmi:id="C2" name="id"><type xmi:idref="P"/></ownedAttribute>
+                  </packagedElement>
+                  <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
+                    <ownedEnd xmi:type="uml:Property" xmi:id="E1" type="A"/>
+                    <ownedEnd xmi:type="uml:Property" xmi:id="E2" type="B"/>
+                  </packagedElement>
+                </packagedElement>
+                <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="int"/>
+              </uml:Model>
+              <ttr-mdg:table base_Class="A" schema="stock" qname="db.stock.items"/>
+              <ttr-mdg:table base_Class="B" schema="stock" qname="db.stock.bins"/>
+              <ttr-mdg:column base_Property="C1"/>
+              <ttr-mdg:column base_Property="C2"/>
+            </xmi:XMI>
+            """.trimIndent()
 
         fun files(directory: Path): Map<String, String> =
             Files.walk(directory).use { paths -> paths.filter { it.isRegularFile() }.toList() }.associate {
@@ -59,6 +86,11 @@ class ImportXmiCommandSpec :
             ) + extra,
         )
 
+        fun lintStrict(path: Path) {
+            val result = runMetadataCommand(listOf("lint", "--strict", "--root", path.toString()))
+            withClue(result.stderr + result.stdout) { result.exitCode shouldBe 0 }
+        }
+
         test("ttr-mdg/1 and ea-erd/1 write the committed expectations byte-equal") {
             val root = workspace()
             val mdg = import(root, "shop.xmi", "ttr-mdg/1", "shop", "model")
@@ -91,32 +123,7 @@ class ImportXmiCommandSpec :
 
         test("import-xmi writes a schema-qualified physical model and an unordered table association") {
             val root = workspace()
-            root.resolve("sources/physical.xmi").writeText(
-                """
-                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
-                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
-                  <uml:Model xmi:id="world" name="invented">
-                    <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
-                      <packagedElement xmi:type="uml:Class" xmi:id="A" name="items">
-                        <ownedAttribute xmi:type="uml:Property" xmi:id="C1" name="bin_id" type="P"/>
-                      </packagedElement>
-                      <packagedElement xmi:type="uml:Class" xmi:id="B" name="bins">
-                        <ownedAttribute xmi:type="uml:Property" xmi:id="C2" name="id"><type xmi:idref="P"/></ownedAttribute>
-                      </packagedElement>
-                      <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
-                        <ownedEnd xmi:type="uml:Property" xmi:id="E1" type="A"/>
-                        <ownedEnd xmi:type="uml:Property" xmi:id="E2" type="B"/>
-                      </packagedElement>
-                    </packagedElement>
-                    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="int"/>
-                  </uml:Model>
-                  <ttr-mdg:table base_Class="A" schema="stock"/>
-                  <ttr-mdg:table base_Class="B" schema="stock"/>
-                  <ttr-mdg:column base_Property="C1"/>
-                  <ttr-mdg:column base_Property="C2"/>
-                </xmi:XMI>
-                """.trimIndent(),
-            )
+            root.resolve("sources/physical.xmi").writeText(physicalXmi)
             val output = import(root, "physical.xmi", "ttr-mdg/1", "archive", "model", "--format", "json")
             withClue(output.stderr) { output.exitCode shouldBe 0 }
             val report = root.resolve("model/report.json").readText()
@@ -140,5 +147,183 @@ class ImportXmiCommandSpec :
             model.getValue("archive/db.ttrm").shouldContain("model db schema stock")
             model.getValue("archive/db.ttrm").shouldContain("def column bin_id { type: int")
             model.getValue("archive/db.ttrm").shouldContain("def column id { type: int")
+        }
+
+        test("import-xmi agrees on qualified physical identities and recovers a view alongside tables") {
+            val root = workspace()
+            val bare =
+                physicalXmi
+                    .replace(
+                        """<packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">""",
+                        """
+                        <packagedElement xmi:type="uml:Class" xmi:id="V" name="recent_items">
+                          <ownedAttribute xmi:type="uml:Property" xmi:id="VC" name="item_id" type="P"/>
+                        </packagedElement>
+                        <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
+                        """.trimIndent(),
+                    ).replace(
+                        "</xmi:XMI>",
+                        """
+                        <ttr-mdg:view base_Class="V" qname="db.stock.recent_items"/>
+                        <ttr-mdg:column base_Property="VC" qname="db.stock.recent_items.item_id"/>
+                        </xmi:XMI>
+                        """.trimIndent(),
+                    )
+            val dotted = bare.replace("""name="items"""", """name="current.items"""")
+            val qualified = dotted.replace("""name="current.items"""", """name="db.stock.current.items"""")
+            val ea =
+                qualified.replace(
+                    "</xmi:XMI>",
+                    """
+                    <xmi:Extension><connectors><connector xmi:idref="pair">
+                      <source xmi:idref="B"/><target xmi:idref="A"/>
+                    </connector></connectors></xmi:Extension>
+                    </xmi:XMI>
+                    """.trimIndent(),
+                )
+            for ((input, xml) in mapOf("bare" to dotted, "qualified" to qualified, "ea" to ea)) {
+                root.resolve("sources/$input.xmi").writeText(xml)
+                val result = import(root, "$input.xmi", "ttr-mdg/1", "archive", input, "--format", "json")
+                withClue(result.stderr) { result.exitCode shouldBe 0 }
+                val report = Json.parseToJsonElement(result.stdout).jsonObject
+                val ends =
+                    report
+                        .getValue(
+                            "physicalAssociations",
+                        ).jsonArray
+                        .single()
+                        .jsonObject
+                        .getValue("ends")
+                        .jsonArray
+                val byId =
+                    ends.associate { end ->
+                        end.jsonObject
+                            .getValue("xmiId")
+                            .jsonPrimitive.content to
+                            end.jsonObject
+                                .getValue("qname")
+                                .jsonPrimitive.content
+                    }
+                byId shouldBe mapOf("A" to "archive.db.stock.current.items", "B" to "archive.db.stock.bins")
+                val directions = ends.map { it.jsonObject["direction"]?.jsonPrimitive?.content }
+                if (input == "ea") {
+                    byId.keys.toList() shouldBe listOf("B", "A")
+                    directions shouldBe listOf("source", "target")
+                } else {
+                    directions shouldBe listOf(null, null)
+                }
+                val sources = Json.parseToJsonElement(root.resolve("$input/archive.sources.json").readText()).jsonObject
+                val provenance =
+                    sources.getValue("entries").jsonArray.associate { entry ->
+                        entry.jsonObject
+                            .getValue("sourceName")
+                            .jsonPrimitive.content to
+                            entry.jsonObject
+                                .getValue("qname")
+                                .jsonPrimitive.content
+                    }
+                provenance.filterKeys { it in byId } shouldBe byId
+                provenance["C1"] shouldBe "archive.db.stock.current.items.bin_id"
+                provenance["V"] shouldBe "archive.db.stock.recent_items"
+                provenance["VC"] shouldBe "archive.db.stock.recent_items.item_id"
+                val model = root.resolve("$input/archive/db.ttrm").readText()
+                model shouldContain "model db schema stock"
+                model shouldContain "def table current.items"
+                model shouldContain "def view recent_items"
+                model shouldContain "def column item_id { type: int"
+                model shouldNotContain "definitionSql"
+                model shouldNotContain "def fk"
+                root.resolve("$input/archive/er.ttrm").exists() shouldBe false
+                lintStrict(root.resolve(input))
+            }
+
+            val collision = qualified.replace("""name="bins"""", """name="current.items"""")
+            root.resolve("sources/collision.xmi").writeText(collision)
+            val refused = import(root, "collision.xmi", "ttr-mdg/1", "archive", "collision")
+            refused.exitCode shouldBe 1
+            refused.stderr shouldContain "ys/profile-conflict /elements/B"
+            refused.stderr shouldContain "collision.xmi"
+
+            val conflict = qualified.replace("db.stock.recent_items", "db.other.recent_items")
+            root.resolve("sources/conflict.xmi").writeText(conflict)
+            val schema = import(root, "conflict.xmi", "ttr-mdg/1", "archive", "conflict")
+            schema.exitCode shouldBe 1
+            schema.stderr shouldContain "ys/profile-invalid /elements/V/@tags/schema"
+            schema.stderr shouldContain "Conflicting XMI table/view schemas 'stock' and 'other'"
+
+            val viewCollision = qualified.replace("recent_items", "current.items")
+            root.resolve("sources/view-collision.xmi").writeText(viewCollision)
+            val viewRefused = import(root, "view-collision.xmi", "ttr-mdg/1", "archive", "view-collision")
+            viewRefused.exitCode shouldBe 1
+            viewRefused.stderr shouldContain "ys/profile-conflict"
+            viewRefused.stderr shouldContain "Table and view share an XMI DB name"
+        }
+
+        test("import-xmi recovers the schema and column of a view-only package from the MDG writer tags") {
+            val root = workspace()
+            val input =
+                """
+                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+                  <uml:Model xmi:id="world" name="invented">
+                    <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
+                      <packagedElement xmi:type="uml:Class" xmi:id="V" name="db.audit.current.recent">
+                        <ownedAttribute xmi:type="uml:Property" xmi:id="VC" name="seen">
+                          <type xmi:idref="P"/>
+                        </ownedAttribute>
+                      </packagedElement>
+                    </packagedElement>
+                    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="datetime"/>
+                  </uml:Model>
+                  <ttr-mdg:view base_Class="V" qname="db.audit.db.audit.current.recent"/>
+                  <ttr-mdg:column base_Property="VC" qname="db.audit.db.audit.current.recent.seen"/>
+                </xmi:XMI>
+                """.trimIndent()
+            val matchingQname = input.replace("db.audit.db.audit.current.recent", "db.audit.current.recent")
+            val bare = matchingQname.replace(""" name="db.audit.current.recent"""", """ name="current.recent"""")
+            val variants = mapOf("bare" to bare, "matching" to matchingQname, "writer" to input)
+            val entries =
+                variants.map { (label, xml) ->
+                    root.resolve("sources/$label.xmi").writeText(xml)
+                    val result = import(root, "$label.xmi", "ttr-mdg/1", "archive", label)
+                    withClue(result.stderr) { result.exitCode shouldBe 0 }
+                    val model = root.resolve("$label/archive/db.ttrm").readText()
+                    model shouldContain "model db schema audit"
+                    model shouldContain "def view current.recent"
+                    model shouldContain "def column seen { type: datetime"
+                    model shouldNotContain "definitionSql"
+                    lintStrict(root.resolve(label))
+                    val sidecar = root.resolve("$label/archive.sources.json").readText()
+                    val records =
+                        Json
+                            .parseToJsonElement(sidecar)
+                            .jsonObject
+                            .getValue("entries")
+                            .jsonArray
+                    records.associate { entry ->
+                        val record = entry.jsonObject
+                        record.getValue("sourceName").jsonPrimitive.content to
+                            record.getValue("qname").jsonPrimitive.content
+                    } shouldBe
+                        mapOf("V" to "archive.db.audit.current.recent", "VC" to "archive.db.audit.current.recent.seen")
+                    records.forEach {
+                        it.jsonObject
+                            .getValue("foreignId")
+                            .jsonPrimitive.content
+                            .isNotBlank() shouldBe
+                            true
+                    }
+                    records
+                }
+            entries.distinct().size shouldBe 1
+
+            root
+                .resolve(
+                    "sources/unknown.xmi",
+                ).writeText(input.replace("""name="seen"""", """name="seen" surprise="x""""))
+            val refused = import(root, "unknown.xmi", "ttr-mdg/1", "archive", "unknown")
+            refused.exitCode shouldBe 1
+            refused.stderr shouldContain "ys/unknown-key"
+            refused.stderr shouldContain "/surprise"
         }
     })

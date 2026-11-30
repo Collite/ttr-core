@@ -233,8 +233,14 @@ object Reader {
     ): Map<String, String> {
         val byIdentity = trees.byIdentity()
         val schemas = mutableMapOf<String, String>()
-        for (origin in origins.filter { it.kind == "table" }) {
+        val physicalNames = mutableSetOf<String>()
+        for (origin in origins.filter { it.kind == "table" || it.kind == "view" }) {
             val tree = byIdentity[origin.file to origin.tree] ?: continue
+            // Tables and views use the same DB qname namespace in the sidecar.
+            if (!physicalNames.add(origin.qname)) {
+                val node = requireNotNull(JsonPointer(origin.path).resolve(tree.root))
+                throw ProfileException("ys/profile-conflict", node.span(), "Table and view share an XMI DB name")
+            }
             val node = JsonPointer("${origin.path}/@tags/schema").resolve(tree.root) ?: continue
             val schema = (node.value as? JsonPrimitive)?.contentOrNull ?: continue
             val previous = schemas.putIfAbsent(origin.pkg, schema)
@@ -242,13 +248,13 @@ object Reader {
                 throw ProfileException(
                     "ys/profile-invalid",
                     node.span(),
-                    "Conflicting XMI table schemas '$previous' and '$schema' in output package '${origin.pkg}'",
+                    "Conflicting XMI table/view schemas '$previous' and '$schema' in output package '${origin.pkg}'",
                 )
             }
             if (previous == null) {
                 val parsed = TtrLoader.parseString("model db schema $schema")
                 if (!parsed.ok || parsed.modelDirective?.schema != schema) {
-                    throw ProfileException("ys/profile-invalid", node.span(), "Invalid XMI table schema '$schema'")
+                    throw ProfileException("ys/profile-invalid", node.span(), "Invalid XMI DB schema '$schema'")
                 }
             }
         }
