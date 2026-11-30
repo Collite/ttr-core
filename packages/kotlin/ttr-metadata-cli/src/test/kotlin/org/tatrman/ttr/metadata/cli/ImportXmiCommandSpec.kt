@@ -26,6 +26,32 @@ class ImportXmiCommandSpec :
     FunSpec({
         val fixture = Path.of("../../../tests/conformance/readers/xmi").toAbsolutePath().normalize()
 
+        val physicalXmi =
+            """
+            <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                     xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+              <uml:Model xmi:id="world" name="invented">
+                <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
+                  <packagedElement xmi:type="uml:Class" xmi:id="A" name="items">
+                    <ownedAttribute xmi:type="uml:Property" xmi:id="C1" name="bin_id" type="P"/>
+                  </packagedElement>
+                  <packagedElement xmi:type="uml:Class" xmi:id="B" name="bins">
+                    <ownedAttribute xmi:type="uml:Property" xmi:id="C2" name="id"><type xmi:idref="P"/></ownedAttribute>
+                  </packagedElement>
+                  <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
+                    <ownedEnd xmi:type="uml:Property" xmi:id="E1" type="A"/>
+                    <ownedEnd xmi:type="uml:Property" xmi:id="E2" type="B"/>
+                  </packagedElement>
+                </packagedElement>
+                <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="int"/>
+              </uml:Model>
+              <ttr-mdg:table base_Class="A" schema="stock"/>
+              <ttr-mdg:table base_Class="B" schema="stock"/>
+              <ttr-mdg:column base_Property="C1"/>
+              <ttr-mdg:column base_Property="C2"/>
+            </xmi:XMI>
+            """.trimIndent()
+
         fun files(directory: Path): Map<String, String> =
             Files.walk(directory).use { paths -> paths.filter { it.isRegularFile() }.toList() }.associate {
                 directory.relativize(it).joinToString("/") to it.readText()
@@ -91,32 +117,7 @@ class ImportXmiCommandSpec :
 
         test("import-xmi writes a schema-qualified physical model and an unordered table association") {
             val root = workspace()
-            root.resolve("sources/physical.xmi").writeText(
-                """
-                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
-                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
-                  <uml:Model xmi:id="world" name="invented">
-                    <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
-                      <packagedElement xmi:type="uml:Class" xmi:id="A" name="items">
-                        <ownedAttribute xmi:type="uml:Property" xmi:id="C1" name="bin_id" type="P"/>
-                      </packagedElement>
-                      <packagedElement xmi:type="uml:Class" xmi:id="B" name="bins">
-                        <ownedAttribute xmi:type="uml:Property" xmi:id="C2" name="id"><type xmi:idref="P"/></ownedAttribute>
-                      </packagedElement>
-                      <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
-                        <ownedEnd xmi:type="uml:Property" xmi:id="E1" type="A"/>
-                        <ownedEnd xmi:type="uml:Property" xmi:id="E2" type="B"/>
-                      </packagedElement>
-                    </packagedElement>
-                    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="int"/>
-                  </uml:Model>
-                  <ttr-mdg:table base_Class="A" schema="stock"/>
-                  <ttr-mdg:table base_Class="B" schema="stock"/>
-                  <ttr-mdg:column base_Property="C1"/>
-                  <ttr-mdg:column base_Property="C2"/>
-                </xmi:XMI>
-                """.trimIndent(),
-            )
+            root.resolve("sources/physical.xmi").writeText(physicalXmi)
             val output = import(root, "physical.xmi", "ttr-mdg/1", "archive", "model", "--format", "json")
             withClue(output.stderr) { output.exitCode shouldBe 0 }
             val report = root.resolve("model/report.json").readText()
@@ -140,5 +141,42 @@ class ImportXmiCommandSpec :
             model.getValue("archive/db.ttrm").shouldContain("model db schema stock")
             model.getValue("archive/db.ttrm").shouldContain("def column bin_id { type: int")
             model.getValue("archive/db.ttrm").shouldContain("def column id { type: int")
+        }
+
+        test("qualified UML labels and view primitives through import-xmi") {
+            val root = workspace()
+            val bare =
+                physicalXmi
+                    .replace(
+                        """<packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">""",
+                        """
+                        <packagedElement xmi:type="uml:Class" xmi:id="V" name="recent_items">
+                          <ownedAttribute xmi:type="uml:Property" xmi:id="VC" name="item_id" type="P"/>
+                        </packagedElement>
+                        <packagedElement xmi:type="uml:Association" xmi:id="pair" name="stored_in">
+                        """.trimIndent(),
+                    ).replace(
+                        "</xmi:XMI>",
+                        """
+                        <ttr-mdg:view base_Class="V" qname="db.stock.recent_items"/>
+                        <ttr-mdg:column base_Property="VC" qname="db.stock.recent_items.item_id"/>
+                        </xmi:XMI>
+                        """.trimIndent(),
+                    )
+            val qualified = bare.replace("""name="items"""", """name="db.stock.items"""")
+            for ((input, xml) in mapOf("bare" to bare, "qualified" to qualified)) {
+                root.resolve("sources/$input.xmi").writeText(xml)
+                val result = import(root, "$input.xmi", "ttr-mdg/1", "archive", input, "--format", "json")
+                withClue(result.stderr) { result.exitCode shouldBe 0 }
+                val report = Json.parseToJsonElement(result.stdout).jsonObject
+                val ends = report.getValue("physicalAssociations").jsonArray.single().jsonObject.getValue("ends").jsonArray
+                val byId = ends.associate { end ->
+                    end.jsonObject.getValue("xmiId").jsonPrimitive.content to end.jsonObject.getValue("qname").jsonPrimitive.content
+                }
+                val item = if (input == "qualified") "db.stock.items" else "items"
+                byId shouldBe mapOf("A" to "archive.db.stock.$item", "B" to "archive.db.stock.bins")
+                root.resolve("$input/archive.sources.json").readText() shouldContain "archive.db.stock.$item.bin_id"
+                report.getValue("ignored").jsonArray.any { it.jsonObject["reason"]?.jsonPrimitive?.content == "kind unmapped (view)" } shouldBe true
+            }
         }
     })
