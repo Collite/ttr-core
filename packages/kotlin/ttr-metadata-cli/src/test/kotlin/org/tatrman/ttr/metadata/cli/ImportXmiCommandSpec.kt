@@ -5,6 +5,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
@@ -85,6 +86,11 @@ class ImportXmiCommandSpec :
             ) + extra,
         )
 
+        fun lintStrict(path: Path) {
+            val result = runMetadataCommand(listOf("lint", "--strict", "--root", path.toString()))
+            withClue(result.stderr + result.stdout) { result.exitCode shouldBe 0 }
+        }
+
         test("ttr-mdg/1 and ea-erd/1 write the committed expectations byte-equal") {
             val root = workspace()
             val mdg = import(root, "shop.xmi", "ttr-mdg/1", "shop", "model")
@@ -143,7 +149,7 @@ class ImportXmiCommandSpec :
             model.getValue("archive/db.ttrm").shouldContain("def column id { type: int")
         }
 
-        test("qualified UML labels and view primitives through import-xmi") {
+        test("import-xmi agrees on qualified physical identities and recovers a view alongside tables") {
             val root = workspace()
             val bare =
                 physicalXmi
@@ -218,12 +224,17 @@ class ImportXmiCommandSpec :
                     }
                 provenance.filterKeys { it in byId } shouldBe byId
                 provenance["C1"] shouldBe "archive.db.stock.current.items.bin_id"
-                root.resolve("$input/archive/db.ttrm").readText() shouldContain "def table current.items"
-                report.getValue("ignored").jsonArray.any {
-                    it.jsonObject["reason"]?.jsonPrimitive?.content ==
-                        "kind unmapped (view)"
-                } shouldBe
-                    true
+                provenance["V"] shouldBe "archive.db.stock.recent_items"
+                provenance["VC"] shouldBe "archive.db.stock.recent_items.item_id"
+                val model = root.resolve("$input/archive/db.ttrm").readText()
+                model shouldContain "model db schema stock"
+                model shouldContain "def table current.items"
+                model shouldContain "def view recent_items"
+                model shouldContain "def column item_id { type: int"
+                model shouldNotContain "definitionSql"
+                model shouldNotContain "def fk"
+                root.resolve("$input/archive/er.ttrm").exists() shouldBe false
+                lintStrict(root.resolve(input))
             }
 
             val collision = qualified.replace("""name="bins"""", """name="current.items"""")
@@ -232,5 +243,60 @@ class ImportXmiCommandSpec :
             refused.exitCode shouldBe 1
             refused.stderr shouldContain "ys/profile-conflict /elements/B"
             refused.stderr shouldContain "collision.xmi"
+
+            val conflict = qualified.replace("db.stock.recent_items", "db.other.recent_items")
+            root.resolve("sources/conflict.xmi").writeText(conflict)
+            val schema = import(root, "conflict.xmi", "ttr-mdg/1", "archive", "conflict")
+            schema.exitCode shouldBe 1
+            schema.stderr shouldContain "ys/profile-invalid /elements/V/@tags/schema"
+            schema.stderr shouldContain "Conflicting XMI table/view schemas 'stock' and 'other'"
+
+            val viewCollision = qualified.replace("recent_items", "current.items")
+            root.resolve("sources/view-collision.xmi").writeText(viewCollision)
+            val viewRefused = import(root, "view-collision.xmi", "ttr-mdg/1", "archive", "view-collision")
+            viewRefused.exitCode shouldBe 1
+            viewRefused.stderr shouldContain "ys/profile-conflict"
+            viewRefused.stderr shouldContain "Table and view share an XMI DB name"
+        }
+
+        test("import-xmi recovers the schema and column of a view-only package from the MDG writer tags") {
+            val root = workspace()
+            val input =
+                """
+                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+                  <uml:Model xmi:id="world" name="invented">
+                    <packagedElement xmi:type="uml:Package" xmi:id="stores" name="stores">
+                      <packagedElement xmi:type="uml:Class" xmi:id="V" name="db.audit.current.recent">
+                        <ownedAttribute xmi:type="uml:Property" xmi:id="VC" name="seen">
+                          <type xmi:idref="P"/>
+                        </ownedAttribute>
+                      </packagedElement>
+                    </packagedElement>
+                    <packagedElement xmi:type="uml:PrimitiveType" xmi:id="P" name="datetime"/>
+                  </uml:Model>
+                  <ttr-mdg:view base_Class="V" qname="db.audit.db.audit.current.recent"/>
+                  <ttr-mdg:column base_Property="VC" qname="db.audit.db.audit.current.recent.seen"/>
+                </xmi:XMI>
+                """.trimIndent()
+            root.resolve("sources/view.xmi").writeText(input)
+            val result = import(root, "view.xmi", "ttr-mdg/1", "archive", "view")
+            withClue(result.stderr) { result.exitCode shouldBe 0 }
+            val model = root.resolve("view/archive/db.ttrm").readText()
+            model shouldContain "model db schema audit"
+            model shouldContain "def view current.recent"
+            model shouldContain "def column seen { type: datetime"
+            model shouldNotContain "definitionSql"
+            root.resolve("view/archive.sources.json").readText() shouldContain "archive.db.audit.current.recent.seen"
+            lintStrict(root.resolve("view"))
+
+            root
+                .resolve(
+                    "sources/unknown.xmi",
+                ).writeText(input.replace("""name="seen"""", """name="seen" surprise="x""""))
+            val refused = import(root, "unknown.xmi", "ttr-mdg/1", "archive", "unknown")
+            refused.exitCode shouldBe 1
+            refused.stderr shouldContain "ys/unknown-key"
+            refused.stderr shouldContain "/surprise"
         }
     })

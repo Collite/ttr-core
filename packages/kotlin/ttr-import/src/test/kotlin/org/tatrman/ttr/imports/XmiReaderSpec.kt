@@ -533,7 +533,7 @@ class XmiReaderSpec :
             schemaConflict.code shouldBe "ys/profile-invalid"
             schemaConflict.location.file shouldBe "associations.xmi"
             schemaConflict.location.path shouldContain "/@tags/schema"
-            schemaConflict.message.orEmpty() shouldContain "Conflicting XMI table schemas"
+            schemaConflict.message.orEmpty() shouldContain "Conflicting XMI table/view schemas"
             source.writeText(xmi)
             val entry =
                 report(result)

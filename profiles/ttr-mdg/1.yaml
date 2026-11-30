@@ -1,5 +1,5 @@
 # ttr-mdg/1 — an XMI 2.1 export carrying our MDG Technology (`ttr-mdg`, XM-P1: `ttr-metadata export xmi`) → TTR cn, er,
-# md and physical table definitions (MW-P5 S5.3 and S5.5z). Shipped with ttr-core:
+# md and physical table and view definitions (MW-P5 S5.3, S5.5z and S5.5z1). Shipped with ttr-core:
 # `ttr-metadata import-xmi --from <model.xmi> --profile ttr-mdg/1 [--package <name>]`.
 #
 # Packages (MW-P5 S5.3a, ✅D-MW-91): each UML package is its TTR package, its path as written (`/` → `.`; the XM-P1
@@ -30,8 +30,9 @@
 # decode from the MDG's string encodings (`period` "at=<quality>", `synonyms` "<locale>:<form>;…"); the groundings
 # («grounds» dependencies: their binding kind is not in the export, readers never emit `grounds:`); diagrams; and the
 # MDG's own bookkeeping (`qname`, `tier`, EA's properties). Curated: any other key is `ys/unknown-key`.
-# Physical tables preserve their named columns and UML primitive types. A generated db document keeps its one explicit
-# schema. Conflicting explicit schemas within an output package are refused at the source table.
+# Physical tables and views preserve their named columns and UML primitive types. The reader removes one matching
+# db.<schema>. prefix from a classifier's name. The schema comes from the schema tag or the writer's view qname;
+# conflicting schema evidence in the output package is refused. View SQL remains absent when the XMI omits it.
 profile: ttr-mdg/1
 grammar: '>=0.22 <1.0'
 sourceName: /@xmi/id
@@ -43,7 +44,7 @@ operations:
     id: /name
     kind: /@stereotypes
     unmapped: skip
-    mapping: {entity: entity, relation: relation, dimension: dimension, metric: measure, domain: domain, table: table, concept: null, involves: null, grounds: null}
+    mapping: {entity: entity, relation: relation, dimension: dimension, metric: measure, domain: domain, table: table, view: view, concept: null, involves: null, grounds: null}
   - op: kinds
     at: /elements
     id: /name
@@ -53,6 +54,7 @@ operations:
   - {op: kinds, in: entity, at: /ownedAttribute, id: /name, mapping: {attribute: attribute}}
   - {op: kinds, in: dimension, at: /ownedAttribute, id: /name, mapping: {attribute: attribute}}
   - {op: kinds, in: table, at: /ownedAttribute, id: /name, mapping: {column: column}}
+  - {op: kinds, in: view, at: /ownedAttribute, id: /name, mapping: {column: column}}
   - {op: ignore, at: /model, reason: 'the world (its name is not a package)'}
   - {op: ignore, at: /@diagrams, reason: diagrams are not model facts}
 
@@ -115,7 +117,7 @@ operations:
   - {op: ignore, in: dimension, at: /@outgoing, reason: groundings are their own elements}
   - {op: ignore, in: measure, at: /@outgoing, reason: groundings are their own elements}
 
-  # db — only the table, schema, and column facts present in XMI.
+  # db — table, view, schema, and column facts carried by XMI.
   - {op: rename, in: column, at: /@primitive, to: {kind: column, path: [type, type]}}
   - {op: ignore, in: table, at: /@tags/schema, reason: the XMI reader uses the explicit DB namespace}
   - {op: ignore, in: table, at: /@outgoing/relation, reason: associations are reported separately}
@@ -139,6 +141,16 @@ operations:
   - {op: ignore, in: table, at: /visibility, reason: UML visibility}
   - {op: ignore, in: column, at: /visibility, reason: UML visibility}
   - {op: ignore, in: table, at: /isAbstract, reason: a DB table is never abstract}
+  - {op: ignore, in: view, at: /@tags/schema, reason: the XMI reader uses the evidenced DB namespace}
+  - {op: ignore, in: view, at: /@outgoing/relation, reason: associations are reported separately}
+  - {op: ignore, in: view, at: /@outgoing/grounds, reason: groundings are their own elements}
+  - {op: ignore, in: view, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}
+  - {op: ignore, in: view, at: /@stereotypes, reason: the record kind}
+  - {op: ignore, in: view, at: /@tags/qname, reason: the MDG bookkeeping and source of the view schema}
+  - {op: ignore, in: view, at: /@tags/synonyms, reason: the MDG bookkeeping}
+  - {op: ignore, in: view, at: /@properties, reason: EA's element properties}
+  - {op: ignore, in: view, at: /visibility, reason: UML visibility}
+  - {op: ignore, in: view, at: /isAbstract, reason: a DB view is never abstract}
 
   # The MDG's and the front-end's bookkeeping, on every record kind.
   - {op: ignore, in: kind, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}

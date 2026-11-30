@@ -620,6 +620,22 @@ object XmiFrontEnd : FrontEnd {
             return out.toString()
         }
 
+        private fun dbSchema(node: XNode): String? {
+            if (!mdg || node.attr("xmi:type") != "uml:Class") return null
+            val kinds = stereotypes[node.id].orEmpty()
+            if ("table" !in kinds && "view" !in kinds) return null
+            val classifierTags = tags[node.id] ?: return null
+            classifierTags["schema"]?.let { return it }
+            if ("view" !in kinds) return null
+            // The MDG view stereotype carries the writer's db.<schema>.<original name> tag.
+            val name = node.attr("name")?.takeIf { it.isNotEmpty() } ?: return null
+            val qualified = classifierTags["qname"] ?: return null
+            if (!qualified.startsWith("db.")) return null
+            val schemaAndName = qualified.removePrefix("db.")
+            val suffix = ".$name"
+            return schemaAndName.takeIf { it.endsWith(suffix) }?.removeSuffix(suffix)?.takeIf { it.isNotEmpty() }
+        }
+
         private fun element(
             node: XNode,
             pkg: String?,
@@ -634,16 +650,7 @@ object XmiFrontEnd : FrontEnd {
                 first = false
             }
             val id = node.id
-            val dbSchema =
-                if (mdg &&
-                    pkg != null &&
-                    node.attr("xmi:type") == "uml:Class" &&
-                    "table" in stereotypes[id].orEmpty()
-                ) {
-                    tags[id]?.get("schema")
-                } else {
-                    null
-                }
+            val dbSchema = pkg?.let { dbSchema(node) }
             val xmi =
                 buildList {
                     id?.let {
@@ -664,10 +671,17 @@ object XmiFrontEnd : FrontEnd {
                     key("@stereotypes")
                     out.append(list.joinToString(", ", "[", "]") { JsonPrimitive(it).toString() })
                 }
-                tags[id]?.takeIf { it.isNotEmpty() }?.let {
+                val authoredTags = tags[id].orEmpty()
+                val elementTags =
+                    if (dbSchema != null && "schema" !in authoredTags) {
+                        authoredTags + ("schema" to dbSchema)
+                    } else {
+                        authoredTags
+                    }
+                if (elementTags.isNotEmpty()) {
                     sep()
                     key("@tags")
-                    map(it)
+                    map(elementTags)
                 }
                 properties[id]?.takeIf { it.isNotEmpty() }?.let {
                     sep()
