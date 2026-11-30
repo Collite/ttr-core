@@ -632,6 +632,10 @@ object XmiFrontEnd : FrontEnd {
             val qualified = classifierTags["qname"] ?: return null
             if (!qualified.startsWith("db.")) return null
             val schemaAndName = qualified.removePrefix("db.")
+            if (name == qualified) {
+                // An already qualified label uses the DB reference layout: model, schema, then the full local name.
+                return schemaAndName.substringBefore('.', missingDelimiterValue = "").takeIf { it.isNotEmpty() }
+            }
             val suffix = ".$name"
             return schemaAndName.takeIf { it.endsWith(suffix) }?.removeSuffix(suffix)?.takeIf { it.isNotEmpty() }
         }

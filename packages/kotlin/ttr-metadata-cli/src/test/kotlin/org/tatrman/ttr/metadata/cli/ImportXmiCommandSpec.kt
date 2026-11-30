@@ -279,16 +279,43 @@ class ImportXmiCommandSpec :
                   <ttr-mdg:column base_Property="VC" qname="db.audit.db.audit.current.recent.seen"/>
                 </xmi:XMI>
                 """.trimIndent()
-            root.resolve("sources/view.xmi").writeText(input)
-            val result = import(root, "view.xmi", "ttr-mdg/1", "archive", "view")
-            withClue(result.stderr) { result.exitCode shouldBe 0 }
-            val model = root.resolve("view/archive/db.ttrm").readText()
-            model shouldContain "model db schema audit"
-            model shouldContain "def view current.recent"
-            model shouldContain "def column seen { type: datetime"
-            model shouldNotContain "definitionSql"
-            root.resolve("view/archive.sources.json").readText() shouldContain "archive.db.audit.current.recent.seen"
-            lintStrict(root.resolve("view"))
+            val matchingQname = input.replace("db.audit.db.audit.current.recent", "db.audit.current.recent")
+            val bare = matchingQname.replace(""" name="db.audit.current.recent"""", """ name="current.recent"""")
+            val variants = mapOf("bare" to bare, "matching" to matchingQname, "writer" to input)
+            val entries =
+                variants.map { (label, xml) ->
+                    root.resolve("sources/$label.xmi").writeText(xml)
+                    val result = import(root, "$label.xmi", "ttr-mdg/1", "archive", label)
+                    withClue(result.stderr) { result.exitCode shouldBe 0 }
+                    val model = root.resolve("$label/archive/db.ttrm").readText()
+                    model shouldContain "model db schema audit"
+                    model shouldContain "def view current.recent"
+                    model shouldContain "def column seen { type: datetime"
+                    model shouldNotContain "definitionSql"
+                    lintStrict(root.resolve(label))
+                    val sidecar = root.resolve("$label/archive.sources.json").readText()
+                    val records =
+                        Json
+                            .parseToJsonElement(sidecar)
+                            .jsonObject
+                            .getValue("entries")
+                            .jsonArray
+                    records.associate { entry ->
+                        val record = entry.jsonObject
+                        record.getValue("sourceName").jsonPrimitive.content to
+                            record.getValue("qname").jsonPrimitive.content
+                    } shouldBe
+                        mapOf("V" to "archive.db.audit.current.recent", "VC" to "archive.db.audit.current.recent.seen")
+                    records.forEach {
+                        it.jsonObject
+                            .getValue("foreignId")
+                            .jsonPrimitive.content
+                            .isNotBlank() shouldBe
+                            true
+                    }
+                    records
+                }
+            entries.distinct().size shouldBe 1
 
             root
                 .resolve(
