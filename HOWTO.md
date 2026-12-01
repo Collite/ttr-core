@@ -8,7 +8,7 @@ End-user-flavoured instructions for the VS Code extension and the model export. 
 
 ## 1. The Designer is part of the Studio
 
-The Studio (viewer, modeler, reports …) is a Collite product in ttr-platform; its read-only tier Studio Free is free — see [TRADEMARKS.md](TRADEMARKS.md). The graphical Designer, its canvas packages and the viewer image moved there in November 2026 (D-33, Studio Free). Everything the Studio reads stays open here: the TTR formats and schemas, and the four packages it is built on — `@tatrman/lsp`, `@tatrman/parser`, `@tatrman/tokens` and `@tatrman/edit`, released together under `lsp/v*` (see [PUBLISHING.md](PUBLISHING.md)). The last Designer family release cut from this repository is `designer/v0.1.3`.
+The Studio (viewer, modeler, reports …) is a Collite product in `ttr-studio`, which also hosts the graphical Designer, its canvas packages, and the viewer image. Studio Free is the free read-only tier (see [TRADEMARKS.md](TRADEMARKS.md)). Everything the Studio reads stays open here: the TTR formats and schemas, and the four packages it is built on — `@tatrman/lsp`, `@tatrman/parser`, `@tatrman/tokens` and `@tatrman/edit`, released together under `lsp/v*` (see [PUBLISHING.md](PUBLISHING.md)). The last Designer family release cut from this repository is `designer/v0.1.3`.
 
 ---
 

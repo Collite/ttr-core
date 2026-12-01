@@ -11,8 +11,8 @@ group to **two lanes** (SV-P1 S4, 2026-07-12; lane-gating polarity flipped
   `-RELEASE` reaches here** — see [§ Release lanes](#release-lanes--internal-vs-release-2026-07-16).
 - **GitHub Packages** (`https://maven.pkg.github.com/Collite/ttr-core`) — the
   **internal lane**. **Every tag** lands here, `-RELEASE`-marked or not, which is
-  why it is what every internal consumer reads: `tatrman-server`, `kantheon`,
-  `tatrman-platform` and `ai-platform` all resolve `org.tatrman:*` from here and
+  why it is what every internal consumer reads: `ttr-server`, `kantheon`,
+  `ttr-platform`, `ttr-studio`, and `ai-platform` all resolve `org.tatrman:*` from here and
   **exclude the group from Central** (2026-09-24 — see
   [§ Consumer setup](#consumer-setup-ai-platform-and-other-repos)). It needs auth
   even for public reads (Gotcha 1), which is exactly why it can't be the *public*
@@ -291,10 +291,10 @@ is the one list). The packages have compiler-free distribution entries; LSP bund
 compiler modules, inlines their declaration dependencies, and ships the browser worker
 (`@tatrman/lsp/browser.worker.js`) that browser hosts load as a module Worker.
 
-The Designer family's GUI packages moved to ttr-platform (D-33, Studio Free): the Studio (viewer,
-modeler, reports …) is a Collite product; its read-only tier Studio Free is free — see
-[TRADEMARKS.md](TRADEMARKS.md). The last eight-package `designer/v*` release cut here is
-`designer/v0.1.3`; that lane, `just publish designer` and `just publish viewer` are gone.
+The Designer family's GUI packages live in `ttr-studio`. The Studio (viewer, modeler, reports …)
+is a Collite product with a free read-only tier, Studio Free (see [TRADEMARKS.md](TRADEMARKS.md)).
+The last eight-package `designer/v*` release cut here was `designer/v0.1.3`. The recipes
+`just publish designer` and `just publish viewer` were removed with that lane.
 
 Use the usual recipe **after the version bump is merged**, from a clean checkout at the remote branch tip:
 
@@ -306,7 +306,7 @@ just publish lsp set 0.1.4
 The recipe checks that all four package versions equal the tag's, the remote tip, merged-master
 ancestry, and existing tags before asking for the tag push. The bare `lsp/v0.1.4` tag creates an
 **internal GitHub Release** with the four npm tarballs, `manifest.json`, and `SHA256SUMS` (the shape
-ttr-platform's vendor check reads). It needs no npm publishing token and does not publish to a public
+ttr-studio's vendor check reads). It needs no npm publishing token and does not publish to a public
 registry. Download the assets together, verify hashes, then install them in one command:
 
 ```sh
@@ -444,9 +444,9 @@ dependencyResolutionManagement {
 Then add a `gradle/libs.versions.toml` entry + `implementation(...)` line, e.g.
 `implementation("org.tatrman:ttr-parser:0.13.5")`.
 
-Live examples, all on this shape: `tatrman-server`, `kantheon`,
-`tatrman-platform`, `ai-platform`. The one deliberate exception is
-tatrman-server's `scripts/verify-public-resolution`, whose only repository is
+Live examples, all on this shape: `ttr-server`, `kantheon`,
+`ttr-platform`, `ttr-studio`, and `ai-platform`. The one deliberate exception is
+`ttr-server`'s `scripts/verify-public-resolution`, whose only repository is
 `mavenCentral()` — its entire job is to prove the public lane really is
 anonymously resolvable.
 
@@ -477,7 +477,7 @@ beyond `read:packages`; it does not buy you no token.
 `@tatrman/grammar` is on **public npmjs** (FO ⚑1), so a public consumer needs no
 `.npmrc` and no token — a plain `npm i @tatrman/grammar` resolves it. (Commercial
 `@tatrman/*` packages served from the managed private registry DO need an
-`.npmrc` + token — see `tatrman-platform/PUBLISHING.md` for that estate recipe.)
+`.npmrc` + token — see `ttr-studio/PUBLISHING.md` for that estate recipe.)
 
 Depend on the grammar and resolve the raw `.g4` from it:
 
