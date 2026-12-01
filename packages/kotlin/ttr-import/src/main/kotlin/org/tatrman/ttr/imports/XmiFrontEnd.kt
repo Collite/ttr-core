@@ -687,6 +687,14 @@ object XmiFrontEnd : FrontEnd {
                     key("@tags")
                     map(elementTags)
                 }
+                if (mdg && node.attr("xmi:type") == "uml:Class" && "hierarchy" in stereotypes[id].orEmpty()) {
+                    authoredTags["levels"]?.let { levels ->
+                        // The legacy MDG tag carries only the ordered attribute names.
+                        sep()
+                        key("@levelNames")
+                        out.append(levels.split(';').joinToString(", ", "[", "]") { JsonPrimitive(it.trim()).toString() })
+                    }
+                }
                 properties[id]?.takeIf { it.isNotEmpty() }?.let {
                     sep()
                     key("@properties")
