@@ -130,7 +130,7 @@ object XmiFrontEnd : FrontEnd {
                     physicalAssociations += builder.physicalAssociations
                 }
             }
-        return MdgInput(trees, ignored, warnings, physicalAssociations)
+        return MdgInput(trees.map(ForeignTree::withConceptRoles), ignored, warnings, physicalAssociations)
     }
 
     private fun parsePackages(
@@ -687,6 +687,16 @@ object XmiFrontEnd : FrontEnd {
                     key("@tags")
                     map(elementTags)
                 }
+                if (mdg && node.attr("xmi:type") == "uml:Class" && "hierarchy" in stereotypes[id].orEmpty()) {
+                    authoredTags["levels"]?.let { levels ->
+                        // The legacy MDG tag carries only the ordered attribute names.
+                        sep()
+                        key("@levelNames")
+                        out.append(
+                            levels.split(';').joinToString(", ", "[", "]") { JsonPrimitive(it.trim()).toString() },
+                        )
+                    }
+                }
                 properties[id]?.takeIf { it.isNotEmpty() }?.let {
                     sep()
                     key("@properties")
@@ -784,9 +794,10 @@ object XmiFrontEnd : FrontEnd {
         private fun ref(
             id: String,
             node: XNode,
+            nameOverride: String? = null,
         ) {
             out.append("{")
-            referenceFields(id, node)
+            referenceFields(id, node, nameOverride = nameOverride)
             out.append("}")
         }
 
@@ -794,6 +805,7 @@ object XmiFrontEnd : FrontEnd {
             id: String,
             node: XNode,
             mdgTypePackage: String? = null,
+            nameOverride: String? = null,
         ) {
             val target = byId[id]
             val name = target?.attr("name")
@@ -823,7 +835,7 @@ object XmiFrontEnd : FrontEnd {
                     ) {
                         "${targetPackage.replace('/', '.')}.md.domain.$name"
                     } else {
-                        name
+                        nameOverride ?: name
                     },
                 )
             }
@@ -877,9 +889,22 @@ object XmiFrontEnd : FrontEnd {
             end(element, "target", "supplier")?.let { t ->
                 out.append(", ")
                 key("@target")
-                ref(t, node)
+                ref(t, node, roleParticipantName(element, t))
             }
             out.append("}")
+        }
+
+        private fun roleParticipantName(
+            association: Element,
+            targetId: String,
+        ): String? {
+            if (!mdg || flattenPackages || "involves" !in stereotypes[association.id].orEmpty()) return null
+            if (tags[targetId]?.get("cnKind") != "role") return null
+            val targetPackage = packagesById[targetId]?.takeIf { it.isNotEmpty() } ?: return null
+            val sourcePackage = end(association, "source", "client")?.let(packagesById::get)
+            if (targetPackage == sourcePackage) return null
+            val name = byId[targetId]?.attr("name") ?: return null
+            return "cn.${targetPackage.replace('/', '.')}.$name"
         }
 
         private fun map(values: Map<String, String>) {

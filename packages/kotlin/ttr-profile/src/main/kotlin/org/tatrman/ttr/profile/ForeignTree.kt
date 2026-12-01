@@ -14,6 +14,7 @@ class ForeignTree private constructor(
     val file: String,
     val label: String,
     private val value: JsonElement = data.value,
+    internal val conceptRoles: Boolean = false,
 ) {
     val root: ForeignNode get() = ForeignNode(this, value, "")
 
@@ -25,7 +26,10 @@ class ForeignTree private constructor(
     fun view(
         value: JsonObject,
         file: String,
-    ): ForeignTree = ForeignTree(data, file, label, value)
+    ): ForeignTree = ForeignTree(data, file, label, value, conceptRoles)
+
+    /** The front-end has identified this source's profile-mapped roles as concepts, rather than CNC roles. */
+    fun withConceptRoles(): ForeignTree = ForeignTree(data, file, label, value, conceptRoles = true)
 
     /** True when [other] reads its positions from the same parse as this tree (one is a [view] of the other). */
     fun sharesInput(other: ForeignTree): Boolean = data === other.data

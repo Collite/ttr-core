@@ -50,7 +50,12 @@ internal object ProfileVocabulary {
             .jsonArray
             .any { it.jsonObject.string("key") == property }
 
-    fun semanticsKind(kind: String): String = if (kind in conceptKinds) "concept" else kind
+    fun semanticsKind(record: Record): String =
+        if (record.kind in conceptKinds || (record.kind == "role" && record.source.tree.conceptRoles)) {
+            "concept"
+        } else {
+            record.kind
+        }
 
     /**
      * S5.2b, ✅R346-A: the keywords an overlay re-kinds a definition to — the cn stereotypes only (a cn role is a
@@ -64,15 +69,15 @@ internal object ProfileVocabulary {
         value: JsonElement,
     ): String? {
         val keyword = (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: return null
-        return keyword.takeIf { record.parent == null && model(record.kind) == "cn" && it in cnStereotypes }
+        return keyword.takeIf { record.parent == null && model(record) == "cn" && it in cnStereotypes }
     }
 
-    fun model(kind: String): String {
+    fun model(record: Record): String {
+        val kind = semanticsKind(record)
         val ast =
             when (kind) {
                 "domain" -> "mdDomain"
                 "map" -> "mdMap"
-                "kind", "subkind", "variant", "event", "phase", "quality", "relation_type" -> "concept"
                 "term", "pattern", "example" -> return "lexicon"
                 // CN binding keywords are already the semantics layer's kind keys.
                 else -> if (kind.startsWith("cn2")) kind else camelCase(kind)
@@ -205,8 +210,8 @@ internal class CanonicalBuilder(
                     val identity =
                         listOf(
                             packages.getValue(plan),
-                            ProfileVocabulary.model(record.kind),
-                            ProfileVocabulary.semanticsKind(record.kind),
+                            ProfileVocabulary.model(record),
+                            ProfileVocabulary.semanticsKind(record),
                             record.id,
                         )
                     if (!identities.add(
@@ -304,7 +309,7 @@ internal class CanonicalBuilder(
         DocumentKey(
             plan.tree.file.takeIf { perFile },
             packages.getValue(plan),
-            ProfileVocabulary.model(generateSequence(record) { it.parent }.last().kind),
+            ProfileVocabulary.model(generateSequence(record) { it.parent }.last()),
         )
 
     /** A resolved cross-package `link` imports the target package into the record's document. */

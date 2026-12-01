@@ -10,8 +10,8 @@
 # The inverse of the XM-P1 writer for what that writer carries. Records: every element the `xmi` front-end lists under
 # /elements — a «concept» by its `cnKind` tag (`def kind|role|phase|quality|event|relation_type`), every other element by
 # its stereotype («entity», «relation», «dimension», «metric» → measure, «domain»); attributes nest under their entity or
-# dimension. Names are the UML names; references are the UML ones (a generalization's `general`, an association's ends,
-# a property's `type`), so the generated package resolves on its own names. A property's `type` is read in both XMI
+# dimension. Names are the UML names. An event participant targeting a CN role uses the target package when it
+# differs from the event package. A property's `type` is read in both XMI
 # forms, the attribute `type="X"` and EA's child `<type xmi:idref="X"/>` (✅R372-A); a generalization's `general` only in
 # the attribute form, which is the one EA and the XM-P1 writer write (the child form needs an engine operand: S5.3
 # Found (g)). Logical association ends come from EA's connector. Two table ends (EA or UML owned ends when EA
@@ -26,7 +26,7 @@
 #
 # Not read back (each listed in the report's ignored[] with its reason): what the XM-P1 projection does not carry
 # (a role's/phase's/quality's `of:` and a role's `event:` — supply them with an overlay; labels, iri, `qualities`,
-# a hierarchy's `dimension`, a cubelet's `measures`, a domain's `type`, binding packages and kinds); what the engine cannot
+# a hierarchy's `dimension` and level `via`, a cubelet's `measures`, a domain's `type`, binding packages and kinds); what the engine cannot
 # decode from the MDG's string encodings (`period` "at=<quality>", `synonyms` "<locale>:<form>;…"); the groundings
 # («grounds» dependencies: their binding kind is not in the export, readers never emit `grounds:`); diagrams; and the
 # MDG's own bookkeeping (`qname`, `tier`, EA's properties). Curated: any other key is `ys/unknown-key`.
@@ -44,7 +44,7 @@ operations:
     id: /name
     kind: /@stereotypes
     unmapped: skip
-    mapping: {entity: entity, relation: relation, dimension: dimension, metric: measure, domain: domain, table: table, view: view, concept: null, involves: null, grounds: null}
+    mapping: {entity: entity, relation: relation, dimension: dimension, metric: measure, domain: domain, cubelet: cubelet, hierarchy: hierarchy, table: table, view: view, concept: null, involves: null, grounds: null}
   - op: kinds
     at: /elements
     id: /name
@@ -106,7 +106,18 @@ operations:
   - {op: ignore, in: entity, at: /@outgoing, reason: relations and groundings are their own elements}
   - {op: ignore, in: entity, at: /generalization, reason: 'an er entity has no is_a'}
 
-  # md — dimensions and their attributes, measures, domains.
+  # md — dimensions and their attributes, measures, domains, cubelets and hierarchies.
+  - {op: values, in: cubelet, at: /@tags/grain, to: {kind: cubelet, property: grain}, split: ';'}
+  - {op: each, in: hierarchy, at: /@levelNames, to: {kind: hierarchy, property: levels}, shape: {attribute: {input: $item}}}
+  - {op: rename, in: cubelet, at: /@properties/documentation, to: {kind: cubelet, property: description}}
+  - {op: rename, in: hierarchy, at: /@properties/documentation, to: {kind: hierarchy, property: description}}
+  - {op: ignore, in: hierarchy, at: /@tags/levels, reason: the reader projects the ordered MDG level names}
+  - {op: ignore, in: dimension, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: attribute, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: measure, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: domain, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: cubelet, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: hierarchy, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
   - {op: rename, in: dimension, at: /@tags/key, to: {kind: dimension, property: key}}
   - {op: rename, in: dimension, at: /@properties/documentation, to: {kind: dimension, property: description}}
   - {op: rename, in: measure, at: /@tags/aggregation, to: {kind: measure, property: aggregation}}
@@ -116,6 +127,20 @@ operations:
   - {op: rename, in: domain, at: /@properties/documentation, to: {kind: domain, property: description}}
   - {op: ignore, in: dimension, at: /@outgoing, reason: groundings are their own elements}
   - {op: ignore, in: measure, at: /@outgoing, reason: groundings are their own elements}
+  - {op: ignore, in: cubelet, at: /@outgoing/grounds, reason: groundings are their own elements}
+  - {op: ignore, in: cubelet, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}
+  - {op: ignore, in: cubelet, at: /@stereotypes, reason: the record kind}
+  - {op: ignore, in: cubelet, at: /@tags/qname, reason: the MDG bookkeeping}
+  - {op: ignore, in: cubelet, at: /@properties, reason: 'EA element properties (documentation is the description)'}
+  - {op: ignore, in: cubelet, at: /visibility, reason: UML visibility}
+  - {op: ignore, in: cubelet, at: /isAbstract, reason: UML classifier abstract flag}
+  - {op: ignore, in: hierarchy, at: /@outgoing/grounds, reason: groundings are their own elements}
+  - {op: ignore, in: hierarchy, at: /@xmi, reason: 'xmi:id and type (the sidecar keeps the id)'}
+  - {op: ignore, in: hierarchy, at: /@stereotypes, reason: the record kind}
+  - {op: ignore, in: hierarchy, at: /@tags/qname, reason: the MDG bookkeeping}
+  - {op: ignore, in: hierarchy, at: /@properties, reason: 'EA element properties (documentation is the description)'}
+  - {op: ignore, in: hierarchy, at: /visibility, reason: UML visibility}
+  - {op: ignore, in: hierarchy, at: /isAbstract, reason: UML classifier abstract flag}
 
   # db — table, view, schema, and column facts carried by XMI.
   - {op: rename, in: column, at: /@primitive, to: {kind: column, path: [type, type]}}

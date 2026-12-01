@@ -31,7 +31,9 @@ import org.tatrman.ttr.metadata.source.BuiltinStockSource
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
 import org.tatrman.ttr.parser.conformance.ConformanceDump
+import org.tatrman.ttr.parser.model.CubeletDef
 import org.tatrman.ttr.parser.model.DimensionDef
+import org.tatrman.ttr.parser.model.HierarchyDef
 import org.tatrman.ttr.profile.ProfileException
 import org.tatrman.ttr.semantics.MdReferenceRole
 import org.tatrman.ttr.semantics.ResolutionContext
@@ -220,6 +222,66 @@ class XmiReaderSpec :
             root.resolve("model/world").createDirectories()
             Files.copy(world.resolve("world/world.ttrm"), root.resolve("model/world/world.ttrm"))
             String(exportXmi(root.resolve("model")), Charsets.UTF_8) shouldBe String(exported, Charsets.UTF_8)
+        }
+
+        test("cubelet grain and hierarchy levels retain their order without inventing their absent references") {
+            val root = workspace()
+            val world = root.resolve("world").createDirectories()
+            val authored = world.resolve("yard").createDirectories().resolve("md.ttrm")
+            val md =
+                """
+                package yard
+                model md
+
+                def domain Key { type: int }
+                def dimension Clock {
+                  key: day
+                  attributes: [def attribute day { domain: Key }, def attribute month { domain: Key }]
+                }
+                def dimension OtherClock {
+                  key: day
+                  attributes: [def attribute day { domain: Key }, def attribute month { domain: Key }]
+                }
+                def map day_to_month { from: Key, to: Key }
+                def hierarchy CalendarRollup { dimension: md.Clock, levels: [day, month via md.day_to_month] }
+                def measure units { domain: Key, aggregation: sum }
+                def cubelet dispatches { grain: [md.OtherClock.month, md.Clock.day], measures: [units] }
+                """.trimIndent()
+            authored.writeText(md)
+            val xmi = String(exportXmi(world), Charsets.UTF_8)
+            xmi shouldContain """grain="md.OtherClock.month;md.Clock.day""""
+            xmi shouldContain """levels="day;month""""
+            authored.writeText(
+                md
+                    .replace("dimension: md.Clock,", "dimension: md.OtherClock,")
+                    .replace("month via md.day_to_month", "month")
+                    .replace("measures: [units]", "measures: []"),
+            )
+            String(exportXmi(world), Charsets.UTF_8) shouldBe xmi
+
+            root.resolve("sources/analytics.xmi").writeText(xmi)
+            val generated = run(root, "analytics.xmi", "ttr-mdg/1", null)
+            run(root, "analytics.xmi", "ttr-mdg/1", null).outputs() shouldBe generated.outputs()
+            write(root, "model", generated)
+            val definitions = loadStrict(root.resolve("model")).files.flatMap { it.definitions }
+            val cubelet = definitions.filterIsInstance<CubeletDef>().single()
+            cubelet.grain.map { it.path } shouldBe listOf("md.OtherClock.month", "md.Clock.day")
+            cubelet.measures shouldBe emptyList()
+            val hierarchy = definitions.filterIsInstance<HierarchyDef>().single()
+            hierarchy.levels.map { it.attribute } shouldBe listOf("day", "month")
+            hierarchy.levels.mapNotNull { it.via } shouldBe emptyList()
+            hierarchy.dimensionRef shouldBe null
+
+            val sidecar = Json.parseToJsonElement(generated.sidecars.getValue("yard.sources.json")).jsonObject
+            val entries = sidecar.getValue("entries").jsonArray.map { it.jsonObject }
+            for ((kind, name) in listOf("cubelet" to "dispatches", "hierarchy" to "CalendarRollup")) {
+                val entry = entries.single { it.getValue("kind").jsonPrimitive.content == kind }
+                val id = entry.getValue("sourceName").jsonPrimitive.content
+                xmi shouldContain """xmi:id="$id" name="$name""""
+                entry.getValue("foreignId").jsonPrimitive.content shouldBe
+                    Uuid5.of(XmiFrontEnd.NAMESPACE, id).toString()
+                entry.getValue("qname").jsonPrimitive.content shouldBe "yard.md.$kind.$name"
+            }
         }
 
         test("an ER attribute with a physical binding round-trips the carried ER facts") {
