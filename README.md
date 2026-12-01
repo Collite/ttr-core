@@ -14,7 +14,7 @@ The grammar lives in `packages/grammar/src/TTR.g4`. Sample projects are under `s
 ## Part of the Tatrman ecosystem
 
 > The **Tatrman Platform** is the Tatrman Server, Kantheon and the Tatrman Studio. The language, the contracts and an
-> engine that answers through the LLM are open source under Apache-2.0 (`ttr-core`, `ttr-server`, `ttr-demo`). The
+> engine that answers through the LLM are open source under Apache-2.0 (`ttr-core`, `ttr-server`). The
 > commercial modules of the Server, the Kantheon personas and the Studio are closed source; the Golem, Iris, Kleio and
 > Studio Free are free to run.
 
