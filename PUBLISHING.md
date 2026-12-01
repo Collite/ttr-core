@@ -11,8 +11,8 @@ group to **two lanes** (SV-P1 S4, 2026-07-12; lane-gating polarity flipped
   `-RELEASE` reaches here** — see [§ Release lanes](#release-lanes--internal-vs-release-2026-07-16).
 - **GitHub Packages** (`https://maven.pkg.github.com/Collite/ttr-core`) — the
   **internal lane**. **Every tag** lands here, `-RELEASE`-marked or not, which is
-  why it is what every internal consumer reads: `tatrman-server`, `kantheon`,
-  `tatrman-platform` and `ai-platform` all resolve `org.tatrman:*` from here and
+  why it is what every internal consumer reads: `ttr-server`, `kantheon`,
+  `ttr-platform`, `ttr-studio`, and `ai-platform` all resolve `org.tatrman:*` from here and
   **exclude the group from Central** (2026-09-24 — see
   [§ Consumer setup](#consumer-setup-ai-platform-and-other-repos)). It needs auth
   even for public reads (Gotcha 1), which is exactly why it can't be the *public*
@@ -444,9 +444,9 @@ dependencyResolutionManagement {
 Then add a `gradle/libs.versions.toml` entry + `implementation(...)` line, e.g.
 `implementation("org.tatrman:ttr-parser:0.13.5")`.
 
-Live examples, all on this shape: `tatrman-server`, `kantheon`,
-`tatrman-platform`, `ai-platform`. The one deliberate exception is
-tatrman-server's `scripts/verify-public-resolution`, whose only repository is
+Live examples, all on this shape: `ttr-server`, `kantheon`,
+`ttr-platform`, `ttr-studio`, and `ai-platform`. The one deliberate exception is
+`ttr-server`'s `scripts/verify-public-resolution`, whose only repository is
 `mavenCentral()` — its entire job is to prove the public lane really is
 anonymously resolvable.
 
@@ -477,7 +477,7 @@ beyond `read:packages`; it does not buy you no token.
 `@tatrman/grammar` is on **public npmjs** (FO ⚑1), so a public consumer needs no
 `.npmrc` and no token — a plain `npm i @tatrman/grammar` resolves it. (Commercial
 `@tatrman/*` packages served from the managed private registry DO need an
-`.npmrc` + token — see `tatrman-platform/PUBLISHING.md` for that estate recipe.)
+`.npmrc` + token — see `ttr-studio/PUBLISHING.md` for that estate recipe.)
 
 Depend on the grammar and resolve the raw `.g4` from it:
 
