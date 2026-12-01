@@ -291,10 +291,10 @@ is the one list). The packages have compiler-free distribution entries; LSP bund
 compiler modules, inlines their declaration dependencies, and ships the browser worker
 (`@tatrman/lsp/browser.worker.js`) that browser hosts load as a module Worker.
 
-The Designer family's GUI packages moved to ttr-studio (D-33, Studio Free): the Studio (viewer,
-modeler, reports …) is a Collite product; its read-only tier Studio Free is free — see
-[TRADEMARKS.md](TRADEMARKS.md). The last eight-package `designer/v*` release cut here is
-`designer/v0.1.3`; that lane, `just publish designer` and `just publish viewer` are gone.
+The Designer family's GUI packages live in `ttr-studio`. The Studio (viewer, modeler, reports …)
+is a Collite product with a free read-only tier, Studio Free (see [TRADEMARKS.md](TRADEMARKS.md)).
+The last eight-package `designer/v*` release cut here was `designer/v0.1.3`. The recipes
+`just publish designer` and `just publish viewer` were removed with that lane.
 
 Use the usual recipe **after the version bump is merged**, from a clean checkout at the remote branch tip:
 
