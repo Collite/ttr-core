@@ -112,6 +112,12 @@ operations:
   - {op: rename, in: cubelet, at: /@properties/documentation, to: {kind: cubelet, property: description}}
   - {op: rename, in: hierarchy, at: /@properties/documentation, to: {kind: hierarchy, property: description}}
   - {op: ignore, in: hierarchy, at: /@tags/levels, reason: the reader projects the ordered MDG level names}
+  - {op: ignore, in: dimension, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: attribute, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: measure, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: domain, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: cubelet, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
+  - {op: ignore, in: hierarchy, at: /@tags/synonyms, reason: 'synonyms: the MDG writes "<locale>:<form>;…", which the lexicon rule cannot read'}
   - {op: rename, in: dimension, at: /@tags/key, to: {kind: dimension, property: key}}
   - {op: rename, in: dimension, at: /@properties/documentation, to: {kind: dimension, property: description}}
   - {op: rename, in: measure, at: /@tags/aggregation, to: {kind: measure, property: aggregation}}

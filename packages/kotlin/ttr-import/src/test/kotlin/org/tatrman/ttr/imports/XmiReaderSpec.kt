@@ -278,7 +278,8 @@ class XmiReaderSpec :
                 val entry = entries.single { it.getValue("kind").jsonPrimitive.content == kind }
                 val id = entry.getValue("sourceName").jsonPrimitive.content
                 xmi shouldContain """xmi:id="$id" name="$name""""
-                entry.getValue("foreignId").jsonPrimitive.content shouldBe Uuid5.of(XmiFrontEnd.NAMESPACE, id).toString()
+                entry.getValue("foreignId").jsonPrimitive.content shouldBe
+                    Uuid5.of(XmiFrontEnd.NAMESPACE, id).toString()
                 entry.getValue("qname").jsonPrimitive.content shouldBe "yard.md.$kind.$name"
             }
         }

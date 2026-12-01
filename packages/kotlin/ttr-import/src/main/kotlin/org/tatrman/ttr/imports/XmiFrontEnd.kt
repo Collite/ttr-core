@@ -692,7 +692,9 @@ object XmiFrontEnd : FrontEnd {
                         // The legacy MDG tag carries only the ordered attribute names.
                         sep()
                         key("@levelNames")
-                        out.append(levels.split(';').joinToString(", ", "[", "]") { JsonPrimitive(it.trim()).toString() })
+                        out.append(
+                            levels.split(';').joinToString(", ", "[", "]") { JsonPrimitive(it.trim()).toString() },
+                        )
                     }
                 }
                 properties[id]?.takeIf { it.isNotEmpty() }?.let {

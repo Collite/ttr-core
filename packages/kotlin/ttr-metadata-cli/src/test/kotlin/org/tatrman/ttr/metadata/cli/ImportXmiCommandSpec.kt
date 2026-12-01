@@ -431,4 +431,40 @@ class ImportXmiCommandSpec :
                 .getValue("model")
                 .jsonPrimitive.content shouldBe "cnc"
         }
+
+        test("the MDG import reports the location and encoding of an unsupported MD synonym") {
+            val root = workspace()
+            val xmi =
+                """
+                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+                  <uml:Model xmi:id="world" name="invented">
+                    <packagedElement xmi:type="uml:Package" xmi:id="yard" name="yard">
+                      <packagedElement xmi:type="uml:Class" xmi:id="D" name="Clock"/>
+                    </packagedElement>
+                  </uml:Model>
+                  <ttr-mdg:dimension base_Class="D" qname="md.dimension.Clock" synonyms="en:timepiece;fr:horloge"/>
+                </xmi:XMI>
+                """.trimIndent()
+            root.resolve("sources/synonym.xmi").writeText(xmi)
+            val result = import(root, "synonym.xmi", "ttr-mdg/1", "yard", "out", "--format", "json")
+            withClue(result.stderr) { result.exitCode shouldBe 0 }
+            val report = Json.parseToJsonElement(result.stdout).jsonObject
+            val skip =
+                report.getValue("ignored").jsonArray.map { it.jsonObject }.single {
+                    it.getValue("path").jsonPrimitive.content == "/elements/D/@tags/synonyms"
+                }
+            skip.getValue("file").jsonPrimitive.content shouldBe "synonym.xmi"
+            skip.getValue("line").jsonPrimitive.content shouldBe "5"
+            (
+                skip
+                    .getValue("column")
+                    .jsonPrimitive.content
+                    .toInt() > 0
+            ) shouldBe true
+            skip.getValue("reason").jsonPrimitive.content shouldBe
+                "synonyms: the MDG writes \"<locale>:<form>;…\", which the lexicon rule cannot read"
+            files(root.resolve("out")).keys shouldBe setOf("yard/md.ttrm", "yard.sources.json", "report.json")
+            lintStrict(root.resolve("out"))
+        }
     })
