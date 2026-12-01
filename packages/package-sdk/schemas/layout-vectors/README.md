@@ -5,7 +5,7 @@ tested against. In this repository the tests read these files directly, never a 
 `@tatrman/parser/layout` (the TTR form), the JSON Schema (every `layout.yaml` validates against
 `layout.schema.json`), and on the JVM `TtrgLayoutWriter` / `TtrgGraphReader` / `TtrgLayoutReader` /
 `LayoutResolver`. The reference YAML writer and reader and the TypeScript resolution are the Studio's, in
-ttr-platform (Collite), which tests a pinned copy of this folder. A third party may copy it the same way
+ttr-studio (Collite), which tests a pinned copy of this folder. A third party may copy it the same way
 (pin the commit it was copied from) and assert the same equalities below. Change a file here only together
 with every implementation in this repository; a copy follows at its next pin.
 

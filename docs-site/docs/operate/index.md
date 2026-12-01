@@ -15,7 +15,7 @@ where policy lives, and how to answer "why did it say that?" six months later.
 - **Studio Free** — the read-only model viewer is a tier of the Studio, a Collite
   product: free of charge, not open source (see the
   [trademark policy](https://github.com/Collite/ttr-core/blob/master/TRADEMARKS.md)).
-  Its deployment guide ships with the Studio: ttr-platform
+  Its deployment guide ships with the Studio: ttr-studio
   `docs/operate/studio-free.md`.
 - [**Policy in git**](policy-in-git.md) — the open validator store: writing,
   reviewing, and shipping policy the same way you ship the model.

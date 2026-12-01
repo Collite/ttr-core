@@ -53,7 +53,7 @@ skills later.
 
 ## Designer canvas
 
-- Moved: the Designer and its canvas packages left this repo for ttr-platform
+- Moved: the Designer and its canvas packages left this repo for ttr-studio
   (D-33, Studio Free). The three notes that were here described that code
   (workspace deps built before the Vite dev server, the one `SAMPLE_NAME`, a
   mocked render engine hiding render-time bugs); they stay in this file's git

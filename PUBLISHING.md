@@ -291,7 +291,7 @@ is the one list). The packages have compiler-free distribution entries; LSP bund
 compiler modules, inlines their declaration dependencies, and ships the browser worker
 (`@tatrman/lsp/browser.worker.js`) that browser hosts load as a module Worker.
 
-The Designer family's GUI packages moved to ttr-platform (D-33, Studio Free): the Studio (viewer,
+The Designer family's GUI packages moved to ttr-studio (D-33, Studio Free): the Studio (viewer,
 modeler, reports …) is a Collite product; its read-only tier Studio Free is free — see
 [TRADEMARKS.md](TRADEMARKS.md). The last eight-package `designer/v*` release cut here is
 `designer/v0.1.3`; that lane, `just publish designer` and `just publish viewer` are gone.
@@ -306,7 +306,7 @@ just publish lsp set 0.1.4
 The recipe checks that all four package versions equal the tag's, the remote tip, merged-master
 ancestry, and existing tags before asking for the tag push. The bare `lsp/v0.1.4` tag creates an
 **internal GitHub Release** with the four npm tarballs, `manifest.json`, and `SHA256SUMS` (the shape
-ttr-platform's vendor check reads). It needs no npm publishing token and does not publish to a public
+ttr-studio's vendor check reads). It needs no npm publishing token and does not publish to a public
 registry. Download the assets together, verify hashes, then install them in one command:
 
 ```sh
