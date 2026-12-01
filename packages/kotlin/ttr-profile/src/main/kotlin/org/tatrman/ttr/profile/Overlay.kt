@@ -238,7 +238,7 @@ internal object OverlayApplier {
         val primary =
             defining
                 .takeIf { it.size > 1 }
-                ?.filter { ProfileVocabulary.model(it.kind) != "binding" }
+                ?.filter { ProfileVocabulary.model(it.record!!) != "binding" }
                 ?.ifEmpty { null } ?: defining
         return when (primary.size) {
             1 -> primary.single()

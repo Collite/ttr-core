@@ -10,8 +10,8 @@
 # The inverse of the XM-P1 writer for what that writer carries. Records: every element the `xmi` front-end lists under
 # /elements — a «concept» by its `cnKind` tag (`def kind|role|phase|quality|event|relation_type`), every other element by
 # its stereotype («entity», «relation», «dimension», «metric» → measure, «domain»); attributes nest under their entity or
-# dimension. Names are the UML names; references are the UML ones (a generalization's `general`, an association's ends,
-# a property's `type`), so the generated package resolves on its own names. A property's `type` is read in both XMI
+# dimension. Names are the UML names. An event participant targeting a CN role uses the target package when it
+# differs from the event package. A property's `type` is read in both XMI
 # forms, the attribute `type="X"` and EA's child `<type xmi:idref="X"/>` (✅R372-A); a generalization's `general` only in
 # the attribute form, which is the one EA and the XM-P1 writer write (the child form needs an engine operand: S5.3
 # Found (g)). Logical association ends come from EA's connector. Two table ends (EA or UML owned ends when EA

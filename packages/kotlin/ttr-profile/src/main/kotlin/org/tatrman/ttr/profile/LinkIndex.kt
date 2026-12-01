@@ -33,7 +33,7 @@ internal object Qnames {
     ): String {
         val chain = generateSequence(record) { it.parent }.toList().asReversed()
         val top = chain.first()
-        val model = ProfileVocabulary.model(top.kind)
+        val model = ProfileVocabulary.model(top)
         // db references name the schema (canonical documents emit none, so the grammar's default `dbo`).
         val namespace = if (model == "db") "dbo" else top.kind
         return (listOfNotNull(pkg.ifEmpty { null }, model, namespace) + chain.map { it.id }).joinToString(".")

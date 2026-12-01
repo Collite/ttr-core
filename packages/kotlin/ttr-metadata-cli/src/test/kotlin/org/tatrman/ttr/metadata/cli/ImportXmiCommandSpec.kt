@@ -326,4 +326,109 @@ class ImportXmiCommandSpec :
             refused.stderr shouldContain "ys/unknown-key"
             refused.stderr shouldContain "/surprise"
         }
+
+        test("MDG participants resolve the role identified by the connector rather than a local namesake") {
+            val root = workspace()
+            val source = root.resolve("sources/role.xmi")
+            source.writeText(
+                """
+                <xmi:XMI xmlns:xmi="http://schema.omg.org/spec/XMI/2.1" xmlns:uml="http://schema.omg.org/spec/UML/2.1"
+                         xmlns:ttr-mdg="http://tatrman.org/ns/ttr-mdg/1" xmi:version="2.1">
+                  <uml:Model xmi:id="world" name="invented">
+                    <packagedElement xmi:type="uml:Package" xmi:id="yard" name="yard">
+                      <packagedElement xmi:type="uml:Class" xmi:id="E" name="Dispatch"/>
+                      <packagedElement xmi:type="uml:Class" xmi:id="K" name="Operator"/>
+                      <packagedElement xmi:type="uml:Association" xmi:id="A" name="handler">
+                        <ownedEnd xmi:id="S" type="E"/>
+                        <ownedEnd xmi:id="T" type="R"/>
+                      </packagedElement>
+                    </packagedElement>
+                    <packagedElement xmi:type="uml:Package" xmi:id="staff" name="cn.staff">
+                      <packagedElement xmi:type="uml:Class" xmi:id="R" name="Operator"/>
+                      <packagedElement xmi:type="uml:Class" xmi:id="B" name="Person"/>
+                    </packagedElement>
+                  </uml:Model>
+                  <ttr-mdg:concept base_Class="E" cnKind="event"/>
+                  <ttr-mdg:concept base_Class="K" cnKind="kind" abstract="true"/>
+                  <ttr-mdg:concept base_Class="R" cnKind="role"/>
+                  <ttr-mdg:concept base_Class="B" cnKind="kind" abstract="true"/>
+                  <ttr-mdg:involves base_Association="A" label="handler"/>
+                  <xmi:Extension>
+                    <connectors><connector xmi:idref="A"><source xmi:idref="E"/><target xmi:idref="R"/></connector></connectors>
+                  </xmi:Extension>
+                </xmi:XMI>
+                """.trimIndent(),
+            )
+
+            fun importRole(
+                output: Path,
+                vararg extra: String,
+            ) {
+                val result =
+                    runMetadataCommand(
+                        listOf("import-xmi", "--from", "$source", "--profile", "ttr-mdg/1", "--out", "$output") + extra,
+                    )
+                withClue(result.stderr) { result.exitCode shouldBe 0 }
+            }
+
+            val raw = root.resolve("raw")
+            importRole(raw)
+            val role = raw.resolve("cn/staff/cn.ttrm").readText()
+            role shouldContain "def role Operator"
+            role shouldNotContain "event:"
+            role shouldNotContain "of:"
+            raw.resolve("cn/staff/cnc.ttrm").exists() shouldBe false
+            val lint = runMetadataCommand(listOf("lint", "--strict", "--root", "$raw"))
+            lint.exitCode shouldBe 1
+            lint.stdout shouldContain "cn/role-no-event"
+
+            val sidecar = Json.parseToJsonElement(raw.resolve("cn.staff.sources.json").readText()).jsonObject
+            val record =
+                sidecar
+                    .getValue("entries")
+                    .jsonArray
+                    .map { it.jsonObject }
+                    .single { it.getValue("sourceName").jsonPrimitive.content == "R" }
+            record.getValue("qname").jsonPrimitive.content shouldBe "cn.staff.cn.role.Operator"
+            record.getValue("kind").jsonPrimitive.content shouldBe "role"
+            record.getValue("foreignId").jsonPrimitive.content shouldBe "0c35fb42-5dd4-5cc4-9377-4a2be8a7c10e"
+
+            val overlay = root.resolve("overlay.yaml")
+            overlay.writeText("R: {of: Person, event: cn.yard.Dispatch}\n")
+            root.resolve("modeler.toml").writeText("")
+            val model = root.resolve("model")
+            importRole(model, "--overlay", "$overlay")
+            model.resolve("cn/staff/cnc.ttrm").writeText("package cn.staff\nmodel cnc\ndef role Operator {}\n")
+            lintStrict(root)
+
+            val dump = root.resolve("graph")
+            val export = runMetadataCommand(listOf("export", "--format", "graph.json", "--out", "$dump", "$root"))
+            withClue(export.stderr) { export.exitCode shouldBe 0 }
+            val graph = Json.parseToJsonElement(dump.resolve("graph.json").readText()).jsonObject
+            val edge =
+                graph.getValue("edges").jsonArray.map { it.jsonObject }.single {
+                    it.getValue("kind").jsonPrimitive.content == "involves"
+                }
+            edge.getValue("from").jsonPrimitive.content shouldBe "cn.event.Dispatch"
+            edge.getValue("label").jsonPrimitive.content shouldBe "handler"
+            edge.getValue("to").jsonPrimitive.content shouldBe "cn.role.Operator"
+            val nodes = graph.getValue("nodes").jsonArray.map { it.jsonObject }
+            nodes
+                .single { it.getValue("id") == edge.getValue("to") }
+                .getValue("pkg")
+                .jsonPrimitive.content shouldBe
+                "cn.staff"
+            val defsOutput = root.resolve("defs")
+            val definitions =
+                runMetadataCommand(listOf("export", "--format", "defs.json", "--out", "$defsOutput", "$root"))
+            withClue(definitions.stderr) { definitions.exitCode shouldBe 0 }
+            val defs = Json.parseToJsonElement(defsOutput.resolve("defs.json").readText()).jsonObject
+            defs
+                .getValue("definitions")
+                .jsonObject
+                .getValue("cnc.role.Operator")
+                .jsonObject
+                .getValue("model")
+                .jsonPrimitive.content shouldBe "cnc"
+        }
     })
