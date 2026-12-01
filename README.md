@@ -5,13 +5,21 @@
 - **TTR-M** — the modeling language: a VS Code extension and a shared TypeScript LSP server. All consumers share one parser, one semantic engine, and one LSP.
 - **TTR-P** — the processing language (in design; see [`docs/features/ttr-p/`](docs/features/ttr-p/)): dataflow programs over TTR-M models, compiled to SQL/Polars and executed across engines. Fragment dialects TTR-SQL / TTR-pandas; NL surface TTR-B.
 
-The runtime side of TTR is consumed by `ai-platform`/`kantheon` (separate repos); this repo is editor/compiler tooling only.
+The Tatrman Server (`ttr-server`) and Kantheon use TTR at runtime. This repository provides the language and toolchain.
 
 > Forked 2026-07-03 from `Collite/modeler` (full history preserved); modeler is frozen/maintenance-only.
 
 The grammar lives in `packages/grammar/src/TTR.g4`. Sample projects are under `samples/`.
 
 ## Part of the Tatrman ecosystem
+
+> The **Tatrman Platform** is the Tatrman Server, Kantheon and the Tatrman Studio. The language, the contracts and an
+> engine that answers through the LLM are open source under Apache-2.0 (`ttr-core`, `ttr-server`, `ttr-demo`). The
+> commercial modules of the Server, the Kantheon personas and the Studio are closed source; the Golem, Iris, Kleio and
+> Studio Free are free to run.
+
+- The language family, the formats, the translator, the LSP and the editor extensions. Open, Apache-2.0.
+- The Studio and the graphical Designer are in `ttr-studio`; Studio Free is free.
 
 Tatrman is built on one conviction: **use the LLM for what it is good at —
 understanding intent — and make everything between intent and data
@@ -23,14 +31,12 @@ auditable by construction. Governance is applied to the *plan*, not to the answe
 This repository is the **language and toolchain** home of that ecosystem: the TTR
 grammar, the shared LSP, and the published parser/writer artifacts. The governed
 **read spine** that turns a question into an answer lives in the companion
-[`tatrman-server`](https://github.com/Collite/ttr-server) repo.
+[`ttr-server`](https://github.com/Collite/ttr-server) repo.
 
-**The Studio.** The Studio (viewer, modeler, reports …) is a Collite product in
-ttr-platform; its read-only tier Studio Free is free — see [TRADEMARKS.md](TRADEMARKS.md).
-The graphical Designer moved there in November 2026. Everything the Studio reads
-stays open here: the TTR formats and schemas, and the four packages it is built on
-(`@tatrman/lsp`, `@tatrman/parser`, `@tatrman/tokens`, `@tatrman/edit`, released
-together under `lsp/v*` — see [PUBLISHING.md](PUBLISHING.md)).
+**The Studio.** The viewer, modeler, and reports use this repository's open TTR formats and schemas.
+The four packages the Studio uses (`@tatrman/lsp`, `@tatrman/parser`, `@tatrman/tokens`, and `@tatrman/edit`)
+are released together under `lsp/v*` (see [PUBLISHING.md](PUBLISHING.md)). See
+[TRADEMARKS.md](TRADEMARKS.md) for Studio Free.
 
 **Status labels** used across the docs: **live** (running at a production pilot) ·
 **extracted** (implemented in the open lineage) · **planned** (designed, not
