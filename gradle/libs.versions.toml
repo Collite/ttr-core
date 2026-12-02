@@ -27,10 +27,9 @@ vanniktech-publish = "0.36.0"
 jgrapht = "1.5.2"
 jgit = "6.8.0.202311291450-r"
 commons-compress = "1.24.0"
-kotlinx-coroutines = "1.9.0"
-# ttr-designer-server (M3) — Ktor CIO host. Bumped 3.0.3 → 3.3.3 for the MCP SDK 0.12.0
-# (S7-A ttr-md-agent); see the divergence note in the header.
-ktor = "3.3.3"
+kotlinx-coroutines = "1.11.0"
+# Ktor CIO for the designer server, MD agent, TTR-P CLI and conformance harness.
+ktor = "3.6.2"
 # ttr-md-agent (S7-A) — MCP Kotlin SDK, streamable-HTTP server + client. The SDK does NOT
 # pull a Ktor engine transitively (declare ktor-server-cio ourselves).
 mcp = "0.12.0"
