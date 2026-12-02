@@ -6,6 +6,11 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — Kotlin/JVM dependencies (CR1)
+
+- Upgraded to Kotlin 2.4.21, kotlinx-serialization 1.13.0, coroutines 1.11.0, Ktor 3.6.2, and the Kotlin MCP SDK 0.16.0.
+  JVM consumers should rebuild when adopting the next artifact cut.
+
 ### Added — OpenMetadata snapshot capture (MW P5 S5.5)
 
 - `snapshot --from openmetadata` captures tables or glossary terms as deterministic JSON, applies profile ignores, and records the current batch so recapture can retire removed schemas. The bearer token comes from the environment.

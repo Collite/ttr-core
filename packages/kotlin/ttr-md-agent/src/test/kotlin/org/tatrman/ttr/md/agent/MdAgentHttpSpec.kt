@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttr.md.agent
 
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO as ClientCIO
 import io.ktor.client.plugins.sse.SSE
 import io.ktor.server.cio.CIO as ServerCIO
 import io.ktor.server.engine.embeddedServer
-import io.kotest.core.spec.style.FunSpec
-import io.kotest.matchers.collections.shouldNotBeEmpty
-import io.kotest.matchers.shouldBe
 import io.modelcontextprotocol.kotlin.sdk.client.Client
 import io.modelcontextprotocol.kotlin.sdk.client.mcpStreamableHttp
 import io.modelcontextprotocol.kotlin.sdk.types.TextContent
+import io.modelcontextprotocol.kotlin.sdk.types.ToolSchema
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import org.tatrman.ttr.md.resolve.Selector
 import org.tatrman.ttr.md.resolve.fixtures.InMemoryMemberSnapshot
 import org.tatrman.ttr.semantics.md.fixtures.MdFixtures
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * S7-A3(b) — the tools over a **real** MCP streamable-HTTP socket. Boots the agent on an ephemeral
@@ -23,7 +32,21 @@ import org.tatrman.ttr.semantics.md.fixtures.MdFixtures
  */
 class MdAgentHttpSpec :
     FunSpec({
-        val models = ModelProvider { name -> if (name == "md") MdFixtures.salesModel() else null }
+        val overlappingLoads = CountDownLatch(2)
+        val models =
+            ModelProvider { name ->
+                when (name) {
+                    "md" -> MdFixtures.salesModel()
+                    "overlap" -> {
+                        overlappingLoads.countDown()
+                        check(overlappingLoads.await(10, TimeUnit.SECONDS)) {
+                            "Both tool handlers must reach the provider"
+                        }
+                        MdFixtures.salesModel()
+                    }
+                    else -> null
+                }
+            }
         val members =
             MemberProvider { name, _ ->
                 if (name ==
@@ -36,7 +59,7 @@ class MdAgentHttpSpec :
             }
         val tools = MdAgentTools(models, members, defaultModel = "md")
 
-        val server = embeddedServer(ServerCIO, port = 0) { mdAgentModule(tools) }
+        val server = embeddedServer(ServerCIO, host = "127.0.0.1", port = 0) { mdAgentModule(tools) }
         val http = HttpClient(ClientCIO) { install(SSE) }
         lateinit var client: Client
 
@@ -77,6 +100,37 @@ class MdAgentHttpSpec :
             val dto = AgentJson.instance.decodeFromString(ResolveResult.serializer(), json)
             dto.status shouldBe "resolved"
             dto.path?.measure shouldBe "net"
+        }
+
+        test("registering an existing MD tool name fails") {
+            val agent = buildMdAgentServer(tools)
+            try {
+                val failure =
+                    shouldThrow<IllegalArgumentException> {
+                        agent.addTool(name = "md_resolve", description = "Duplicate tool", inputSchema = ToolSchema()) {
+                            error("The duplicate handler must not run")
+                        }
+                    }
+                failure.message.orEmpty() shouldContain "md_resolve"
+            } finally {
+                agent.close()
+            }
+        }
+
+        test("two calls overlap on one Streamable HTTP session and return their own results") {
+            withTimeout(20_000) {
+                listOf("2025", "2026")
+                    .map { year ->
+                        async {
+                            val json = call("md_resolve", mapOf("model" to "overlap", "raw" to "sales.year.$year.net"))
+                            val dto = AgentJson.instance.decodeFromString(ResolveResult.serializer(), json)
+                            dto.status shouldBe "resolved"
+                            val path = checkNotNull(dto.path)
+                            val coordinate = path.coordinates.single { it.attribute == "Time.year" }
+                            (coordinate.selector as Selector.Pinned).member.text shouldBe year
+                        }
+                    }.awaitAll()
+            }
         }
 
         test("md_list_members over the wire pages a published domain") {

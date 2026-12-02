@@ -6,6 +6,7 @@ import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tomlj.Toml
+import org.tomlj.TomlArray
 import org.tomlj.TomlTable
 import java.nio.file.Files
 import java.nio.file.Path
@@ -236,20 +237,19 @@ object TtrpManifestReader {
                 runCatching { RejectsInSql.valueOf(it) }.getOrNull()
             } as? RejectsInSql ?: RejectsInSql.PRODUCE
 
-        val defaultImports =
-            ttrp.getArray("default-imports")?.let { arr ->
-                (0 until arr.size()).mapNotNull { arr.getString(it) }
-            } ?: emptyList()
+        fun readStringArray(key: String): List<String> {
+            val array: TomlArray = ttrp.getArray(key) ?: return emptyList()
+            return (0 until array.size()).mapNotNull { array.getString(it) }
+        }
 
-        val extraModelRoots =
-            ttrp.getArray("extra-model-roots")?.let { arr ->
-                (0 until arr.size()).mapNotNull { arr.getString(it) }
-            } ?: emptyList()
+        val defaultImports = readStringArray("default-imports")
+        val extraModelRoots = readStringArray("extra-model-roots")
 
         // `md-asof`: an ISO-8601 instant string (e.g. `2026-07-08T00:00:00Z`). A malformed value is
         // CFG-001, not a silent default — the compile-time parameter must be unambiguous (D17).
+        val rawMdAsof: String? = ttrp.getString("md-asof")
         val mdAsof =
-            ttrp.getString("md-asof")?.let { raw ->
+            rawMdAsof?.let { raw ->
                 runCatching { Instant.parse(raw) }.getOrElse {
                     diags +=
                         TtrpDiagnostic(
