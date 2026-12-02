@@ -14,13 +14,13 @@
 [versions]
 # XM-P1 S1.3 — newest stable 5.x in Maven Central metadata, checked 2026-10-24 (6.x excluded).
 jena = "5.6.0"
-kotlin = "2.3.0"
+kotlin = "2.4.21"
 kotest = "6.1.2"
 mockk = "1.14.9"
 antlr-runtime = "4.13.2"
 slf4j = "2.0.17"
 ktlint = "14.0.1"
-kotlinx-ser = "1.11.0"
+kotlinx-ser = "1.13.0"
 # SV-P1 S4 — Maven Central publishing via the Central Portal (com.vanniktech.maven.publish).
 vanniktech-publish = "0.36.0"
 # ttr-metadata (M1) — mirror kantheon's pins for behavior parity.
