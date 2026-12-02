@@ -1,15 +1,8 @@
 # https://docs.gradle.org/current/userguide/version_catalogs.html#sec::toml-dependencies-format
 #
-# Versions are mirrored 1:1 from ai-platform's gradle/libs.versions.toml so the
-# published org.tatrman:* artifacts stay classpath-compatible with ai-platform's
-# existing com.tatrman:* stack. Only the subset the Kotlin parser/writer/semantics
-# modules actually need is carried here.
-#
-# DELIBERATE DIVERGENCE (S7-A, 2026-07-20): `ktor` (3.0.3 → 3.3.3) and `kotlinx-ser`
-# (1.10.0 → 1.11.0) were bumped repo-wide to adopt the MCP Kotlin SDK 0.12.0 for the
-# new (non-published) `ttr-md-agent` module. This intentionally breaks the 1:1
-# ai-platform mirror on those two pins; accepted because ai-platform is maintenance-only
-# since the 2026-06-12 fork (Bora, 2026-07-20). Re-mirror if ai-platform ever catches up.
+# This catalog began as a subset of ai-platform's Kotlin catalog. The MD agent
+# introduced independent Ktor and serialization versions (S7-A). Kotlin, serialization,
+# coroutines, Ktor, and the MCP SDK now move together in Core (CR1).
 
 [versions]
 # XM-P1 S1.3 — newest stable 5.x in Maven Central metadata, checked 2026-10-24 (6.x excluded).
@@ -32,7 +25,7 @@ kotlinx-coroutines = "1.11.0"
 ktor = "3.6.2"
 # ttr-md-agent (S7-A) — MCP Kotlin SDK, streamable-HTTP server + client. The SDK does NOT
 # pull a Ktor engine transitively (declare ktor-server-cio ourselves).
-mcp = "0.12.0"
+mcp = "0.16.0"
 # ttrp-frontend (Stage 1.3) — `[ttrp]` manifest reader (TOML 1.0, pure JVM).
 tomlj = "1.1.1"
 # ttrp-cli (Stage 3.3) — the `ttrp` command (clikt 5.x).
