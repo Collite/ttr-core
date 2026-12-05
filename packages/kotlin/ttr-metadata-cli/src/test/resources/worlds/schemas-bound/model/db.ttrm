@@ -1,0 +1,2 @@
+model db schema dbo
+def table Studium { columns: [ def column id { type: int, isKey: true } ] }
