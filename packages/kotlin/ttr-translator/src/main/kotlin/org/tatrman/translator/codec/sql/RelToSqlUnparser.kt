@@ -9,6 +9,8 @@ import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.dialect.MssqlSqlDialect
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.util.SqlShuttle
+import org.tatrman.plan.v1.QualifiedName
+import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translator.dialects.Dialects
 
 /**
@@ -56,6 +58,24 @@ object RelToSqlUnparser {
     fun unparseWithParams(
         rel: RelNode,
         dialect: SqlDialect,
+    ): UnparsedSql = render(rel, dialect) { null }
+
+    /**
+     * SB-C5 — [unparseWithParams] with each table's physical schema: [physicalSchemaOf] answers, for a
+     * `db` table's qname (`schema_code`, `namespace`, `name`; no package), the SQL schema it lives in, or
+     * `null` when its namespace is unbound; a blank answer is unbound too. The orchestrator reads it from its
+     * model ([org.tatrman.translator.framework.ModelTable.physicalSchema]). The parameter order is unaffected.
+     */
+    fun unparseWithParams(
+        rel: RelNode,
+        dialectCode: SqlDialectProto,
+        physicalSchemaOf: (QualifiedName) -> String?,
+    ): UnparsedSql = render(rel, Dialects.byCode(dialectCode), physicalSchemaOf)
+
+    private fun render(
+        rel: RelNode,
+        dialect: SqlDialect,
+        physicalSchemaOf: (QualifiedName) -> String?,
     ): UnparsedSql {
         // An empty Values (a relation Calcite proved empty) keeps its column types; see the converter.
         val converter = TypedEmptyValuesRelToSqlConverter(dialect)
@@ -64,10 +84,12 @@ object RelToSqlUnparser {
         // wraps around VARCHAR operands (COALESCE's CASE, implicit coercion); see VarcharCastElision.
         val prepared = if (dialect is MssqlSqlDialect) VarcharCastElision.apply(restored) else restored
         val sqlNode = converter.visitRoot(prepared).asStatement()
-        // Postgres/DuckDB resolve unqualified names via search_path, so the v1 model's logical
-        // namespace (the `dbo` default token) must NOT be emitted as a physical schema — the
-        // physical schema is the connection's default (e.g. `public`). MSSQL keeps `<namespace>`.
-        val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect)
+        // Postgres/DuckDB resolve unqualified names via search_path, so the model's namespace handle
+        // (the `dbo` default token) is NOT emitted — the schema is the connection's default (e.g.
+        // `public`), bound or not. SQL Server and MySQL/MariaDB keep a namespace: a table whose model binds
+        // a physical schema is written in it (SB-C5, `[Sales].[ITEM]`), an unbound one keeps the handle
+        // (`[dbo].[ITEM]`).
+        val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect, physicalSchemaOf)
         val stripped = sqlNode.accept(stripper) ?: sqlNode
         val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }
         return UnparsedSql(sqlString.sql, sqlString.dynamicParameters?.toList() ?: emptyList())
@@ -94,18 +116,40 @@ object RelToSqlUnparser {
      * connection's `search_path` (its default schema, e.g. `public`). MSSQL keeps `[dbo].[store_sales]`.
      * Only identifiers led by the virtual `db` code are touched, so alias-qualified column refs
      * (`d.d_year`) are never affected.
+     *
+     * SB-C5 — for a dialect that keeps the namespace, a table identifier `db.<ns>.<table>` for which
+     * [physicalSchemaOf] answers a schema is written `<physicalSchema>.<table>` (`[db].[dbo].[item]` →
+     * `[Sales].[item]`); an unbound table keeps `<ns>.<table>`. Search-path dialects
+     * drop the namespace either way.
      */
     private class VirtualSchemaPrefixStripper(
         private val dropNamespace: Boolean,
+        private val physicalSchemaOf: (QualifiedName) -> String?,
     ) : SqlShuttle() {
-        override fun visit(id: SqlIdentifier): SqlNode =
-            if (id.names.size > 1 && id.names[0] == "db") {
-                // Drop just the `db` code (MSSQL), or `db` + namespace down to the bare table name
-                // (search-path dialects). getComponent(from, to) is [from, to).
-                val from = if (dropNamespace) id.names.size - 1 else 1
-                id.getComponent(from, id.names.size)
-            } else {
-                id
-            }
+        override fun visit(id: SqlIdentifier): SqlNode {
+            if (id.names.size <= 1 || id.names[0] != "db") return id
+            // Drop just the `db` code (MSSQL), or `db` + namespace down to the bare table name
+            // (search-path dialects). getComponent(from, to) is [from, to).
+            val from = if (dropNamespace) id.names.size - 1 else 1
+            val kept = id.getComponent(from, id.names.size)
+            // SB-C5 — a `db.<ns>.<table>` whose table is bound names its physical schema in place of the handle.
+            if (dropNamespace || id.names.size != 3) return kept
+            // `null` or blank is unbound (a proto3 `db_schema` is `""` when unset); a value is written verbatim.
+            val physical =
+                physicalSchemaOf(dbTable(namespace = id.names[1], name = id.names[2]))?.takeIf { it.isNotBlank() }
+                    ?: return kept
+            return kept.setName(0, physical)
+        }
+
+        private fun dbTable(
+            namespace: String,
+            name: String,
+        ): QualifiedName =
+            QualifiedName
+                .newBuilder()
+                .setSchemaCode(SchemaCode.DB)
+                .setNamespace(namespace)
+                .setName(name)
+                .build()
     }
 }

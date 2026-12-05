@@ -11,6 +11,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - Upgraded to Kotlin 2.4.21, kotlinx-serialization 1.13.0, coroutines 1.11.0, Ktor 3.6.2, and the Kotlin MCP SDK 0.16.0.
   JVM consumers should rebuild when adopting the next artifact cut.
 
+### Added — ttr-translator 0.14.5: a table's physical schema in the SQL (SB S1.2)
+
+- `ModelTable.physicalSchema: String? = null` is the SQL schema a db table really lives in (its source's
+  `modeler.toml` `[schemas.<handle>] db-schema`); `null` or blank is unbound. For the dialects that keep the
+  namespace, SQL Server and MySQL/MariaDB, a bound table is written `[<physicalSchema>].[<table>]` and an unbound one
+  `[<handle>].[<table>]` as before; Postgres and DuckDB drop the namespace, bound or not. The orchestrator reads the
+  binding from its model through the new overload `RelToSqlUnparser.unparseWithParams(rel, dialectCode,
+  physicalSchemaOf)`; every existing `unparse` / `unparseWithParams` signature keeps today's output.
+- **Binary-incompatible with code compiled against ≤ 0.14.4:** `ModelTable`'s constructors and `copy` changed. The
+  grammar-bundle modules that build a `ModelTable` (`ttrp-emit`, `ttr-concept`, `ttr-report-cli`, `ttrp-cli`) work
+  with 0.14.5 only from the first grammar tag cut after this one (planned: 0.22.19). Move the translator pin only
+  together with that grammar, in one pin move. This is a patch by ruling ✅R559-A (2026-12-05), an exception to
+  PUBLISHING.md's "no public API surface change", because every consumer moves in lockstep.
+
 ### Added — OpenMetadata snapshot capture (MW P5 S5.5)
 
 - `snapshot --from openmetadata` captures tables or glossary terms as deterministic JSON, applies profile ignores, and records the current batch so recapture can retire removed schemas. The bearer token comes from the environment.

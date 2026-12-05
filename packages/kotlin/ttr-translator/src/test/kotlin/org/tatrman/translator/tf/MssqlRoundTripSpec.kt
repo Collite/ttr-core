@@ -33,6 +33,10 @@ import java.io.File
  *   passes — so a fix that lands early is noticed and the status is flipped in the same commit.
  * * `"status": "out-of-scope"` — a failure by design (C13), asserted like `green`.
  *
+ * The `SB` group (SB S1.2) runs against [FixtureModel.sbHandle] — the same model plus a table bound to a
+ * physical schema — so its expected SQL names that schema; every other probe runs against
+ * [FixtureModel.tfHandle].
+ *
  * `tf/legacy-cases.json` — the 101 legacy-pattern templates (against `tf/legacy-model.json`): one per
  * template of the original legacy corpus, rewritten over the Hartland demo database (TPC-DS) so that
  * each exercises the same SQL constructs, with `parse`/`unparse` = `ok|fail` only, same statuses, plus
@@ -50,6 +54,10 @@ class MssqlRoundTripSpec :
         val legacyCases = TfCases.legacy(legacy.get("cases"))
 
         val probeTranslator = Translator(FixtureModel.tfHandle())
+        val sbTranslator = Translator(FixtureModel.sbHandle())
+
+        fun probeRoundTrip(case: ProbeCase): Outcome =
+            roundTrip(if (case.group == "SB") sbTranslator else probeTranslator, case.sql, case.params)
         val legacyTranslator = Translator(InMemoryModelHandle.fromJson(resource("tf/legacy-model.json")))
 
         // TC S1.1 — VZ-42's real table shape plus identifier/literal escapes and the ER lane.
@@ -69,7 +77,7 @@ class MssqlRoundTripSpec :
         }
 
         for (case in probeCases) {
-            registerStatus(case.id, case.status, { roundTrip(probeTranslator, case.sql, case.params) }) {
+            registerStatus(case.id, case.status, { probeRoundTrip(case) }) {
                 case.expect.check(it)
             }
         }
@@ -97,7 +105,7 @@ class MssqlRoundTripSpec :
                     id: String,
                     o: Outcome,
                 ) = out.set<JsonNode>(id, o.toJson(mapper))
-                probeCases.forEach { record(it.id, roundTrip(probeTranslator, it.sql, it.params)) }
+                probeCases.forEach { record(it.id, probeRoundTrip(it)) }
                 legacyCases.forEach { record(it.id, roundTrip(legacyTranslator, it.sql, it.params)) }
                 bracketCases.forEach { record(it.id, bracketRoundTrip(it)) }
                 mapper.enable(SerializationFeature.INDENT_OUTPUT).writeValue(File(path), out)
