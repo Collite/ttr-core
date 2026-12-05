@@ -10,6 +10,7 @@ import org.apache.calcite.sql.dialect.MssqlSqlDialect
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.util.SqlShuttle
 import org.tatrman.plan.v1.QualifiedName
+import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translator.dialects.Dialects
 
 /**
@@ -113,19 +114,37 @@ object RelToSqlUnparser {
      * connection's `search_path` (its default schema, e.g. `public`). MSSQL keeps `[dbo].[store_sales]`.
      * Only identifiers led by the virtual `db` code are touched, so alias-qualified column refs
      * (`d.d_year`) are never affected.
+     *
+     * SB-C5 — for a dialect that keeps the namespace, a table identifier `db.<ns>.<table>` for which
+     * [physicalSchemaOf] answers a schema is written `<physicalSchema>.<table>` (`[db].[dbo].[Studium]` →
+     * `[Virtualni_Univerzita].[Studium]`); an unbound table keeps `<ns>.<table>`. Search-path dialects
+     * drop the namespace either way.
      */
     private class VirtualSchemaPrefixStripper(
         private val dropNamespace: Boolean,
         private val physicalSchemaOf: (QualifiedName) -> String?,
     ) : SqlShuttle() {
-        override fun visit(id: SqlIdentifier): SqlNode =
-            if (id.names.size > 1 && id.names[0] == "db") {
-                // Drop just the `db` code (MSSQL), or `db` + namespace down to the bare table name
-                // (search-path dialects). getComponent(from, to) is [from, to).
-                val from = if (dropNamespace) id.names.size - 1 else 1
-                id.getComponent(from, id.names.size)
-            } else {
-                id
-            }
+        override fun visit(id: SqlIdentifier): SqlNode {
+            if (id.names.size <= 1 || id.names[0] != "db") return id
+            // Drop just the `db` code (MSSQL), or `db` + namespace down to the bare table name
+            // (search-path dialects). getComponent(from, to) is [from, to).
+            val from = if (dropNamespace) id.names.size - 1 else 1
+            val kept = id.getComponent(from, id.names.size)
+            // SB-C5 — a `db.<ns>.<table>` whose table is bound names its physical schema in place of the handle.
+            if (dropNamespace || id.names.size != 3) return kept
+            val physical = physicalSchemaOf(dbTable(namespace = id.names[1], name = id.names[2])) ?: return kept
+            return kept.setName(0, physical)
+        }
+
+        private fun dbTable(
+            namespace: String,
+            name: String,
+        ): QualifiedName =
+            QualifiedName
+                .newBuilder()
+                .setSchemaCode(SchemaCode.DB)
+                .setNamespace(namespace)
+                .setName(name)
+                .build()
     }
 }
