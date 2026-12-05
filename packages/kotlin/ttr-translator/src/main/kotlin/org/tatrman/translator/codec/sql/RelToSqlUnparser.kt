@@ -9,6 +9,7 @@ import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.dialect.MssqlSqlDialect
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.util.SqlShuttle
+import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.translator.dialects.Dialects
 
 /**
@@ -56,6 +57,24 @@ object RelToSqlUnparser {
     fun unparseWithParams(
         rel: RelNode,
         dialect: SqlDialect,
+    ): UnparsedSql = render(rel, dialect) { null }
+
+    /**
+     * SB-C5 — [unparseWithParams] with each table's physical schema: [physicalSchemaOf] answers, for a
+     * `db` table's qname (`schema_code`, `namespace`, `name`; no package), the SQL schema it lives in, or
+     * `null` when its namespace is unbound. The orchestrator reads it from its model
+     * ([org.tatrman.translator.framework.ModelTable.physicalSchema]). The parameter order is unaffected.
+     */
+    fun unparseWithParams(
+        rel: RelNode,
+        dialectCode: SqlDialectProto,
+        physicalSchemaOf: (QualifiedName) -> String?,
+    ): UnparsedSql = render(rel, Dialects.byCode(dialectCode), physicalSchemaOf)
+
+    private fun render(
+        rel: RelNode,
+        dialect: SqlDialect,
+        physicalSchemaOf: (QualifiedName) -> String?,
     ): UnparsedSql {
         // An empty Values (a relation Calcite proved empty) keeps its column types; see the converter.
         val converter = TypedEmptyValuesRelToSqlConverter(dialect)
@@ -67,7 +86,7 @@ object RelToSqlUnparser {
         // Postgres/DuckDB resolve unqualified names via search_path, so the v1 model's logical
         // namespace (the `dbo` default token) must NOT be emitted as a physical schema — the
         // physical schema is the connection's default (e.g. `public`). MSSQL keeps `<namespace>`.
-        val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect)
+        val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect, physicalSchemaOf)
         val stripped = sqlNode.accept(stripper) ?: sqlNode
         val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }
         return UnparsedSql(sqlString.sql, sqlString.dynamicParameters?.toList() ?: emptyList())
@@ -97,6 +116,7 @@ object RelToSqlUnparser {
      */
     private class VirtualSchemaPrefixStripper(
         private val dropNamespace: Boolean,
+        private val physicalSchemaOf: (QualifiedName) -> String?,
     ) : SqlShuttle() {
         override fun visit(id: SqlIdentifier): SqlNode =
             if (id.names.size > 1 && id.names[0] == "db") {
