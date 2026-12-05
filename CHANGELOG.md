@@ -18,8 +18,12 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   is written `[<physicalSchema>].[<table>]` and an unbound one `[<handle>].[<table>]` as before; Postgres and DuckDB
   drop the namespace, bound or not. The orchestrator reads the binding from its model through the new overload
   `RelToSqlUnparser.unparseWithParams(rel, dialectCode, physicalSchemaOf)`; every existing `unparse` /
-  `unparseWithParams` signature keeps today's output. JVM consumers rebuild: `ModelTable`'s constructor gained a
-  parameter.
+  `unparseWithParams` signature keeps today's output.
+- **Binary-incompatible with code compiled against ≤ 0.14.4:** `ModelTable`'s constructors and `copy` changed. The
+  grammar-bundle modules that build a `ModelTable` (`ttrp-emit`, `ttr-concept`, `ttr-report-cli`, `ttrp-cli`) work
+  with 0.14.5 only from the first grammar tag cut after this one (planned: 0.22.19). Move the translator pin only
+  together with that grammar, in one pin move. This is a patch by ruling ✅R559-A (2026-12-05), an exception to
+  PUBLISHING.md's "no public API surface change", because every consumer moves in lockstep.
 
 ### Added — OpenMetadata snapshot capture (MW P5 S5.5)
 
