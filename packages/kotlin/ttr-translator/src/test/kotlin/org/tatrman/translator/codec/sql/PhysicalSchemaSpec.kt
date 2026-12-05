@@ -45,7 +45,13 @@ class PhysicalSchemaSpec :
         )
 
         fun item(physicalSchema: String?) =
-            table("ITEM", physicalSchema, "ID" to SurfaceType.INT, "NAME" to SurfaceType.TEXT, "WAREHOUSE_ID" to SurfaceType.INT)
+            table(
+                "ITEM",
+                physicalSchema,
+                "ID" to SurfaceType.INT,
+                "NAME" to SurfaceType.TEXT,
+                "WAREHOUSE_ID" to SurfaceType.INT,
+            )
 
         fun warehouse(physicalSchema: String?) =
             table("WAREHOUSE", physicalSchema, "ID" to SurfaceType.INT, "NAME" to SurfaceType.TEXT)
