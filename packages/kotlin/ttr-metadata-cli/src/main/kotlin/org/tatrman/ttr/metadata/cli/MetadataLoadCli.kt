@@ -9,6 +9,7 @@ import org.tatrman.ttr.metadata.LoadReportIssue
 import org.tatrman.ttr.metadata.PackageLayout
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.PackagesManifest
+import org.tatrman.ttr.metadata.SchemaBindings
 import org.tatrman.ttr.metadata.source.BuiltinStockSource
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
@@ -50,7 +51,12 @@ object MetadataLoadCli {
         if (!Files.isRegularFile(project.resolve("modeler.toml"))) {
             return CliOutcome(3, "", "ttr-metadata: no modeler.toml under $project\n")
         }
-        val (packageLayout, manifestIssues) = PackagesManifest.read(project.resolve("modeler.toml"))
+        val manifest = project.resolve("modeler.toml")
+        val (packageLayout, layoutIssues) = PackagesManifest.read(manifest)
+        // SB S1.1 T4 — the checkout's own [schemas.<handle>] bindings go to its source (SB-C1, C3). Both readers share
+        // one parse, so malformed TOML is the same manifest-invalid from each and is reported once.
+        val (schemaBindings, bindingIssues) = SchemaBindings.read(manifest)
+        val manifestIssues = (layoutIssues + bindingIssues).distinct()
         val modelRoot = project.resolve("model")
         if (!Files.isDirectory(modelRoot)) {
             return render(project, version, noModelDir(modelRoot, manifestIssues), json, failed = true)
@@ -58,7 +64,12 @@ object MetadataLoadCli {
         // Always collect a report, including in permissive mode; --strict controls the exit status.
         val (result, report) =
             load(
-                FileBasedSource(CHECKOUT_SOURCE, 100, LocalFsStorage(CHECKOUT_SOURCE, modelRoot)),
+                FileBasedSource(
+                    CHECKOUT_SOURCE,
+                    100,
+                    LocalFsStorage(CHECKOUT_SOURCE, modelRoot),
+                    schemaBindings = schemaBindings,
+                ),
                 packageLayout,
                 manifestIssues,
             )

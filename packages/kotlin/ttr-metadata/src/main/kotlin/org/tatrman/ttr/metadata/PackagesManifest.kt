@@ -2,6 +2,7 @@
 package org.tatrman.ttr.metadata
 
 import org.tomlj.Toml
+import org.tomlj.TomlParseResult
 import java.nio.file.Path
 
 /**
@@ -12,32 +13,8 @@ import java.nio.file.Path
  */
 object PackagesManifest {
     fun read(manifest: Path): Pair<PackageLayout, List<LoadReportIssue>> {
-        val parsed =
-            runCatching { Toml.parse(manifest) }.getOrElse { error ->
-                return PackageLayout.Flexible to
-                    listOf(
-                        LoadReportIssue(
-                            manifest.toString(),
-                            -1,
-                            "manifest-invalid",
-                            LoadIssue.Severity.ERROR,
-                            "cannot read modeler.toml: ${error.message}",
-                        ),
-                    )
-            }
-        if (parsed.hasErrors()) {
-            val error = parsed.errors().first()
-            return PackageLayout.Flexible to
-                listOf(
-                    LoadReportIssue(
-                        manifest.toString(),
-                        error.position().line(),
-                        "manifest-invalid",
-                        LoadIssue.Severity.ERROR,
-                        error.toString(),
-                    ),
-                )
-        }
+        val (parsed, invalid) = parseManifest(manifest)
+        if (parsed == null) return PackageLayout.Flexible to invalid
         val layout = parsed.get("packages.layout") ?: return PackageLayout.Flexible to emptyList()
         val policy =
             when (layout) {
@@ -61,4 +38,39 @@ object PackagesManifest {
                 )
         }
     }
+}
+
+/**
+ * The one parse of a `modeler.toml` that its readers ([PackagesManifest], [SchemaBindings]) share, so a file both read
+ * reports its `manifest-invalid` error identically and the CLI, which reads both, reports it once (SB S1.1). The
+ * document, or null and its one error: an unreadable file without a line, malformed TOML on the parser's first line.
+ */
+internal fun parseManifest(manifest: Path): Pair<TomlParseResult?, List<LoadReportIssue>> {
+    val parsed =
+        runCatching { Toml.parse(manifest) }.getOrElse { error ->
+            return null to
+                listOf(
+                    LoadReportIssue(
+                        manifest.toString(),
+                        -1,
+                        "manifest-invalid",
+                        LoadIssue.Severity.ERROR,
+                        "cannot read modeler.toml: ${error.message}",
+                    ),
+                )
+        }
+    if (parsed.hasErrors()) {
+        val error = parsed.errors().first()
+        return null to
+            listOf(
+                LoadReportIssue(
+                    manifest.toString(),
+                    error.position().line(),
+                    "manifest-invalid",
+                    LoadIssue.Severity.ERROR,
+                    error.toString(),
+                ),
+            )
+    }
+    return parsed to emptyList()
 }
