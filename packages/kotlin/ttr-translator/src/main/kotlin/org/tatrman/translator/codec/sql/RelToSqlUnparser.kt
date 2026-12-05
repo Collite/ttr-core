@@ -86,8 +86,9 @@ object RelToSqlUnparser {
         val sqlNode = converter.visitRoot(prepared).asStatement()
         // Postgres/DuckDB resolve unqualified names via search_path, so the model's namespace handle
         // (the `dbo` default token) is NOT emitted — the schema is the connection's default (e.g.
-        // `public`), bound or not. MSSQL keeps a namespace: a table whose model binds a physical
-        // schema is written in it (SB-C5, `[Sales].[ITEM]`), an unbound one keeps the handle (`[dbo].[ITEM]`).
+        // `public`), bound or not. SQL Server and MySQL/MariaDB keep a namespace: a table whose model binds
+        // a physical schema is written in it (SB-C5, `[Sales].[ITEM]`), an unbound one keeps the handle
+        // (`[dbo].[ITEM]`).
         val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect, physicalSchemaOf)
         val stripped = sqlNode.accept(stripper) ?: sqlNode
         val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }

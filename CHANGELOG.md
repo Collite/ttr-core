@@ -14,11 +14,11 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 ### Added — ttr-translator 0.14.5: a table's physical schema in the SQL (SB S1.2)
 
 - `ModelTable.physicalSchema: String? = null` is the SQL schema a db table really lives in (its source's
-  `modeler.toml` `[schemas.<handle>] db-schema`); `null` or blank is unbound. For SQL Server, a dialect that keeps the namespace, a bound table
-  is written `[<physicalSchema>].[<table>]` and an unbound one `[<handle>].[<table>]` as before; Postgres and DuckDB
-  drop the namespace, bound or not. The orchestrator reads the binding from its model through the new overload
-  `RelToSqlUnparser.unparseWithParams(rel, dialectCode, physicalSchemaOf)`; every existing `unparse` /
-  `unparseWithParams` signature keeps today's output.
+  `modeler.toml` `[schemas.<handle>] db-schema`); `null` or blank is unbound. For the dialects that keep the
+  namespace, SQL Server and MySQL/MariaDB, a bound table is written `[<physicalSchema>].[<table>]` and an unbound one
+  `[<handle>].[<table>]` as before; Postgres and DuckDB drop the namespace, bound or not. The orchestrator reads the
+  binding from its model through the new overload `RelToSqlUnparser.unparseWithParams(rel, dialectCode,
+  physicalSchemaOf)`; every existing `unparse` / `unparseWithParams` signature keeps today's output.
 - **Binary-incompatible with code compiled against ≤ 0.14.4:** `ModelTable`'s constructors and `copy` changed. The
   grammar-bundle modules that build a `ModelTable` (`ttrp-emit`, `ttr-concept`, `ttr-report-cli`, `ttrp-cli`) work
   with 0.14.5 only from the first grammar tag cut after this one (planned: 0.22.19). Move the translator pin only

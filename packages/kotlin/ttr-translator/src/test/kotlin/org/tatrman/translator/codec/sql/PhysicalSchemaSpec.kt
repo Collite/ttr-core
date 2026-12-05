@@ -95,6 +95,13 @@ class PhysicalSchemaSpec :
             }
         }
 
+        "(3b) MySQL/MariaDB keeps the namespace: the physical schema when bound, the handle when not (review-559 F3)" {
+            unparse(listOf(item("Sales")), select, SqlDialect.MYSQL_MARIADB).output shouldBe
+                "SELECT `ID`, `NAME` FROM `Sales`.`ITEM` WHERE `ID` = 5"
+            unparse(listOf(item(null)), select, SqlDialect.MYSQL_MARIADB).output shouldBe
+                "SELECT `ID`, `NAME` FROM `dbo`.`ITEM` WHERE `ID` = 5"
+        }
+
         "(4) a join of two tables bound to two physical schemas writes each its own" {
             unparse(
                 listOf(item("Sales"), warehouse("Stock")),
