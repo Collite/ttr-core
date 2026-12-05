@@ -66,7 +66,11 @@ object SchemaBindings {
             if (wrong.isNotEmpty()) {
                 wrong.forEach { key ->
                     issues +=
-                        error(file, table.inputPositionOf(listOf(key))?.line(), "[schemas.$handle].$key is not a string")
+                        error(
+                            file,
+                            table.inputPositionOf(listOf(key))?.line(),
+                            "[schemas.$handle].$key is not a string",
+                        )
                 }
                 continue
             }

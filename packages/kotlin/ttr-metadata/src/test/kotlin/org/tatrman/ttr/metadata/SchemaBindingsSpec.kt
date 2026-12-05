@@ -142,7 +142,8 @@ class SchemaBindingsSpec :
             bindings.shouldBeEmpty()
             issues.shouldBeEmpty()
             // A missing manifest is no binding either, not an error.
-            SchemaBindings.read(root.resolve("absent/modeler.toml")) shouldBe (emptyMap<String, SchemaBinding>() to emptyList())
+            SchemaBindings.read(root.resolve("absent/modeler.toml")) shouldBe
+                (emptyMap<String, SchemaBinding>() to emptyList())
 
             val before = load(source("uni", root))
             val after = load(source("uni", root, bindings = bindings))

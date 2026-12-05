@@ -687,29 +687,29 @@ class FileBasedSource(
             mdHopAnalysis = cn.mdHopAnalysis,
             mdHopIssues =
                 unbound +
-                cn.mdIssues.map { d ->
-                    val parts = d.element.split('.')
-                    val at = parts.indexOfLast { it == "md" || it == "er" }
-                    val pkg = parts.take(at.coerceAtLeast(0)).joinToString(".")
-                    org.tatrman.ttr.metadata.LoadIssue(
-                        org.tatrman.ttr.metadata.LoadIssue.Category.BINDING_INCONSISTENCY,
-                        if (d.severity ==
-                            "warning"
-                        ) {
-                            org.tatrman.ttr.metadata.LoadIssue.Severity.WARNING
-                        } else {
-                            org.tatrman.ttr.metadata.LoadIssue.Severity.INFO
-                        },
-                        loadedFiles
-                            .firstOrNull { file ->
-                                file.schemaCode == parts.getOrNull(at) &&
-                                    ((file.declaredPackage ?: file.computedPackage) == pkg) &&
-                                    file.definitions.any { it.name == parts.getOrNull(at + 2) }
-                            }?.storageFile
-                            ?.path,
-                        "${d.slug}: ${d.element}: ${d.message}",
-                    )
-                },
+                    cn.mdIssues.map { d ->
+                        val parts = d.element.split('.')
+                        val at = parts.indexOfLast { it == "md" || it == "er" }
+                        val pkg = parts.take(at.coerceAtLeast(0)).joinToString(".")
+                        org.tatrman.ttr.metadata.LoadIssue(
+                            org.tatrman.ttr.metadata.LoadIssue.Category.BINDING_INCONSISTENCY,
+                            if (d.severity ==
+                                "warning"
+                            ) {
+                                org.tatrman.ttr.metadata.LoadIssue.Severity.WARNING
+                            } else {
+                                org.tatrman.ttr.metadata.LoadIssue.Severity.INFO
+                            },
+                            loadedFiles
+                                .firstOrNull { file ->
+                                    file.schemaCode == parts.getOrNull(at) &&
+                                        ((file.declaredPackage ?: file.computedPackage) == pkg) &&
+                                        file.definitions.any { it.name == parts.getOrNull(at + 2) }
+                                }?.storageFile
+                                ?.path,
+                            "${d.slug}: ${d.element}: ${d.message}",
+                        )
+                    },
         )
     }
 
