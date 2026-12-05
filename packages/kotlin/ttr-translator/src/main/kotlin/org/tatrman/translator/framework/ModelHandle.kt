@@ -124,8 +124,8 @@ data class ModelFunction(
  * A table or view in the model.
  *
  * [physicalSchema] (SB-C4) is the SQL schema the table really lives in, when its source binds the
- * qname's namespace handle (`modeler.toml` `[schemas.<handle>] db-schema`) — e.g. `Virtualni_Univerzita`
- * for a `db.dbo.Studium`. `null` (the default) is unbound: the SQL keeps today's spelling. Only the
+ * qname's namespace handle (`modeler.toml` `[schemas.<handle>] db-schema`) — e.g. `Sales` for a
+ * `db.dbo.item`. `null` (the default) is unbound: the SQL keeps today's spelling. Only the
  * dialects that keep a namespace write it (see [org.tatrman.translator.codec.sql.RelToSqlUnparser]).
  */
 data class ModelTable(

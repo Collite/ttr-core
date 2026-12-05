@@ -117,8 +117,8 @@ object RelToSqlUnparser {
      * (`d.d_year`) are never affected.
      *
      * SB-C5 — for a dialect that keeps the namespace, a table identifier `db.<ns>.<table>` for which
-     * [physicalSchemaOf] answers a schema is written `<physicalSchema>.<table>` (`[db].[dbo].[Studium]` →
-     * `[Virtualni_Univerzita].[Studium]`); an unbound table keeps `<ns>.<table>`. Search-path dialects
+     * [physicalSchemaOf] answers a schema is written `<physicalSchema>.<table>` (`[db].[dbo].[item]` →
+     * `[Sales].[item]`); an unbound table keeps `<ns>.<table>`. Search-path dialects
      * drop the namespace either way.
      */
     private class VirtualSchemaPrefixStripper(
