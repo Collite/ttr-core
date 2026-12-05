@@ -11,6 +11,16 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - Upgraded to Kotlin 2.4.21, kotlinx-serialization 1.13.0, coroutines 1.11.0, Ktor 3.6.2, and the Kotlin MCP SDK 0.16.0.
   JVM consumers should rebuild when adopting the next artifact cut.
 
+### Added — ttr-translator 0.14.5: a table's physical schema in the SQL (SB S1.2)
+
+- `ModelTable.physicalSchema: String? = null` is the SQL schema a db table really lives in (its source's
+  `modeler.toml` `[schemas.<handle>] db-schema`). For SQL Server, a dialect that keeps the namespace, a bound table
+  is written `[<physicalSchema>].[<table>]` and an unbound one `[<handle>].[<table>]` as before; Postgres and DuckDB
+  drop the namespace, bound or not. The orchestrator reads the binding from its model through the new overload
+  `RelToSqlUnparser.unparseWithParams(rel, dialectCode, physicalSchemaOf)`; every existing `unparse` /
+  `unparseWithParams` signature keeps today's output. JVM consumers rebuild: `ModelTable`'s constructor gained a
+  parameter.
+
 ### Added — OpenMetadata snapshot capture (MW P5 S5.5)
 
 - `snapshot --from openmetadata` captures tables or glossary terms as deterministic JSON, applies profile ignores, and records the current batch so recapture can retire removed schemas. The bearer token comes from the environment.

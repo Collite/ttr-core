@@ -84,9 +84,10 @@ object RelToSqlUnparser {
         // wraps around VARCHAR operands (COALESCE's CASE, implicit coercion); see VarcharCastElision.
         val prepared = if (dialect is MssqlSqlDialect) VarcharCastElision.apply(restored) else restored
         val sqlNode = converter.visitRoot(prepared).asStatement()
-        // Postgres/DuckDB resolve unqualified names via search_path, so the v1 model's logical
-        // namespace (the `dbo` default token) must NOT be emitted as a physical schema — the
-        // physical schema is the connection's default (e.g. `public`). MSSQL keeps `<namespace>`.
+        // Postgres/DuckDB resolve unqualified names via search_path, so the model's namespace handle
+        // (the `dbo` default token) is NOT emitted — the schema is the connection's default (e.g.
+        // `public`), bound or not. MSSQL keeps a namespace: a table whose model binds a physical
+        // schema is written in it (SB-C5, `[Sales].[ITEM]`), an unbound one keeps the handle (`[dbo].[ITEM]`).
         val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect, physicalSchemaOf)
         val stripped = sqlNode.accept(stripper) ?: sqlNode
         val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }
