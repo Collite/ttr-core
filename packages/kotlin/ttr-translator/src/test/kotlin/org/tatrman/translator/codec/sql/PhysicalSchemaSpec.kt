@@ -121,4 +121,13 @@ class PhysicalSchemaSpec :
             bound.parameters.map(ParameterBinding::getName) shouldBe listOf("item", "wh", "item")
             bound.parameters shouldBe unbound.parameters
         }
+
+        "(6) an empty or blank physicalSchema is unbound — byte-identical to null (review-559 F1)" {
+            for (blank in listOf("", "  ")) {
+                unparse(listOf(item(blank)), select, SqlDialect.MSSQL).output shouldBe
+                    "SELECT [ID], [NAME] FROM [dbo].[ITEM] WHERE [ID] = 5"
+            }
+            unparse(listOf(item("")), select, SqlDialect.POSTGRESQL).output shouldBe
+                "SELECT \"ID\", \"NAME\" FROM \"ITEM\" WHERE \"ID\" = 5"
+        }
     })

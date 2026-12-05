@@ -63,8 +63,8 @@ object RelToSqlUnparser {
     /**
      * SB-C5 — [unparseWithParams] with each table's physical schema: [physicalSchemaOf] answers, for a
      * `db` table's qname (`schema_code`, `namespace`, `name`; no package), the SQL schema it lives in, or
-     * `null` when its namespace is unbound. The orchestrator reads it from its model
-     * ([org.tatrman.translator.framework.ModelTable.physicalSchema]). The parameter order is unaffected.
+     * `null` when its namespace is unbound; a blank answer is unbound too. The orchestrator reads it from its
+     * model ([org.tatrman.translator.framework.ModelTable.physicalSchema]). The parameter order is unaffected.
      */
     fun unparseWithParams(
         rel: RelNode,
@@ -133,7 +133,10 @@ object RelToSqlUnparser {
             val kept = id.getComponent(from, id.names.size)
             // SB-C5 — a `db.<ns>.<table>` whose table is bound names its physical schema in place of the handle.
             if (dropNamespace || id.names.size != 3) return kept
-            val physical = physicalSchemaOf(dbTable(namespace = id.names[1], name = id.names[2])) ?: return kept
+            // `null` or blank is unbound (a proto3 `db_schema` is `""` when unset); a value is written verbatim.
+            val physical =
+                physicalSchemaOf(dbTable(namespace = id.names[1], name = id.names[2]))?.takeIf { it.isNotBlank() }
+                    ?: return kept
             return kept.setName(0, physical)
         }
 

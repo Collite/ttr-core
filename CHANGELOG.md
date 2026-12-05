@@ -14,7 +14,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 ### Added — ttr-translator 0.14.5: a table's physical schema in the SQL (SB S1.2)
 
 - `ModelTable.physicalSchema: String? = null` is the SQL schema a db table really lives in (its source's
-  `modeler.toml` `[schemas.<handle>] db-schema`). For SQL Server, a dialect that keeps the namespace, a bound table
+  `modeler.toml` `[schemas.<handle>] db-schema`); `null` or blank is unbound. For SQL Server, a dialect that keeps the namespace, a bound table
   is written `[<physicalSchema>].[<table>]` and an unbound one `[<handle>].[<table>]` as before; Postgres and DuckDB
   drop the namespace, bound or not. The orchestrator reads the binding from its model through the new overload
   `RelToSqlUnparser.unparseWithParams(rel, dialectCode, physicalSchemaOf)`; every existing `unparse` /
