@@ -290,4 +290,17 @@ object FixtureModel {
                 ),
             version = "legacy-v0",
         )
+
+    /**
+     * SB S1.2 (SB-C4) — [tfHandle] plus `ITEM(ID INT, NAME TEXT)` under `db.dbo`, bound to the physical
+     * schema `Sales`; `A` and `B` stay unbound. The `SB` group of `tf/cases.json` runs against it.
+     */
+    fun sbHandle(): InMemoryModelHandle =
+        InMemoryModelHandle(
+            tables =
+                tfHandle().tables(SchemaCode.DB, "dbo").values.toList() +
+                    dboTable("ITEM", "ID" to SurfaceType.INT, "NAME" to SurfaceType.TEXT)
+                        .copy(physicalSchema = "Sales"),
+            version = "legacy-v0",
+        )
 }
