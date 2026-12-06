@@ -41,9 +41,10 @@ object PackagesManifest {
 }
 
 /**
- * The one parse of a `modeler.toml` that its readers ([PackagesManifest], [SchemaBindings]) share, so a file both read
- * reports its `manifest-invalid` error identically and the CLI, which reads both, reports it once (SB S1.1). The
- * document, or null and its one error: an unreadable file without a line, malformed TOML on the parser's first line.
+ * The one shared parser of a `modeler.toml`'s readers ([PackagesManifest], [SchemaBindings]). Each reader calls it, so
+ * the file is read and parsed once per reader, and malformed TOML is the same `manifest-invalid` from each, which the
+ * CLI's `.distinct()` reports once (SB S1.1, review-563 F3). The document, or null and its one error: an unreadable
+ * file without a line, malformed TOML on the parser's first line.
  */
 internal fun parseManifest(manifest: Path): Pair<TomlParseResult?, List<LoadReportIssue>> {
     val parsed =
