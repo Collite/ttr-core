@@ -19,6 +19,24 @@ It remains checkout-dependent because the snapshot alone does not retain loader 
 identity. Rebuild and opt into the provider constructor to resolve worlds independently of checkout paths. The TTR-P checker and
 native export CLI pass the reconciled loader provider.
 
+## Schema bindings — a db table's physical address (SB)
+
+`SchemaBindings.read(<checkout>/modeler.toml)` reads `[schemas.<handle>]` — `database`, `db-schema`, `dialect` — and the
+manifest's issues, beside `PackagesManifest`. Give the result to the source it belongs to,
+`FileBasedSource(…, schemaBindings = bindings)`: each `DbTable` then carries `database` / `dbSchema` from the binding of
+its own namespace (`model db schema dbo` → `[schemas.dbo]`), so one handle can mean different schemas in different
+sources. A key that is absent or blank reads as unbound (null). A table whose handle has no binding, or a binding without
+`db-schema`, stays unbound, and the source reports each such namespace once as an INFO notice. `ttr-metadata load` and
+`lint` pass the checkout's bindings, so `lint --strict` on a `.ttrm` checkout stays `load --strict`; `export` does not,
+as its outputs carry no address.
+
+A missing manifest, or one without `[schemas.<handle>]` (the legacy `declared` / `namespaces` keys are not bindings), is no
+binding and no issue, and the load is as before. Malformed TOML, or a binding of the wrong shape, is a `manifest-invalid`
+error; `dialect = "mssql"` reads as `tsql` with a `manifest-schema-dialect` warning.
+
+Not read in Kotlin: refs and qnames keep the handle (`db.dbo.Studium`); package `default-schema`, `[defaults].schema` and
+slot resolution stay the TypeScript editor's (`@tatrman/semantics`).
+
 ## export/ — projections (XM)
 
 There are two export sources. `GraphDotExporter` reads the typed `ModelGraph` for

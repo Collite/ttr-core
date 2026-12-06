@@ -262,8 +262,48 @@ data class DbTable(
      * value as `mentionSemantics?.kind`.
      */
     val mentionSemantics: ResolvedEntitySemantics? = null,
+    /**
+     * SB-C2 — the table's physical address: `database` and `db-schema` of the `[schemas.<handle>]` binding of its own
+     * namespace, in the `modeler.toml` of the source it was loaded from (SB-C3). Null = unbound: no binding was given,
+     * or the binding's key is absent or blank; the handle in [qname] is then the address, as before.
+     */
+    val database: String? = null,
+    val dbSchema: String? = null,
 ) : ModelObject {
     override val kind: String = "table"
+
+    /** The 0.22.18 JVM constructor, including its default-argument bridge: an unbound table (SB-C7). */
+    constructor(
+        internalId: String,
+        qname: QualifiedName,
+        description: String = "",
+        descriptionLocalized: LocalizedText = LocalizedText.EMPTY,
+        tags: List<String> = emptyList(),
+        sourceFile: String = "",
+        binding: Binding = Binding.BoundReal,
+        columns: List<DbColumn> = emptyList(),
+        primaryKey: List<String> = emptyList(),
+        semanticsKind: String? = null,
+        managementMode: String? = null,
+        changeSemantics: TableChangeSemantics? = null,
+        mentionSemantics: ResolvedEntitySemantics? = null,
+    ) : this(
+        internalId,
+        qname,
+        description,
+        descriptionLocalized,
+        tags,
+        sourceFile,
+        binding,
+        columns,
+        primaryKey,
+        semanticsKind,
+        managementMode,
+        changeSemantics,
+        mentionSemantics,
+        null,
+        null,
+    )
 }
 
 /**

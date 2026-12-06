@@ -1,0 +1,2 @@
+model db schema stg
+def table Import { columns: [ def column id { type: int, isKey: true } ] }

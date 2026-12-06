@@ -1,0 +1,7 @@
+[schemas]
+declared = ["db"]
+
+[schemas.dbo]
+database  = "Univerzita"
+db-schema = "Virtualni_Univerzita"
+dialect   = "mssql"

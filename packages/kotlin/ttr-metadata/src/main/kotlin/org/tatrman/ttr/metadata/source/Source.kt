@@ -141,6 +141,10 @@ data class SourceSnapshot(
     val layoutFiles: List<LayoutFileRef> = emptyList(),
     /** Parse failures that removed an entire file; retained separately for strict load reports. */
     val droppedFiles: List<LoadWarning> = emptyList(),
+    /**
+     * The source's typed load issues, each with its own severity: the md-hop ones, and from SB S1.1 the INFO notice of a
+     * namespace whose tables got no `db-schema` beside a bound one (SB-C2). [org.tatrman.ttr.metadata.MetadataLoader] reports them all.
+     */
     val mdHopIssues: List<org.tatrman.ttr.metadata.LoadIssue> = emptyList(),
     val mdHopAnalysis: MdHopAnalysis? = null,
     /** Raw root export sidecars, captured with this source version; callers parse public fields only. */
@@ -333,9 +337,25 @@ class FileBasedSource(
      */
     private val layouts: Boolean = false,
     private val allMdHopIssues: Boolean = false,
+    /**
+     * SB-C2/C3 — the `[schemas.<handle>]` bindings of this source's own `modeler.toml`
+     * ([org.tatrman.ttr.metadata.SchemaBindings.read]), keyed by handle. Each db table takes the binding of its own
+     * namespace as its `database` / `dbSchema`. Empty by default: every table stays unbound and the load is as before.
+     */
+    private val schemaBindings: Map<String, org.tatrman.ttr.metadata.SchemaBinding> = emptyMap(),
 ) : ModelSource {
     /** Null: the `.ttrm` path, unchanged. MW S3.4: the `yaml` source kind supplies its files' ASTs ([YamlFileSource]). */
     private var reader: ModelFileReader? = null
+
+    /** The 0.22.18 JVM constructor, including its default-argument bridge: a source without bindings (SB-C7). */
+    constructor(
+        sourceId: String,
+        priority: Int,
+        storage: ModelStorage,
+        schemaCodeOverride: String? = null,
+        layouts: Boolean = false,
+        allMdHopIssues: Boolean = false,
+    ) : this(sourceId, priority, storage, schemaCodeOverride, layouts, allMdHopIssues, emptyMap())
 
     internal constructor(
         sourceId: String,
@@ -344,7 +364,7 @@ class FileBasedSource(
         layouts: Boolean,
         allMdHopIssues: Boolean,
         reader: ModelFileReader,
-    ) : this(sourceId, priority, storage, null, layouts, allMdHopIssues) {
+    ) : this(sourceId, priority, storage, null, layouts, allMdHopIssues, emptyMap()) {
         this.reader = reader
     }
 
@@ -687,9 +707,33 @@ class FileBasedSource(
                             ?.path,
                         "${d.slug}: ${d.element}: ${d.message}",
                     )
-                },
+                } + unboundNamespaces(tables.values),
         )
     }
+
+    /**
+     * SB-C2 — when this source has bindings, each namespace whose tables got no `db-schema` (no binding, or a binding
+     * without one, review-563 F2) stays unbound and is reported once: an INFO notice on the first file that holds one of
+     * its tables. No bindings, no notice (SB-C7).
+     */
+    private fun unboundNamespaces(tables: Collection<DbTable>): List<org.tatrman.ttr.metadata.LoadIssue> =
+        if (schemaBindings.isEmpty()) {
+            emptyList()
+        } else {
+            tables
+                .filter { it.dbSchema == null }
+                .groupBy { it.qname.namespace }
+                .toSortedMap()
+                .map { (namespace, unbound) ->
+                    org.tatrman.ttr.metadata.LoadIssue(
+                        org.tatrman.ttr.metadata.LoadIssue.Category.OTHER,
+                        org.tatrman.ttr.metadata.LoadIssue.Severity.INFO,
+                        unbound.minOf { it.sourceFile },
+                        "ttr/schema-unbound: namespace '$namespace' has no db-schema in this source's modeler.toml " +
+                            "([schemas.$namespace]); its ${unbound.size} table(s) keep the handle as their address",
+                    )
+                }
+        }
 
     /**
      * Every `.ttrg` in [listed], paired with the `.ttrl` of the same stem in the same directory (V-37). A file
@@ -918,6 +962,7 @@ class FileBasedSource(
         when (def) {
             is TableDef -> {
                 val qn = qname(schemaCode, namespace, def.name)
+                val address = schemaBindings[namespace]
                 tables[qn] =
                     DbTable(
                         internalId = idFor("db.table", qn),
@@ -945,6 +990,8 @@ class FileBasedSource(
                             def.changeSemantics?.let {
                                 TableChangeSemantics(mode = it.mode, roleColumns = it.roles)
                             },
+                        database = address?.database,
+                        dbSchema = address?.dbSchema,
                     )
             }
             is ViewDef -> {

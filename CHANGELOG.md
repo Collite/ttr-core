@@ -6,6 +6,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — `[schemas]` bindings in ttr-metadata (SB S1.1)
+
+- `SchemaBindings.read(manifest)` reads a `modeler.toml`'s `[schemas.<handle>]` (`database`, `db-schema`, `dialect`).
+  `FileBasedSource` takes them as `schemaBindings` (default none), and each `DbTable` gains `database` / `dbSchema` from the
+  binding of its own namespace (a blank value reads as absent); a namespace whose tables get no `db-schema` beside a
+  bound one is one INFO notice per source.
+  `ttr-metadata load` and `lint` pass their checkout's bindings, so `lint --strict` on a `.ttrm` checkout stays
+  `load --strict`; `export` does not, as its outputs carry no address.
+- Without bindings, or without `[schemas.<handle>]`, every table stays unbound and the load, `load --json` and `export`
+  are unchanged. The 0.22.18 JVM constructors of `DbTable` and `FileBasedSource` remain; `DbTable.copy` gains the two
+  parameters, so rebuild callers of `copy`.
+- Still not read in Kotlin: package `default-schema`, `[defaults].schema` and slot resolution. Refs and qnames keep the
+  handle (`db.dbo.Studium`).
+
 ### Changed — Kotlin/JVM dependencies (CR1)
 
 - Upgraded to Kotlin 2.4.21, kotlinx-serialization 1.13.0, coroutines 1.11.0, Ktor 3.6.2, and the Kotlin MCP SDK 0.16.0.

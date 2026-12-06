@@ -97,6 +97,21 @@ class LoadCommandSpec :
                 "warning"
             run("manifest-invalid", strict = false).exitCode shouldBe 0
         }
+        "SB S1.1 T4: the checkout's [schemas] reach its source — the dialect warning and the unbound notice" {
+            val out = run("schemas-bound")
+            out.exitCode shouldBe 0
+            val issues =
+                payload(out)["issues"]!!.jsonArray.map {
+                    val issue = it.jsonObject
+                    listOf("file", "line", "code", "severity").map { key -> issue[key]!!.jsonPrimitive.content }
+                }
+            issues shouldBe
+                listOf(
+                    listOf("modeler.toml", "7", "manifest-schema-dialect", "warning"),
+                    // `stg` has no binding beside the bound `dbo`: reported once, as a notice (SB-C2).
+                    listOf("model/stg.ttrm", "-1", "other", "info"),
+                )
+        }
         "a missing model directory has a readable issue in both modes" {
             for (strict in listOf(true, false)) {
                 val out = run("no-model-dir", strict)
