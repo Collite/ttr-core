@@ -7,8 +7,9 @@ import java.nio.file.Path
 
 /**
  * One `[schemas.<handle>]` of a `modeler.toml` (SB-C1; qname-redesign contracts §1–§2): where the TTR-side [handle] that
- * refs write (`db.dbo.Studium`) lives physically. [database] and [dbSchema] are null when the key is absent or empty;
- * [dialect] is one of [SchemaBindings.DIALECTS], `tsql` when absent (the editor's reading, `semantics/src/manifest.ts`).
+ * refs write (`db.dbo.Studium`) lives physically. [database] and [dbSchema] are null when the key is absent or blank;
+ * [dialect] is one of [SchemaBindings.DIALECTS], `tsql` when absent or blank (the editor's reading,
+ * `semantics/src/manifest.ts`).
  */
 data class SchemaBinding(
     val handle: String,
@@ -74,7 +75,7 @@ object SchemaBindings {
                 }
                 continue
             }
-            val dialect: String? = table.getString(listOf("dialect"))
+            val dialect = table.text("dialect")
             if (dialect != null && dialect !in DIALECTS) {
                 issues +=
                     LoadReportIssue(
@@ -103,7 +104,7 @@ object SchemaBindings {
 
     private fun TomlTable.text(key: String): String? {
         val value: String? = getString(listOf(key))
-        return value?.ifEmpty { null }
+        return value?.ifBlank { null }
     }
 
     private fun error(

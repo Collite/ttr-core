@@ -143,7 +143,7 @@ data class SourceSnapshot(
     val droppedFiles: List<LoadWarning> = emptyList(),
     /**
      * The source's typed load issues, each with its own severity: the md-hop ones, and from SB S1.1 the INFO notice of a
-     * namespace left unbound beside a bound one (SB-C2). [org.tatrman.ttr.metadata.MetadataLoader] reports them all.
+     * namespace whose tables got no `db-schema` beside a bound one (SB-C2). [org.tatrman.ttr.metadata.MetadataLoader] reports them all.
      */
     val mdHopIssues: List<org.tatrman.ttr.metadata.LoadIssue> = emptyList(),
     val mdHopAnalysis: MdHopAnalysis? = null,
@@ -712,15 +712,16 @@ class FileBasedSource(
     }
 
     /**
-     * SB-C2 — when this source has bindings, each namespace whose tables found none stays unbound and is reported once:
-     * an INFO notice on the first file that holds one of its tables. No bindings, no notice (SB-C7).
+     * SB-C2 — when this source has bindings, each namespace whose tables got no `db-schema` (no binding, or a binding
+     * without one, review-563 F2) stays unbound and is reported once: an INFO notice on the first file that holds one of
+     * its tables. No bindings, no notice (SB-C7).
      */
     private fun unboundNamespaces(tables: Collection<DbTable>): List<org.tatrman.ttr.metadata.LoadIssue> =
         if (schemaBindings.isEmpty()) {
             emptyList()
         } else {
             tables
-                .filter { it.qname.namespace !in schemaBindings }
+                .filter { it.dbSchema == null }
                 .groupBy { it.qname.namespace }
                 .toSortedMap()
                 .map { (namespace, unbound) ->
@@ -728,8 +729,8 @@ class FileBasedSource(
                         org.tatrman.ttr.metadata.LoadIssue.Category.OTHER,
                         org.tatrman.ttr.metadata.LoadIssue.Severity.INFO,
                         unbound.minOf { it.sourceFile },
-                        "ttr/schema-unbound: namespace '$namespace' has no [schemas.$namespace] binding in this " +
-                            "source's modeler.toml; its ${unbound.size} table(s) keep the handle as their address",
+                        "ttr/schema-unbound: namespace '$namespace' has no db-schema in this source's modeler.toml " +
+                            "([schemas.$namespace]); its ${unbound.size} table(s) keep the handle as their address",
                     )
                 }
         }

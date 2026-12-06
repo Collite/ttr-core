@@ -244,4 +244,29 @@ class SchemaBindingsSpec :
             val two = load(source("uni", first, 100, bindings), source("uni2", second, 200, bindings))
             two.issues.filter { it.severity == LoadIssue.Severity.INFO } shouldHaveSize 2
         }
+
+        // review-563 F2: a blank value is absent, and a binding that gives no db-schema leaves its tables unbound,
+        // with the notice, as no binding does.
+        listOf(
+            "(6a) db-schema and dialect empty" to "[schemas.dbo]\ndb-schema = \"\"\ndialect = \"\"\n",
+            "(6b) database and db-schema blank" to "[schemas.dbo]\ndatabase = \"  \"\ndb-schema = \"  \"\n",
+            "(6c) a misspelt key, db_schema" to "[schemas.dbo]\ndb_schema = \"Sales\"\n",
+        ).forEach { (name, manifest) ->
+            "$name: the binding reads as absent, the table stays unbound, one notice" {
+                val root = checkout(manifest, studium)
+                val (bindings, issues) = SchemaBindings.read(root.resolve("modeler.toml"))
+                issues.shouldBeEmpty()
+                bindings shouldBe mapOf("dbo" to SchemaBinding("dbo", null, null, "tsql"))
+
+                val result = load(source("uni", root, bindings = bindings))
+                result.errors.shouldBeEmpty()
+                result.tables().getValue("db.dbo.Studium").let {
+                    it.dbSchema shouldBe null
+                    it.database shouldBe null
+                }
+                val notices = result.issues.filter { it.severity == LoadIssue.Severity.INFO }
+                notices shouldHaveSize 1
+                notices.single().message shouldContain "'dbo'"
+            }
+        }
     })

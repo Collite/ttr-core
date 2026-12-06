@@ -265,7 +265,7 @@ data class DbTable(
     /**
      * SB-C2 — the table's physical address: `database` and `db-schema` of the `[schemas.<handle>]` binding of its own
      * namespace, in the `modeler.toml` of the source it was loaded from (SB-C3). Null = unbound: no binding was given,
-     * or the binding has no such key; the handle in [qname] is then the address, as before.
+     * or the binding's key is absent or blank; the handle in [qname] is then the address, as before.
      */
     val database: String? = null,
     val dbSchema: String? = null,
