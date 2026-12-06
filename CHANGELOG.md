@@ -11,7 +11,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - `SchemaBindings.read(manifest)` reads a `modeler.toml`'s `[schemas.<handle>]` (`database`, `db-schema`, `dialect`).
   `FileBasedSource` takes them as `schemaBindings` (default none), and each `DbTable` gains `database` / `dbSchema` from the
   binding of its own namespace; a namespace left unbound beside a bound one is one INFO notice per source.
-  `ttr-metadata load` passes its checkout's bindings.
+  `ttr-metadata load` and `lint` pass their checkout's bindings, so `lint --strict` on a `.ttrm` checkout stays
+  `load --strict`; `export` does not, as its outputs carry no address.
 - Without bindings, or without `[schemas.<handle>]`, every table stays unbound and the load, `load --json` and `export`
   are unchanged. The 0.22.18 JVM constructors of `DbTable` and `FileBasedSource` remain; `DbTable.copy` gains the two
   parameters, so rebuild callers of `copy`.

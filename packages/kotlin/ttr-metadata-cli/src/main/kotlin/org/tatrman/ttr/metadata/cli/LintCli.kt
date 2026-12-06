@@ -5,7 +5,8 @@ import org.tatrman.ttr.metadata.LoadIssue
 import org.tatrman.ttr.metadata.LoadReport
 import org.tatrman.ttr.metadata.LoadReportIssue
 import org.tatrman.ttr.metadata.PackageLayout
-import org.tatrman.ttr.metadata.PackagesManifest
+import org.tatrman.ttr.metadata.SchemaBinding
+import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.GeneratedGuard
 import org.tatrman.ttr.metadata.source.HeaderOptions
 import org.tatrman.ttr.metadata.source.LoadWarning
@@ -61,15 +62,27 @@ internal class Target(
     val manifestIssues: List<LoadReportIssue>,
     val profile: String?,
     val catalog: Map<String, Path>,
+    /** review-563 F1: a `.ttrm` checkout's `[schemas.<handle>]` bindings, given to its source as `load` gives them. */
+    val schemaBindings: Map<String, SchemaBinding> = emptyMap(),
 ) {
     fun source() =
-        kind.source(
-            MetadataLoadCli.CHECKOUT_SOURCE,
-            100,
-            LocalFsStorage(MetadataLoadCli.CHECKOUT_SOURCE, modelRoot),
-            profile,
-            catalog,
-        )
+        if (kind == SourceKind.TTR) {
+            // `SourceKind.TTR`'s own source, plus the bindings; `SourceKind.source` takes none and stays as it is.
+            FileBasedSource(
+                MetadataLoadCli.CHECKOUT_SOURCE,
+                100,
+                LocalFsStorage(MetadataLoadCli.CHECKOUT_SOURCE, modelRoot),
+                schemaBindings = schemaBindings,
+            )
+        } else {
+            kind.source(
+                MetadataLoadCli.CHECKOUT_SOURCE,
+                100,
+                LocalFsStorage(MetadataLoadCli.CHECKOUT_SOURCE, modelRoot),
+                profile,
+                catalog,
+            )
+        }
 
     companion object {
         fun of(
@@ -80,8 +93,10 @@ internal class Target(
             if (!Files.isDirectory(project)) return Resolved.Usage("no such directory: $root")
             val manifest = project.resolve("modeler.toml")
             val checkout = manifest.isRegularFile()
-            val (manifestLayout, issues) =
-                if (checkout) PackagesManifest.read(manifest) else PackageLayout.Off to emptyList()
+            // review-563 F1: `load`'s reading of the manifest, `[schemas]` included, so `lint` on a checkout is `load`.
+            val checkoutManifest = if (checkout) CheckoutManifest.read(manifest) else CheckoutManifest.NONE
+            val manifestLayout = checkoutManifest.layout
+            val issues = checkoutManifest.issues
             val modelRoot = if (checkout) project.resolve("model") else project
             if (!Files.isDirectory(modelRoot)) {
                 return Resolved.NoModel(project, MetadataLoadCli.noModelDir(modelRoot, issues))
@@ -94,7 +109,18 @@ internal class Target(
             if (!yaml) {
                 // A bare .ttrm root keeps `load`'s default layout.
                 val layout = if (checkout) manifestLayout else PackageLayout.Flexible
-                return Resolved.Ok(Target(project, modelRoot, SourceKind.TTR, layout, issues, null, emptyMap()))
+                return Resolved.Ok(
+                    Target(
+                        project,
+                        modelRoot,
+                        SourceKind.TTR,
+                        layout,
+                        issues,
+                        null,
+                        emptyMap(),
+                        checkoutManifest.schemaBindings,
+                    ),
+                )
             }
             val read = ProfileCatalog.read(modelRoot)
             // review-269 N2: a duplicated identity is a usage error only for the run that names it; otherwise it is

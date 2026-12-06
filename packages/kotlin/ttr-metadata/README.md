@@ -26,7 +26,8 @@ manifest's issues, beside `PackagesManifest`. Give the result to the source it b
 `FileBasedSource(…, schemaBindings = bindings)`: each `DbTable` then carries `database` / `dbSchema` from the binding of
 its own namespace (`model db schema dbo` → `[schemas.dbo]`), so one handle can mean different schemas in different
 sources. A table whose handle has no binding stays unbound (both null), and the source reports each such namespace once
-as an INFO notice. `ttr-metadata load` passes its checkout's bindings; `lint` and `export` do not.
+as an INFO notice. `ttr-metadata load` and `lint` pass the checkout's bindings, so `lint --strict` on a `.ttrm` checkout
+stays `load --strict`; `export` does not, as its outputs carry no address.
 
 A missing manifest, or one without `[schemas.<handle>]` (the legacy `declared` / `namespaces` keys are not bindings), is no
 binding and no issue, and the load is as before. Malformed TOML, or a binding of the wrong shape, is a `manifest-invalid`

@@ -9,6 +9,7 @@ import org.tatrman.ttr.metadata.LoadReportIssue
 import org.tatrman.ttr.metadata.PackageLayout
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.PackagesManifest
+import org.tatrman.ttr.metadata.SchemaBinding
 import org.tatrman.ttr.metadata.SchemaBindings
 import org.tatrman.ttr.metadata.source.BuiltinStockSource
 import org.tatrman.ttr.metadata.source.FileBasedSource
@@ -51,15 +52,10 @@ object MetadataLoadCli {
         if (!Files.isRegularFile(project.resolve("modeler.toml"))) {
             return CliOutcome(3, "", "ttr-metadata: no modeler.toml under $project\n")
         }
-        val manifest = project.resolve("modeler.toml")
-        val (packageLayout, layoutIssues) = PackagesManifest.read(manifest)
-        // SB S1.1 T4 — the checkout's own [schemas.<handle>] bindings go to its source (SB-C1, C3). Both readers share
-        // one parse, so malformed TOML is the same manifest-invalid from each and is reported once.
-        val (schemaBindings, bindingIssues) = SchemaBindings.read(manifest)
-        val manifestIssues = (layoutIssues + bindingIssues).distinct()
+        val manifest = CheckoutManifest.read(project.resolve("modeler.toml"))
         val modelRoot = project.resolve("model")
         if (!Files.isDirectory(modelRoot)) {
-            return render(project, version, noModelDir(modelRoot, manifestIssues), json, failed = true)
+            return render(project, version, noModelDir(modelRoot, manifest.issues), json, failed = true)
         }
         // Always collect a report, including in permissive mode; --strict controls the exit status.
         val (result, report) =
@@ -68,10 +64,10 @@ object MetadataLoadCli {
                     CHECKOUT_SOURCE,
                     100,
                     LocalFsStorage(CHECKOUT_SOURCE, modelRoot),
-                    schemaBindings = schemaBindings,
+                    schemaBindings = manifest.schemaBindings,
                 ),
-                packageLayout,
-                manifestIssues,
+                manifest.layout,
+                manifest.issues,
             )
         return render(project, version, report, json, result.model == null || (strict && !report.ok))
     }
@@ -130,6 +126,29 @@ object MetadataLoadCli {
             if (json) "${rendered.document()}\n" else "",
             rendered.text(),
         )
+    }
+}
+
+/**
+ * A checkout's `modeler.toml` as `load` and `lint` read it (SB S1.1 T4, review-563 F1): `[packages].layout`, the
+ * `[schemas.<handle>]` bindings its source is given (SB-C1, C3), and the manifest's issues. [PackagesManifest] and
+ * [SchemaBindings] each parse the file with one shared parser, so malformed TOML is the same `manifest-invalid` from
+ * each, which `.distinct()` reports once.
+ */
+internal data class CheckoutManifest(
+    val layout: PackageLayout,
+    val schemaBindings: Map<String, SchemaBinding>,
+    val issues: List<LoadReportIssue>,
+) {
+    companion object {
+        /** A directory that is not a checkout: no manifest, so layout `off`, no binding, no issue. */
+        val NONE = CheckoutManifest(PackageLayout.Off, emptyMap(), emptyList())
+
+        fun read(manifest: Path): CheckoutManifest {
+            val (layout, layoutIssues) = PackagesManifest.read(manifest)
+            val (bindings, bindingIssues) = SchemaBindings.read(manifest)
+            return CheckoutManifest(layout, bindings, (layoutIssues + bindingIssues).distinct())
+        }
     }
 }
 

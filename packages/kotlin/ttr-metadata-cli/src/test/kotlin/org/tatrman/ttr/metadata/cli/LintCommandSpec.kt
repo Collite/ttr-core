@@ -181,6 +181,9 @@ class LintCommandSpec :
                 "layout-strict",
                 "layout-off",
                 "manifest-invalid",
+                // review-563 F1: a bound checkout and a malformed binding — lint reads [schemas] as load does.
+                "schemas-bound",
+                "schemas-invalid",
             ).forEach {
                 val world = Path.of(javaClass.getResource("/worlds/$it")!!.toURI())
                 val load = MetadataLoadCli.run(world, strict = true, json = true)
