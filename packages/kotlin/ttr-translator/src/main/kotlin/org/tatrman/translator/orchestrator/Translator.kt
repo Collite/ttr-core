@@ -864,7 +864,7 @@ class Translator(
             val readPlan = if (plan.nodeCase == PlanNode.NodeCase.STORE) plan.store.input else plan
             val rel = PlanNodeDecoder.decode(readPlan, framework)
             val optimized = if (optimize) Optimizer.optimize(rel, targetDialect) else rel
-            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect)
+            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, physicalSchemas())
             val unparsed =
                 if (plan.nodeCase == PlanNode.NodeCase.STORE) {
                     val columns = optimized.rowType.fieldNames.toList()
@@ -888,6 +888,24 @@ class Translator(
             sqlUnparseFailure(targetDialect, optimize, ex)
         } catch (ex: AssertionError) {
             sqlUnparseFailure(targetDialect, optimize, ex) // an engine assertion — see the class KDoc
+        }
+    }
+
+    /**
+     * SB-C5 — the unparse's lookup of a db table's physical schema, read from [model]: per namespace, the
+     * tables keyed by name, exactly as [org.tatrman.translator.schema.TableNamespaceSchema] names them for
+     * Calcite (so the table the SQL names is the table whose schema is written). Memoised per call.
+     */
+    private fun physicalSchemas(): (org.tatrman.plan.v1.QualifiedName) -> String? {
+        val byNamespace = HashMap<Pair<SchemaCode, String>, Map<String, String?>>()
+        return { table ->
+            byNamespace
+                .getOrPut(table.schemaCode to table.namespace) {
+                    model
+                        .tables(table.schemaCode, table.namespace)
+                        .entries
+                        .associate { (qname, t) -> qname.name to t.physicalSchema }
+                }[table.name]
         }
     }
 

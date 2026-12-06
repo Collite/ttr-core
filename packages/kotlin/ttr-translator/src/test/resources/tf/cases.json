@@ -903,5 +903,16 @@
     },
     "status": "green",
     "note": "C2 — a declared placeholder in a literal that is neither exact nor a pattern is refused (TF-P4)."
+  },
+  {
+    "id": "sb1_bound_table_physical_schema",
+    "group": "SB",
+    "sql": "SELECT i.NAME, a.NAME FROM ITEM i JOIN A a ON a.ID = i.ID WHERE i.ID = 5",
+    "params": [],
+    "expect": {
+      "sql": "SELECT [ITEM].[NAME], [A].[NAME] AS [NAME0] FROM [Sales].[ITEM] INNER JOIN [dbo].[A] ON [ITEM].[ID] = [A].[ID] WHERE [ITEM].[ID] = 5"
+    },
+    "status": "green",
+    "note": "SB S1.2 (SB-C5) — ITEM is bound to the physical schema Sales and is written [Sales].[ITEM]; A is unbound and keeps [dbo].[A]."
   }
 ]
