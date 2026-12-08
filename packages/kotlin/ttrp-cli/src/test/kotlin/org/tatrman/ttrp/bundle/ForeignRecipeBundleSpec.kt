@@ -350,4 +350,254 @@ class ForeignRecipeBundleSpec :
             )
             shouldThrow<IllegalArgumentException> { ForeignRecipeVerifier.verify(dir, approved) }
         }
+
+        fun mutateBundle(change: (JsonObject) -> JsonObject) {
+            val (dir, m) = build()
+            val approved =
+                m
+                    .getValue(
+                        "recipe",
+                    ).jsonObject
+                    .getValue("fingerprints")
+                    .jsonObject
+                    .getValue("text")
+                    .jsonPrimitive.content
+            Files.writeString(dir.resolve("manifest.json"), change(m).toString())
+            shouldThrow<IllegalArgumentException> { ForeignRecipeVerifier.verify(dir, approved) }
+        }
+        for (mutation in listOf("ports", "files", "extra", "columns")) {
+            test("B1 old approval refuses SQL output $mutation mutation") {
+                mutateBundle { m ->
+                    JsonObject(
+                        m + (
+                            "islands" to
+                                JsonArray(
+                                    m.getValue("islands").jsonArray.map { e ->
+                                        val island = e.jsonObject
+                                        if (island.getValue("name").jsonPrimitive.content != "way") {
+                                            island
+                                        } else {
+                                            val outputs = island.getValue("outputs").jsonArray
+                                            val changed =
+                                                when (mutation) {
+                                                    "ports" ->
+                                                        outputs.mapIndexed { i, o ->
+                                                            JsonObject(
+                                                                o.jsonObject +
+                                                                    (
+                                                                        "port" to
+                                                                            outputs[1 - i].jsonObject.getValue("port")
+                                                                    ),
+                                                            )
+                                                        }
+                                                    "files" ->
+                                                        outputs.mapIndexed { i, o ->
+                                                            JsonObject(
+                                                                o.jsonObject +
+                                                                    outputs[1 - i].jsonObject.filterKeys {
+                                                                        it in
+                                                                            setOf(
+                                                                                "file",
+                                                                                "sha256",
+                                                                            )
+                                                                    },
+                                                            )
+                                                        }
+                                                    "extra" ->
+                                                        outputs +
+                                                            JsonObject(
+                                                                outputs[0].jsonObject +
+                                                                    ("port" to JsonPrimitive("extra")),
+                                                            )
+                                                    else ->
+                                                        outputs.mapIndexed { i, o ->
+                                                            if (i !=
+                                                                0
+                                                            ) {
+                                                                o
+                                                            } else {
+                                                                JsonObject(
+                                                                    o.jsonObject +
+                                                                        (
+                                                                            "columns" to
+                                                                                JsonArray(
+                                                                                    listOf(
+                                                                                        JsonObject(
+                                                                                            mapOf(
+                                                                                                "name" to
+                                                                                                    JsonPrimitive(
+                                                                                                        "line_id",
+                                                                                                    ),
+                                                                                                "type" to
+                                                                                                    JsonPrimitive(
+                                                                                                        "double",
+                                                                                                    ),
+                                                                                            ),
+                                                                                        ),
+                                                                                    ),
+                                                                                )
+                                                                        ),
+                                                                )
+                                                            }
+                                                        }
+                                                }
+                                            JsonObject(island + ("outputs" to JsonArray(changed)))
+                                        }
+                                    },
+                                )
+                        ),
+                    )
+                }
+            }
+        }
+        for (mutation in listOf("key", "wiring")) {
+            test("B1 old approval refuses actual recipe $mutation mutation") {
+                mutateBundle { m ->
+                    val recipe = m.getValue("recipe").jsonObject
+                    val changed =
+                        if (mutation ==
+                            "key"
+                        ) {
+                            JsonObject(
+                                recipe +
+                                    ("key" to JsonArray(listOf(JsonPrimitive("return_request_line.request_number")))),
+                            )
+                        } else {
+                            val wiring =
+                                recipe.getValue("wiring").jsonArray.mapIndexed { i, e ->
+                                    if (i != 0) {
+                                        e
+                                    } else {
+                                        val w = e.jsonObject
+                                        JsonObject(
+                                            w +
+                                                (
+                                                    "columns" to
+                                                        JsonObject(
+                                                            w.getValue("columns").jsonObject +
+                                                                ("to" to JsonPrimitive("received")),
+                                                        )
+                                                ),
+                                        )
+                                    }
+                                }
+                            JsonObject(recipe + ("wiring" to JsonArray(wiring)))
+                        }
+                    JsonObject(m + ("recipe" to changed))
+                }
+            }
+        }
+        test("B2 output key must retain the input and recipe scalar type") {
+            val schema = models.resolve("hartland/automation/foreign.ttrm")
+            val before = Files.readString(schema)
+            try {
+                Files.writeString(schema, before.replace("type: return_request_line.line_id", "type: double"))
+                val messages = mutableListOf<String>()
+                TtrpCli.runCheck(source(), messages::add) shouldBe 1
+                messages.joinToString("\n") shouldContain "key type"
+                val result =
+                    TtrpCommand()
+                        .subcommands(
+                            BuildCommand(),
+                        ).test(
+                            "build ${project.resolve(
+                                "return_share.ttrp",
+                            )} --json --out ${Files.createTempDirectory("bad-key")}",
+                        )
+                result.statusCode shouldBe 1
+            } finally {
+                Files.writeString(schema, before)
+            }
+        }
+        for (predicate in listOf("return_share + 1 > \"bad\"", "return_share > cast(\"bad\" as text)")) {
+            test("B3 refuses computed mixed ordering $predicate") {
+                val messages = mutableListOf<String>()
+                val file = source(Files.readString(fixture).replace("return_share > 0.20", predicate))
+                TtrpCli.runCheck(file, messages::add) shouldBe 1
+                messages.joinToString("\n") shouldContain "numeric predicate"
+                TtrpCommand()
+                    .subcommands(
+                        BuildCommand(),
+                    ).test("build $file --json --out ${Files.createTempDirectory("bad-ordering")}")
+                    .statusCode shouldBe
+                    1
+            }
+        }
+        test("B4 extracted leading blank lines survive and change only body logic identity") {
+            val (a, am) = build()
+            val (b, bm) = build(Files.readString(fixture).replace("outputs =", "\n\noutputs ="))
+            val body = "islands/return_share.rows.py"
+            Files.readString(b.resolve(body)) shouldBe "\n\n" + Files.readString(a.resolve(body))
+            val af =
+                am
+                    .getValue("recipe")
+                    .jsonObject
+                    .getValue("fingerprints")
+                    .jsonObject
+            val bf =
+                bm
+                    .getValue("recipe")
+                    .jsonObject
+                    .getValue("fingerprints")
+                    .jsonObject
+            (af.getValue("text") == bf.getValue("text")) shouldBe false
+            af.getValue("values") shouldBe bf.getValue("values")
+            af.getValue("labels") shouldBe bf.getValue("labels")
+            Files.list(a.resolve("islands")).use { ps ->
+                ps.filter { it.toString().endsWith(".sql") }.forEach { path ->
+                    Files.readString(path) shouldBe Files.readString(b.resolve("islands").resolve(path.fileName))
+                }
+            }
+        }
+
+        test("B3 valid arithmetic and explicit numeric casts remain provable") {
+            for (predicate in listOf(
+                "return_share + cast(1 as double) > cast(0.20 as double)",
+                "return_share > cast(0.20 as double)",
+            )) {
+                val file = source(Files.readString(fixture).replace("return_share > 0.20", predicate))
+                val messages = mutableListOf<String>()
+                val result = TtrpCli.runCheck(file, messages::add)
+                check(result == 0) { messages.joinToString("\n") }
+                build(Files.readString(file))
+                    .second
+                    .getValue("schemaVersion")
+                    .jsonPrimitive.int shouldBe 4
+            }
+        }
+        test("B1 sealed semantics keeps parameter defaults in values only") {
+            val file = models.resolve("hartland/automation/foreign.ttrm")
+            val before = Files.readString(file)
+            val text =
+                Files
+                    .readString(fixture)
+                    .replace(
+                        "key: return_request_line.line_id",
+                        "key: return_request_line.line_id\nparameters: [abuse_share]",
+                    ).replace("return_share > 0.20", "return_share > :abuse_share")
+            try {
+                val declaration = "\ndef parameter abuse_share { type: decimal, value: 0.20 }\n"
+                Files.writeString(file, before + declaration)
+                val (_, a) = build(text)
+                Files.writeString(file, before + declaration.replace("0.20", "0.30"))
+                val (_, b) = build(text)
+                val af =
+                    a
+                        .getValue("recipe")
+                        .jsonObject
+                        .getValue("fingerprints")
+                        .jsonObject
+                val bf =
+                    b
+                        .getValue("recipe")
+                        .jsonObject
+                        .getValue("fingerprints")
+                        .jsonObject
+                af.getValue("text") shouldBe bf.getValue("text")
+                af.getValue("labels") shouldBe bf.getValue("labels")
+                (af.getValue("values") == bf.getValue("values")) shouldBe false
+            } finally {
+                Files.writeString(file, before)
+            }
+        }
     })

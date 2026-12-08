@@ -34,6 +34,9 @@ object ForeignRecipeVerifier {
         require(execution == evidence.getValue("execution")) { "execution evidence mismatch" }
         val inner = evidence.getValue("innerLogic").jsonObject
         require(inner.getValue("execution") == execution) { "inner execution mismatch" }
+        require(inner.getValue("manifestSemantics") == ForeignRecipeCompiler.semanticProjection(manifest)) {
+            "actual manifest semantics differ from the approved projection"
+        }
         val base =
             ForeignRecipeCompiler.hash(
                 "ttrp-recipe-foreign-base/1\n" + ForeignRecipeCompiler.canonical(inner) + "\n",
@@ -87,6 +90,17 @@ object ForeignRecipeVerifier {
             return contents
         }
         manifest.files.keys.forEach(::read)
+        val steps = execution.getValue("steps").jsonArray
+        require(
+            manifest.islands.map { it.name }.toSet() ==
+                steps
+                    .map {
+                        it.jsonObject
+                            .getValue("name")
+                            .jsonPrimitive.content
+                    }.toSet() &&
+                manifest.islands.size == steps.size,
+        ) { "unmatched or extra island binding" }
         val completed = mutableMapOf<Pair<String, String>, JsonObject>()
         for (element in execution.getValue("steps").jsonArray) {
             val step = element.jsonObject
@@ -114,7 +128,23 @@ object ForeignRecipeVerifier {
                     ) { "input contract mismatch" }
                 }
             }
-            for (output in step.getValue("outputs").jsonArray) {
+            val declaredOutputs = step.getValue("outputs").jsonArray
+            if (step.getValue("kind").jsonPrimitive.content != "python") {
+                require(
+                    actual.outputs.orEmpty().size == declaredOutputs.size &&
+                        actual.outputs
+                            .orEmpty()
+                            .map { it.port }
+                            .toSet() ==
+                        declaredOutputs
+                            .map {
+                                it.jsonObject
+                                    .getValue("name")
+                                    .jsonPrimitive.content
+                            }.toSet(),
+                ) { "unmatched or extra output binding" }
+            }
+            for (output in declaredOutputs) {
                 val o = output.jsonObject
                 val path = o.getValue("file").jsonPrimitive.content
                 val schema = o.getValue("schema").jsonPrimitive.content
@@ -135,11 +165,34 @@ object ForeignRecipeVerifier {
                         island.file == path && island.sha256 == manifest.files[path],
                     ) { "invoked body differs from evidence" }
                 } else {
+                    val port = o.getValue("name").jsonPrimitive.content
+                    val bound = island.outputs.orEmpty().single { it.port == port }
                     require(
-                        island.outputs.orEmpty().any {
-                            it.file == path && it.sha256 == manifest.files[path]
-                        },
-                    ) { "invoked SQL differs from evidence" }
+                        bound.file == path && bound.sha256 == manifest.files[path],
+                    ) { "invoked SQL output differs from evidence" }
+                    val fields =
+                        kotlinx.serialization.json.Json
+                            .parseToJsonElement(read(schema))
+                            .jsonArray
+                    require(
+                        bound.columns.map {
+                            it.name to
+                                org.tatrman.ttrp.expr.TtrpType
+                                    .parse(it.type)
+                                    .canonical
+                        } ==
+                            fields.map {
+                                it.jsonObject
+                                    .getValue("name")
+                                    .jsonPrimitive.content to
+                                    org.tatrman.ttrp.expr.TtrpType
+                                        .parse(
+                                            it.jsonObject
+                                                .getValue("type")
+                                                .jsonPrimitive.content,
+                                        ).canonical
+                            },
+                    ) { "output schema differs from manifest" }
                 }
             }
         }

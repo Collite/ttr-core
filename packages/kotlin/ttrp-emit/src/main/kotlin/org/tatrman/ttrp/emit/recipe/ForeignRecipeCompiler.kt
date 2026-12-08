@@ -15,9 +15,18 @@ import org.tatrman.ttrp.bundle.RecipeFingerprints as BundleFingerprints
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.FunctionCall
-import org.tatrman.ttrp.expr.Literal
-import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
+import org.tatrman.ttrp.expr.Cast
+import org.tatrman.ttrp.expr.CaseWhen
+import org.tatrman.ttrp.expr.AggregateCall
+import org.tatrman.ttrp.expr.InList
+import org.tatrman.ttrp.expr.IsNull
+import org.tatrman.ttrp.expr.Expression
+import org.tatrman.ttrp.expr.ExpressionTypechecker
+import org.tatrman.ttrp.expr.Column
+import org.tatrman.ttrp.bundle.RunManifest
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.explain.NormalizedGraphJson
@@ -96,7 +105,7 @@ object ForeignRecipeCompiler {
         require('\u0000' !in body && Charsets.UTF_8.newEncoder().canEncode(body)) {
             "foreign Python body is not valid UTF-8 text"
         }
-        val script = body.replace("\r\n", "\n").trimStart('\n').let { if (it.endsWith('\n')) it else "$it\n" }
+        val script = body.replace("\r\n", "\n").let { if (it.endsWith('\n')) it else "$it\n" }
         val graph = requireNotNull(plan.recipeExecutionGraph)
         val bound = requireNotNull(plan.bound)
         val containers = graph.containers.values.associateBy { it.label }
@@ -117,11 +126,24 @@ object ForeignRecipeCompiler {
         ) { "foreign v4 requires one named input and one named output" }
         val imported = report.modelIndex?.findRowSchemas(form.schema, report.imports).orEmpty()
         require(imported.size == 1) { "foreign output schema must resolve uniquely in imports" }
+        val index = requireNotNull(report.modelIndex)
+        val recipeKeyTypes =
+            model.keyAttributes.associate { key ->
+                val parts = key.split('.')
+                val name = parts.last()
+                val entity = index.findEntities(parts[parts.lastIndex - 1], report.imports).singleOrNull()
+                val spelling = entity?.let(index::entityAttributes)?.singleOrNull { it.first == name }?.second
+                val type = spelling?.let { TtrpType.parse(it) }
+                require(
+                    type == TtrpType.Integer || type == TtrpType.Double,
+                ) { "unsupported or unresolved recipe key type for `$key`" }
+                name to requireNotNull(type)
+            }
         val outColumns =
             imported.single().columns.map { c ->
                 val type =
                     if (c.name in model.keyColumns && c.type in model.keyAttributes) {
-                        model.routeRow?.get(c.name)?.canonical ?: error("unknown key type ${c.name}")
+                        recipeKeyTypes.getValue(c.name).canonical
                     } else {
                         c.type
                     }
@@ -136,42 +158,69 @@ object ForeignRecipeCompiler {
                 outColumns.any { it.name == key }
             },
         ) { "foreign output must carry every key" }
-        // The current general checker permits string > numeric. Enforce this bounded v4 slice explicitly.
-        graph.nodes.values
-            .flatMap(
-                NodeExpressions::of,
-            ).flatMap(NodeExpressions::walk)
-            .filterIsInstance<FunctionCall>()
-            .forEach { call ->
-                if (call.function in setOf(CatalogId.GT, CatalogId.GTE, CatalogId.LT, CatalogId.LTE)) {
-                    val types =
-                        call.args.mapNotNull { expression ->
-                            when (expression) {
-                                is ColumnRef -> model.routeRow?.get(expression.column)?.kind
-                                is Literal ->
-                                    when (expression.value) {
-                                        is LiteralValue.Str -> TtrpType.Kind.STRING
-                                        is LiteralValue.Num -> TtrpType.Kind.NUMERIC
-                                        else -> null
-                                    }
-                                is ParamRef ->
-                                    model.parameterDecls
-                                        .firstOrNull { it.name == expression.name }
-                                        ?.type
-                                        ?.let {
-                                            TtrpType
-                                                .parse(
-                                                    it,
-                                                ).kind
-                                        }
-                                else -> expression.type?.kind
-                            }
-                        }
-                    require(!(TtrpType.Kind.STRING in types && TtrpType.Kind.NUMERIC in types)) {
-                        "foreign v4 numeric predicate compares text with numeric"
+        // Validate the bounded decision ordering slice through the existing expression typer.
+        // ParamRefs become synthetic typed columns only in this validation copy, never in emitted code.
+        val parameterPrefix = "_ttrp_foreign_parameter_"
+        val parameterColumns =
+            model.parameterDecls.map { p ->
+                val type =
+                    if (p.type in
+                        setOf("days", "working_days")
+                    ) {
+                        TtrpType.Integer
+                    } else {
+                        TtrpType.parse(p.type ?: "text")
                     }
-                }
+                Column(parameterPrefix + p.name, type)
+            } + listOf(Column(parameterPrefix + RecipeStatements.AS_OF, TtrpType.Datetime)) +
+                model.derivedParams.map { Column(parameterPrefix + it.name, TtrpType.Datetime) }
+        val rowColumns =
+            model.routeRow.orEmpty().mapNotNull { (name, type) -> type?.let { Column(name, it) } } + parameterColumns
+
+        fun typingCopy(e: Expression): Expression =
+            when (e) {
+                is ParamRef -> ColumnRef(null, parameterPrefix + e.name, e.location)
+                is FunctionCall -> e.copy(args = e.args.map(::typingCopy))
+                is Cast -> e.copy(expr = typingCopy(e.expr))
+                is CaseWhen ->
+                    e.copy(
+                        branches =
+                            e.branches.map {
+                                typingCopy(it.first) to typingCopy(it.second)
+                            },
+                        elseExpr = e.elseExpr?.let(::typingCopy),
+                    )
+                is AggregateCall -> e.copy(args = e.args.map(::typingCopy))
+                is InList -> e.copy(expr = typingCopy(e.expr), items = e.items.map(::typingCopy))
+                is IsNull -> e.copy(expr = typingCopy(e.expr))
+                else -> e
             }
+        val decision = containers.getValue(requireNotNull(model.decision))
+        val expressions =
+            decision.memberIds
+                .mapNotNull(
+                    graph.nodes::get,
+                ).flatMap(NodeExpressions::of)
+                .flatMap(NodeExpressions::walk)
+        val ports = expressions.filterIsInstance<ColumnRef>().mapNotNull { it.port }.toSet() + ""
+        val typedSchema = ports.associateWith { rowColumns }
+        val typer = ExpressionTypechecker()
+        for (call in expressions.filterIsInstance<FunctionCall>()) {
+            if (call.function !in setOf(CatalogId.GT, CatalogId.GTE, CatalogId.LT, CatalogId.LTE)) continue
+            val operands = call.args.map { typer.check(typingCopy(it), typedSchema) }
+            require(
+                operands.all {
+                    it.type != null &&
+                        it.diagnostics.none { d -> d.severity == org.tatrman.ttrp.diagnostics.Severity.ERROR }
+                },
+            ) {
+                "foreign v4 numeric predicate operand type cannot be proven"
+            }
+            val kinds = operands.mapNotNull { it.type?.kind }
+            require(!(TtrpType.Kind.STRING in kinds && TtrpType.Kind.NUMERIC in kinds)) {
+                "foreign v4 numeric predicate compares text with numeric"
+            }
+        }
         val artifacts = sortedMapOf<String, String>()
         val scriptPath = "islands/${role.name}.${outputPorts.single().name}.py"
         artifacts[scriptPath] = script
@@ -245,6 +294,16 @@ object ForeignRecipeCompiler {
                         "schemaSha256" to str(hash(artifacts.getValue(path))),
                     )
                 }
+            if (container.id == owner.id) {
+                val incoming = materialized.getValue(feeds.single().from).second
+                for (key in model.keyColumns) {
+                    val inputType = incoming.singleOrNull { it.name == key }?.type?.let(TtrpType::parse)
+                    val outputType = outColumns.singleOrNull { it.name == key }?.type?.let(TtrpType::parse)
+                    require(inputType != null && inputType == outputType && inputType == recipeKeyTypes[key]) {
+                        "foreign output key type for `$key` must retain the checked input/recipe key type"
+                    }
+                }
+            }
             val outputs = mutableListOf<JsonElement>()
             val ports =
                 container.declaredPorts.filter {
@@ -432,9 +491,11 @@ object ForeignRecipeCompiler {
                 model.dryRuns.toSortedMap().entries.joinToString(
                     "",
                 ) { (a, texts) ->
-                    "${escape(
-                        a,
-                    )}\t${texts.toSortedMap().entries.joinToString(",") { "${escape(it.key)}=${escape(it.value)}" }}\n"
+                    val translated =
+                        texts.toSortedMap().entries.joinToString(
+                            ",",
+                        ) { "${escape(it.key)}=${escape(it.value)}" }
+                    "${escape(a)}\t$translated\n"
                 }
         return Compilation(
             statements,
@@ -449,6 +510,69 @@ object ForeignRecipeCompiler {
                 hash(labels),
             ),
         )
+    }
+
+    /** Executable manifest semantics; excludes separate values/labels, presentation and live-world copies. */
+    fun semanticProjection(manifest: RunManifest): JsonObject {
+        val root = RunManifest.JSON.encodeToJsonElement(RunManifest.serializer(), manifest).jsonObject
+        val recipe = root.getValue("recipe").jsonObject
+        val roles = recipe.getValue("roles").jsonObject
+        val routes = roles.getValue("routes").jsonArray.map { JsonObject(it.jsonObject - "because") }
+        val projectedRecipe =
+            JsonObject(
+                recipe.filterKeys {
+                    it !in
+                        setOf("fingerprints", "foreignEvidence", "tests", "document", "deployments", "executors")
+                } +
+                    mapOf(
+                        "parameters" to
+                            JsonArray(
+                                recipe.getValue("parameters").jsonArray.map { JsonObject(it.jsonObject - "value") },
+                            ),
+                        "roles" to JsonObject(roles + ("routes" to JsonArray(routes))),
+                    ),
+            )
+        return JsonObject((root - "files") + ("recipe" to projectedRecipe))
+    }
+
+    /** Seal after assembly so the approved preimage covers the actual ports, types, key and action bindings. */
+    fun seal(manifest: RunManifest): RunManifest {
+        val recipe = requireNotNull(manifest.recipe)
+        val original = requireNotNull(recipe.foreignEvidence)
+        val inner =
+            JsonObject(
+                original.getValue("innerLogic").jsonObject + ("manifestSemantics" to semanticProjection(manifest)),
+            )
+        val base = hash("ttrp-recipe-foreign-base/1\n" + canonical(inner) + "\n")
+        val originalWriter = original.getValue("writer")
+        val writer =
+            if (originalWriter ==
+                JsonNull
+            ) {
+                JsonNull
+            } else {
+                JsonObject(originalWriter.jsonObject + ("textBase" to str(base)))
+            }
+        val covered =
+            if (writer ==
+                JsonNull
+            ) {
+                base
+            } else {
+                hash("ttrp-recipe-foreign-writer/1\n" + canonical(writer) + "\n")
+            }
+        val evidence =
+            JsonObject(
+                original +
+                    mapOf(
+                        "innerLogic" to inner,
+                        "innerBase" to str(base),
+                        "writer" to writer,
+                        "coveredInner" to str(covered),
+                    ),
+            )
+        val fingerprints = recipe.fingerprints.copy(text = hash("ttrp-recipe-text/3\n" + canonical(evidence) + "\n"))
+        return manifest.copy(recipe = recipe.copy(fingerprints = fingerprints, foreignEvidence = evidence))
     }
 
     private fun escape(s: String): String =

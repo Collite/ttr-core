@@ -399,11 +399,11 @@ class RecipeBundleAssembler(
                 foreignEvidence = foreign?.evidence,
             )
 
-        val readme =
+        var readme =
             org.tatrman.ttrp.doc.ReadmeRenderer
                 .render(recipe, readmeLabels, documentTitle, language)
         write(bundleDir, "README.md", readme, files)
-        val manifest =
+        var manifest =
             RunManifest(
                 schemaVersion = if (foreign == null) 3 else 4,
                 ttrpVersion = 2,
@@ -436,6 +436,29 @@ class RecipeBundleAssembler(
                 files = files.toMap(),
                 execution = foreign?.execution,
             )
+        if (foreign != null) {
+            manifest = ForeignRecipeCompiler.seal(manifest)
+            val sealedRecipe = requireNotNull(manifest.recipe)
+            val sealedCatalog =
+                RecipeCatalogEmitter.emit(
+                    model,
+                    keyTypes,
+                    verdictColumns,
+                    detailColumns,
+                    model.document,
+                    sealedRecipe.fingerprints,
+                    engine,
+                    verdictOptional = setOf(SwitchLowering.VERDICT_REASON),
+                    detailOptional = detailExtra.toSet(),
+                )
+            write(bundleDir, sealedCatalog.recipeFile, sealedCatalog.recipeText, files)
+            write(bundleDir, sealedCatalog.verdictFile, sealedCatalog.verdictText, files)
+            readme =
+                org.tatrman.ttrp.doc.ReadmeRenderer
+                    .render(sealedRecipe, readmeLabels, documentTitle, language)
+            write(bundleDir, "README.md", readme, files)
+            manifest = manifest.copy(files = files.toMap())
+        }
         if (writeArtifacts) Files.writeString(bundleDir.resolve("manifest.json"), manifest.toJson())
         // no launcher: the Server runs the statements
         return BundleAssembler.BundleResult(bundleDir, manifest, null, diagnostics, readme)
