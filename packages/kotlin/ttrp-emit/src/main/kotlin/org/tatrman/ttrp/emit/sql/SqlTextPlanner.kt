@@ -85,6 +85,8 @@ class SqlTextPlanner(
     private val partDialect: SqlDialect? = null,
     /** Shared by the outputs of one compilation; source storage, dialect and inline definitions are fixed. */
     private val partCache: MutableMap<Pair<String, PlanNode>, org.tatrman.ttrp.emit.recipe.RecipePart> = HashMap(),
+    private val materialized: Map<org.tatrman.ttrp.graph.model.PortRef, Pair<String, List<EmitColumn>>> = emptyMap(),
+    private val omitReason: Boolean = false,
 ) {
     private data class Built(
         val plan: PlanNode,
@@ -166,13 +168,17 @@ class SqlTextPlanner(
         inlineSql.clear()
         val full = output(container, port, HashMap())
         val cut = if (cutStorage) cut(pushPredicates(full), container.label) else full
-        val portPlan = cut.let { if (dropSynthesized) withoutSynthesized(it) else it }
+        val portPlan = cut.let { if (dropSynthesized || omitReason) withoutSynthesized(it) else it }
         return projection?.let { project(portPlan, it, container, port) } ?: portPlan
     }
 
     /** [built] without its `_ttrp_` columns (unchanged when it has none). */
     private fun withoutSynthesized(built: Built): Built {
-        val kept = built.columns.filterNot { it.name.startsWith(SYNTHESIZED_PREFIX) }
+        val kept =
+            built.columns.filterNot {
+                it.name.startsWith(SYNTHESIZED_PREFIX) ||
+                    (omitReason && it.name == "verdict_reason")
+            }
         if (kept.size == built.columns.size) return built
         val project = ProjectNode.newBuilder().setInput(built.plan)
         kept.forEach { c ->
@@ -254,6 +260,7 @@ class SqlTextPlanner(
                     sqlText = true,
                     fragmentsAsMembers = fragmentsAsMembers,
                     textKeys = textKeys,
+                    materializedColumns = materialized.mapValues { it.value.second },
                 ).plansByOutput(container)[port]
                     ?: throw TtrpEmitException(
                         EmitDiagnosticId.UNSUPPORTED_NODE,
@@ -289,7 +296,16 @@ class SqlTextPlanner(
         when (input) {
             is EmitInput.Cte -> built.getValue(input.producerNodeId)
             is EmitInput.Model -> modelScan(input)
-            is EmitInput.Upstream -> output(graph.containers.getValue(input.containerId), input.port, memo)
+            is EmitInput.Upstream -> {
+                val ref =
+                    org.tatrman.ttrp.graph.model
+                        .PortRef(input.containerId, input.port)
+                materialized[ref]?.let { (name, columns) ->
+                    val registered = tables.getOrPut(TABLE_NS to name) { LinkedHashMap() }
+                    columns.forEach { registered[it.name] = it.type }
+                    Built(scan(TABLE_NS, name, columns.map { it.name }), columns)
+                } ?: output(graph.containers.getValue(input.containerId), input.port, memo)
+            }
             is EmitInput.BaseTable ->
                 throw TtrpEmitException(
                     EmitDiagnosticId.UNSUPPORTED_NODE,

@@ -62,6 +62,8 @@ data class RunManifest(
      */
     val recipe: RecipeManifest? = null,
     val files: Map<String, String>,
+    /** D-316: required execution boundary for foreign-only v4, absent on frozen v3. */
+    val execution: kotlinx.serialization.json.JsonObject? = null,
 ) {
     fun toJson(): String = JSON.encodeToString(this)
 

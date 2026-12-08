@@ -1,0 +1,81 @@
+{
+  "case": "return_share",
+  "purpose": "Synthetic values for the Core producer and Server consumer design. This file is a test oracle for the handoff.",
+  "key": [
+    "line_id"
+  ],
+  "input": {
+    "port": "lines",
+    "columns": [
+      {
+        "name": "line_id",
+        "type": "int64",
+        "nullable": false
+      },
+      {
+        "name": "returns",
+        "type": "int64",
+        "nullable": true
+      },
+      {
+        "name": "orders",
+        "type": "int64",
+        "nullable": true
+      }
+    ],
+    "rows": [
+      [
+        101,
+        1,
+        4
+      ],
+      [
+        102,
+        null,
+        2
+      ]
+    ]
+  },
+  "operation": "return_share = returns / orders, preserving nulls and line_id",
+  "expectedOutput": {
+    "port": "rows",
+    "columns": [
+      {
+        "name": "line_id",
+        "type": "int64",
+        "nullable": false
+      },
+      {
+        "name": "return_share",
+        "type": "float64",
+        "nullable": true
+      }
+    ],
+    "rows": [
+      [
+        101,
+        0.25
+      ],
+      [
+        102,
+        null
+      ]
+    ]
+  },
+  "decision": {
+    "abuseShare": 0.2,
+    "predicate": "return_share > abuseShare",
+    "trueRoute": "reject_abuse",
+    "otherwiseRoute": "continue",
+    "expectedRoutes": [
+      [
+        101,
+        "reject_abuse"
+      ],
+      [
+        102,
+        "continue"
+      ]
+    ]
+  }
+}

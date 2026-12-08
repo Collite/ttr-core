@@ -6,6 +6,11 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — native foreign Python recipe bundles
+
+- A single per-candidate Python context can be checked and built with named typed frames and a materialized downstream decision. Foreign recipes use bundle v4 with exact-body text/3 approval evidence; ordinary SQL recipes retain v3 bytes and fingerprints. The initial boundary uses checked Int64/Float64, unique non-null keys and nullable required non-key columns. Server execution, isolation and adoption are separate.
+- JVM consumers must rebuild for the additive pipeline graph and manifest APIs. No grammar syntax or grammar minor changes.
+
 ### Added — `[schemas]` bindings in ttr-metadata (SB S1.1)
 
 - `SchemaBindings.read(manifest)` reads a `modeler.toml`'s `[schemas.<handle>]` (`database`, `db-schema`, `dialect`).

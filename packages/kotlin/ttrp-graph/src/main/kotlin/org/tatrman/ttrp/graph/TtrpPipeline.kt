@@ -129,6 +129,8 @@ class TtrpPipeline(
         val recipe: org.tatrman.ttrp.graph.recipe.RecipeModel? = null,
         /** The already-parsed imports and resolved metadata used by this plan. */
         val frontendReport: TtrpChecker.Report? = null,
+        /** D-316: normalized semantic recipe graph before transport movements; v4 owns its materialized DAG. */
+        val recipeExecutionGraph: TtrpGraph? = null,
     )
 
     /**
@@ -321,6 +323,7 @@ class TtrpPipeline(
             params = report.document.statements.filterIsInstance<org.tatrman.ttrp.ast.ParamDecl>(),
             recipe = recipeModel,
             frontendReport = report,
+            recipeExecutionGraph = hoisted.takeIf { recipeModel != null },
         )
     }
 

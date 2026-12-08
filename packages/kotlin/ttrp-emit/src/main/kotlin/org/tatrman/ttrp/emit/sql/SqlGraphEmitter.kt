@@ -76,6 +76,7 @@ class SqlGraphEmitter(
      * leaves every comparison as written: an ordinary program's SQL never changes (review-119 B5).
      */
     private val textKeys: Boolean = false,
+    private val materializedColumns: Map<PortRef, List<EmitColumn>> = emptyMap(),
 ) {
     /** The fragment [c] runs as written — none when [fragmentsAsMembers] and [c] decomposed into members. */
     private fun verbatim(c: Container) =
@@ -496,7 +497,9 @@ class SqlGraphEmitter(
                     location = container.location,
                 )
         val columns =
-            if (verbatim(producer) != null) {
+            if (feed.from in materializedColumns) {
+                materializedColumns.getValue(feed.from)
+            } else if (verbatim(producer) != null) {
                 stagingSchema(port, container)
             } else {
                 SqlGraphEmitter(
@@ -505,6 +508,7 @@ class SqlGraphEmitter(
                     sqlText = true,
                     fragmentsAsMembers = fragmentsAsMembers,
                     textKeys = textKeys,
+                    materializedColumns = materializedColumns,
                 ).plansByOutput(producer)[feed.from.port]
                     ?.lastOrNull()
                     ?.outputColumns

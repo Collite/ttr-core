@@ -1,0 +1,30 @@
+uses world "hartland.worlds.demo"
+import hartland.*
+import hartland.automation.*
+recipe {
+    key: return_request_line.line_id
+    candidates received(out lines) target erp """sql
+        SELECT l.line_id, l.quantity AS returns, l.line_no AS orders
+        FROM er.entity.return_request_line l WHERE l.state = 'received'
+    """
+    context return_share(in lines, out rows) foreign python per candidate schema share_output """python
+outputs = {
+    "rows": inputs["lines"].select(
+        "line_id",
+        (pl.col("returns") / pl.col("orders")).alias("return_share"),
+    )
+}
+"""
+    decision way(in lines, in return_share) {
+        v = lines -> join(right: return_share, kind: left, on: left.line_id = right.line_id)
+        v -> switch {
+            mode: exclusive
+            reject_abuse: return_share > 0.20 because: "return share {return_share} above the limit"
+            else: continue because: "continue"
+        }
+    }
+    actions {
+        way.reject_abuse -> set_state { line: line_id, to: rejected }
+        way.continue -> set_state { line: line_id, to: received }
+    }
+}
