@@ -12,6 +12,10 @@ import org.tatrman.ttrp.emit.recipe.RecipeFingerprints
 import org.tatrman.ttrp.emit.recipe.RecipeStatement
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
 import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.TtrpGraph
@@ -38,6 +42,7 @@ import java.security.MessageDigest
  * ```
  *
  * No launcher (the Server runs it), no transfers (one engine, the door), no README before P3 (S3.2 renders it).
+ * D-316 foreign recipes instead carry v4 with an explicit materialized execution DAG and body/schema evidence.
  * Every file's sha256 is in `files`; `manifest.json` is not (it cannot hold its own hash).
  */
 class RecipeBundleAssembler(
@@ -48,7 +53,13 @@ class RecipeBundleAssembler(
         plan: TtrpPipeline.PlanResult,
         program: String,
         outDir: Path,
-        statements: List<RecipeStatement> = RecipeStatements.plan(plan),
+        statements: List<RecipeStatement> =
+            if (ForeignRecipeCompiler.active(plan)
+            ) {
+                ForeignRecipeCompiler.compile(plan).statements
+            } else {
+                RecipeStatements.plan(plan)
+            },
         recipeDir: Path? = null,
         readmeLabels: org.tatrman.ttrp.doc.ReadmeLabels =
             org.tatrman.ttrp.doc
@@ -57,6 +68,14 @@ class RecipeBundleAssembler(
         language: String = "en",
     ): BundleAssembler.BundleResult {
         val model = requireNotNull(plan.recipe) { "$program holds no recipe" }
+        val foreign =
+            if (ForeignRecipeCompiler.active(plan)
+            ) {
+                ForeignRecipeCompiler
+                    .compile(plan)
+            } else {
+                null
+            }
         val bound = requireNotNull(plan.bound)
         val graph = requireNotNull(plan.graph)
         val exec = requireNotNull(plan.exec)
@@ -90,10 +109,22 @@ class RecipeBundleAssembler(
                             statements.filter { s -> s.parts.any { it.name == p.name } }.all { keyed(model, it) },
                     )
                 }.sortedBy { it.name }
-        val islands =
+        val sqlIslands =
             exec.islands.mapNotNull { island ->
                 val own = statements.filter { it.island == island.name }
                 if (own.isEmpty()) return@mapNotNull null
+                val materializedSql =
+                    foreign != null &&
+                        (foreign.execution.getValue("steps") as JsonArray).any { step ->
+                            val entry = step as JsonObject
+                            (
+                                entry.getValue(
+                                    "name",
+                                ) as JsonPrimitive
+                            ).content == island.name &&
+                                (entry.getValue("invocation") as JsonPrimitive).content ==
+                                "materialized-sql"
+                        }
                 val outputs =
                     own.map { s ->
                         write(bundleDir, s.file, s.sql + "\n", files)
@@ -118,28 +149,73 @@ class RecipeBundleAssembler(
                     }
                 IslandEntry(
                     name = island.name,
-                    engine = if (own.first().parts.isNotEmpty()) "duckdb" else island.engine,
+                    engine = if (materializedSql || own.first().parts.isNotEmpty()) "duckdb" else island.engine,
                     executor = NATIVE,
-                    invocation = if (own.first().parts.isNotEmpty()) "duckdb" else SQL_TEXT,
+                    invocation =
+                        if (materializedSql) {
+                            "materialized-sql"
+                        } else if (own.first().parts.isNotEmpty()) {
+                            "duckdb"
+                        } else {
+                            SQL_TEXT
+                        },
                     file = own.first().file,
                     sha256 = files.getValue(own.first().file),
                     connections =
-                        own
-                            .flatMap { s ->
-                                if (s.parts.isEmpty()) {
-                                    val engine =
-                                        bound.storages.firstOrNull { it.qname.name == s.storage }?.via ?: island.engine
-                                    listOf(connEnv(engine))
-                                } else {
-                                    s.parts.map { connEnv(it.engine) }
-                                }
-                            }.distinct()
-                            .sorted(),
+                        if (materializedSql) {
+                            emptyList()
+                        } else {
+                            own
+                                .flatMap { s ->
+                                    if (s.parts.isEmpty()) {
+                                        val engine =
+                                            bound.storages.firstOrNull { it.qname.name == s.storage }?.via
+                                                ?: island.engine
+                                        listOf(connEnv(engine))
+                                    } else {
+                                        s.parts.map { connEnv(it.engine) }
+                                    }
+                                }.distinct()
+                                .sorted()
+                        },
                     params = outputs.flatMap { it.params.orEmpty() }.distinct().ifEmpty { null },
                     outputs = outputs,
-                    schema = if (own.first().parts.isNotEmpty()) "db" else ER,
+                    schema = if (materializedSql || own.first().parts.isNotEmpty()) "db" else ER,
                 )
             }
+
+        foreign?.artifacts?.forEach { (path, text) -> write(bundleDir, path, text, files) }
+        val foreignIslands =
+            foreign
+                ?.execution
+                ?.get("steps")
+                ?.let { it as JsonArray }
+                ?.mapNotNull { step ->
+                    val entry = step as JsonObject
+
+                    fun value(
+                        o: JsonObject,
+                        key: String,
+                    ) = (o.getValue(key) as JsonPrimitive).content
+                    if (value(entry, "kind") != "python") return@mapNotNull null
+                    val output =
+                        (
+                            entry.getValue(
+                                "outputs",
+                            ) as JsonArray
+                        ).single() as JsonObject
+                    val path = value(output, "file")
+                    IslandEntry(
+                        value(entry, "name"),
+                        "python",
+                        "foreign",
+                        "polars-frame-map/1",
+                        path,
+                        files.getValue(path),
+                        schema = "frame",
+                    )
+                }.orEmpty()
+        val islands = sqlIslands + foreignIslands
 
         // --- the recipe object: fingerprints, the verdict schema, the generated catalog ---
         val actions =
@@ -149,7 +225,9 @@ class RecipeBundleAssembler(
         val engine =
             org.tatrman.ttrp.emit.recipe.RecipeEngineMetadata
                 .capture(plan, model, actions)
-        val captured = RecipeFingerprints.capture(plan, model, model.protocol, model.asOf, actions)
+        val captured =
+            foreign?.let { RecipeFingerprints.Result(it.fingerprints, null) }
+                ?: RecipeFingerprints.capture(plan, model, model.protocol, model.asOf, actions)
         val fingerprints = captured.fingerprints
         val keyTypes = keyTypes(model, statements)
         val verdictColumns =
@@ -318,6 +396,7 @@ class RecipeBundleAssembler(
                 actions = engine.actions,
                 deployments = engine.deployments,
                 executors = engine.executors,
+                foreignEvidence = foreign?.evidence,
             )
 
         val readme =
@@ -326,7 +405,7 @@ class RecipeBundleAssembler(
         write(bundleDir, "README.md", readme, files)
         val manifest =
             RunManifest(
-                schemaVersion = 3,
+                schemaVersion = if (foreign == null) 3 else 4,
                 ttrpVersion = 2,
                 toolchain = "org.tatrman:ttrp:$toolchainVersion",
                 program = program.substringAfterLast('/'),
@@ -334,13 +413,28 @@ class RecipeBundleAssembler(
                 islands = islands,
                 transfers = emptyList(),
                 waves =
-                    exec.waves.map { wave ->
-                        wave.mapNotNull { id -> exec.islands.firstOrNull { it.id == id }?.name }
+                    if (foreign !=
+                        null
+                    ) {
+                        (foreign.execution.getValue("steps") as JsonArray).map { step ->
+                            listOf(
+                                (
+                                    (step as JsonObject).getValue(
+                                        "name",
+                                    ) as JsonPrimitive
+                                ).content,
+                            )
+                        }
+                    } else {
+                        exec.waves.map { wave ->
+                            wave.mapNotNull { id -> exec.islands.firstOrNull { it.id == id }?.name }
+                        }
                     },
                 connections = islands.flatMap { it.connections }.distinct().sorted(),
                 displays = emptyList(),
                 recipe = recipe,
                 files = files.toMap(),
+                execution = foreign?.execution,
             )
         if (writeArtifacts) Files.writeString(bundleDir.resolve("manifest.json"), manifest.toJson())
         // no launcher: the Server runs the statements

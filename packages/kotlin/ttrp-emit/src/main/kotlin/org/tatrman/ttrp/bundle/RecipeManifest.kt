@@ -63,6 +63,8 @@ data class RecipeManifest(
     val deployments: Map<String, RecipeDeployment>? = null,
     /** Egress endpoints of the executors those deployments target (D-158). */
     val executors: Map<String, RecipeExecutor>? = null,
+    /** D-316: versioned inner preimage and body/schema/edge commitments; v4 only. */
+    val foreignEvidence: kotlinx.serialization.json.JsonObject? = null,
 )
 
 /** Explicit coverage evidence, bound into text/2. Consumers must verify it against pinned action/ER metadata. */

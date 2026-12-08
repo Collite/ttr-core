@@ -6,13 +6,14 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
 import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
 
 /**
  * What `ttrp build` would refuse in a checked recipe, as diagnostics (review-119 M5) — so `ttrp check` and
  * `ttrp/validate` (the generate→validate→repair loop) never call clean a recipe the build cannot bundle:
  *
- * - an island whose form is not SQL or canonical (`builtin`, `foreign`, `call`, `turn`) — AU-core-P2 bundles SQL
- *   statements only;
+ * - non-SQL kinds other than the bounded D-316 per-candidate Python v4 producer;
+ * - an unsupported foreign boundary, scalar or mixed numeric/text predicate;
  * - an island whose statement does not compile (a column no row carries, an `IN`/`EXISTS` inside an `AND` the
  *   decomposition cannot carry …) — the emit failure's text, at the island.
  *
@@ -30,6 +31,31 @@ object RecipeBundleCheck {
 
     fun inspect(plan: TtrpPipeline.PlanResult): Inspection {
         val model = plan.recipe ?: return Inspection(emptyList(), emptyList())
+        if (ForeignRecipeCompiler
+                .active(plan)
+        ) {
+            return try {
+                Inspection(
+                    emptyList(),
+                    ForeignRecipeCompiler
+                        .compile(plan)
+                        .statements,
+                )
+            } catch (e: RuntimeException) {
+                Inspection(
+                    listOf(
+                        TtrpDiagnostic(
+                            TtrpDiagnosticId.REC_080,
+                            Severity.ERROR,
+                            e.message ?: "foreign recipe cannot compile",
+                            org.tatrman.ttrp.ast.SourceLocation.UNKNOWN
+                                .copy(file = plan.fileName),
+                        ),
+                    ),
+                    emptyList(),
+                )
+            }
+        }
         val graph = plan.graph ?: return Inspection(emptyList(), emptyList())
         val exec = plan.exec ?: return Inspection(emptyList(), emptyList())
         val located = { island: String ->
