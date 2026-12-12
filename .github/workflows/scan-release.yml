@@ -1,0 +1,152 @@
+# SPDX-License-Identifier: Apache-2.0
+# Vulnerability scan and SBOM of a release's downloadable assets (PUBLISHING.md, "Release scan and SBOM").
+#
+# Called by publish.yml after a grammar/v* release attaches the ttr-metadata-cli jar, and by
+# release-extensions.yml after a vscode/v* or intellij/v* release. Runnable by hand for any existing
+# release (Actions → Scan release → Run workflow, with the tag).
+# What Trivy reads depends on the tag:
+# - grammar/v*: the ttr-metadata-cli jar on the release. Trivy sees the dependencies bundled with their Maven
+#   metadata (Jackson, Jena, ANTLR, the Apache Commons, ...); libraries built by Gradle (kotlin-stdlib,
+#   kotlinx) carry none and are not seen.
+# - vscode/v*, intellij/v*: the production dependencies in pnpm-lock.yaml at the tag. Both assets ship the
+#   language server as one bundled file (server-stdio.mjs) in which no scanner can see packages, and the
+#   bundle is built from these dependencies. The lockfile covers the whole workspace, so it is a superset.
+# - A HIGH/CRITICAL report and a CycloneDX SBOM are attached to the tag's release (created, not marked
+#   latest, when the tag has none).
+# - A CRITICAL finding fails the run unless .trivyignore.yaml lists it with a statement (the reason).
+# The release is already out when this runs: a red scan means "do not adopt this version".
+name: Scan release
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        description: Release tag, grammar/v*, vscode/v* or intellij/v*
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag, e.g. grammar/v0.22.21, vscode/v0.22.0 or intellij/v0.22.0
+        required: true
+        type: string
+
+permissions: {}
+
+env:
+  TRIVY_VERSION: 0.77.0
+  TRIVY_SHA256: c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write   # read the release's assets, attach the report and the SBOM
+    env:
+      TAG: ${{ inputs.tag }}
+    steps:
+      # The allow-list comes from the ref the workflow runs on; the scanned files come from the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .trivyignore.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Name the target and the files
+        run: |
+          case "$TAG" in
+            grammar/v[0-9]*)              kind=cli-jar ;;
+            vscode/v[0-9]*|intellij/v[0-9]*) kind=lockfile ;;
+            *) echo "::error::'$TAG' is not a grammar/v*, vscode/v* or intellij/v* release tag"; exit 1 ;;
+          esac
+          prefix="${TAG%%/v*}"
+          version="${TAG##*/v}"
+          version="${version%-RELEASE}"
+          {
+            echo "KIND=$kind"
+            echo "VERSION=$version"
+            echo "BASE=$prefix-$version"
+          } >> "$GITHUB_ENV"
+
+      - name: Fetch pnpm-lock.yaml at the tag
+        if: env.KIND == 'lockfile'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.tag }}
+          path: target
+          persist-credentials: false
+          sparse-checkout: pnpm-lock.yaml
+          sparse-checkout-cone-mode: false
+
+      - name: Fetch the ttr-metadata-cli jar from the release
+        if: env.KIND == 'cli-jar'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir -p target
+          gh release download "$TAG" --pattern "ttr-metadata-cli-$VERSION.jar" --dir target
+          ls -l target
+
+      - name: Every allow-listed finding has a reason
+        run: |
+          missing=$(yq '[(.vulnerabilities // [])[] | select((.statement // "") == "") | .id] | join(" ")' .trivyignore.yaml)
+          if [ -n "$missing" ]; then
+            echo "::error file=.trivyignore.yaml::entries without a statement: $missing"
+            exit 1
+          fi
+
+      - name: Install Trivy and its databases
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/trivy.tar.gz" \
+            "https://github.com/aquasecurity/trivy/releases/download/v${TRIVY_VERSION}/trivy_${TRIVY_VERSION}_Linux-64bit.tar.gz"
+          echo "$TRIVY_SHA256  $RUNNER_TEMP/trivy.tar.gz" | sha256sum -c --quiet -
+          mkdir -p "$RUNNER_TEMP/bin"
+          tar -xzf "$RUNNER_TEMP/trivy.tar.gz" -C "$RUNNER_TEMP/bin" trivy
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/trivy" image --quiet --download-db-only
+          "$RUNNER_TEMP/bin/trivy" image --quiet --download-java-db-only
+
+      - name: Scan
+        run: |
+          mkdir -p scan
+          # rootfs reads jar files; fs reads lockfiles (each mode turns the other analyzer off).
+          # pnpm-lock.yaml v9: development dependencies are left out by default.
+          if [ "$KIND" = cli-jar ]; then mode=rootfs; else mode=fs; fi
+          trivy "$mode" --quiet --skip-db-update --skip-java-db-update \
+            --scanners vuln --list-all-pkgs --ignorefile "" \
+            --format json --output scan/scan.json target
+          trivy convert --quiet --ignorefile "" --format cyclonedx \
+            --output "scan/$BASE.sbom.cdx.json" scan/scan.json
+          # The report shows allow-listed findings too, in their own table with the statement.
+          trivy convert --quiet --ignorefile .trivyignore.yaml --show-suppressed --severity HIGH,CRITICAL \
+            --format table --output "scan/$BASE.vulnerabilities.txt" scan/scan.json
+          packages=$(jq '[.Results[]?.Packages[]?] | length' scan/scan.json)
+          echo "Packages found: $packages"
+          if [ "$packages" -eq 0 ]; then
+            echo "::error::Trivy found no packages in the $KIND target; the scan would prove nothing"
+            exit 1
+          fi
+          {
+            echo "### $TAG ($KIND, $packages packages): HIGH and CRITICAL findings"
+            echo '```'
+            head -c 60000 "scan/$BASE.vulnerabilities.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Attach the report and the SBOM to the release of the tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --latest=false --title "$TAG" \
+              --notes "The vulnerability report (HIGH and CRITICAL) and the CycloneDX SBOM are attached by scan-release.yml."
+          fi
+          gh release upload "$TAG" --clobber "scan/$BASE.sbom.cdx.json" "scan/$BASE.vulnerabilities.txt"
+
+      - name: A CRITICAL finding fails the run unless allow-listed
+        run: |
+          trivy convert --quiet --ignorefile .trivyignore.yaml --severity CRITICAL \
+            --format table --exit-code 1 scan/scan.json

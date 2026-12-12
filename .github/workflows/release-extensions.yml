@@ -190,3 +190,14 @@ jobs:
             "$ZIP" \
             --title "IntelliJ plugin v${VERSION}" \
             --notes "$NOTE"
+
+  # Vulnerability scan and SBOM of what the extension bundles (scan-release.yml; PUBLISHING.md, "Release scan
+  # and SBOM"). A CRITICAL finding turns the run red after the release: do not adopt that version.
+  scan:
+    needs: [vscode, intellij]
+    if: ${{ !cancelled() && (needs.vscode.result == 'success' || needs.intellij.result == 'success') }}
+    permissions:
+      contents: write
+    uses: ./.github/workflows/scan-release.yml
+    with:
+      tag: ${{ github.ref_name }}
