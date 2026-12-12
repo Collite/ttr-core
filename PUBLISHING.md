@@ -540,6 +540,26 @@ a release by ~15–120 min.
 **Proof.** `tatrman-server/scripts/verify-public-resolution/` resolves the whole
 spine from `mavenCentral()` only, anonymously — the standing public-access test.
 
+## Release scan and SBOM
+
+Three releases carry downloads that bundle their dependencies, and each is scanned straight after it is released
+by `scan-release.yml`:
+
+| Tag | Called from | What Trivy reads |
+|---|---|---|
+| `grammar/v*` | `publish.yml`, after the `cli-jar` job | the `ttr-metadata-cli-<version>.jar` on the release: every dependency bundled with Maven metadata (Jackson, Jena, ANTLR, the Apache Commons, …). Libraries built by Gradle (kotlin-stdlib, kotlinx) carry none and are not seen |
+| `vscode/v*`, `intellij/v*` | `release-extensions.yml` | the production dependencies in `pnpm-lock.yaml` at the tag. Both downloads ship the language server as one bundled file (`server-stdio.mjs`), in which no scanner can see packages; the bundle is built from these dependencies. The lockfile covers the whole workspace, so this is a superset |
+
+- A report of the HIGH and CRITICAL findings (`<prefix>-<version>.vulnerabilities.txt`) and a CycloneDX SBOM
+  (`<prefix>-<version>.sbom.cdx.json`) are attached to the tag's release.
+- **A CRITICAL finding turns the run red**, unless `.trivyignore.yaml` lists it with a `statement` (the reason and
+  who accepted it) and, preferably, an `expired_at` date. The release is out by then, so red means "do not adopt
+  this version": fix the dependency and cut again.
+- A scan that finds no packages at all fails too, because it would prove nothing.
+- **Any existing release** can be scanned by hand: Actions → *Scan release* → *Run workflow*, with the tag.
+- The Maven libraries, wheels and npm packages are not scanned here: their consumers resolve the dependencies, and
+  the images that bundle them are scanned in the repositories that build those images.
+
 ## Gotchas
 
 1. **GitHub Packages requires authentication even for "public" packages** — the
