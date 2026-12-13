@@ -70,3 +70,6 @@ __pycache__/
 
 # MkDocs build output (docs-site/) — generated, never committed.
 docs-site/site/
+
+# graphify knowledge-graph output (local only)
+graphify-out/
