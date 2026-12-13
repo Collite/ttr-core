@@ -157,8 +157,7 @@
 //      LOCALE — all added to idPart (the WORLD precedent: no common word is newly
 //      reserved as anything but an id fragment). `text:` reuses TEXT; the inline
 //      `terms:` key stays an un-minted bare object key (validated in semantics).
-//   Additive: no existing 4.3 file changes meaning. See CHANGELOG.md 4.4 and
-//   docs/features/resolution/plan/contracts.md §7.
+//   Additive: no existing 4.3 file changes meaning. See CHANGELOG.md 4.4.
 //
 // Changes in 0.10 (additive — TTR-M entry declarations; EN-P1, ttr-p entry stdlib):
 //   1. Two new `table` properties (write-behaviour axis, per FO §9 / demand
@@ -191,7 +190,7 @@
 //   Additive: no existing 0.9 file changes meaning. Spread only became *legal*
 //   with a declared strategy — MDS5's "spread emits the declared strategy or
 //   fails, never a default" is a semantic/lowering rule, not grammatical. See
-//   CHANGELOG.md 0.10 and features/md/dot-path/contracts.md §5 (R21).
+//   CHANGELOG.md 0.10.
 //
 // Changes in 0.11 (additive — PL-P4.S3 H-1 `security { }` block):
 //   1. New DOCUMENT-LEVEL, repeatable `security { … }` block (sibling to

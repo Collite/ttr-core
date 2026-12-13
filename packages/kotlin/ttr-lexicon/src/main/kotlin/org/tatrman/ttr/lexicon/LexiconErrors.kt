@@ -3,8 +3,7 @@ package org.tatrman.ttr.lexicon
 
 /**
  * The `RG-LEX-*` catalogue (RV-P1.1). Ids follow the `RG-<AREA>-<NNN>` house convention used by
- * the resolution & grounding services — stable, documented, one code per condition — and are
- * mirrored in `docs/features/resolution/lexicon-schemas.md` with an example per code.
+ * the resolution & grounding services — stable, documented here, one code per condition.
  *
  * Every rejection a caller can see is constructed here, so the catalogue cannot silently gain an
  * undocumented code. All of them are errors: each rejects a file, so none has a degraded mode.

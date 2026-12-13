@@ -2,7 +2,7 @@
 // 0.7 (CN-P8): qualified quality calls with named arguments (DC-13); no new tokens.
 // @grammar-version: 0.7  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
 //   0.1 → 0.2 (PL-P2.S1, additive minor): runtime params (F-4-i) + on-failure
-//   islands / retries (F-4-iv/F-4-ii) — see docs/features/grammar-master/pl-grammar-work-items.md.
+//   islands / retries (F-4-iv/F-4-ii).
 //   0.2 → 0.3 (AG B5, additive minor): a container body may live in a file —
 //   `container x(…) target e from "rules/x.ttrb-cs"` (`from` is a SOFT keyword, still a name).
 //   0.3 → 0.4 (AU-core-P0 · S0.1, additive minor — the recipe block; the manifest's

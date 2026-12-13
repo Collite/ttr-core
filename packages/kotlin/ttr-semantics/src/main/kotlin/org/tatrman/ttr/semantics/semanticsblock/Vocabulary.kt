@@ -5,7 +5,7 @@ package org.tatrman.ttr.semantics.semanticsblock
  * Grounding Phase 1 (grammar 4.2) — the closed `semantics { … }` vocabulary.
  *
  * NORMATIVE table, mirroring `packages/semantics/src/semantics-block/vocabulary.ts`
- * and `docs/features/semantics-block/README.md` §Vocabulary exactly. It is the
+ * exactly. It is the
  * cross-repo sync key with ai-platform's closed proto enums: the vocabulary here
  * and the proto enums version TOGETHER via [SEMANTICS_VOCABULARY_VERSION].
  */

@@ -68,7 +68,7 @@ data class Project(
      */
     val aliases: List<String?> = emptyList(),
     /**
-     * `calc` add-semantics (language-design §): pass through every input column **not** overridden
+     * `calc` add-semantics: pass through every input column **not** overridden
      * by an alias in this projection, before the listed computed columns. False = replace-semantics
      * (`project`/`select`: exactly the listed columns). RJ-P3 guard/reject/cast calcs set this.
      */

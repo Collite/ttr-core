@@ -24,7 +24,7 @@ include(":packages:kotlin:ttr-semantics")
 // validation organ hosts and third parties (kantheon's llm-guard) implement. Dependency-free (opaque plan
 // bytes). Published as org.tatrman:ttr-validator-spi.
 include(":packages:kotlin:ttr-validator-spi")
-// MD dot-path resolver arc (docs/features/md/dot-path/, phase S2): the §2–§3 constraint
+// MD dot-path resolver arc (phase S2): the constraint
 // resolver over MdModel. Standalone — must NOT depend on ttrp-frontend (S3 wires it the other way).
 include(":packages:kotlin:ttr-md-resolver")
 include(":packages:kotlin:ttr-metadata")
@@ -47,7 +47,7 @@ include(":packages:kotlin:ttr-lexicon-compile")
 // archive, and the only thing that makes the P1 readers reachable by real content.
 include(":packages:kotlin:ttr-lexicon-cli")
 include(":packages:kotlin:ttr-designer-server")
-// MD dot-path agent service (docs/features/md/dot-path/, phase S7, MDS6): a thin MCP shell
+// MD dot-path agent service (phase S7, MDS6): a thin MCP shell
 // over ttr-md-resolver — md_resolve / md_explain / md_list_members. Non-published app module.
 include(":packages:kotlin:ttr-md-agent")
 
