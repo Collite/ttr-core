@@ -39,9 +39,9 @@ of them is quietly wrong and the reader cannot tell which.
 
 ## This is not the engineering record
 
-`docs/features/` and `docs/ecosystem/` are the engineering record and are **not**
-site content. A page here may distill them into an explanation; it may never
-mirror them or relative-link into them (CI enforces this — see the boundary
+The repository's `docs/` (the engineering site, built from the root `mkdocs.yml`)
+is the engineering record and is **not** site content. A page here may distill it
+into an explanation; it may never mirror it or relative-link into it (CI enforces this — see the boundary
 script above). Link outward to a GitHub URL if a page truly needs to point there.
 
 ## Versioning

@@ -33,7 +33,7 @@ dependencies {
     testImplementation(libs.json.schema.validator)
 }
 
-// RV-P1.1 — see `docs/features/resolution/lexicon-schemas.md`. In the `grammar` bundle since
+// RV-P1.1. In the `grammar` bundle since
 // 2026-08-03: `ttr-lexicon-compile` `api`s this module, and that module is version-coupled to
 // ttr-parser/ttr-metadata/ttr-snapshot, so a separate lane would let a compiler POM name a
 // ttr-lexicon version nothing forced to be cut (the 0.10.3 failure). One version line, one tag.

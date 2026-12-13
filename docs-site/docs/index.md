@@ -51,9 +51,8 @@ answer rather than promised in a slide.
 These pages are the **product documentation** — what Tatrman does and how to use
 it.
 
-They are not the engineering record. Design decisions, architecture rationale,
-and phase plans live in the repositories themselves (`docs/features/` and
-`docs/ecosystem/` in [Collite/ttr-core](https://github.com/Collite/ttr-core)), and
-they stay there. Pages here may *distill* that material into an explanation when
+They are not the engineering record. Architecture, build and reference material
+for contributors lives in the repositories themselves (the `docs/` site of
+[Collite/ttr-core](https://github.com/Collite/ttr-core)), and it stays there. Pages here may *distill* that material into an explanation when
 it helps you, but they never mirror it — one concept, one home, and this site is
 the home for the concepts you need in order to run the product.

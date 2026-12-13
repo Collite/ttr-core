@@ -14,7 +14,7 @@ import org.tatrman.ttrp.graph.model.SugarNode
 import org.tatrman.ttrp.graph.model.TtrpGraph
 
 /**
- * The fixed strata order (notes-t8-termination.md §1). Declaration order IS the run order.
+ * The fixed strata order. Declaration order IS the run order.
  *
  * [REJECT_ELABORATION] (RJ-P1) runs FIRST — before sugar — so the name-bearing guard/reject
  * Calcs it synthesizes are lowered to Projects by the sugar stratum like any authored Calc (the
@@ -84,7 +84,7 @@ data class NormalizeResult(
 )
 
 /**
- * The T8 normalizer (notes-t8-termination.md): stratified fixpoint over a strictly-
+ * The T8 normalizer: stratified fixpoint over a strictly-
  * decreasing lexicographic measure. Each stratum runs to local fixpoint (lowest node-id
  * applicable rule first, deterministic) before the next; every applied rewrite must
  * strictly decrease the measure or the engine hard-fails (internal error). Insertion-
@@ -154,14 +154,14 @@ class RewriteEngine(
         return null
     }
 
-    // ---- the measure (notes-t8-termination.md §2) ----
+    // ---- the measure ----
 
     fun measure(g: TtrpGraph): IntArray {
         val misses = CapabilityChecker(bound).check(g)
         return intArrayOf(
             // RJ-P1 (leading term): un-elaborated wired reject sites. Each elaboration consumes one
             // and creates none ⇒ strictly decreasing even though it adds a (non-native) Branch that
-            // raises a lower term. notes-t8-termination.md §1.
+            // raises a lower term.
             RejectElaboration.pendingSites(g),
             g.nodes.values.count { it is SugarNode || hasHaving(it) },
             misses.count { it is CapabilityMiss.FunctionMiss },

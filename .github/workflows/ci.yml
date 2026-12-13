@@ -247,7 +247,7 @@ jobs:
         working-directory: docs-site
 
       # The site/repo-docs boundary (SV-P4·S1·T5, docs-dx §4). `--strict` cannot
-      # catch this class: a relative link escaping into docs/features/ resolves
+      # catch this class: a relative link escaping into the repo's docs/ resolves
       # on a laptop and 404s once the site is served standalone.
       - name: enforce the site/repo-docs boundary
         run: bash scripts/check-docs-site-boundary.sh

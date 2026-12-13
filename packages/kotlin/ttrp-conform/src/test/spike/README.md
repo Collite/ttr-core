@@ -5,8 +5,7 @@ acceptance domains diverge, from each other and from a canonical candidate?), **
 (Polars version + Decimal behavior), and stubs **R-Q10** (MSSQL — parked, no local env).
 
 It is **spike code**: kept in-repo so the numbers can be regenerated, but excluded from the
-default build. Nothing here is production. Ground truth for *why* is
-`project/tatrman/features/ttr-p/implementation/rejects/` (plan + contracts + design).
+default build. Nothing here is production.
 
 ## Layout
 

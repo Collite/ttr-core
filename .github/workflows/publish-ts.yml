@@ -7,7 +7,7 @@ name: Publish TypeScript packages (npm)
 # versioned package instead of vendoring a frozen copy of TTR.g4 — the same
 # distribution story Kotlin gets via Maven (publish.yml) and Python via PyPI
 # (publish-python.yml). See PUBLISHING.md § TypeScript and
-# docs/features/grammar-master/new-grammar-version-process.md §§6-7.
+# docs/how-to/change-the-grammar.md § Release the new version.
 #
 # Tag → package:
 #   ts-grammar/v<x.y.z>   →   @tatrman/grammar   (packages/grammar), public npmjs  (job `publish`)
@@ -112,7 +112,7 @@ jobs:
           fi
           # Version sync: @tatrman/grammar's <major.minor> must equal the grammar's
           # own @grammar-version (the patch digit is code-only). See
-          # new-grammar-version-process.md §6.
+          # docs/how-to/change-the-grammar.md § Release the new version.
           GRAMMAR_MM=$(grep -m1 -oE '@grammar-version:[[:space:]]*[0-9]+\.[0-9]+' packages/grammar/src/TTR.g4 | grep -oE '[0-9]+\.[0-9]+')
           if [ "${version%.*}" != "$GRAMMAR_MM" ]; then
             echo "::error::grammar package minor must equal @grammar-version $GRAMMAR_MM"

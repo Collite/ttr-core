@@ -5,17 +5,17 @@ package org.tatrman.ttr.semantics.semanticsblock
  * Grounding Phase 1 (grammar 4.2) — the closed `semantics { … }` vocabulary.
  *
  * NORMATIVE table, mirroring `packages/semantics/src/semantics-block/vocabulary.ts`
- * and `docs/features/semantics-block/README.md` §Vocabulary exactly. It is the
- * cross-repo sync key with ai-platform's closed proto enums: the vocabulary here
+ * exactly. It is the
+ * cross-repo sync key with the runtime's metadata proto enums: the vocabulary here
  * and the proto enums version TOGETHER via [SEMANTICS_VOCABULARY_VERSION].
  */
 object Vocabulary {
     /**
-     * Cross-repo sync key — bumps in lock-step with ai-platform's proto enums. v2 (MD dot-path S5C-B.4)
+     * Cross-repo sync key — bumps in lock-step with the runtime's metadata proto enums. v2 (MD dot-path S5C-B.4)
      * adds the journal-role family (`valid_flag`, `version`, `authored_by`, `written_at`) — the closed
      * six-role set of contracts §12 R30; `valid_from`/`valid_to` were already present and are reused. The
      * shared `AttributeSemanticRole` proto-enum promotion (ids 60–63) is the cross-repo half, coordinated
-     * at the metadata-proto release (ai-platform §4) — out of this repo.
+     * at the metadata-proto release — out of this repo.
      *
      * v3 (MS — mention semantics) adds the MENTION facet. Everything the table held until now answers
      * "what computation grounds on this column" (a date to filter on, a coordinate to measure from); v3
