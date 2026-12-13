@@ -327,7 +327,7 @@ not rewrite definitions — edit those first.
 
 `definition:` and `members:` (and a binding's `filter:`) hold an expression in one of three forms: a string, a
 triple-string, or a `"""pl` block. The parser keeps the text exactly as written; the expression itself is TTR-P's
-expression language (see the [TTR-P expression reference](../../features/ttr-p/language-design.md#5-the-expression-sublanguage)).
+expression language.
 In a definition, `this` is the bearer, a concept's participants are reached by their labels, a phase name is a
 predicate, `:as_of` is the instant the definition is evaluated at, and `:name` reads a `def parameter`. Durations
 and windows are spelled as in TTR-P (`hours(24)`, `within(sold_date, last: days(365))`); the conceptual forms —

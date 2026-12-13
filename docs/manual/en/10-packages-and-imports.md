@@ -76,7 +76,7 @@ apply = "safe"                 # which fixes `ttr lint --fix` applies
 
 **Correctness floor.** Rules that describe a model that won't load (`table-no-columns`, `column-missing-type`, `duplicate-definition`, …) can be *raised* but never lowered below `error`, and they can't be suppressed.
 
-**Rule ids** are kebab-case with no `ttr/` prefix — e.g. `unused-import`, `unresolved-reference`, `fuzzy-without-searchable`, `graph-name-mismatch`. They map onto the `ttr/*` diagnostic codes (see [`docs/v1/design/diagnostics.md`](../../v1/design/diagnostics.md)). `modeler.toml [lint]` is still honoured as a fallback when no `.ttrlint.toml` exists; if both are present, `.ttrlint.toml` wins.
+**Rule ids** are kebab-case with no `ttr/` prefix — e.g. `unused-import`, `unresolved-reference`, `fuzzy-without-searchable`, `graph-name-mismatch`. They map onto the `ttr/*` diagnostic codes. `modeler.toml [lint]` is still honoured as a fallback when no `.ttrlint.toml` exists; if both are present, `.ttrlint.toml` wins.
 
 ### Inline suppression
 

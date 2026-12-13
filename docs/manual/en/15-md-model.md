@@ -93,7 +93,7 @@ Calc maps with parameters use **named arguments**:
 def map day_to_fy { from: md.Day, to: md.FiscalYear, calc: fiscalYearOfDate(fiscalYearStartMonth: 4) }
 ```
 
-The catalog (the [Time calc-map catalog](../../features/md/map-catalog.md))
+The catalog (the Time calc-map catalog, `MD_CALC_CATALOG` in `@tatrman/md-catalog`)
 ships truncation (`truncToDay`/`Month`/`Quarter`/`Year`/`Week`), extraction
 (`monthOfDate`, `quarterOfDate`, `yearOfDate`, `dayOfMonth`, `weekOfYear`) and
 roll-up (`quarterOfMonth`) families. The editor checks the name
@@ -275,8 +275,7 @@ Roles are derived from the same mappings: a cubelet's entity is a fact; a dimens
 ---
 
 See the [reference](14-reference.md#md-multidimensional-model) for the full
-keyword and `md/*` diagnostic list, and `docs/features/md/contracts.md` for the
-authoritative property tables.
+keyword, the `md/*` diagnostic list and the property tables.
 
 Query-backed attributes select output columns by their bound names, independent of attribute declaration order. Identity table/column bindings follow the translator convention. Reports retain package-qualified identities; shared dimensions can derive through cubelets in other visible packages. An explicit dimension pin constrains its derived attributes to reachable entities and reports excluded derived landings as override information.
 

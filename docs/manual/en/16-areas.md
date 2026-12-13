@@ -8,7 +8,7 @@
 
 A real model splits across many [packages](10-packages-and-imports.md). An area groups several of them under one name, so you can speak about "accounting" or "sales" as a whole — usually in order to delimit the scope a single agent sees.
 
-An area is an **editor and registry concept**, not part of the runtime graph: the ai-platform metadata loader does **not** load areas into the model. They exist to delimit scope, and they surface in the `resolved-packages.json` artifact that the [agent registry](17-agents.md) reads.
+An area is an **editor and registry concept**, not part of the runtime graph: the metadata loader does **not** load areas into the model. They exist to delimit scope, and they surface in the `resolved-packages.json` artifact that the [agent registry](17-agents.md) reads.
 
 ## Syntax
 
