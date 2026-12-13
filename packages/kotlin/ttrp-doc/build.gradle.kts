@@ -22,8 +22,6 @@ dependencies {
     testImplementation(libs.json.schema.validator)
 }
 
-sourceSets.main { resources.srcDir(rootProject.file("docs/features/ttr-p/architecture/schemas")) }
-
 mavenPublishing {
     publishToMavenCentral()
     if (providers.environmentVariable("ORG_GRADLE_PROJECT_signingInMemoryKey").isPresent ||

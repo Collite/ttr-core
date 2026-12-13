@@ -57,21 +57,11 @@ class AnnotationRecordSpec :
             shouldThrow<IllegalArgumentException> { AnnotationRecord.load(record.toJson(), "other-sha") }
         }
         test("the published JSON schema validates the handwritten AU record") {
-            val root =
-                generateSequence(
-                    java.nio.file.Path
-                        .of("")
-                        .toAbsolutePath(),
-                ) { it.parent }
-                    .first {
-                        java.nio.file.Files
-                            .isDirectory(it.resolve("docs/features/ttr-p"))
-                    }
             val schema =
                 com.networknt.schema.JsonSchemaFactory
                     .getInstance(com.networknt.schema.SpecVersion.VersionFlag.V202012)
                     .getSchema(
-                        root.resolve("docs/features/ttr-p/architecture/schemas/annotation-record.schema.json").toUri(),
+                        requireNotNull(javaClass.getResource("/annotation-record.schema.json")).toURI(),
                     )
             schema
                 .validate(
