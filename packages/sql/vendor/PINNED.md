@@ -5,9 +5,7 @@ Source: [`antlr/grammars-v4`](https://github.com/antlr/grammars-v4)
 
 Downloaded **verbatim** by [`../scripts/vendor-grammars.sh`](../scripts/vendor-grammars.sh).
 No edits are made to the files here — lazy patching (DESIGN §12.7) happens only
-when a concrete corpus query fails, and is then tracked as a patch. The
-canonical provenance/notes for the feature are in
-[`docs/features/embedded-sql/PINNED.md`](../../../docs/features/embedded-sql/PINNED.md).
+when a concrete corpus query fails, and is then tracked as a patch (see `../LAZY-PATCH.md`).
 
 ## Files
 

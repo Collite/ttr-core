@@ -89,9 +89,9 @@
 //      measureInlineList. All new keywords added to idPart (cross-refs stay valid).
 //   Additive: no existing 3.0 file changes meaning. Schema/file-kind validity of
 //   the new defs is semantic, not grammatical (the "parser stays mechanical"
-//   invariant). See docs/features/md/grammar-md-changes.md.
+//   invariant).
 //
-// Changes in 4.0 (BREAKING — qname redesign; docs/features/qname-redesign):
+// Changes in 4.0 (BREAKING — qname redesign):
 //   A. `def model <id>` → `def project <id>`. New lexer token PROJECT; the
 //      whole-artifact header (identity + version + description + tags) is the
 //      project. `objectDefinition` alt `MODEL id modelDef` → `PROJECT id

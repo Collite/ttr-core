@@ -3,8 +3,7 @@
  * Default schema code derived from a definition's kind, applied only when a
  * file has no explicit `schema` directive. An explicit directive always wins
  * for the whole file. Mirrors the namespace fallback (`namespace || def.kind`)
- * but per the normative kind→schema map in
- * `docs/features/pkg-schema-defaults/INDEX.md`.
+ * but per the normative kind→schema map.
  *
  * `kind` is the camelCase `def.kind` string (e.g. `er2dbEntity`, `drillMap`).
  * Unknown kinds fall back to `db` — kept identical to the Kotlin twin

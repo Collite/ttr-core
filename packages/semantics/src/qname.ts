@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// Qualified-name redesign (docs/features/qname-redesign, contracts §3–§4).
+// Qualified-name redesign (contracts §3–§4).
 //
 // Two jobs, two strings:
 //   - **Canonical key** — internal, uniform, fully-qualified, package-first.

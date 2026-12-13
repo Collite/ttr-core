@@ -51,15 +51,14 @@ include(":packages:kotlin:ttr-designer-server")
 // over ttr-md-resolver — md_resolve / md_explain / md_list_members. Non-published app module.
 include(":packages:kotlin:ttr-md-agent")
 
-// ttr-translator extraction arc (docs/ttr-translator/): wire formats + translation
-// core, extracted from kantheon shared/libs/kotlin/query-translator.
+// ttr-translator: wire formats + translation core.
 include(":packages:kotlin:ttr-plan-proto")
 include(":packages:kotlin:ttr-translator")
 // CN (conceptual model, project/tatrman/features/conceptual/) — statements · assertions · definition rendering
 // below the determinism frontier; CN-P0 S0.4 scaffold (bodies are CN-P3). Not in a publish bundle yet.
 include(":packages:kotlin:ttr-concept")
 
-// TTR-P toolchain (module cut per docs/ttr-p/implementation/v1/plan.md Phase 0)
+// TTR-P toolchain
 include(":packages:kotlin:ttrp-frontend")
 include(":packages:kotlin:ttrp-graph")
 include(":packages:kotlin:ttrp-emit")

@@ -1,7 +1,7 @@
 // TTR-SQL — the SQL fragment dialect (P6 Stage 6.1). Own grammar per C2-g α,
 // beside TTR.g4 / TTRP.g4, read directly by the ANTLR Gradle plugin in ttrp-frontend.
 //
-// Scope contract = the C2-b α clause table (docs/ttr-p/design/11-fragments-options.md):
+// Scope contract = the C2-b α clause table:
 // ONE query expression per fragment — an optional WITH block + a final SELECT (set-ops
 // allowed). CTE names become SSA labels (E-b's inverse). Everything outside the cut is a
 // GRAMMAR reject (C2-g "rejects are grammar rejects"), surfaced with a named

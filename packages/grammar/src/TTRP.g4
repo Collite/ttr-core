@@ -1,6 +1,6 @@
 // TTR-P canonical grammar — the C3-converged canonical surface (P1 Stage 1.1).
 // 0.7 (CN-P8): qualified quality calls with named arguments (DC-13); no new tokens.
-// @grammar-version: 0.7  (TTR-P spec version is an integer cut via docs/grammar-master/ — S6)
+// @grammar-version: 0.7  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
 //   0.1 → 0.2 (PL-P2.S1, additive minor): runtime params (F-4-i) + on-failure
 //   islands / retries (F-4-iv/F-4-ii) — see docs/features/grammar-master/pl-grammar-work-items.md.
 //   0.2 → 0.3 (AG B5, additive minor): a container body may live in a file —
@@ -57,8 +57,7 @@
 // Kotlin-only generation (G-b): this .g4 is read directly by the ANTLR Gradle
 // plugin in ttrp-frontend; there is no antlr-ng/TS target and no TextMate grammar.
 //
-// Design notes (see docs/ttr-p/design/05-canonical-dsl-options.md §"The converged
-// hero rendering" and contracts §3):
+// Design notes (the converged hero rendering, contracts §3):
 //   · γ-hybrid statements: chains (`a -> filter(…) -> sort(…)`) + SSA assignment,
 //     freely mixed; precedence `=` < `->` < call (C3-a/C3-a-iv).
 //   · `->` is ONE token for chains AND program-level wiring (C3-b).
