@@ -57,3 +57,10 @@ skills later.
   history retains three notes on that code (workspace dependencies built before
   the Vite dev server, the single `SAMPLE_NAME`, and a mocked render engine
   hiding render-time bugs).
+
+---
+
+## Units
+
+- The unit list, with each unit's type, APIs and in-repo dependencies, is generated: `docs/catalog/units.md`
+  (`just docs-gen` writes it; `docs/catalog/README.md` says how).
