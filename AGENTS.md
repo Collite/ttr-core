@@ -53,10 +53,10 @@ skills later.
 
 ## Designer canvas
 
-- The Designer and its canvas packages live in `ttr-studio`. This file's Git
-  history retains three notes on that code (workspace dependencies built before
-  the Vite dev server, the single `SAMPLE_NAME`, and a mocked render engine
-  hiding render-time bugs).
+- The Designer and its canvas packages are part of the Tatrman Studio, not of
+  this repository. This file's Git history retains three notes on that code
+  (workspace dependencies built before the Vite dev server, the single
+  `SAMPLE_NAME`, and a mocked render engine hiding render-time bugs).
 
 ---
 
