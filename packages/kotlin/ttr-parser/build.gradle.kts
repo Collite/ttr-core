@@ -27,7 +27,7 @@ tasks.test {
 }
 
 // The canonical grammar lives in the pnpm workspace; the Kotlin build reads it
-// directly — no copy, no sync, no header rewriting (see docs/grammar-master/).
+// directly — no copy, no sync, no header rewriting (see docs/how-to/change-the-grammar.md).
 val canonicalGrammar = file("../../grammar/src/TTR.g4")
 
 // Node-only emitter: no pnpm install, Kotlin metadata dependency or registry access.

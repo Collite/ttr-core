@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Root build for the modeler-kotlin Gradle build. This coexists with the pnpm
 // TypeScript workspace: the two builds share no artifacts, but both read the
-// canonical grammar at packages/grammar/src/TTR.g4. See docs/grammar-master/.
+// canonical grammar at packages/grammar/src/TTR.g4. See docs/how-to/change-the-grammar.md.
 
 plugins {
     // MW S3.7 T3 — `base` gives the root a `check` lifecycle, so `./gradlew build` (PR CI) runs the bundle gate below.

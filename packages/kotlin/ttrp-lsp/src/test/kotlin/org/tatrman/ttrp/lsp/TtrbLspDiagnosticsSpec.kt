@@ -110,7 +110,7 @@ class TtrbLspDiagnosticsSpec :
                         .getSchema(
                             java.nio.file.Files.readString(
                                 java.nio.file.Path
-                                    .of("../../../docs/features/ttr-p/architecture/authoring-context.schema.json"),
+                                    .of("src/main/resources/authoring-context.schema.json"),
                             ),
                         )
                 schema

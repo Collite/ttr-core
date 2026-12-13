@@ -92,6 +92,23 @@ lint module="":
         py) just lint-py "$path" ;;
     esac
 
+# Write the Backstage catalog from the code (hand-written: catalog.toml and each unit.toml; see docs/catalog/README.md).
+docs-gen:
+    python3 scripts/catalog_gen.py
+
+# Fail, with the diff and the fix, when a committed catalog file is not what the generator writes or a unit has no
+# unit.toml; then build the engineering site (mkdocs.yml, docs/) strictly into a temporary directory.
+docs-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    python3 scripts/catalog_gen.py --check
+    site="$(mktemp -d)"
+    trap 'rm -rf "$site"' EXIT
+    NO_MKDOCS_2_WARNING=1 uvx --with mkdocs-techdocs-core==2.0.0 mkdocs build --strict -d "$site"
+
+# The repo's gates in order: lint, test, then the docs check.
+check: lint test docs-check
+
 # Build everything (TS + Kotlin + Python). One module: `just build ttr-parser`.
 build module="":
     #!/usr/bin/env bash
@@ -347,7 +364,7 @@ _bundle-lsp-server server_dir=(vscode_ext / "dist/server"):
 #      the server + grammars are shipped UNPACKED in the plugin home (node runs
 #      the .mjs from disk; the TextMate engine reads the grammars from a dir).
 # Build order matters: the bundle step MUST precede gradle (copyLspBundle fails
-# fast if server-stdio.mjs is absent). See docs/features/intellij/.
+# fast if server-stdio.mjs is absent). See docs/reference/units/intellij-plugin.md.
 _build-intellij:
     pnpm --filter @tatrman/lsp... build
     just _bundle-lsp-server {{intellij_res}}/server

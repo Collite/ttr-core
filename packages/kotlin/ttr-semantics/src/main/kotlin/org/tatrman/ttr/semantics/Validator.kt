@@ -77,7 +77,7 @@ private val MD_KINDS =
  * Per-kind and cross-reference validators. Ported from
  * `packages/semantics/src/validator.ts`.
  *
- * Scope note (see `docs/grammar-master/`): validators that need data the Kotlin
+ * Scope note: validators that need data the Kotlin
  * `ParseResult` does not carry (graph block, package-decl source, raw search
  * sub-property duplicates) are not ported — that is, file-ordering, .ttrg-graph,
  * package-declaration, and duplicate-search-property checks live only on the TS

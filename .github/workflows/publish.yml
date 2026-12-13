@@ -2,8 +2,7 @@ name: Publish Kotlin artifacts
 
 # Publishes the modeler-owned Kotlin artifacts (org.tatrman:ttr-parser,
 # ttr-writer, and — from Phase 2 — ttr-semantics) to GitHub Packages.
-# Tag-driven, mirroring ai-platform's publish flow. See PUBLISHING.md and
-# docs/grammar-master/contracts.md §6.1.
+# Tag-driven. See docs/how-to/release.md and PUBLISHING.md.
 #
 # Tag → modules (one tag per module family — RO-24; no module has two publishers).
 # Renamed 2026-07-16 (justfile sync) from the old kotlin*/v prefixes — tag
@@ -24,7 +23,7 @@ name: Publish Kotlin artifacts
 #   metadata/v<x.y.z>    RETIRED 2026-07-30 — folded into grammar/v*. The trigger is kept so a
 #                        stale tag FAILS LOUDLY instead of publishing the wrong module set.
 #   translator/v<x.y.z>  bundle: ttr-plan-proto + ttr-translator (lockstep; ttr-translator
-#                        extraction arc, docs/ttr-translator/architecture/contracts.md §5) (was kotlin-translator/v*)
+#                        bundle) (was kotlin-translator/v*)
 #                        The cn protos (concept/statement/assertion v1) ride ttr-plan-proto here — frozen at
 #                        CN-P3 S3.1. ttr-concept itself is NOT here: it `api`s ttr-metadata / ttrp-frontend, so
 #                        on a translator tag its POM would name those at the TRANSLATOR version — versions the

@@ -43,7 +43,7 @@ import org.tatrman.ttr.parser.model.WorldDef
  * Maps a Kotlin [Definition] subtype to the canonical TS `def.kind` string
  * (camelCase: `er2dbEntity`, `drillMap`, …). The semantics layer keys symbol
  * entries and resolution on this string so the Kotlin and TS implementations
- * produce identical qnames. See `docs/grammar-master/AST-NAMING.md`.
+ * produce identical qnames.
  */
 fun kindOf(def: Definition): String =
     when (def) {

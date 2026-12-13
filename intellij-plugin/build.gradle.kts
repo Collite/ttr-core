@@ -5,7 +5,6 @@ import org.jetbrains.intellij.platform.gradle.tasks.VerifyPluginTask.FailureLeve
 
 // TTR Modeler — IntelliJ IDEA plugin. A thin host shim that launches the shared
 // @modeler/lsp server over stdio via LSP4IJ. The plugin owns no language logic.
-// Design: docs/features/intellij/design/architecture.md + contracts.md.
 
 plugins {
     id("org.jetbrains.kotlin.jvm") version "2.0.21"

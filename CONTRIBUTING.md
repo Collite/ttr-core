@@ -48,9 +48,10 @@ Two kinds of documentation live in this repo, and they are not interchangeable:
   Organised as four goal-shaped tracks — *Get running · Model · Connect ·
   Operate* — one per reader's job. A new page belongs to the track matching the
   reader's **job**, not the subsystem it describes.
-- **`docs/features/` and `docs/ecosystem/`** — the **engineering record**: design
-  decisions, architecture rationale, and how we got here. These are not site
-  content and are not published.
+- **`docs/`** — the **engineering site** of this repository (overview, how-to,
+  reference, the user manual), built with the root `mkdocs.yml` and checked by
+  `just docs-check`. The design record that still sits in `docs/features/` is
+  excluded from it and is not published.
 
 The boundary is enforced by CI (`scripts/check-docs-site-boundary.sh`): a site
 page may **distill** the engineering record into an explanation, but must never
@@ -68,11 +69,12 @@ mkdocs build --strict # what CI gates on
 
 ## Development quickstart
 
-This repo is a pnpm (TypeScript) + Gradle (Kotlin) monorepo. See
-[CLAUDE.md](./CLAUDE.md) for the full command reference and architecture.
+This repo is a pnpm (TypeScript) + Gradle (Kotlin) + uv (Python) monorepo. See
+[Build and test](docs/how-to/build-and-test.md) for prerequisites and every lane,
+and [Architecture](docs/overview/architecture.md) for how it is cut.
 
 ```bash
-pnpm install          # install TS workspace deps (pnpm 11, Node 20+)
+pnpm install          # install TS workspace deps (pnpm 12, Node 20+)
 pnpm -r build         # build every package
 pnpm -r test          # run all Vitest suites
 pnpm -r typecheck     # type-check without emitting

@@ -1,0 +1,31 @@
+# The repo config of the generated Backstage catalog (scripts/catalog_gen.py). Hand-written.
+
+[system]
+name = "ttr-core"
+title = "Tatrman Core"
+description = "The TTR language family (TTR-M modeling, TTR-P processing) and its toolchain: grammar, parsers, semantics, translator, plan wire formats, LSP servers and editor extensions."
+slug = "Collite/ttr-core"
+open = true
+owner = "group:default/collite"
+lifecycle = "production"
+
+[units]
+roots = ["packages/kotlin/*",
+         "packages/edit", "packages/format", "packages/grammar", "packages/lint", "packages/lsp",
+         "packages/md-catalog", "packages/migrate", "packages/package-sdk", "packages/parser",
+         "packages/profile", "packages/semantics", "packages/sql", "packages/tokens",
+         "packages/ttrp-vscode-ext", "packages/vscode-ext",
+         "packages/python", "intellij-plugin"]
+exclude = []
+types = { "packages/kotlin/*-cli" = "tool", "packages/vscode-ext" = "tool", "packages/ttrp-vscode-ext" = "tool", "intellij-plugin" = "tool", "packages/**" = "library" }
+
+[proto]
+roots = ["packages/kotlin/ttr-plan-proto/src/main/proto"]
+
+[pins]
+file = "gradle/libs.versions.toml"
+
+[upstream]
+artifacts = {}
+packages = {}
+allowed = []

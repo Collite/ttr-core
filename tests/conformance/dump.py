@@ -11,8 +11,7 @@ Normalisation rules (mirror `tests/conformance/dump.ts` and the Kotlin
 
 - `kind` = the TTR keyword (lowercased), never the Python class name.
 - Property keys = the TTR surface name (e.g. `primaryKey`, `valueLabels`),
-  not the snake_case host field name. Mapping lives in
-  `docs/grammar-master/AST-NAMING.md`.
+  not the snake_case host field name.
 - No `SourceLocation` anywhere.
 - Object keys sorted alphabetically, recursively (the printed shape matches
   JS `JSON.stringify(value, null, 4)` byte-for-byte).

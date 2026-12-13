@@ -43,7 +43,7 @@ class RecipeAuthoringContextSpec :
 
         val fixtures = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes")
         val recipes = locate("packages/kotlin/ttrp-frontend/src/test/resources/recipes")
-        val docs = locate("docs/features/ttr-p/architecture")
+        val module = locate("packages/kotlin/ttrp-lsp/src")
         val hartland =
             ProjectResolver {
                 ProjectContext(
@@ -143,9 +143,9 @@ class RecipeAuthoringContextSpec :
             val schema =
                 JsonSchemaFactory
                     .getInstance(SpecVersion.VersionFlag.V202012)
-                    .getSchema(Files.readString(docs.resolve("authoring-context.schema.json")))
+                    .getSchema(Files.readString(module.resolve("main/resources/authoring-context.schema.json")))
             schema.validate(first, InputFormat.JSON).map { it.message } shouldBe emptyList()
-            val example = docs.resolve("examples/authoring-context/recipe-at-cursor.json")
+            val example = module.resolve("test/resources/authoring-context/recipe-at-cursor.json")
             if (System.getProperty("updateGolden") == "true") Files.writeString(example, first)
             Files.readString(example) shouldBe first
         }

@@ -1,5 +1,8 @@
 # Publishing — Kotlin artifacts
 
+> The release how-to is [docs/how-to/release.md](docs/how-to/release.md). This file keeps the detail and the
+> reasons behind the lanes.
+
 This repo publishes the modeler-owned Kotlin libraries under the `org.tatrman:*`
 group to **two lanes** (SV-P1 S4, 2026-07-12; lane-gating polarity flipped
 2026-07-16 — justfile sync):
@@ -11,10 +14,10 @@ group to **two lanes** (SV-P1 S4, 2026-07-12; lane-gating polarity flipped
   `-RELEASE` reaches here** — see [§ Release lanes](#release-lanes--internal-vs-release-2026-07-16).
 - **GitHub Packages** (`https://maven.pkg.github.com/Collite/ttr-core`) — the
   **internal lane**. **Every tag** lands here, `-RELEASE`-marked or not, which is
-  why it is what every internal consumer reads: `ttr-server`, `kantheon`,
-  `ttr-platform`, `ttr-studio`, and `ai-platform` all resolve `org.tatrman:*` from here and
+  why it is what every internal consumer reads: `ttr-server` and the other Collite
+  repositories resolve `org.tatrman:*` from here and
   **exclude the group from Central** (2026-09-24 — see
-  [§ Consumer setup](#consumer-setup-ai-platform-and-other-repos)). It needs auth
+  [§ Consumer setup](#consumer-setup)). It needs auth
   even for public reads (Gotcha 1), which is exactly why it can't be the *public*
   lane — and why every consumer needs a `read:packages` token.
 
@@ -30,7 +33,7 @@ See [§ Maven Central — the public lane](#maven-central--the-public-lane-sv-p1
 
 | Module (Gradle path) | Coordinate | Phase | Why it's published |
 |---|---|---|---|
-| `:packages:kotlin:ttr-parser` | `org.tatrman:ttr-parser` | 1 | ANTLR parser + typed AST; ai-platform's `infra/metadata` consumes the model types |
+| `:packages:kotlin:ttr-parser` | `org.tatrman:ttr-parser` | 1 | ANTLR parser + typed AST |
 | `:packages:kotlin:ttr-yaml` | `org.tatrman:ttr-yaml` | MW-P2 | Canonical YAML codec; grammar-family library JAR (no distribution), depends on parser and bundled schema resources, never metadata |
 | `:packages:kotlin:ttr-profile` | `org.tatrman:ttr-profile` | MW-P3 | Dialect profiles (loading, structural execution, canonical identity); grammar-family library JAR (no distribution), depends on ttr-yaml and ttr-semantics, never on ttr-metadata in production — ttr-metadata `implementation`s it for the `yaml` source kind |
 | `:packages:kotlin:ttr-writer` | `org.tatrman:ttr-writer` | 1 | Deterministic AST → TTR-source renderer; depends on `ttr-parser` (api) |
@@ -39,8 +42,8 @@ See [§ Maven Central — the public lane](#maven-central--the-public-lane-sv-p1
 | `:packages:kotlin:ttr-metadata-git` | `org.tatrman:ttr-metadata-git` | 1 (M1) | `GitArchiveStorage` (jgit) behind the core `ModelStorage` SPI — Ariadne only; keeps jgit off the compiler/Designer-server classpath (MD3) |
 | `:packages:kotlin:ttr-snapshot` | `org.tatrman:ttr-snapshot` | 1 (PL-P1.S1) | Deterministic content-addressed snapshot archives (tar+zstd, contracts §2) + `SnapshotArchiveStorage : ModelStorage` + immutable-by-id cache. The ② seam's transport unit; published lockstep with `metadata/v*` |
 | `:packages:kotlin:ttr-md-resolver` | `org.tatrman:ttr-md-resolver` | 1 (M1, S6-A) | MemberCatalog / MemberSnapshot / MemberIndex — the member-catalog resolver interfaces (MDS1). `ttr-metadata` `api`s it (the metadata → resolver one-way arrow), so it's re-exported to consumers → published lockstep in the `metadata/v*` bundle |
-| `:packages:kotlin:ttr-plan-proto` | `org.tatrman:ttr-plan-proto` | ttr-translator arc | Canonical `plan.v1`/`transdsl.v1`/`dfdsl.v1` wire formats (+ the `proteus.v1` enum stub and `plan.v1.SchemaCodes`), with the `.proto` files bundled as jar resources for the protoc include-path contract. tatrman owns the wire format (TR-3); consumed by kantheon `:shared:proto` + the translator |
-| `:packages:kotlin:ttr-translator` | `org.tatrman:ttr-translator` | ttr-translator arc | Calcite-backed translation core (island ↔ RelNode ↔ SQL / `plan.v1`); consumed by tatrman `ttrp-emit` and kantheon Proteus/Ariadne. `api` deps: `ttr-plan-proto` + `calcite-core`. Ships an `InMemoryModelHandle` test-fixtures jar (ModelHandle SPI double, contracts §3) |
+| `:packages:kotlin:ttr-plan-proto` | `org.tatrman:ttr-plan-proto` | ttr-translator arc | Canonical `plan.v1`/`transdsl.v1`/`dfdsl.v1` wire formats (+ the `proteus.v1` enum stub and `plan.v1.SchemaCodes`), with the `.proto` files bundled as jar resources for the protoc include-path contract. ttr-core owns the wire format; consumed by `ttr-server` and the translator |
+| `:packages:kotlin:ttr-translator` | `org.tatrman:ttr-translator` | ttr-translator arc | Calcite-backed translation core (island ↔ RelNode ↔ SQL / `plan.v1`); consumed by `ttrp-emit` and by `ttr-server`. `api` deps: `ttr-plan-proto` + `calcite-core`. Ships an `InMemoryModelHandle` test-fixtures jar (ModelHandle SPI double, contracts §3) |
 | `:packages:kotlin:ttrp-frontend` | `org.tatrman:ttrp-frontend` | TTR-P P3 | compiler front-half: parse → resolve → typecheck; serves `ttrp check`/`validate`/`authoringContext` (contracts §10) |
 | `:packages:kotlin:ttrp-doc` | `org.tatrman:ttrp-doc` | AU-core P3 | literate Markdown extraction, provenance, bilingual explanation rendering, annotation types and JSON schema |
 | `:packages:kotlin:ttrp-graph`    | `org.tatrman:ttrp-graph`    | TTR-P P3 | graph construction + normalizer (T8 rewrites) |
@@ -49,8 +52,8 @@ See [§ Maven Central — the public lane](#maven-central--the-public-lane-sv-p1
 | `:packages:kotlin:ttrp-cli`      | `org.tatrman:ttrp-cli`      | TTR-P P3 | the `ttrp` binary (S2): build/run/explain/conform |
 | `:packages:kotlin:ttrp-conform`  | `org.tatrman:ttrp-conform`  | TTR-P P3 | Q9 conformance harness (S3) |
 
-Coordinates and public API surfaces are normative in
-[`docs/grammar-master/contracts.md`](docs/grammar-master/contracts.md) §1.
+Coordinates and public API surfaces are normative in the grammar-master contracts
+(kept with the design record, outside this repository).
 
 ### Not published (internal tooling)
 
@@ -73,7 +76,7 @@ coordinate/version, so this rename is not a breaking change for consumers:
 | `ttr-parser/v<x.y.z>[-RELEASE]` | `ttr-parser` only (rare; parser-only patch) | `just publish ttr-parser` |
 | `ttr-semantics/v<x.y.z>[-RELEASE]` | `ttr-semantics` only (Phase 2 cadence) | `just publish ttr-semantics` |
 | `metadata/v<x.y.z>[-RELEASE]` | **RETIRED 2026-07-30** — folded into `grammar/v*`. The workflow trigger is kept deliberately, so a stale tag **fails loudly** instead of falling through and publishing the wrong module set at a metadata version number | ~~`just publish bundle metadata`~~ → errors with a pointer |
-| `translator/v<x.y.z>[-RELEASE]` | **both** `ttr-plan-proto` + `ttr-translator` (lockstep; ttr-translator arc). First real tag `translator/v0.8.0`. Wire-format changes follow `docs/ttr-translator/architecture/contracts.md` §2 (append-only within `v1`) | `just publish bundle translator` |
+| `translator/v<x.y.z>[-RELEASE]` | **both** `ttr-plan-proto` + `ttr-translator` (lockstep; ttr-translator arc). First real tag `translator/v0.8.0`. Wire-format changes are append-only within `v1` | `just publish bundle translator` |
 | ~~`ttrp/v<x.y.z>`~~ | **never wired — superseded 2026-10-02 (AG-14):** the TTR-P toolchain publishes in the `grammar/v*` bundle (see that row and [Why one bundle](#why-one-bundle-2026-07-30)) | `just publish bundle grammar` |
 
 ```bash
@@ -113,8 +116,8 @@ for every consumer, permanently, because registry versions cannot be deleted.
 
 **Consequence:** `org.tatrman:ttr-metadata` **0.10.3 and 0.10.4 are permanently
 unresolvable** — they reference a `ttr-parser` at their own version that was never
-built. Pinning `0.10.3` broke `tatrman-platform`'s `:services:veles:compileKotlin` for
-three days (2026-07-27 → 07-30). It went unnoticed because it presents as a
+built. Pinning `0.10.3` broke a consumer's build for
+three days. It went unnoticed because it presents as a
 dependency-resolution error in one module, not a test failure, so a test-only check
 stays green.
 
@@ -177,7 +180,7 @@ away from burning Central quota.
   `just publish ttr-parser` (or `just publish ttr-parser set 0.9.5`). Internal
   consumers pin whichever internal version they need — they resolve the GH
   Packages repo and *only* that one for this group (see
-  [§ Consumer setup](#consumer-setup-ai-platform-and-other-repos)), so a bare cut
+  [§ Consumer setup](#consumer-setup)), so a bare cut
   is consumable everywhere in the ecosystem minutes after `publish.yml` finishes.
   **A `-RELEASE` is never needed to unblock internal work**; if one looks
   necessary, the consumer is reading the wrong lane.
@@ -225,8 +228,8 @@ the Kotlin `kotlin-translator/v*` pair by convention.
 > Packages (`@collite/ttr-grammar`) to **public npmjs under `@tatrman/grammar`** —
 > the open-kit registry. The `@collite` publish-time name-rewrite is **retired**.
 > **External cut is gated (FO ⚑2):** the first real public publish happens only
-> after the pipeline is set up and validated and Bora green-lights it; two
-> prerequisites are Bora's — claim the `tatrman` npm org (bora-legal) and
+> after the pipeline is set up and validated and the maintainers approve it; two
+> prerequisites are the maintainers' — claim the `tatrman` npm org and
 > provision the `NPM_TOKEN` secret (an npmjs automation token with publish rights
 > on `@tatrman`). Until then the machinery is validated **unpublished** by the
 > `grammar-consumer-smoke` CI job (packs + installs the tarball locally).
@@ -269,7 +272,7 @@ directly and need no publish — this lane is for **external** repos only.
 
 ## Semver discipline
 
-Per [`contracts.md`](docs/grammar-master/contracts.md) §7:
+The rules:
 
 - **Patch** — bug fix only; no public API surface change.
 - **Minor** — additive: new def kinds, new properties, new diagnostic codes.
@@ -291,7 +294,7 @@ is the one list). The packages have compiler-free distribution entries; LSP bund
 compiler modules, inlines their declaration dependencies, and ships the browser worker
 (`@tatrman/lsp/browser.worker.js`) that browser hosts load as a module Worker.
 
-The Designer family's GUI packages live in `ttr-studio`. The Studio (viewer, modeler, reports …)
+The Designer family's GUI packages are part of the Tatrman Studio. The Studio (viewer, modeler, reports …)
 is a Collite product with a free read-only tier, Studio Free (see [TRADEMARKS.md](TRADEMARKS.md)).
 The last eight-package `designer/v*` release cut here was `designer/v0.1.3`. The recipes
 `just publish designer` and `just publish viewer` were removed with that lane.
@@ -306,7 +309,7 @@ just publish lsp set 0.1.4
 The recipe checks that all four package versions equal the tag's, the remote tip, merged-master
 ancestry, and existing tags before asking for the tag push. The bare `lsp/v0.1.4` tag creates an
 **internal GitHub Release** with the four npm tarballs, `manifest.json`, and `SHA256SUMS` (the shape
-ttr-studio's vendor check reads). It needs no npm publishing token and does not publish to a public
+the Studio's vendor check reads). It needs no npm publishing token and does not publish to a public
 registry. Download the assets together, verify hashes, then install them in one command:
 
 ```sh
@@ -383,10 +386,10 @@ Tight cross-repo iteration uses Maven Local instead of a real publish:
 # → ~/.m2/repository/org/tatrman/{ttr-parser,ttr-writer,ttr-semantics}/0.0.1-LOCAL/
 ```
 
-Point ai-platform at `mavenLocal()` for that window, then switch back to a real
+Point the consumer at `mavenLocal()` for that window, then switch back to a real
 version for anything that leaves your machine.
 
-## Consumer setup (ai-platform and other repos)
+## Consumer setup
 
 **The rule (2026-09-24): an internal consumer resolves `org.tatrman:*` from
 GitHub Packages and excludes the group from Maven Central.** Central takes only
@@ -396,7 +399,7 @@ come to depend on one, and then wait for one. Leaving both lanes open is worse
 than either alone: whichever registry happens to hold the pinned version wins,
 which is not a decision anyone makes on purpose.
 
-This is not theoretical. Between 2026-07-12 and 2026-09-24 kantheon consumed the
+This is not theoretical. For weeks one consumer resolved the
 group from Central, and for the last two of those weeks could not move its
 `server-libs` pin at all: the version it wanted dragged in
 `org.tatrman:ttr-plan-proto:0.10.3`, cut on a bare `translator/v0.10.3` tag and
@@ -444,8 +447,8 @@ dependencyResolutionManagement {
 Then add a `gradle/libs.versions.toml` entry + `implementation(...)` line, e.g.
 `implementation("org.tatrman:ttr-parser:0.13.5")`.
 
-Live examples, all on this shape: `ttr-server`, `kantheon`,
-`ttr-platform`, `ttr-studio`, and `ai-platform`. The one deliberate exception is
+Live examples, all on this shape: `ttr-server` and the other Collite repositories. The one
+deliberate exception is
 `ttr-server`'s `scripts/verify-public-resolution`, whose only repository is
 `mavenCentral()` — its entire job is to prove the public lane really is
 anonymously resolvable.
@@ -477,7 +480,7 @@ beyond `read:packages`; it does not buy you no token.
 `@tatrman/grammar` is on **public npmjs** (FO ⚑1), so a public consumer needs no
 `.npmrc` and no token — a plain `npm i @tatrman/grammar` resolves it. (Commercial
 `@tatrman/*` packages served from the managed private registry DO need an
-`.npmrc` + token — see `ttr-studio/PUBLISHING.md` for that estate recipe.)
+`.npmrc` + token.)
 
 Depend on the grammar and resolve the raw `.g4` from it:
 
@@ -778,7 +781,7 @@ grammar tags. No separate publisher or version line. Download it from that publi
 run's Artifacts section. The source `profile.yaml` is included in the metadata jar.
 Locally run `./gradlew :packages:kotlin:ttr-metadata:renderTtrMdg`; the installable
 file is `packages/kotlin/ttr-metadata/build/distributions/ttr-mdg.xml`.
-See [EA installation and verification](docs/ea.md).
+See [Import a model into Enterprise Architect](docs/how-to/import-to-enterprise-architect.md).
 
 ## Canonical YAML clean consumer
 

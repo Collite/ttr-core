@@ -1,0 +1,1 @@
+description = "The Airflow 3 emit plugin: renders a Python DAG from the orchestration graph."

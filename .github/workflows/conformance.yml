@@ -3,7 +3,7 @@ name: Conformance
 # Catches TS↔Kotlin drift the moment either side changes shape — both the parser
 # (AST structure) and the semantics layer (resolved-reference + diagnostic sets).
 # Parallel jobs dump the shared fixtures; the diff jobs compare them byte-for-byte
-# after normalisation. See docs/grammar-master/.
+# after normalisation. See docs/how-to/run-conformance.md.
 
 # NLS-P10 review: `master` is this repo's DEFAULT branch, and it was missing from
 # both trigger lists — so between the workflow landing and 2026-08-13 this gate

@@ -19,7 +19,7 @@ history: { keep: 90d }
 roles: [kantheon-role-finance]
 ```
 
-The [JSON Schema](../../packages/package-sdk/schemas/report.schema.json) is also exported as
+The [JSON Schema](https://github.com/Collite/ttr-core/blob/master/packages/package-sdk/schemas/report.schema.json) is also exported as
 `@tatrman/package-sdk/schemas/report.schema.json` and packaged in `org.tatrman:ttr-report`.
 Unknown keys are errors, including keys inside parameters, pickers, sheets, tables and history.
 The YAML 1.2 Core reader rejects duplicate keys, collection aliases, custom object tags and extra documents.
@@ -223,6 +223,6 @@ val pair = TemplateGenerator.fromQuery(queryModelLookup, "er.query.report_return
 ```
 
 `QueryModelLookup` requires `declaredParameters(qname)` and supplies `outputTypes(qname)` for typed generation. The CLI supplies a
-`SnapshotModelLookup`; the Platform supplies a Veles-backed adapter for that same interface. `generate`
+`SnapshotModelLookup`; a server supplies its own adapter for that same interface. `generate`
 and `fromQuery` have no filesystem, metadata, wire or service dependency. The caller persists the pair
 and handles warnings; parameter values and execution stay in the renderer/runner path.

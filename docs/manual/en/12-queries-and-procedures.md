@@ -99,7 +99,7 @@ def relation shopper_revenue_household {
 
 Everything above the model sees a stacked entity as an ordinary entity — its roles, name attribute, aliases and relations work unchanged, and an agent asks over `shopper_revenue` without knowing a query is behind it. An agent asks the stacked entity, not the logical query: a logical query is not itself an agent's pattern. Another saved query can read it by name ([below](#reading-another-saved-query)), and a program can run it on its own ([Running a saved query by name](#running-a-saved-query-by-name)). The runtime inlines the query's body where the entity is read — there is no view and no materialized copy — so row-level policies on the entities the body reads still apply to a question asked through the stacked entity, as does a policy on the stacked entity itself.
 
-A complete, loadable example — the tables, the entities and relations, the logical query and the entity stacked on it — is [`samples/2.1/logical-query`](../../../samples/2.1/logical-query/).
+A complete, loadable example — the tables, the entities and relations, the logical query and the entity stacked on it — is [`samples/2.1/logical-query`](https://github.com/Collite/ttr-core/tree/master/samples/2.1/logical-query).
 
 ## Reading another saved query
 
