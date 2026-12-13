@@ -23,11 +23,14 @@ spec:
 apiVersion: backstage.io/v1alpha1
 kind: API
 metadata:
-  description: "MCP tools of ttr-md-agent, registered at run time."
+  description: "MCP tools of ttr-md-agent: md_explain, md_list_members, md_resolve."
   name: ttr-md-agent-mcp
   namespace: ttr-core
 spec:
-  definition: "The tools are registered from a registry at run time; their names are not in the code."
+  definition: |-
+    md_explain
+    md_list_members
+    md_resolve
   lifecycle: production
   owner: group:default/collite
   system: ttr-core

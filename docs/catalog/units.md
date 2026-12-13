@@ -70,4 +70,3 @@ What the generator could not read from the code. An edge that is not read is abs
 - Which unit calls which over HTTP or MCP: callers are configured by address, not named in code.
 - Events and queue payloads that are not a proto message.
 - A unit's published name outside the Gradle POM table of the root build (a wheel or an npm package).
-- packages/kotlin/ttr-md-agent: its MCP tool names (registered at run time)
