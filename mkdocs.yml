@@ -1,0 +1,88 @@
+site_name: Tatrman Core
+site_description: The TTR language family and its toolchain.
+repo_url: https://github.com/Collite/ttr-core
+edit_uri: edit/master/docs/
+
+plugins:
+  - techdocs-core
+
+# Kept out of the site: the design record that still waits for its copy elsewhere, and the
+# manual's wiki sidebar (the nav below replaces it). The public product site is docs-site/,
+# a separate MkDocs project outside docs/.
+exclude_docs: |
+  features/
+  manual/en/_Sidebar.md
+
+nav:
+  - Home: index.md
+  - Overview:
+      - What ttr-core is: overview/index.md
+      - Architecture: overview/architecture.md
+  - How-to:
+      - Build and test: how-to/build-and-test.md
+      - Run the tools locally: how-to/run-locally.md
+      - Run the CI locally: how-to/run-the-ci.md
+      - Run the conformance suites: how-to/run-conformance.md
+      - Change the grammar: how-to/change-the-grammar.md
+      - Release: how-to/release.md
+      - Add a unit: how-to/add-a-unit.md
+      - Import into Enterprise Architect: how-to/import-to-enterprise-architect.md
+  - Reference:
+      - APIs: reference/apis.md
+      - Configuration: reference/configuration.md
+      - Recipes: reference/recipes.md
+      - The generated catalog: catalog/README.md
+      - RDF vocabulary: reference/rdf-vocabulary.md
+  - Units:
+      - Units: catalog/units.md
+      - edit: reference/units/edit.md
+      - grammar: reference/units/grammar.md
+      - intellij-plugin: reference/units/intellij-plugin.md
+      - lsp: reference/units/lsp.md
+      - migrate: reference/units/migrate.md
+      - parser: reference/units/parser.md
+      - profile: reference/units/profile.md
+      - python: reference/units/python.md
+      - semantics: reference/units/semantics.md
+      - sql: reference/units/sql.md
+      - ttr-concept: reference/units/ttr-concept.md
+      - ttr-designer-server: reference/units/ttr-designer-server.md
+      - ttr-emit-camunda: reference/units/ttr-emit-camunda.md
+      - ttr-emit-python: reference/units/ttr-emit-python.md
+      - ttr-md-agent: reference/units/ttr-md-agent.md
+      - ttr-metadata: reference/units/ttr-metadata.md
+      - ttr-plan-proto: reference/units/ttr-plan-proto.md
+      - ttr-report-cli: reference/units/ttr-report-cli.md
+      - ttr-report: reference/units/ttr-report.md
+      - ttr-translator: reference/units/ttr-translator.md
+      - ttrp-vscode-ext: reference/units/ttrp-vscode-ext.md
+      - vscode-ext: reference/units/vscode-ext.md
+  - Manual:
+      - Home: manual/en/Home.md
+      - "Introduction": manual/en/01-introduction.md
+      - "TTR for SQL users": manual/en/02-ttr-for-sql-users.md
+      - "YAML vs TTR": manual/en/03-yaml-vs-ttr.md
+      - "Your first model": manual/en/04-your-first-model.md
+      - "Syntax basics": manual/en/05-syntax-basics.md
+      - "The DB model": manual/en/06-db-schema.md
+      - "The ER model": manual/en/07-er-schema.md
+      - "Binding": manual/en/08-mapping.md
+      - "CNC roles (deprecated)": manual/en/09-cnc-roles.md
+      - "Packages, imports, and areas": manual/en/10-packages-and-imports.md
+      - "Graphs and diagrams": manual/en/11-graphs.md
+      - "Queries and procedures": manual/en/12-queries-and-procedures.md
+      - "The VS Code experience": manual/en/13-vscode.md
+      - "Reference": manual/en/14-reference.md
+      - "The MD (multidimensional) model": manual/en/15-md-model.md
+      - "Areas": manual/en/16-areas.md
+      - "Agents": manual/en/17-agents.md
+      - "Recipes": manual/en/18-recipes.md
+      - "Automation": manual/en/19-automation.md
+      - "Conceptual model (cn)": manual/en/20-conceptual-model.md
+      - "Canonical YAML schemas": manual/en/canonical-yaml-schemas.md
+      - "Literate recipes": manual/en/literate-recipes.md
+      - "Canonical metadata declarations (grammar 0.21)": manual/canonical-carriers.md
+      - "Browser and Node model requests": manual/lsp-requests.md
+      - "Metadata loader CLI": manual/metadata-cli.md
+      - "Reports": manual/reports.md
+      - "Literate recipes (cs)": manual/cs/literate-recipes.md
