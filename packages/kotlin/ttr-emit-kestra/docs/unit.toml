@@ -1,0 +1,1 @@
+description = "The Kestra emit plugin: renders a declarative Kestra flow from the orchestration graph."

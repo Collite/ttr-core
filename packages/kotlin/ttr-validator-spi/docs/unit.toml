@@ -1,0 +1,1 @@
+description = "The plan-validator plugin SPI: plugins pass, deny or advise and never rewrite a plan."

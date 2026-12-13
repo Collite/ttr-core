@@ -1,0 +1,1 @@
+description = "The graphical Designer backend: model metadata over WebSocket JSON-RPC, and the host of the TTR-P WebSocket LSP."

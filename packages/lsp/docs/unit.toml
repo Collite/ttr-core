@@ -1,0 +1,1 @@
+description = "The TTR-M language server: standard LSP methods and the custom modeler/* requests, for stdio and browser workers."

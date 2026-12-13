@@ -1,0 +1,1 @@
+description = "The canonical wire formats of the TTR-P plan pipeline (plan.v1, transdsl.v1, dfdsl.v1 and others) as protos and generated classes."
