@@ -8,7 +8,7 @@ import {
 } from '../index.js';
 
 /**
- * Mirrors the worked example in `packages/semantics/README.md`. Fails the build
+ * Mirrors the worked example in `docs/reference/units/semantics.md`. Fails the build
  * if the snippet ever drifts away from the live public API surface (review-024
  * caught the previous version importing names that didn't exist).
  *
