@@ -2,14 +2,14 @@
 // Grounding Phase 1 (grammar 4.2) — the closed `semantics { … }` vocabulary.
 //
 // This table is NORMATIVE and mirrors the Kotlin table
-// (`packages/kotlin/ttr-semantics/.../semanticsblock/Vocabulary.kt`) exactly. It is the cross-repo sync key with ai-platform's closed
-// proto enums (`com.tatrman.metadata.v1` AttributeSemantics / EntitySemantics,
-// feature-grounding-contracts.md §4): the vocabulary here and the proto enums
+// (`packages/kotlin/ttr-semantics/.../semanticsblock/Vocabulary.kt`) exactly. It is the cross-repo sync key with the runtime's
+// metadata proto enums (`com.tatrman.metadata.v1` AttributeSemantics / EntitySemantics):
+// the vocabulary here and the proto enums
 // version TOGETHER via SEMANTICS_VOCABULARY_VERSION (the md-catalog
 // MD_CATALOG_VERSION precedent). Bump it whenever a role/kind is added or a
 // signature changes, and cut the matching proto release in lock-step.
 
-/** Cross-repo sync key — bumps in lock-step with ai-platform's proto enums. */
+/** Cross-repo sync key — bumps in lock-step with the runtime's metadata proto enums. */
 // v2 (MD dot-path S5C-B.4) adds the journal-role family (valid_flag, version,
 // authored_by, written_at) — contracts §12 R30; valid_from/valid_to were already
 // present and are reused.
