@@ -6,11 +6,9 @@ edit_uri: edit/master/docs/
 plugins:
   - techdocs-core
 
-# Kept out of the site: the design record that still waits for its copy elsewhere, and the
-# manual's wiki sidebar (the nav below replaces it). The public product site is docs-site/,
-# a separate MkDocs project outside docs/.
+# Kept out of the site: the manual's wiki sidebar (the nav below replaces it). The public
+# product site is docs-site/, a separate MkDocs project outside docs/.
 exclude_docs: |
-  features/
   manual/en/_Sidebar.md
 
 nav:
