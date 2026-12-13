@@ -88,10 +88,9 @@ publishing {
                 }
                 developers {
                     developer {
-                        name.set("Bora Perusic")
-                        email.set("boraperusic@gmail.com")
-                        organization.set("Collite")
-                        organizationUrl.set("https://github.com/Collite")
+                        id.set("collite")
+                        name.set("Collite")
+                        url.set("https://github.com/Collite")
                     }
                 }
                 scm {
