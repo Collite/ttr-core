@@ -4,11 +4,11 @@
 # check-docs-site-boundary.sh — CI gate: the public docs site never reaches into
 # the engineering record. Companion to the `docs-site` --strict build job.
 #
-# The rule (docs-dx.md §4, RO-27): `docs/ecosystem/` (the design corpus) and
-# `docs/features/` (the per-effort engineering record) are NOT site content. The
-# site is product documentation; those trees are how we decided to build it. A
-# site page may *distill* that material into an explanation — it may never mirror
-# it, and it may never relative-link into it.
+# The rule (RO-27): the repository's `docs/` (the engineering site, built from the
+# root mkdocs.yml) is NOT product-site content. The product site is product
+# documentation; `docs/` is how the repository is built and worked on. A site page
+# may *distill* that material into an explanation — it may never mirror it, and it
+# may never relative-link into it.
 #
 # Two reasons this is a gate and not a guideline:
 #   1. Correctness — a relative link from `docs-site/docs/**` into `docs/**` is
@@ -35,21 +35,21 @@ if [ ! -d "$site_docs" ]; then
 fi
 
 # Markdown links/images whose target is a relative path climbing out of the site
-# tree into docs/ecosystem/ or docs/features/. Matches `](...)` targets only, so
-# prose naming the directory (as the landing page does, deliberately) is fine.
-# Absolute https:// links are untouched by design — those are the sanctioned form.
-pattern='\]\([^)]*(\.\./)+docs/(ecosystem|features)/'
+# tree into the repo's docs/. Matches `](...)` targets only, so prose naming the
+# directory (as the landing page does, deliberately) is fine. Absolute https://
+# links are untouched by design — those are the sanctioned form.
+pattern='\]\([^)]*(\.\./)+docs/'
 
 offenders=$(grep -rnE --include='*.md' "$pattern" "$site_docs" || true)
 
 if [ -n "$offenders" ]; then
-  echo "::error::a docs-site page relative-links into the engineering record (docs-dx.md §4)."
+  echo "::error::a docs-site page relative-links into the engineering record."
   echo "$offenders"
   echo
-  echo "docs/ecosystem/ and docs/features/ are the engineering record, not site content."
+  echo "The repo's docs/ is the engineering record, not site content."
   echo "These links break the moment the site is served standalone. If the page truly"
   echo "needs to point there, use an absolute GitHub URL instead:"
-  echo "  https://github.com/Collite/ttr-core/blob/master/docs/features/<...>"
+  echo "  https://github.com/Collite/ttr-core/blob/master/docs/<...>"
   exit 1
 fi
 

@@ -50,8 +50,7 @@ Two kinds of documentation live in this repo, and they are not interchangeable:
   reader's **job**, not the subsystem it describes.
 - **`docs/`** — the **engineering site** of this repository (overview, how-to,
   reference, the user manual), built with the root `mkdocs.yml` and checked by
-  `just docs-check`. The design record that still sits in `docs/features/` is
-  excluded from it and is not published.
+  `just docs-check`.
 
 The boundary is enforced by CI (`scripts/check-docs-site-boundary.sh`): a site
 page may **distill** the engineering record into an explanation, but must never

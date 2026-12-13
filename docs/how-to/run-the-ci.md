@@ -20,7 +20,7 @@ it on a laptop. Prerequisites: [Build and test](build-and-test.md).
 | `dco` | every commit of the pull request has a `Signed-off-by:` line | commit with `git commit -s` |
 | `spdx` | every tracked source file carries the Apache-2.0 SPDX header | `bash scripts/check-spdx.sh` (fix with `./scripts/add-spdx.sh`) |
 | `persona-gate` | no retired product name appears in publishable Kotlin or Python sources | the `grep` in the job's `run:` block |
-| `docs-site` | the public product site (`docs-site/`) builds strictly and links nothing in `docs/features/` | `pip install -r docs-site/requirements.txt && (cd docs-site && mkdocs build --strict) && bash scripts/check-docs-site-boundary.sh` |
+| `docs-site` | the public product site (`docs-site/`) builds strictly and relative-links nothing in the repo's `docs/` | `pip install -r docs-site/requirements.txt && (cd docs-site && mkdocs build --strict) && bash scripts/check-docs-site-boundary.sh` |
 | `docs-check` | the generator's specs; the generated catalog is current; this site builds strictly | `python3 -m unittest discover -s scripts/tests -p 'test_catalog_gen.py'` and `just docs-check` |
 | `ttrp-lsp` | the TTR-P language server, its stdio contract and the TTR-P VS Code extension | `./gradlew :packages:kotlin:ttrp-lsp:test :packages:kotlin:ttrp-lsp:installDist && pnpm --filter @tatrman/integration-tests exec vitest run src/ttrp-lsp-stdio.test.ts && pnpm --filter @tatrman/ttrp-vscode-ext build && pnpm --filter @tatrman/ttrp-vscode-ext test` |
 
