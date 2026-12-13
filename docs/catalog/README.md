@@ -26,7 +26,8 @@ skipped. An API entity exists per proto package, per committed `openapi.json` an
 
 ## What `just docs-check` says
 
-It runs `python3 scripts/catalog_gen.py --check` and fails, with the diff and the fix, when:
+It runs `python3 scripts/catalog_gen.py --check`, then builds this site with `mkdocs build --strict`. The catalog
+part fails, with the diff and the fix, when:
 
 - a committed generated file differs from what the generator writes: run `just docs-gen` and commit the result;
 - a unit has no `docs/unit.toml`: write it (step 2 above);
