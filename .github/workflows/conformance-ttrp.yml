@@ -10,7 +10,6 @@ on:
     paths:
       - "packages/kotlin/**"
       - "packages/grammar/**"
-      - "docs/features/ttr-p/architecture/contracts.md"
       - ".github/workflows/conformance-ttrp.yml"
 
 jobs:
