@@ -22,7 +22,7 @@ jgit = "6.8.0.202311291450-r"
 commons-compress = "1.24.0"
 kotlinx-coroutines = "1.11.0"
 # Ktor CIO for the designer server, MD agent, TTR-P CLI and conformance harness.
-ktor = "3.6.2"
+ktor = "3.6.3"
 # ttr-md-agent (S7-A) — MCP Kotlin SDK, streamable-HTTP server + client. The SDK does NOT
 # pull a Ktor engine transitively (declare ktor-server-cio ourselves).
 mcp = "0.16.0"
