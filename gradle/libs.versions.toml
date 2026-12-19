@@ -66,7 +66,7 @@ zstd-jni = "1.5.6-3"
 h2 = "2.3.232"
 # PL-P5.S2 — OpenPGP detached-signature verification for emit plugins (H-6, contracts §8). BouncyCastle
 # `*-jdk18on` (JDK 1.8+). `bcpg` is the OpenPGP layer; it needs `bcprov` (the provider) at runtime.
-bouncycastle = "1.85"
+bouncycastle = "1.87"
 # PL-P5.S3 — `ttr-emit-kestra` renders Kestra flow YAML. snakeyaml-engine (YAML 1.2) with a fixed
 # DumpSettings = a deterministic dumper (EQ-3: data-defined emit is pure, diffable data generation).
 snakeyaml-engine = "3.0.1"
