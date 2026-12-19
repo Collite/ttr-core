@@ -10,6 +10,9 @@ plugins {
 }
 kotlin { jvmToolchain(21) }
 dependencies {
+    constraints {
+        implementation(libs.jackson.databind) { because("security floor; arrives with the JSON schema validator") }
+    }
     api(project(":packages:kotlin:ttr-parser"))
     api(libs.kotlinx.ser.json)
     implementation(libs.kotlin.reflect)

@@ -17,6 +17,9 @@ tasks.test {
 }
 
 dependencies {
+    constraints {
+        implementation(libs.jackson.databind) { because("security floor; arrives with the JSON schema validator") }
+    }
     implementation(libs.snakeyaml.engine)
     implementation(libs.json.schema.validator)
     implementation(libs.apache.poi.ooxml)
