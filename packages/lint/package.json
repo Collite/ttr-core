@@ -31,7 +31,6 @@
     "@tatrman/semantics": "workspace:*",
     "commander": "^13.0.0",
     "pathe": "2.0.3",
-    "smol-toml": "^1.6.1",
     "@tatrman/profile": "workspace:*"
   },
   "bin": {

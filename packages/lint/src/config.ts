@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { parse as parseToml } from 'smol-toml';
+import { parseToml } from '@tatrman/semantics';
 import type { SourceLocation } from '@tatrman/parser';
 import type { LintDiagnostic, RuleCategory, RuleId, Severity } from './rule.js';
 import { RULES } from './registry.js';
