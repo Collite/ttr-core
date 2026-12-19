@@ -213,7 +213,7 @@ THE SOFTWARE.
 
 ========================================
 
-Dependency: smol-toml@1.6.1 (BSD-3-Clause)
+Dependency: smol-toml@1.9.1 (BSD-3-Clause)
 --- LICENSE ---
 Copyright (c) Squirrel Chat et al., All rights reserved.
 

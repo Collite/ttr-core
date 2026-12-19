@@ -30,6 +30,6 @@
     "@tatrman/md-catalog": "workspace:*",
     "@tatrman/parser": "workspace:*",
     "@tatrman/sql": "workspace:*",
-    "smol-toml": "^1.6.1"
+    "smol-toml": "^1.9.1"
   }
 }
