@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- A project whose `modeler.toml` has a table where a word belongs, such as `[packages.layout]`, loads again. It failed with
+  "Cannot convert object to primitive value" where 0.1.5 was installed together with `smol-toml` 1.9.
 - `modeler.toml` is read with `smol-toml` 1.9.1, which fixes a denial of service by a crafted file. A file that begins with
   a byte order mark is now read; before, the defaults applied. Some messages for a broken file change their words, and
   some point one or a few characters further:
