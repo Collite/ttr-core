@@ -42,4 +42,15 @@ class PostgresConnectionAddressComponentSpec :
                 withClue(parameter) { shouldThrow<SQLException> { connect(parameter) }.sqlState shouldBe "08004" }
             }
         }
+
+        // Up to 42.7.4 the driver read every one of these as "no encryption" and connected.
+        "an `ssl` value other than true, false or nothing is refused by name" {
+            for (value in listOf("1", "0", "yes", "no", "on", "off", "require", "%20true")) {
+                val refused = shouldThrow<SQLException> { connect("?ssl=$value") }
+                withClue(value) {
+                    refused.sqlState shouldBe "08001"
+                    refused.message shouldBe "Invalid ssl value: ${value.replace("%20", " ")}"
+                }
+            }
+        }
     })

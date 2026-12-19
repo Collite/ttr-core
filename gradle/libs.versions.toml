@@ -47,7 +47,7 @@ lsp4j = "0.24.0"
 # probes over a live DB; conventions.yaml. Versions mirror tatrman-server's stack so the
 # component tier behaves identically to the workers' Testcontainers specs.
 mssql-jdbc = "13.2.1.jre11"
-pgsql = "42.7.4"
+pgsql = "42.7.15"
 hikaricp = "7.0.2"
 testcontainers = "2.0.3"
 snakeyaml = "2.3"
