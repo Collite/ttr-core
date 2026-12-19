@@ -143,6 +143,19 @@ describe('the hosted worker world (shared Node/browser handlers)', () => {
     expect(subjects.subjects.map((s) => s.schema)).toEqual(['er', 'db', 'md']);
   });
 
+  it('points at the place in a malformed TOML', async () => {
+    await load('[project]\nname = "shop"\n[lint]\nstrict = yes\n');
+    expect(diagnostics.get(`${ROOT}/modeler.toml`)).toEqual([expect.objectContaining({
+      code: 'lsp/manifest-invalid',
+      message: 'modeler.toml could not be parsed: Invalid TOML document: invalid value. Default manifest settings apply.',
+      range: { start: { line: 3, character: 9 }, end: { line: 3, character: 9 } },
+    })]);
+  });
+
+  it('loads a project whose TOML has a table where a word belongs', async () => {
+    expect(await load('[packages.layout]\nx = 1\n')).toMatchObject({ ok: true, manifest: { packages: { layout: 'flexible' } } });
+  });
+
   it('pages symbols without truncation, preserving filters and member expansion', async () => {
     await load(MANIFEST);
     const all: string[] = [];

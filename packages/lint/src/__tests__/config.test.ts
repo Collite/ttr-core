@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 import { describe, it, expect } from 'vitest';
-import { resolveLintConfig, parseLintConfig } from '../config.js';
+import { resolveLintConfig, parseLintConfig, loadLintConfig } from '../config.js';
 import { RULES } from '../registry.js';
 
 describe('config precedence + presets', () => {
@@ -87,5 +87,28 @@ describe('config clamp + back-compat + unknowns', () => {
     const raw = parseLintConfig(`extends = "strict"\n[rules]\nunused-import = "off"\n`);
     expect(raw.extends).toBe('strict');
     expect(raw.rules?.['unused-import']).toBe('off');
+  });
+});
+
+describe('what a wrong .ttrlint.toml says', () => {
+  const load = (toml: string) => loadLintConfig('/p', {}, async () => toml);
+
+  it('a table as the preset is an unknown preset', async () => {
+    const c = await load('[extends]\nname = "strict"\n');
+    expect(c.diagnostics.map((d) => [d.code, d.severity])).toEqual([['ttrlint/unknown-rule', 'warning']]);
+    expect(c.diagnostics[0].message).toMatch(/^Unknown preset '.*' in extends$/);
+  });
+
+  it('a table as one severity leaves the other rules as written', async () => {
+    const c = await load('[rules.unresolved-reference]\nlevel = "error"\n[rules]\nunused-import = "error"\n');
+    expect(c.severityOf('unused-import')).toBe('error');
+    expect(c.diagnostics.filter((d) => d.message.startsWith('Failed to parse'))).toEqual([]);
+  });
+
+  it('a broken file is named once and every rule has its own default', async () => {
+    const c = await load('[rules]\nunused-import = off\n');
+    expect(c.diagnostics).toHaveLength(1);
+    expect(c.diagnostics[0].message).toMatch(/^Failed to parse \.ttrlint\.toml: Invalid TOML document: invalid value/);
+    for (const [id, rule] of RULES) expect(c.severityOf(id)).toBe(rule.defaultSeverity);
   });
 });
