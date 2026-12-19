@@ -6,6 +6,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — security updates of JVM libraries
+
+- **An unclear `ssl` value in a PostgreSQL address is now refused.** This concerns addresses you give to a tool, such as
+  `ttr import-schema --jdbc-url`. Until now `?ssl=1`, `0`, `yes`, `no`, `on`, `off`, `require` or ` true` (with a space)
+  connected **without** encryption and said nothing. Now the connection fails with `Invalid ssl value: yes`. Write
+  `ssl=true`, or `sslmode=require`, to ask for encryption, and `ssl=false` to do without. `true` and `false` in any case,
+  `?ssl` and `?ssl=` (both mean true) and every `sslmode` we tried work as before.
+- PostgreSQL JDBC driver 42.7.15 (from 42.7.4), Ktor 3.6.3 (from 3.6.2), BouncyCastle 1.87 (from 1.85). Signatures of emit
+  plugins made with GnuPG, RSA and Ed25519, verify as before.
+- Four libraries that only arrive through others now have a lowest version: Jackson 2.23.1, Guava 33.8.0-jre, json-smart
+  2.6.1 and HttpCore 5.5.1. Jackson brings SnakeYAML 2.5. With Gradle, depending on `ttr-yaml`, `ttr-metadata`,
+  `ttr-report` or `ttr-translator`, directly or through another artifact, raises them in your build too. Maven does not
+  apply such limits from a dependency's POM: set the versions in your own `dependencyManagement`.
+
 ### Added — native foreign Python recipe bundles
 
 - A single per-candidate Python context can be checked and built with named typed frames and a materialized downstream decision. Foreign recipes use bundle v4 with exact-body text/3 approval evidence; ordinary SQL recipes retain v3 bytes and fingerprints. The initial boundary uses checked Int64/Float64, unique non-null keys and nullable required non-key columns. Server execution, isolation and adoption are separate.
