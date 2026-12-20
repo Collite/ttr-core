@@ -7,19 +7,19 @@
 [versions]
 # XM-P1 S1.3 — newest stable 5.x in Maven Central metadata, checked 2026-10-24 (6.x excluded).
 jena = "5.6.0"
-kotlin = "2.4.21"
-kotest = "6.1.2"
-mockk = "1.14.9"
+kotlin = "2.5.0"
+kotest = "6.3.0"
+mockk = "1.14.13"
 antlr-runtime = "4.13.2"
-slf4j = "2.0.17"
-ktlint = "14.0.1"
+slf4j = "2.0.20"
+ktlint = "15.0.1"
 kotlinx-ser = "1.13.0"
 # SV-P1 S4 — Maven Central publishing via the Central Portal (com.vanniktech.maven.publish).
-vanniktech-publish = "0.36.0"
+vanniktech-publish = "0.37.0"
 # ttr-metadata (M1) — mirror kantheon's pins for behavior parity.
-jgrapht = "1.5.2"
+jgrapht = "1.5.3"
 jgit = "6.8.0.202311291450-r"
-commons-compress = "1.24.0"
+commons-compress = "1.28.0"
 kotlinx-coroutines = "1.11.0"
 # Ktor CIO for the designer server, MD agent, TTR-P CLI and conformance harness.
 ktor = "3.6.3"
@@ -29,7 +29,7 @@ mcp = "0.16.0"
 # ttrp-frontend (Stage 1.3) — `[ttrp]` manifest reader (TOML 1.0, pure JVM).
 tomlj = "1.1.1"
 # ttrp-cli (Stage 3.3) — the `ttrp` command (clikt 5.x).
-clikt = "5.0.3"
+clikt = "5.2.1"
 # ttrp-conform (Stage 3.4) — Arrow IPC reading (Java), matches the pyarrow 18.x emit line.
 arrow-java = "18.1.0"
 # ttrp-conform (AU-core-P2 · S2.4) — embedded DuckDB, the recipe statements' second engine (D-18/D-40).
@@ -40,21 +40,21 @@ calcite = "1.41.0"
 fmpp = "0.9.16"
 javacc = "4.0"
 protobuf = "4.33.4"
-protobuf-plugin = "0.9.5"
+protobuf-plugin = "0.10.1"
 # ttrp-lsp (Stage 4.1) — Eclipse LSP4J (JSON-RPC + LSP model), stdio + WS transports.
 lsp4j = "0.24.0"
 # ttr-import-schema (SV-P4·S3/S4) — the `ttr import-schema` front door. JDBC introspection +
 # probes over a live DB; conventions.yaml. Versions mirror tatrman-server's stack so the
 # component tier behaves identically to the workers' Testcontainers specs.
-mssql-jdbc = "13.2.1.jre11"
+mssql-jdbc = "13.6.3.jre11"
 pgsql = "42.7.15"
-hikaricp = "7.0.2"
-testcontainers = "2.0.3"
-snakeyaml = "2.3"
+hikaricp = "7.1.0"
+testcontainers = "2.0.5"
+snakeyaml = "2.7"
 # SO-core-P2 — match kantheon report-renderer.
 apache-poi = "5.5.1"
 # report-cli runtime bridge: align with POI 5.5.1's Log4j API/BOM.
-log4j = "2.24.3"
+log4j = "2.26.1"
 # PL-P0.S1 — E-5 bundle-manifest v2 JSON-Schema validation (draft 2020-12) in ttrp-emit tests.
 json-schema-validator = "1.5.4"
 # PL-P1.S1 — deterministic snapshot archives (ttr-snapshot). Versions PINNED for byte-determinism
@@ -63,12 +63,13 @@ commons-compress-snapshot = "1.27.1"
 zstd-jni = "1.5.6-3"
 # ttr-metadata (S6-A) — in-memory JDBC for the DbMemberSource unit test (test-only, never shipped;
 # the published artifact carries no JDBC driver, MD3 / architecture §2.1).
-h2 = "2.3.232"
+h2 = "2.5.252"
 # PL-P5.S2 — OpenPGP detached-signature verification for emit plugins (H-6, contracts §8). BouncyCastle
 # `*-jdk18on` (JDK 1.8+). `bcpg` is the OpenPGP layer; it needs `bcprov` (the provider) at runtime.
 bouncycastle = "1.87"
 # PL-P5.S3 — `ttr-emit-kestra` renders Kestra flow YAML. snakeyaml-engine (YAML 1.2) with a fixed
 # DumpSettings = a deterministic dumper (EQ-3: data-defined emit is pure, diffable data generation).
+# Held at 3.0.1: later versions accept a DEL in quoted text and tabs as white space, which the canonical YAML reader refuses.
 snakeyaml-engine = "3.0.1"
 # Security floors for libraries that only arrive through others (the JSON schema validator, Calcite). They are used as
 # constraints, never as dependencies.
@@ -79,7 +80,7 @@ httpcore5 = "5.5.1"
 
 [libraries]
 jena-arq = { module = "org.apache.jena:jena-arq", version.ref = "jena" }
-commonmark = { module = "org.commonmark:commonmark", version = "0.24.0" }
+commonmark = { module = "org.commonmark:commonmark", version = "0.33.0" }
 kotlin-reflect = { module = "org.jetbrains.kotlin:kotlin-reflect", version.ref = "kotlin" }
 antlr-runtime = { module = "org.antlr:antlr4-runtime", version.ref = "antlr-runtime" }
 antlr-tool    = { module = "org.antlr:antlr4",          version.ref = "antlr-runtime" }

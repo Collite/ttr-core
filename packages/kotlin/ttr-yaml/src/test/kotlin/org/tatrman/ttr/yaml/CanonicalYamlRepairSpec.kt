@@ -320,6 +320,19 @@ class CanonicalYamlRepairSpec :
             val source = yaml("cn", "kind", "custom: \"x\u007fy\"")
             located(source, source.indexOf('\u007f'), "raw.yaml") { CanonicalYaml.read(source, "raw.yaml") }
         }
+        // snakeyaml-engine 3.0.1 refuses these; 3.1 or 3.2 accepts them. That is why the catalog holds its version.
+        for ((name, source) in listOf(
+            "a DEL in single quotes" to yaml("cn", "kind", "custom: 'x@y'").replace('@', 0x7f.toChar()),
+            "a tab after a colon" to yaml("cn", "kind", "custom:\tx"),
+            "a tab after a dash" to yaml("cn", "kind", "custom:\n  -\tx"),
+            "a tab after a quoted value" to yaml("cn", "kind", "custom: \"x\"\t"),
+            "a tab alone on a line" to yaml("cn", "kind", "custom: x") + "\n\t\n",
+        )) {
+            test("canonical YAML refuses $name") {
+                val offset = source.indexOfFirst { it == '\t' || it.code == 0x7f }
+                located(source, offset, "raw.yaml") { CanonicalYaml.read(source, "raw.yaml") }
+            }
+        }
         for (property in listOf("description", "custom")) {
             test("F11 pl sugar is refused at non-expression $property") {
                 val source = yaml("cn", "kind", "$property: !pl hello")
