@@ -6,6 +6,17 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — Kotlin 2.5 and library updates
+
+- **The artifacts are built with Kotlin 2.5.0 (from 2.4.21). A project that uses them needs Kotlin 2.4 or later:** 2.3
+  cannot read them. With Gradle they raise `kotlin-stdlib` in your build to 2.5.0. No public API changes.
+- Updated with them: commonmark 0.33.0 in `ttrp-doc`; SnakeYAML 2.7 in `ttr-metadata`, `ttr-lexicon` and
+  `ttrp-frontend`; JGraphT 1.5.3 in `ttr-metadata`; commons-compress 1.28.0 in `ttr-metadata-git`; SLF4J 2.0.20; Clikt
+  5.2.1 in the command-line tools, which now also suggests an option when you forget its `--`; the SQL Server driver
+  13.6.3 and HikariCP 7.1.0 in `ttr import-schema`.
+- `snakeyaml-engine` stays at 3.0.1. Later versions accept a DEL character in quoted text and tabs as white space, so the
+  canonical YAML reader would take documents that it refuses today.
+
 ### Changed — security updates of JVM libraries
 
 - **An unclear `ssl` value in a PostgreSQL address is now refused.** This concerns addresses you give to a tool, such as
