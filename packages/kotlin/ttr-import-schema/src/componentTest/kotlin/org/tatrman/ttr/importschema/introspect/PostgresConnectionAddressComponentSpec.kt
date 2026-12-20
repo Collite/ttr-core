@@ -11,7 +11,8 @@ import java.sql.SQLException
 
 /**
  * What the PostgreSQL driver makes of the encryption parameters in a `--jdbc-url`. The container offers no encryption, so
- * an address that asks for it is refused with SQLSTATE 08004, and an address that connects did not ask.
+ * an address that insists on it is refused with SQLSTATE 08004, and an address that connects did not insist. Of those,
+ * only `sslmode=disable` stays unencrypted against a server that does offer encryption.
  */
 class PostgresConnectionAddressComponentSpec :
     StringSpec({
@@ -31,19 +32,19 @@ class PostgresConnectionAddressComponentSpec :
             DriverManager.getConnection("$address$parameter", container.username, container.password).close()
         }
 
-        "an address that asks for no encryption connects" {
+        "an address that does not insist on encryption connects" {
             for (parameter in listOf("", "?ssl=false", "?ssl=False", "?sslmode=disable", "?sslmode=prefer")) {
                 withClue(parameter) { connect(parameter) }
             }
         }
 
-        "an address that asks for encryption is refused by a server without it" {
+        "an address that insists on encryption is refused by a server without it" {
             for (parameter in listOf("?ssl", "?ssl=", "?ssl=true", "?ssl=TRUE", "?sslmode=require")) {
                 withClue(parameter) { shouldThrow<SQLException> { connect(parameter) }.sqlState shouldBe "08004" }
             }
         }
 
-        // Up to 42.7.4 the driver read every one of these as "no encryption" and connected.
+        // Driver 42.7.4 ignored every one of these: it encrypted if the server offered it, and connected unencrypted if not.
         "an `ssl` value other than true, false or nothing is refused by name" {
             for (value in listOf("1", "0", "yes", "no", "on", "off", "require", "%20true")) {
                 val refused = shouldThrow<SQLException> { connect("?ssl=$value") }

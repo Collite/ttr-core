@@ -10,9 +10,15 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 - **An unclear `ssl` value in a PostgreSQL address is now refused.** This concerns addresses you give to a tool, such as
   `ttr import-schema --jdbc-url`. Until now `?ssl=1`, `0`, `yes`, `no`, `on`, `off`, `require` or ` true` (with a space)
-  connected **without** encryption and said nothing. Now the connection fails with `Invalid ssl value: yes`. Write
-  `ssl=true`, or `sslmode=require`, to ask for encryption, and `ssl=false` to do without. `true` and `false` in any case,
-  `?ssl` and `?ssl=` (both mean true) and every `sslmode` we tried work as before.
+  was ignored: the connection was encrypted only if the server offered it, and nothing said which. Now it fails with
+  `Invalid ssl value: yes`. Write instead:
+  - `sslmode=require` to insist on encryption. The server's certificate is not checked.
+  - `ssl=true` to insist on encryption and check the server's certificate. This needs the root certificate, in
+    `~/.postgresql/root.crt` or named with `sslrootcert`.
+  - `sslmode=disable` for a connection without encryption. **`ssl=false` does not switch encryption off**, before or now: it
+    does the same as no parameter.
+
+  `true` and `false` in any case, `?ssl` and `?ssl=` (both mean true) and every `sslmode` work as before.
 - PostgreSQL JDBC driver 42.7.15 (from 42.7.4), Ktor 3.6.3 (from 3.6.2), BouncyCastle 1.87 (from 1.85). Signatures of emit
   plugins made with GnuPG, RSA and Ed25519, verify as before.
 - Four libraries that only arrive through others now have a lowest version: Jackson 2.23.1, Guava 33.8.0-jre, json-smart
