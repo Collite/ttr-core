@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- A project whose `modeler.toml` has a table where a word belongs, such as `[packages.layout]`, loads again. It failed with
+  "Cannot convert object to primitive value" where 0.1.5 was installed together with `smol-toml` 1.9.
+- `modeler.toml` is read with `smol-toml` 1.9.1, which fixes a denial of service by a crafted file. A file that begins with
+  a byte order mark is now read; before, the defaults applied. Some messages for a broken file change their words, and
+  some point one or a few characters further:
+
+  | in the file | before | now |
+  |---|---|---|
+  | `name =` | incomplete key-value declaration: no value specified | invalid value |
+  | `name = "shop` (never closed) | newlines are not allowed in strings | control characters are not allowed in strings |
+  | `strict` (no `=`) | incomplete key-value: cannot find end of key (column 1) | illegal character in key (column 7) |
+  | `[project` (never closed) | incomplete key-value: cannot find end of key (column 2) | illegal character in key (column 9) |
+  | `["db", "er"` (never closed) | unexpected character encountered | expected comma or end of structure |
+  | `root = "C:\dev"` | unrecognized escape sequence (column 11) | unrecognised escape sequence (column 12) |
+
 - Avoid duplicate indexing/linting on document open when the host does not load manifests
   asynchronously (including the browser worker). The document manager already fires content changed.
 

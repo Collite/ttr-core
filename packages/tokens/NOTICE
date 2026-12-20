@@ -97,7 +97,7 @@ SOFTWARE.
 
 ========================================
 
-Dependency: fast-uri@3.1.2 (BSD-3-Clause)
+Dependency: fast-uri@3.1.9 (BSD-3-Clause)
 --- LICENSE ---
 Copyright (c) 2011-2021, Gary Court until https://github.com/garycourt/uri-js/commit/a1acf730b4bba3f1097c9f52e7d9d3aba8cdcaae
 Copyright (c) 2021-present The Fastify team <https://github.com/fastify/fastify#team>
@@ -213,7 +213,7 @@ THE SOFTWARE.
 
 ========================================
 
-Dependency: smol-toml@1.6.1 (BSD-3-Clause)
+Dependency: smol-toml@1.9.1 (BSD-3-Clause)
 --- LICENSE ---
 Copyright (c) Squirrel Chat et al., All rights reserved.
 

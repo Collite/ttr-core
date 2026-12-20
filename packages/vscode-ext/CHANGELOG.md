@@ -3,6 +3,11 @@
 All notable changes to the `collite.ttr-modeler-vsc` extension. Versions track
 the grammar/IDE-support line owned by the `tatrman` repo.
 
+## Unreleased
+
+- Security updates of the bundled TOML reader and language client. A broken `modeler.toml` or `.ttrlint.toml` may be
+  explained in other words than before; a file that begins with a byte order mark is now read.
+
 ## 0.10.0
 
 - **Profiled YAML models.** A `ttr.yaml` workspace marker activates YAML model support and can select a named
