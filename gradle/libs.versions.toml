@@ -69,6 +69,7 @@ h2 = "2.5.252"
 bouncycastle = "1.87"
 # PL-P5.S3 — `ttr-emit-kestra` renders Kestra flow YAML. snakeyaml-engine (YAML 1.2) with a fixed
 # DumpSettings = a deterministic dumper (EQ-3: data-defined emit is pure, diffable data generation).
+# Held at 3.0.1: later versions accept a DEL in quoted text and tabs as white space, which the canonical YAML reader refuses.
 snakeyaml-engine = "3.0.1"
 # Security floors for libraries that only arrive through others (the JSON schema validator, Calcite). They are used as
 # constraints, never as dependencies.
