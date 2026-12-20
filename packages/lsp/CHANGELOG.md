@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.1.6
 
 - A project whose `modeler.toml` has a table where a word belongs, such as `[packages.layout]`, loads again. It failed with
   "Cannot convert object to primitive value" where 0.1.5 was installed together with `smol-toml` 1.9.
@@ -16,6 +16,8 @@
   | `[project` (never closed) | incomplete key-value: cannot find end of key (column 2) | illegal character in key (column 9) |
   | `["db", "er"` (never closed) | unexpected character encountered | expected comma or end of structure |
   | `root = "C:\dev"` | unrecognized escape sequence (column 11) | unrecognised escape sequence (column 12) |
+
+## 0.1.5 and earlier
 
 - Avoid duplicate indexing/linting on document open when the host does not load manifests
   asynchronously (including the browser worker). The document manager already fires content changed.
