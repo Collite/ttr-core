@@ -48,9 +48,17 @@ See [§ Maven Central — the public lane](#maven-central--the-public-lane-sv-p1
 | `:packages:kotlin:ttrp-doc` | `org.tatrman:ttrp-doc` | AU-core P3 | literate Markdown extraction, provenance, bilingual explanation rendering, annotation types and JSON schema |
 | `:packages:kotlin:ttrp-graph`    | `org.tatrman:ttrp-graph`    | TTR-P P3 | graph construction + normalizer (T8 rewrites) |
 | `:packages:kotlin:ttrp-emit`     | `org.tatrman:ttrp-emit`     | TTR-P P3 | island codegen, movement synthesis, bundle assembly |
-| `:packages:kotlin:ttrp-lsp`      | `org.tatrman:ttrp-lsp`      | TTR-P P4 | one TTR-P LSP; stdio + WS transports |
 | `:packages:kotlin:ttrp-cli`      | `org.tatrman:ttrp-cli`      | TTR-P P3 | the `ttrp` binary (S2): build/run/explain/conform |
 | `:packages:kotlin:ttrp-conform`  | `org.tatrman:ttrp-conform`  | TTR-P P3 | Q9 conformance harness (S3) |
+| `:packages:kotlin:ttrp-emit-spi` | `org.tatrman:ttrp-emit-spi` | — | the emit-plugin SPI (`TtrEmitPlugin`) that the bundle assembler hosts |
+| `:packages:kotlin:ttr-emit-{bash,kestra,airflow3,n8n,camunda,python,sql-job}` | `org.tatrman:ttr-emit-*` | — | the seven emit plugins |
+| `:packages:kotlin:ttr-concept` | `org.tatrman:ttr-concept` | — | the conceptual-model (cn) layer: statement / assertion validation and lowering |
+| `:packages:kotlin:ttr-lexicon`, `ttr-lexicon-compile`, `ttr-lexicon-cli` | `org.tatrman:ttr-lexicon*` | — | lexicon schemas and model, the archive compiler, the `ttr-lexicon build` command |
+| `:packages:kotlin:ttr-import` | `org.tatrman:ttr-import` | — | the reader harness: format front-ends, shipped profiles, generated `.ttrm` packages |
+| `:packages:kotlin:ttr-metadata-cli` | `org.tatrman:ttr-metadata-cli` | — | loads a model checkout and reports loader diagnostics; also the self-contained jar on the grammar release |
+| `:packages:kotlin:ttr-report`, `ttr-report-cli` | `org.tatrman:ttr-report*` | — | the report format, XLSX fill and HTML preview, and its CLI |
+| `:packages:kotlin:ttr-validator-spi` | `org.tatrman:ttr-validator-spi` | — | the plan-validator plugin SPI; its own `validator/v*` line |
+| `:packages:kotlin:ttr-security-gen` | `org.tatrman:ttr-security-gen` | — | TTR-M `security { }` blocks → OPA/Rego; its own `security-gen/v*` line |
 
 Coordinates and public API surfaces are normative in the grammar-master contracts
 (kept with the design record, outside this repository).
@@ -60,6 +68,9 @@ Coordinates and public API surfaces are normative in the grammar-master contract
 | Module (Gradle path) | Why it's internal |
 |---|---|
 | `:packages:kotlin:ttr-designer-server` | Repo-attached Designer backend (`ttrm/…` WS-JSON-RPC over loopback, MD8); consumes `ttr-metadata` as a normal project dep. Ships as an application, not a library artifact — no `maven-publish`, no publication block, no release tag. |
+| `:packages:kotlin:ttr-md-agent` | An application (the MCP shell over `ttr-md-resolver`); no publication block. |
+| `:packages:kotlin:ttrp-lsp` | The TTR-P language server. It has a publication block, but no tag publishes it. |
+| `:packages:kotlin:ttr-import-schema` | The `ttr` schema-import application; no publication block. |
 
 ## How to publish (release)
 
@@ -72,17 +83,25 @@ coordinate/version, so this rename is not a breaking change for consumers:
 
 | Tag | Modules published | `just publish` |
 |---|---|---|
-| `grammar/v<x.y.z>[-RELEASE]` | **THE unified TTR toolchain bundle** (2026-07-30): `ttr-parser` + `ttr-yaml` + `ttr-profile` (MW-P3 S3.4) + `ttr-writer` + `ttr-semantics` + `ttr-metadata` + `ttr-metadata-git` + `ttr-snapshot` + `ttr-md-resolver` — plus `ttr-lexicon` + `ttr-lexicon-compile` + `ttr-lexicon-cli`, which joined the lane on 2026-08-03 (`publish.yml` also publishes `ttr-metadata-cli` since SO S0.3; the CLI distribution is `ttr-metadata-cli:<v>:dist@zip`; SO S2.1/S2.2 also prepare `ttr-report` and `ttr-report-cli` (`bin/ttr-report`, `ttr-report-cli:<v>:dist@zip` and `:dist@tar`) for this bundle; this row listed seven until MH-P0 corrected it). They are one **`api` closure**, so they share one version — see [Why one bundle](#why-one-bundle-2026-07-30) below. **Since 2026-10-02 (AG-14) also the TTR-P toolchain:** `ttrp-frontend`, `ttrp-graph`, `ttrp-emit`, `ttrp-doc`, `ttrp-emit-spi`, `ttrp-conform`, `ttrp-cli` (+ `ttrp-cli:<v>:dist@zip`, the self-contained CLI: `bin/ttrp-cli` + `lib/`) and the emit plugins `ttr-emit-bash`/`-kestra`/`-airflow3`/`-native`/`-n8n`/`-camunda`/`-python`/`-sql-job`. `ttrp-emit` `api`s **ttr-translator**, which keeps its own line: the grammar run pins it to the latest `translator/v*` tag in the POMs (`-PtranslatorVersion`, root `build.gradle.kts`) and fails if the translator sources changed since that tag — cut the translator first. `ttrp-lsp` is not published. **Since MW-P3 S3.7** the tag's GitHub release carries `ttr-metadata-cli-<v>.jar` (self-contained, `java -jar`) + `ttr-metadata-cli-<v>.jar.sha256`, attached by the workflow's own `cli-jar` job after `publish` (a failed attach: re-run the `cli-jar` job only — re-running `publish` would re-publish a fixed version), and `./gradlew build` runs the root `grammarBundleClosure` check: red when this MODULES list misses a project the published modules depend on at runtime | `just publish bundle grammar` |
-| `ttr-parser/v<x.y.z>[-RELEASE]` | `ttr-parser` only (rare; parser-only patch) | `just publish ttr-parser` |
-| `ttr-semantics/v<x.y.z>[-RELEASE]` | `ttr-semantics` only (Phase 2 cadence) | `just publish ttr-semantics` |
+| `grammar/v<x.y.z>[-RELEASE]` | **THE unified TTR toolchain bundle** (2026-07-30): every module in the `grammar` branch of `MODULES` in `publish.yml`, which is the list to read: `ttr-parser`, `ttr-yaml`, `ttr-profile`, `ttr-writer`, `ttr-semantics`, `ttr-metadata`, `ttr-metadata-git`, `ttr-snapshot`, `ttr-md-resolver`, `ttr-lexicon`, `ttr-lexicon-compile`, `ttr-lexicon-cli`, `ttr-import`, `ttr-metadata-cli` (+ `ttr-metadata-cli:<v>:dist@zip`), `ttr-report`, `ttr-report-cli` (`bin/ttr-report`, + `ttr-report-cli:<v>:dist@zip` and `:dist@tar`), the TTR-P toolchain `ttrp-frontend`, `ttrp-graph`, `ttrp-emit`, `ttrp-doc`, `ttrp-emit-spi`, `ttrp-conform`, `ttrp-cli` (+ `ttrp-cli:<v>:dist@zip`, the self-contained CLI: `bin/ttrp-cli` + `lib/`), the emit plugins `ttr-emit-bash`/`-kestra`/`-airflow3`/`-n8n`/`-camunda`/`-python`/`-sql-job`, and `ttr-concept`. They are one **`api` closure**, so they share one version; see [Why one bundle](#why-one-bundle-2026-07-30) below. `ttrp-emit` `api`s **ttr-translator**, which keeps its own line: the grammar run pins it to the latest `translator/v*` tag in the POMs (`-PtranslatorVersion`, root `build.gradle.kts`) and fails if the translator sources changed since that tag — cut the translator first. `ttrp-lsp` is not published. **Since MW-P3 S3.7** the tag's GitHub release carries `ttr-metadata-cli-<v>.jar` (self-contained, `java -jar`) + `ttr-metadata-cli-<v>.jar.sha256`, attached by the workflow's own `cli-jar` job after `publish` (a failed attach: re-run the `cli-jar` job only — re-running `publish` would re-publish a fixed version), and `./gradlew build` runs the root `grammarBundleClosure` check: red when this MODULES list misses a project the published modules depend on at runtime | `just publish bundle grammar` |
+| `ttr-parser/v<x.y.z>[-RELEASE]` | `ttr-parser` only (rare; parser-only patch) | `just publish packages/kotlin/ttr-parser set <x.y.z>` |
+| `ttr-semantics/v<x.y.z>[-RELEASE]` | `ttr-semantics` only (Phase 2 cadence) | `just publish ttr-semantics set <x.y.z>` |
+| `ttr-writer/v<x.y.z>[-RELEASE]` | `ttr-writer` only | `just publish ttr-writer set <x.y.z>` |
 | `metadata/v<x.y.z>[-RELEASE]` | **RETIRED 2026-07-30** — folded into `grammar/v*`. The workflow trigger is kept deliberately, so a stale tag **fails loudly** instead of falling through and publishing the wrong module set at a metadata version number | ~~`just publish bundle metadata`~~ → errors with a pointer |
-| `translator/v<x.y.z>[-RELEASE]` | **both** `ttr-plan-proto` + `ttr-translator` (lockstep; ttr-translator arc). First real tag `translator/v0.8.0`. Wire-format changes are append-only within `v1` | `just publish bundle translator` |
+| `translator/v<x.y.z>[-RELEASE]` | **both** `ttr-plan-proto` + `ttr-translator` (lockstep; ttr-translator arc). The line began under the old prefix (`kotlin-translator/v0.8.0`). Wire-format changes are append-only within `v1` | `just publish bundle translator` |
+| `validator/v<x.y.z>[-RELEASE]` | `ttr-validator-spi` | `just publish bundle validator` |
+| `security-gen/v<x.y.z>[-RELEASE]` | `ttr-security-gen` | `just publish bundle security-gen` |
 | ~~`ttrp/v<x.y.z>`~~ | **never wired — superseded 2026-10-02 (AG-14):** the TTR-P toolchain publishes in the `grammar/v*` bundle (see that row and [Why one bundle](#why-one-bundle-2026-07-30)) | `just publish bundle grammar` |
 
 ```bash
 just publish bundle grammar            # internal only, patch bump
-just publish ttr-parser release        # + Maven Central, patch bump
+just publish bundle grammar release    # + Maven Central, patch bump
 ```
+
+The one-module lines (`ttr-parser/v*`, `ttr-semantics/v*`, `ttr-writer/v*`) need `set <x.y.z>`: the version
+must carry the grammar's `<major.minor>` (`@grammar-version` in `packages/grammar/src/TTR.g4`), and a patch bump
+from a line with no tag gives `0.0.1`, which the workflow refuses. `ttr-parser` is named by its path: a Python
+package has the same name, and the recipe refuses the bare one as ambiguous.
 
 ### Why one bundle (2026-07-30)
 
@@ -123,8 +142,8 @@ stays green.
 
 **One tag closes both mechanisms.** Drift becomes arithmetically impossible — there is a
 single version line. And a failing run now fails the whole set instead of half of it,
-since all seven modules publish in one Gradle invocation to one Central deployment
-bundle. It also still satisfies RO-24's original concern (the double-`PUT` race), because
+since every module of the bundle publishes in one Gradle invocation to one Central
+deployment bundle. It also still satisfies RO-24's original concern (the double-`PUT` race), because
 each module appears in the list exactly once.
 
 **Why the name stayed `grammar`:** the version *is* the grammar version — the workflow's
@@ -136,12 +155,13 @@ the version line: both halves were at `0.11.0`, so the unified bundle continues 
 sync-gate `case` pattern.
 
 **Do not pin `ttr-metadata`/`ttr-snapshot`/`ttr-md-resolver` at 0.10.3 or 0.10.4 from any
-repo.** Safe versions are the ones both halves share — today `0.9.4` and `0.11.0`.
+repo.** A safe version is one that every module you pull from the bundle has; the published versions are in each
+module's `maven-metadata.xml` under <https://repo1.maven.org/maven2/org/tatrman/>.
 
 The workflow publishes in two steps: first the **GitHub Packages** staging lane
 (`<modules>:publishAllPublicationsToGitHubPackagesRepository` with the
 auto-provisioned `GITHUB_TOKEN` — no PAT in CI, runs for every tag), then the
-**Maven Central** lane (`<modules>:publishToMavenCentral`, guarded on both the
+**Maven Central** lane (`<modules>:publishAndReleaseToMavenCentral`, guarded on both the
 Central secrets AND the tag's `-RELEASE` marker — see below).
 
 > **Use the GH-Packages-*specific* task, never the generic `:module:publish`.**
@@ -170,21 +190,24 @@ away from burning Central quota.
 
 | Tag | Example | Lanes |
 |---|---|---|
-| Bare `x.y.z` (default — `just publish X`) | `ttr-parser/v0.9.5` | GH Packages **only** (staging/internal) |
-| `-RELEASE`-marked (`just publish X release`) | `ttr-parser/v0.9.6-RELEASE` | GH Packages **and** Maven Central — published to **both** as bare `0.9.6` (the marker is stripped before it ever reaches a registry) |
+| Bare `x.y.z` (default — `just publish X`) | `grammar/v<x.y.z>` | GH Packages **only** (staging/internal) |
+| `-RELEASE`-marked (`just publish X release`) | `grammar/v<x.y.z>-RELEASE` | GH Packages **and** Maven Central — published to **both** as bare `x.y.z` (the marker is stripped before it ever reaches a registry) |
+
+This gate is for the Maven, Python, extension and `lsp` lanes. **`ts-grammar/v*` is the exception:** every such
+tag publishes to public npmjs ([below](#typescript-grammar-public-npmjs--tatrmangrammar)).
 
 `publish.yml` implements this by only running the Central step when
 `github.ref_name` ends in `-RELEASE`. Practically:
 
 - **Iterating?** Cut bare patches as fast as you like:
-  `just publish ttr-parser` (or `just publish ttr-parser set 0.9.5`). Internal
+  `just publish bundle grammar` (or `just publish bundle grammar set <x.y.z>`). Internal
   consumers pin whichever internal version they need — they resolve the GH
   Packages repo and *only* that one for this group (see
   [§ Consumer setup](#consumer-setup)), so a bare cut
   is consumable everywhere in the ecosystem minutes after `publish.yml` finishes.
   **A `-RELEASE` is never needed to unblock internal work**; if one looks
   necessary, the consumer is reading the wrong lane.
-- **Going public?** `just publish ttr-parser release` (or `release minor` /
+- **Going public?** `just publish bundle grammar release` (or `release minor` /
   `release set X.Y.Z`) — mints a **brand-new** version number (never reuses one
   already spent by a prior internal tag, so the stripped Central/GH-Packages
   version never collides with anything already published) and pushes it to both
@@ -211,28 +234,25 @@ tag builds and publishes** (2026-07-16, justfile sync):
 | `python-plan/v<x.y.z>-RELEASE` | `ttr-plan-proto` — pre-generated `plan.v1`/`transdsl.v1`/`dfdsl.v1` `*_pb2.py` |
 
 ```bash
-just publish packages/python/ttr-plan-proto release   # ttr-plan-proto wheel (path form — bare
-                                                        # "ttr-plan-proto" is unambiguous, but
-                                                        # "ttr-parser" collides with the Kotlin
-                                                        # module of the same name and needs the path)
+just publish packages/python/ttr-plan-proto release set <x.y.z>   # path form: both wheel names are
+just publish packages/python/ttr-parser release set <x.y.z>       # also Kotlin module names
 ```
+
+A `python/v*` version must carry the grammar's `<major.minor>` (the workflow refuses another), so after a grammar
+minor a patch bump from the last wheel tag fails: use `set`. The versions on PyPI are on
+<https://pypi.org/project/ttr-parser/> and <https://pypi.org/project/ttr-plan-proto/>.
 
 Each PyPI project registers this repo + `publish-python.yml` + the `pypi`
 environment as its Trusted Publisher **before** the first tag is pushed (PyPI UI
 → project → Publishing). The `ttr-plan-proto` wheel carries the same version as
-the Kotlin `kotlin-translator/v*` pair by convention.
+the Kotlin `translator/v*` pair by convention, which is why it is cut with `set`.
 
 ### TypeScript grammar (public npmjs) — `@tatrman/grammar`
 
-> **FO ⚑1 (A-managed, 2026-07-18) + FO-P0.S3.** The grammar moved from GitHub
-> Packages (`@collite/ttr-grammar`) to **public npmjs under `@tatrman/grammar`** —
-> the open-kit registry. The `@collite` publish-time name-rewrite is **retired**.
-> **External cut is gated (FO ⚑2):** the first real public publish happens only
-> after the pipeline is set up and validated and the maintainers approve it; two
-> prerequisites are the maintainers' — claim the `tatrman` npm org and
-> provision the `NPM_TOKEN` secret (an npmjs automation token with publish rights
-> on `@tatrman`). Until then the machinery is validated **unpublished** by the
-> `grammar-consumer-smoke` CI job (packs + installs the tarball locally).
+> The grammar moved from GitHub Packages (`@collite/ttr-grammar`) to **public npmjs as `@tatrman/grammar`**
+> (2026-07-18); the `@collite` publish-time name rewrite is retired. The published versions are read on npmjs
+> (`npm view @tatrman/grammar versions`); that line can be behind the grammar on `master`. The
+> `grammar-consumer-smoke` CI job packs the tarball and installs it locally, without publishing.
 
 The canonical grammar ships to **public npmjs** so external TypeScript consumers
 depend on a published, versioned package instead of vendoring a frozen copy of
@@ -241,11 +261,15 @@ depend on a published, versioned package instead of vendoring a frozen copy of
 
 | Tag | Package (registry) |
 |---|---|
-| `ts-grammar/v<x.y.z>` | `@tatrman/grammar` (public npmjs) — raw `TTR.g4` + built `PROPERTY_MAP` / `TTR_GRAMMAR_VERSION` |
+| `ts-grammar/v<x.y.z>[-RELEASE]` | `@tatrman/grammar` (public npmjs) — raw `TTR.g4` + built `PROPERTY_MAP` / `TTR_GRAMMAR_VERSION` |
+
+**Every `ts-grammar/v*` tag publishes to public npmjs**, marked `-RELEASE` or not. Use `release`, so that the
+recipe's confirmation names the public lane; without it the recipe says "internal only" and the package is
+published all the same.
 
 ```bash
-just publish ts-grammar release 0.9.0   # cuts @tatrman/grammar@0.9.0 to public npmjs
-                                          # (deliberate maintainer action; needs NPM_TOKEN)
+just publish ts-grammar release set <x.y.z>   # publishes @tatrman/grammar@x.y.z to public npmjs
+                                              # (deliberate maintainer action; needs NPM_TOKEN)
 ```
 
 The workflow injects one value at publish (nothing is committed with it — mirrors
@@ -253,9 +277,8 @@ the Python `0.0.0`→tag injection): the `0.0.0` placeholder in
 `packages/grammar/package.json` is replaced by the tag version. No name rewrite is
 needed — public npmjs hosts `@tatrman/*` directly (unlike GitHub Packages, which
 tied a scope to the owning account and forced the old `@collite` rename).
-**Align the published minor with the grammar version** (grammar
-`@grammar-version: 0.9` → `ts-grammar/v0.9.0`) so a consumer's `package.json`
-shows at a glance which grammar line it tracks.
+**The published minor is the grammar's minor:** the workflow refuses a tag whose `<major.minor>` differs from
+`@grammar-version` in `TTR.g4`, so a consumer's `package.json` shows which grammar line it tracks.
 
 The published tarball is guarded to be **self-contained** — it must carry both
 `src/TTR.g4` (consumers regenerate their own parser) and the built `dist/` that
@@ -263,9 +286,9 @@ re-exports `TTR_GRAMMAR_VERSION` (the workflow greps the tarball and fails
 otherwise, mirroring the Python wheel's `unzip -l | grep` check). The
 `grammar-consumer-smoke` CI job runs the same pack plus a real
 `npm install <tarball>` in a scratch consumer — the validation leg that lets the
-external cut wait behind a green, published-artifact-shaped check. Only the
-**grammar** is published, not `@tatrman/parser`: consumers run their own ANTLR
-generation from the shipped `.g4` (exactly what modeler does).
+external cut wait behind a green, published-artifact-shaped check. This lane
+publishes only the grammar. `@tatrman/parser` is not on npmjs (only the lsp family's `-RELEASE` lane would put it
+there): a consumer generates its own parser from the shipped `.g4`.
 
 In-repo TS consumers (the VS Code extensions) build from `packages/parser`
 directly and need no publish — this lane is for **external** repos only.
@@ -289,8 +312,8 @@ The rules:
 ### lsp family — internal artifacts by default
 
 The four open packages the Studio consumes are one release closure:
-`@tatrman/{parser,tokens,edit,lsp}`, all at one version (**0.1.4** on master; `scripts/lsp-family.mjs`
-is the one list). The packages have compiler-free distribution entries; LSP bundles the private
+`@tatrman/{parser,tokens,edit,lsp}`, all at one version: the `version` in each package's `package.json`
+(`scripts/lsp-family.mjs` is the one list of the four). The packages have compiler-free distribution entries; LSP bundles the private
 compiler modules, inlines their declaration dependencies, and ships the browser worker
 (`@tatrman/lsp/browser.worker.js`) that browser hosts load as a module Worker.
 
@@ -302,19 +325,19 @@ The last eight-package `designer/v*` release cut here was `designer/v0.1.3`. The
 Use the usual recipe **after the version bump is merged**, from a clean checkout at the remote branch tip:
 
 ```sh
-just publish lsp set 0.1.4
-# Alias: just publish packages/lsp set 0.1.4
+just publish lsp set <x.y.z>
+# Alias: just publish packages/lsp set <x.y.z>
 ```
 
 The recipe checks that all four package versions equal the tag's, the remote tip, merged-master
-ancestry, and existing tags before asking for the tag push. The bare `lsp/v0.1.4` tag creates an
+ancestry, and existing tags before asking for the tag push. The bare `lsp/v<x.y.z>` tag creates an
 **internal GitHub Release** with the four npm tarballs, `manifest.json`, and `SHA256SUMS` (the shape
 the Studio's vendor check reads). It needs no npm publishing token and does not publish to a public
 registry. Download the assets together, verify hashes, then install them in one command:
 
 ```sh
-gh release download lsp/v0.1.4 --repo Collite/ttr-core --dir lsp-0.1.4
-cd lsp-0.1.4
+gh release download lsp/v<x.y.z> --repo Collite/ttr-core --dir lsp-<x.y.z>
+cd lsp-<x.y.z>
 shasum -a 256 -c SHA256SUMS
 npm install ./tatrman-*.tgz
 ```
@@ -336,7 +359,7 @@ worker error (also one after the last reply), a console error, or an Error-level
 `window/showMessage`. Optional arguments are the artifact folder and the evidence folder.
 Linux CI installs Chromium with `pnpm exec playwright-core install --with-deps chromium`; macOS uses
 Chrome, or set `CHROME_BIN`. The pnpm leg vendors the hash-checked tarballs and puts all four
-overrides in pnpm-workspace.yaml; package.json `pnpm.overrides` is ignored by pnpm 11.
+overrides in pnpm-workspace.yaml; package.json `pnpm.overrides` is ignored by pnpm 11 and later.
 
 `publish-ts.yml` (job `lsp-family`) performs the same build, pack and consumer check for relevant PRs,
 for `workflow_dispatch` (a dry run from any ref: nothing is released) and for `lsp/v*` tags. It covers
@@ -445,7 +468,8 @@ dependencyResolutionManagement {
 ```
 
 Then add a `gradle/libs.versions.toml` entry + `implementation(...)` line, e.g.
-`implementation("org.tatrman:ttr-parser:0.13.5")`.
+`implementation("org.tatrman:ttr-parser:<x.y.z>")`; the versions are those of the
+`grammar/v*` tags.
 
 Live examples, all on this shape: `ttr-server` and the other Collite repositories. The one
 deliberate exception is
@@ -485,20 +509,16 @@ beyond `read:packages`; it does not buy you no token.
 Depend on the grammar and resolve the raw `.g4` from it:
 
 ```jsonc
-// packages/{parser,lsp}/package.json
-"dependencies": { "@tatrman/grammar": "^0.9.0" }
+// the consumer's package.json (the published versions: npm view @tatrman/grammar versions)
+"dependencies": { "@tatrman/grammar": "^<x.y.z>" }
 ```
 ```bash
 # regenerate the parser from the dependency's grammar, not a vendored copy:
 node -p "require.resolve('@tatrman/grammar/grammar')"   # → …/node_modules/@tatrman/grammar/src/TTR.g4
 ```
 
-Auth token: a GitHub PAT (classic) with `read:packages` locally
-(`export NODE_AUTH_TOKEN=ghp_…`); in CI the auto-provisioned `GITHUB_TOKEN`
-(with `permissions: packages: read`) works. GitHub Packages **requires auth even
-for reads** (Gotcha 1), so the token is not optional. The named exports
-(`PROPERTY_MAP`, `SEARCH_SUB_PROPERTIES`, `TTR_GRAMMAR_VERSION`, types
-`DefinitionKind` / `PropertyInfo`) import from `@collite/ttr-grammar` directly.
+No token is needed. The named exports (`PROPERTY_MAP`, `SEARCH_SUB_PROPERTIES`, `TTR_GRAMMAR_VERSION`, types
+`DefinitionKind` / `PropertyInfo`) import from `@tatrman/grammar`.
 
 ## Maven Central — the public lane (SV-P1 S4)
 
@@ -533,14 +553,10 @@ The Portal auth is `Authorization: Bearer base64(username:password)`. To check t
 secrets without publishing, run the **Validate Maven Central token** workflow
 (Actions → Run workflow): HTTP 401 = bad token, 400/404 = valid.
 
-**Release flow (manual, first-run-safe).** A tag push runs
-`publishToMavenCentral`, which uploads one signed bundle to the Portal where it
-sits **VALIDATED** awaiting a manual **Publish** click (central.sonatype.com →
-Deployments). Once trusted, switch the workflow task to
-`publishAndReleaseToMavenCentral` for one-click. Central sync (search + CDN) lags
-a release by ~15–120 min.
+**Release flow.** A `-RELEASE` tag runs `publishAndReleaseToMavenCentral`: one signed bundle is uploaded to the
+Portal and released without a manual click. Central sync (search + CDN) lags a release by ~15–120 min.
 
-**Proof.** `tatrman-server/scripts/verify-public-resolution/` resolves the whole
+**Proof.** `scripts/verify-public-resolution/` in `ttr-server` resolves the whole
 spine from `mavenCentral()` only, anonymously — the standing public-access test.
 
 ## Release scan and SBOM
@@ -570,7 +586,7 @@ by `scan-release.yml`:
    the public lane**. Always supply a PAT (`gpr.token`) or `GITHUB_TOKEN` for the
    staging lane, even for a read. Anonymous pulls fail.
 2. **No automatic version cleanup** — old versions stay until manually deleted.
-   Delete test versions (e.g. `kotlin/v0.0.1-test`) after exercising the
+   Delete test versions (a `-rc.N` cut) after exercising the
    workflow; sweep stale versions periodically.
 3. **PAT rotation** — classic PATs expire (default 90 days). Refresh in
    `~/.gradle/gradle.properties` when consumers start failing auth.
@@ -603,20 +619,10 @@ by `scan-release.yml`:
    refuses a version number already used by either the bare or `-RELEASE` tag
    for that family.
 
-## First-time setup checklist
+## First-time setup
 
-- [ ] Verify the artifacts build locally:
-      `./gradlew -Pversion=0.0.1-LOCAL :packages:kotlin:ttr-parser:publishToMavenLocal :packages:kotlin:ttr-writer:publishToMavenLocal`
-      — produces `~/.m2/repository/org/tatrman/*` jars + POMs; confirm
-      `ttr-writer`'s POM references `org.tatrman:ttr-parser`. ✅ (done 2026-06-03)
-- [ ] Push `grammar/v0.0.1-test` (internal-only — no `release`) to exercise
-      `.github/workflows/publish.yml`; confirm it runs green and the packages
-      appear under the repo's Packages tab; **delete the test version** afterwards.
-- [ ] Configure the repo's GitHub package settings (access inheritance) if the
-      first publish needs it.
-- [ ] Cut the real `just publish bundle grammar release set 0.1.0` and confirm
-      `org.tatrman:ttr-parser:0.1.0` + `org.tatrman:ttr-writer:0.1.0` resolve
-      from a fresh Gradle project (both GH Packages and Maven Central).
+Done: the lanes publish. There is nothing to set up before a cut; to try a change to a publication before
+tagging it, use [Local iteration](#local-iteration--publishtomavenlocal).
 
 ---
 
@@ -654,9 +660,9 @@ a `-RELEASE` tag — publishes to the Marketplace.
 **Internal builds** (bare tag → GitHub Release only, for test installs):
 
 ```bash
-just publish vscode              # patch bump (0.9.8 -> 0.9.9), internal
-just publish vscode minor        # 0.9.8 -> 0.10.0, internal
-just publish vscode set 0.9.9    # explicit version, internal
+just publish vscode              # patch bump, internal
+just publish vscode minor        # minor bump, internal
+just publish vscode set X.Y.Z    # explicit version, internal
 just publish intellij            # same forms for the IntelliJ plugin
 ```
 
@@ -669,7 +675,7 @@ bumps first:
 ```bash
 just publish vscode release            # promote current x.y.z → Marketplace (no bump)
 just publish vscode release patch      # bump patch, then → Marketplace
-just publish intellij release set 1.0.0  # set 1.0.0, then → JetBrains Marketplace
+just publish intellij release set X.Y.Z  # set X.Y.Z, then → JetBrains Marketplace
 ```
 
 | Tag | Lane | Built + released asset | Marketplace |
@@ -699,7 +705,8 @@ instructions and say whether it reached the Marketplace.
   are byte-identical. It is also gated on the `VSCE_PAT` repo secret — an Azure
   DevOps PAT scoped to *Marketplace → Manage* on the `collite` publisher; if the
   secret is absent the step is skipped and only the GitHub Release is produced.
-  ⚠️ Microsoft retires all-accessible-orgs classic PATs in **December 2026** —
+  ⚠️ Microsoft retires global (all-accessible-orgs) PATs: the announced date is now **January 27, 2027**
+  ([announcement](https://devblogs.microsoft.com/devops/retirement-of-global-personal-access-tokens-in-azure-devops/)) —
   before then this step must move to `vsce publish --azure-credential` (Entra ID /
   OIDC, no PAT).
 - **JetBrains Marketplace publish** (`./gradlew publishPlugin`) runs in the
