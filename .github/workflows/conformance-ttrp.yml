@@ -26,12 +26,12 @@ jobs:
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s --health-timeout 5s --health-retries 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: "21"
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
       - uses: astral-sh/setup-uv@v6
@@ -90,7 +90,7 @@ jobs:
           assert not any(cases[0].find(tag) is not None for tag in ("skipped", "failure", "error")), "live rounding case did not pass"
           print(f"PASS: {name} (recipe and ordinary CTE paths)")
           PYTEST
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: postgres-rounding-test-report
@@ -104,7 +104,7 @@ jobs:
         env:
           CN_LIVE_REQUIRED: "1"
           TTR_CONN_ERP_PG: postgresql://postgres:ttrp@localhost:5432/ttrp
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: conform-report

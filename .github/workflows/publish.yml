@@ -68,13 +68,13 @@ jobs:
       version: ${{ steps.ver.outputs.version }}
       public: ${{ steps.ver.outputs.public }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # AG-14: a grammar tag pins ttr-translator to the latest `translator/v*` tag and diffs the
           # translator sources against it — both need the tags and their history.
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
@@ -236,7 +236,7 @@ jobs:
 
       - name: Attach Enterprise Architect MDG Technology
         if: startsWith(github.ref_name, 'grammar/v')
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: ttr-mdg-${{ steps.ver.outputs.version }}
           path: packages/kotlin/ttr-metadata/build/distributions/ttr-mdg.xml
@@ -275,11 +275,11 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'
