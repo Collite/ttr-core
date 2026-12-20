@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.codec.sql
 
+import org.apache.calcite.rel.core.TableScan
 import org.apache.calcite.rel.core.Values
 import org.apache.calcite.rel.rel2sql.RelToSqlConverter
 import org.apache.calcite.rel.rel2sql.SqlImplementor
@@ -12,10 +13,13 @@ import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.SqlNodeList
 import org.apache.calcite.sql.SqlSelect
 import org.apache.calcite.sql.dialect.MysqlSqlDialect
+import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.`fun`.SqlInternalOperators
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.SqlTypeName
+import org.tatrman.translator.dialects.DuckDbSqlDialect
+import org.tatrman.translator.schema.PhysicalCalciteTable
 
 /**
  * ttr-core#148 — Calcite's [RelToSqlConverter], except that an empty `Values` keeps its column types.
@@ -42,6 +46,39 @@ import org.apache.calcite.sql.type.SqlTypeName
 class TypedEmptyValuesRelToSqlConverter(
     dialect: SqlDialect,
 ) : RelToSqlConverter(dialect) {
+    private val checksPostgresNames = dialect is PostgresqlSqlDialect && dialect !is DuckDbSqlDialect
+    private val postgresNames = mutableMapOf<String, Pair<String, String>>()
+    internal var postgresNameCollision: PostgresTableNameCollision? = null
+        private set
+
+    override fun visit(e: TableScan): SqlImplementor.Result {
+        if (!checksPostgresNames) return super.visit(e)
+        val table = e.table
+        val path = table?.qualifiedName.orEmpty()
+        if (path.size == 3 && path[0] == "db") {
+            val identity = table?.unwrap(PhysicalCalciteTable::class.java)?.qname()
+            registerPostgresTable(path[2], identity?.namespace ?: path[1], identity?.name ?: path[2])
+        }
+        return super.visit(e)
+    }
+
+    internal fun registerPostgresTable(
+        renderedName: String,
+        namespace: String,
+        tableName: String,
+    ) {
+        if (!checksPostgresNames || postgresNameCollision != null) return
+        val identity = namespace to tableName
+        val previous = postgresNames.putIfAbsent(renderedName, identity)
+        if (previous != null && previous != identity) {
+            postgresNameCollision =
+                PostgresTableNameCollision(
+                    "PostgreSQL cannot distinguish ${previous.first}.${previous.second} and $namespace.$tableName " +
+                        "in one statement because both render as the unqualified table \"$renderedName\"",
+                )
+        }
+    }
+
     override fun visit(e: Values): SqlImplementor.Result {
         if (!Values.isEmpty(e)) return super.visit(e)
         val names = e.rowType.fieldNames

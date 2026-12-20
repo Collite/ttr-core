@@ -10,12 +10,16 @@ import io.kotest.matchers.types.shouldBeInstanceOf
 import org.tatrman.plan.v1.PlanNode
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.plan.v1.SchemaCode
+import org.tatrman.plan.v1.StoreNode
 import org.tatrman.plan.v1.TableScanNode
+import org.tatrman.plan.v1.WriteMode
 import org.tatrman.translate.v1.Language
 import org.tatrman.translate.v1.SqlDialect
+import org.tatrman.translator.joiner.JoinerPlanWalker
 import org.tatrman.translator.orchestrator.ParseResult
 import org.tatrman.translator.orchestrator.TranslateResult
 import org.tatrman.translator.orchestrator.Translator
+import org.tatrman.translator.orchestrator.UnparseResult
 import org.tatrman.ttr.metadata.LoadOptions
 import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
@@ -61,11 +65,20 @@ class ExplicitTableNamespaceSpec :
         }
 
         test("missing explicit namespaces cannot fall through to a table with the same name") {
-            for ((declared, missing) in listOf("dbo" to "absent", "hartland" to "dbo")) {
-                val model = model(load(declared, "db.$missing.business"))
+            val missing =
+                listOf(
+                    "dbo" to "db.absent.business",
+                    "hartland" to "db.dbo.business",
+                    "hartland" to "business",
+                )
+            for ((declared, target) in missing) {
+                val model = model(load(declared, target))
                 val result = translate(model, "business_probe").shouldBeInstanceOf<TranslateResult.Failure>()
                 result.code shouldBe "entity_unmapped"
             }
+            val shortTarget = model(load("dbo", "business"))
+            val result = translate(shortTarget, "business_probe").shouldBeInstanceOf<TranslateResult.Success>()
+            scan(result.plan).table shouldBe dbTable("dbo")
         }
 
         test("implicit same-name mappings keep their default handle and existing foreign-key lookup") {
@@ -124,6 +137,145 @@ class ExplicitTableNamespaceSpec :
             }
         }
     })
+
+class TableNamespaceReviewSpec :
+    FunSpec({
+        test("a projected cross-alias self-join requires ON and a conditioned join keeps both handles") {
+            val bare =
+                """
+                SELECT a.parent_id, b.id FROM (SELECT p.parent_id FROM er.entity.parent_probe p) a
+                JOIN (SELECT x.id FROM er.entity.business x) b
+                """.trimIndent()
+            val translator = reviewTranslator()
+            val refusal = translateStatement(translator, bare).shouldBeInstanceOf<TranslateResult.Failure>()
+            refusal.code shouldBe "join_unconditioned"
+            refusal.message shouldContain "appears more than once"
+
+            val conditioned = translateStatement(translator, "$bare ON a.parent_id = b.id")
+            val result = conditioned.shouldBeInstanceOf<TranslateResult.Success>()
+            scanNames(result.plan) shouldBe listOf(dbTable("hartland"), dbTable("dbo"))
+            Regex("FROM \"business\"").findAll(result.output).count() shouldBe 2
+            result.output shouldNotContain "\"hartland\"."
+        }
+
+        test("genuine foreign keys still join distinct tables across a legacy alias") {
+            val result =
+                translateStatement(
+                    reviewTranslator(),
+                    "SELECT s.business_id, b.id FROM er.entity.shop_probe s JOIN er.entity.business b",
+                ).shouldBeInstanceOf<TranslateResult.Success>()
+            scanNames(result.plan) shouldBe listOf(dbTable("hartland", "shop"), dbTable("dbo"))
+            result.output shouldContain " ON "
+        }
+
+        test("a postgres statement cannot collapse distinct same-name tables, even in a set operation or subquery") {
+            val translator = reviewTranslator(distinctDbo = true)
+            val join =
+                "SELECT l.parent_id, r.id FROM er.entity.parent_probe l JOIN er.entity.business r ON l.parent_id = r.id"
+            val union =
+                "SELECT parent_id FROM er.entity.parent_probe UNION ALL SELECT id FROM er.entity.business"
+            val subquery =
+                "SELECT parent_id FROM er.entity.parent_probe WHERE parent_id IN (SELECT id FROM er.entity.business)"
+            for (sql in listOf(join, union, subquery)) {
+                val refusal = translateStatement(translator, sql).shouldBeInstanceOf<TranslateResult.Failure>()
+                withClue(sql) {
+                    refusal.code shouldBe "sql_unparse_failed"
+                    refusal.message shouldContain "hartland.business"
+                    refusal.message shouldContain "dbo.business"
+                    refusal.message shouldContain "unqualified table"
+                }
+            }
+
+            val plan = translateStatement(translator, join, language = Language.REL_NODE)
+            plan.shouldBeInstanceOf<TranslateResult.Success>()
+            scanNames(plan.plan) shouldBe listOf(dbTable("hartland"), dbTable("dbo"))
+            val mssql = translateStatement(translator, join, dialect = SqlDialect.MSSQL)
+            mssql.shouldBeInstanceOf<TranslateResult.Success>()
+            mssql.output shouldContain "[hartland].[business]"
+            mssql.output shouldContain "[dbo].[business]"
+        }
+
+        test("a postgres store compares its target with tables read by its source") {
+            for (distinctDbo in listOf(false, true)) {
+                val translator = reviewTranslator(distinctDbo)
+                val read =
+                    translateStatement(
+                        translator,
+                        "SELECT parent_id FROM er.entity.parent_probe",
+                        language = Language.REL_NODE,
+                    ).shouldBeInstanceOf<TranslateResult.Success>()
+                val store =
+                    StoreNode
+                        .newBuilder()
+                        .setInput(read.plan)
+                        .setTarget(dbTable("dbo"))
+                        .setMode(WriteMode.REPLACE)
+                val plan = PlanNode.newBuilder().setStore(store).build()
+                val result = translator.unparseFromRelNode(plan, Language.SQL, SqlDialect.POSTGRESQL)
+                if (distinctDbo) {
+                    result.shouldBeInstanceOf<UnparseResult.Failure>().message shouldContain "unqualified table"
+                } else {
+                    result.shouldBeInstanceOf<UnparseResult.Success>().output shouldContain "INSERT INTO business"
+                }
+            }
+        }
+    })
+
+private fun reviewTranslator(distinctDbo: Boolean = false): Translator {
+    val files =
+        mutableMapOf(
+            "hartland.ttrm" to
+                """
+                model db schema hartland
+                def table business {
+                    columns: [def column id { type: text }, def column parent_id { type: text }]
+                }
+                def table shop { columns: [def column business_id { type: text }] }
+                def fk business_parent { from: [db.hartland.business.parent_id], to: [db.hartland.business.id] }
+                def fk shop_business { from: [db.hartland.shop.business_id], to: [db.hartland.business.id] }
+                """.trimIndent(),
+            "er.ttrm" to
+                """
+                model er
+                def entity business { attributes: [def attribute id { type: text }] }
+                def entity parent_probe { attributes: [def attribute parent_id { type: text }] }
+                def entity shop_probe { attributes: [def attribute business_id { type: text }] }
+                """.trimIndent(),
+            "binding.ttrm" to
+                """
+                model binding
+                def er2db_entity parent_mapping { entity: er.entity.parent_probe, target: { table: db.hartland.business } }
+                def er2db_entity shop_mapping { entity: er.entity.shop_probe, target: { table: db.hartland.shop } }
+                """.trimIndent(),
+        )
+    if (distinctDbo) {
+        files["dbo.ttrm"] = "model db schema dbo\ndef table business { columns: [def column id { type: text }] }"
+    }
+    return Translator(ErModelHandle(model(loadFiles(files))))
+}
+
+private fun translateStatement(
+    translator: Translator,
+    sql: String,
+    dialect: SqlDialect = SqlDialect.POSTGRESQL,
+    language: Language = Language.SQL,
+): TranslateResult =
+    translator.translate(
+        sql,
+        Language.SQL,
+        language,
+        targetSchema = SchemaCode.DB,
+        targetDialect = dialect,
+        sourceSchema = SchemaCode.ER,
+        refuseUnconditionedBareJoins = true,
+    )
+
+private fun scanNames(plan: PlanNode): List<QualifiedName> =
+    buildList {
+        JoinerPlanWalker.forEachNode(plan) { node ->
+            if (node.hasTableScan()) add(node.tableScan.table)
+        }
+    }
 
 private fun load(
     namespace: String,

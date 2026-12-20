@@ -74,13 +74,14 @@ class ErModelHandle(
     }
 
     private val tablesByNamespace: Map<String, Map<QualifiedName, ModelTable>> by lazy {
-        val aliases =
-            defaultAliases.mapValues { (alias, target) ->
-                declaredTables.getValue(target).copy(qname = alias)
+        // The key is the exposed name. The table retains its declared identity under the default alias.
+        val aliases = defaultAliases.mapValues { (_, target) -> declaredTables.getValue(target) }
+        (declaredTables + aliases)
+            .entries
+            .groupBy { it.key.namespace }
+            .mapValues { (_, tables) ->
+                tables.associate { it.toPair() }
             }
-        (declaredTables + aliases).values.groupBy { it.qname.namespace }.mapValues { (_, tables) ->
-            tables.associateBy { it.qname }
-        }
     }
 
     private val entities: List<ModelEntity> by lazy {
@@ -167,8 +168,8 @@ class ErModelHandle(
                         .build(),
                 )
             null -> {
-                val target = tables(SchemaCode.DB, defaultNamespace)[table(entityQname.name)]
-                target?.let { EntityMapping.ToTable(it.qname) }
+                val target = table(entityQname.name)
+                if (target in tables(SchemaCode.DB, defaultNamespace)) EntityMapping.ToTable(target) else null
             }
         }
     }

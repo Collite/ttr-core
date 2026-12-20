@@ -138,7 +138,7 @@ object JoinerPhysical {
 
         val repeated =
             (leftTables + rightTables)
-                .groupingBy { it }
+                .groupingBy { table -> model.tables(table.schemaCode, table.namespace)[table]?.qname ?: table }
                 .eachCount()
                 .filterValues { it > 1 }
                 .keys
@@ -151,10 +151,7 @@ object JoinerPhysical {
             }
         // MJ-P4·S2.6 — an FK whose column a projection does not expose cannot be used: drop it here so the
         // verdict is a warning, not a `field not found` at decode.
-        val candidates =
-            all
-                .filter { it.left.entity !in repeated && it.right.entity !in repeated }
-                .filter { c -> orientedVisiblePairs(c) != null }
+        val candidates = all.filter { c -> orientedVisiblePairs(c) != null }
         return when {
             repeated.isNotEmpty() || candidates.size > 1 -> {
                 // FK ambiguity is rare but possible (two FKs between the same two tables — think
