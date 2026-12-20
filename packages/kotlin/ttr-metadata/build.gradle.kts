@@ -23,6 +23,9 @@ tasks.test {
 }
 
 dependencies {
+    constraints {
+        implementation(libs.jackson.databind) { because("security floor; arrives with the JSON schema validator") }
+    }
     // Re-exported: consumers get one coherent ttr-* set (contracts §1).
     api(project(":packages:kotlin:ttr-parser"))
     implementation(libs.kotlinx.ser.json) // Deterministic md-hop report rendering.

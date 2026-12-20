@@ -22,7 +22,7 @@ jgit = "6.8.0.202311291450-r"
 commons-compress = "1.24.0"
 kotlinx-coroutines = "1.11.0"
 # Ktor CIO for the designer server, MD agent, TTR-P CLI and conformance harness.
-ktor = "3.6.2"
+ktor = "3.6.3"
 # ttr-md-agent (S7-A) — MCP Kotlin SDK, streamable-HTTP server + client. The SDK does NOT
 # pull a Ktor engine transitively (declare ktor-server-cio ourselves).
 mcp = "0.16.0"
@@ -47,7 +47,7 @@ lsp4j = "0.24.0"
 # probes over a live DB; conventions.yaml. Versions mirror tatrman-server's stack so the
 # component tier behaves identically to the workers' Testcontainers specs.
 mssql-jdbc = "13.2.1.jre11"
-pgsql = "42.7.4"
+pgsql = "42.7.15"
 hikaricp = "7.0.2"
 testcontainers = "2.0.3"
 snakeyaml = "2.3"
@@ -66,10 +66,16 @@ zstd-jni = "1.5.6-3"
 h2 = "2.3.232"
 # PL-P5.S2 — OpenPGP detached-signature verification for emit plugins (H-6, contracts §8). BouncyCastle
 # `*-jdk18on` (JDK 1.8+). `bcpg` is the OpenPGP layer; it needs `bcprov` (the provider) at runtime.
-bouncycastle = "1.85"
+bouncycastle = "1.87"
 # PL-P5.S3 — `ttr-emit-kestra` renders Kestra flow YAML. snakeyaml-engine (YAML 1.2) with a fixed
 # DumpSettings = a deterministic dumper (EQ-3: data-defined emit is pure, diffable data generation).
 snakeyaml-engine = "3.0.1"
+# Security floors for libraries that only arrive through others (the JSON schema validator, Calcite). They are used as
+# constraints, never as dependencies.
+jackson = "2.23.1"
+guava = "33.8.0-jre"
+json-smart = "2.6.1"
+httpcore5 = "5.5.1"
 
 [libraries]
 jena-arq = { module = "org.apache.jena:jena-arq", version.ref = "jena" }
@@ -133,6 +139,12 @@ bouncycastle-pg            = { module = "org.bouncycastle:bcpg-jdk18on",        
 bouncycastle-prov          = { module = "org.bouncycastle:bcprov-jdk18on",                  version.ref = "bouncycastle" }
 # PL-P5.S3 — Kestra flow YAML dumper (deterministic; org.snakeyaml.engine.v2 API).
 snakeyaml-engine           = { module = "org.snakeyaml:snakeyaml-engine",                   version.ref = "snakeyaml-engine" }
+# Security floors (constraints only). Jackson's own BOM moves its other modules along with databind.
+jackson-databind           = { module = "com.fasterxml.jackson.core:jackson-databind",      version.ref = "jackson" }
+guava                      = { module = "com.google.guava:guava",                           version.ref = "guava" }
+json-smart                 = { module = "net.minidev:json-smart",                           version.ref = "json-smart" }
+httpcore5                  = { module = "org.apache.httpcomponents.core5:httpcore5",        version.ref = "httpcore5" }
+httpcore5-h2               = { module = "org.apache.httpcomponents.core5:httpcore5-h2",     version.ref = "httpcore5" }
 
 [bundles]
 kotest = ["kotest-runner", "kotest-assertions", "kotest-property"]

@@ -34,6 +34,14 @@ val codegenJavacc: Configuration by configurations.creating
 val calciteCodegenTemplates: Configuration by configurations.creating { isTransitive = false }
 
 dependencies {
+    constraints {
+        // Security floors: these arrive with Calcite and its Avatica client.
+        implementation(libs.jackson.databind) { because("security floor") }
+        implementation(libs.guava) { because("security floor") }
+        implementation(libs.json.smart) { because("security floor") }
+        implementation(libs.httpcore5.asProvider()) { because("security floor") }
+        implementation(libs.httpcore5.h2) { because("security floor") }
+    }
     api(project(":packages:kotlin:ttr-plan-proto")) // was api(project(":shared:proto")) in kantheon
     api(libs.calcite.core)
     implementation(libs.slf4j.api)
