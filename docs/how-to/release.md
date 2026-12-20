@@ -36,15 +36,20 @@ the grammar's `<major.minor>` ([Change the grammar](change-the-grammar.md#releas
 
     ```sh
     just publish bundle grammar                 # internal cut, patch bump
-    just publish bundle grammar release minor   # public release, minor bump
-    just publish bundle translator release set 0.15.0
-    just publish packages/kotlin/ttr-parser set 0.22.22   # one Kotlin artefact: by path (a Python package has the same name), version given
-    just publish packages/python/ttr-parser release   # path form: the bare name is also a Kotlin module
-    just publish ts-grammar set 0.22.0          # PUBLIC npmjs (@tatrman/grammar), with or without `release`; cannot be withdrawn
-    just publish lsp set 0.4.2
+    just publish bundle grammar release         # public release, patch bump (`release minor` goes with a new `@grammar-version`)
+    just publish bundle translator release minor   # public release on the translator's own line
+    just publish packages/python/ttr-plan-proto release   # path form: the bare name is also a Kotlin module
+    # The lsp family's four packages carry one version and the tag must equal it: bump them, merge, then
+    just publish lsp set "$(node -p 'require("./packages/lsp/package.json").version')"
     just publish vscode                         # bumps packages/vscode-ext/package.json, commits, tags
     just publish vscode release                 # promotes the current version to the Marketplace
     just publish intellij release minor
+
+    # These carry the grammar's <major.minor>, so the first cut after a new minor names its version:
+    #   just publish ts-grammar set <x.y.z>      PUBLIC npmjs, with or without `release`; cannot be withdrawn
+    #   just publish packages/python/ttr-parser release set <x.y.z>
+    #   just publish packages/kotlin/ttr-parser set <x.y.z>
+    # The last one is rare: the grammar bundle publishes ttr-parser too, so its next cut must skip that number.
     ```
 
     The recipe prints the latest version, the new tag, the commit and the lanes, and asks before it pushes.
