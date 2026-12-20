@@ -12,7 +12,7 @@ kotest = "6.1.2"
 mockk = "1.14.9"
 antlr-runtime = "4.13.2"
 slf4j = "2.0.17"
-ktlint = "14.0.1"
+ktlint = "15.0.1"
 kotlinx-ser = "1.13.0"
 # SV-P1 S4 — Maven Central publishing via the Central Portal (com.vanniktech.maven.publish).
 vanniktech-publish = "0.36.0"
