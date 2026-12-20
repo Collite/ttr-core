@@ -15,7 +15,7 @@ slf4j = "2.0.17"
 ktlint = "15.0.1"
 kotlinx-ser = "1.13.0"
 # SV-P1 S4 — Maven Central publishing via the Central Portal (com.vanniktech.maven.publish).
-vanniktech-publish = "0.36.0"
+vanniktech-publish = "0.37.0"
 # ttr-metadata (M1) — mirror kantheon's pins for behavior parity.
 jgrapht = "1.5.2"
 jgit = "6.8.0.202311291450-r"
@@ -40,7 +40,7 @@ calcite = "1.41.0"
 fmpp = "0.9.16"
 javacc = "4.0"
 protobuf = "4.33.4"
-protobuf-plugin = "0.9.5"
+protobuf-plugin = "0.10.1"
 # ttrp-lsp (Stage 4.1) — Eclipse LSP4J (JSON-RPC + LSP model), stdio + WS transports.
 lsp4j = "0.24.0"
 # ttr-import-schema (SV-P4·S3/S4) — the `ttr import-schema` front door. JDBC introspection +
