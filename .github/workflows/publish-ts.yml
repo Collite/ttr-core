@@ -20,12 +20,10 @@ name: Publish TypeScript packages (npm)
 # The Designer family's GUI packages moved to ttr-platform (D-33, Studio Free); `designer/v0.1.3`
 # was the last `designer/v*` release cut here, and that lane is gone.
 #
-# EXTERNAL CUT IS GATED (FO ⚑2 ruling, Bora 2026-07-18: external publish only
-# after the whole pipeline is set up and VALIDATED). The grammar job only fires on
-# a `ts-grammar/v*` tag push (a deliberate maintainer action) AND needs the
-# `NPM_TOKEN` secret provisioned. FO-P0.S3 sets up + validates the machinery (the
-# grammar-consumer-smoke CI job packs + installs the tarball locally, no publish);
-# the first real public cut is a separate, deliberate step once Bora green-lights.
+# EVERY `ts-grammar/v*` TAG IS A PUBLIC RELEASE: the grammar job runs on the tag prefix alone, with or without
+# `-RELEASE`, and a version published to npmjs cannot be withdrawn. It needs the `NPM_TOKEN` secret. Cutting the tag
+# is a deliberate maintainer action (`just publish ts-grammar …`, which asks before it pushes). The
+# grammar-consumer-smoke CI job packs and installs the tarball without publishing.
 
 on:
   push:

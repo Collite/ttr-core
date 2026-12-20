@@ -1,7 +1,7 @@
 {
   "name": "@tatrman/grammar",
   "version": "0.0.0",
-  "description": "Canonical TTR (Tatrman) ANTLR grammar + extracted property map. Published to public npmjs as @tatrman/grammar (FO \u26911, A-managed); the 0.0.0 placeholder version is set from the ts-grammar/v<x.y.z> tag at publish time by .github/workflows/publish-ts.yml (see PUBLISHING.md \u00a7 TypeScript). External publish is gated on Bora's go per FO \u26912 (validate first).",
+  "description": "Canonical TTR (Tatrman) ANTLR grammar + extracted property map. Published to public npmjs as @tatrman/grammar; the 0.0.0 placeholder version is set from the ts-grammar/v<x.y.z> tag at publish time by .github/workflows/publish-ts.yml (see PUBLISHING.md \u00a7 TypeScript).",
   "license": "Apache-2.0",
   "type": "module",
   "repository": {

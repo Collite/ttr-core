@@ -38,9 +38,9 @@ the grammar's `<major.minor>` ([Change the grammar](change-the-grammar.md#releas
     just publish bundle grammar                 # internal cut, patch bump
     just publish bundle grammar release minor   # public release, minor bump
     just publish bundle translator release set 0.15.0
-    just publish ttr-parser                     # one Kotlin artefact
+    just publish packages/kotlin/ttr-parser set 0.22.22   # one Kotlin artefact: by path (a Python package has the same name), version given
     just publish packages/python/ttr-parser release   # path form: the bare name is also a Kotlin module
-    just publish ts-grammar set 0.22.0
+    just publish ts-grammar set 0.22.0          # PUBLIC npmjs (@tatrman/grammar), with or without `release`; cannot be withdrawn
     just publish lsp set 0.4.2
     just publish vscode                         # bumps packages/vscode-ext/package.json, commits, tags
     just publish vscode release                 # promotes the current version to the Marketplace
