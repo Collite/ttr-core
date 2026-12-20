@@ -9,6 +9,7 @@ import org.tatrman.translator.codec.dfdsl.DfDslCodec
 import org.tatrman.translator.codec.dfdsl.DfDslParseException
 import org.tatrman.translator.codec.dfdsl.DfDslUnparseException
 import org.tatrman.translator.codec.sql.BareJoinMarker
+import org.tatrman.translator.codec.sql.PostgresTableNameCollision
 import org.tatrman.translator.codec.sql.RelToSqlUnparser
 import org.tatrman.translator.codec.sql.ModelJoinRewriter
 import org.tatrman.translator.codec.sql.SqlValidator
@@ -864,7 +865,8 @@ class Translator(
             val readPlan = if (plan.nodeCase == PlanNode.NodeCase.STORE) plan.store.input else plan
             val rel = PlanNodeDecoder.decode(readPlan, framework)
             val optimized = if (optimize) Optimizer.optimize(rel, targetDialect) else rel
-            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, physicalSchemas())
+            val storeTarget = if (plan.hasStore()) storeTargetIdentity(plan.store.target) else null
+            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, physicalSchemas(), storeTarget)
             val unparsed =
                 if (plan.nodeCase == PlanNode.NodeCase.STORE) {
                     val columns = optimized.rowType.fieldNames.toList()
@@ -884,11 +886,18 @@ class Translator(
             UnparseResult.Success(output = unparsed.sql, parameters = positional)
         } catch (ex: org.tatrman.translator.codec.sql.RowWriteUnparseException) {
             UnparseResult.Failure(ex.code, ex.message.orEmpty())
+        } catch (ex: PostgresTableNameCollision) {
+            UnparseResult.Failure("sql_unparse_failed", ex.message.orEmpty())
         } catch (ex: Exception) {
             sqlUnparseFailure(targetDialect, optimize, ex)
         } catch (ex: AssertionError) {
             sqlUnparseFailure(targetDialect, optimize, ex) // an engine assertion — see the class KDoc
         }
+    }
+
+    private fun storeTargetIdentity(target: org.tatrman.plan.v1.QualifiedName): org.tatrman.plan.v1.QualifiedName {
+        val table = model.tables(target.schemaCode, target.namespace)[target] ?: return target
+        return target.toBuilder().setNamespace(table.qname.namespace).build()
     }
 
     /**

@@ -70,20 +70,33 @@ object RelToSqlUnparser {
         rel: RelNode,
         dialectCode: SqlDialectProto,
         physicalSchemaOf: (QualifiedName) -> String?,
-    ): UnparsedSql = render(rel, Dialects.byCode(dialectCode), physicalSchemaOf)
+    ): UnparsedSql = unparseWithParams(rel, dialectCode, physicalSchemaOf, null)
+
+    internal fun unparseWithParams(
+        rel: RelNode,
+        dialectCode: SqlDialectProto,
+        physicalSchemaOf: (QualifiedName) -> String?,
+        storeTarget: QualifiedName?,
+    ): UnparsedSql = render(rel, Dialects.byCode(dialectCode), storeTarget, physicalSchemaOf)
 
     private fun render(
         rel: RelNode,
         dialect: SqlDialect,
+        storeTarget: QualifiedName? = null,
         physicalSchemaOf: (QualifiedName) -> String?,
     ): UnparsedSql {
         // An empty Values (a relation Calcite proved empty) keeps its column types; see the converter.
         val converter = TypedEmptyValuesRelToSqlConverter(dialect)
+        // A Store target is part of the same PostgreSQL statement but is outside the read RelNode.
+        if (storeTarget != null) {
+            converter.registerPostgresTable(storeTarget.name, storeTarget.namespace, storeTarget.name)
+        }
         val restored = BetweenRestoration.apply(rel)
         // SQL Server reads a VARCHAR cast without a length as VARCHAR(30) — drop the redundant ones Calcite
         // wraps around VARCHAR operands (COALESCE's CASE, implicit coercion); see VarcharCastElision.
         val prepared = if (dialect is MssqlSqlDialect) VarcharCastElision.apply(restored) else restored
         val sqlNode = converter.visitRoot(prepared).asStatement()
+        converter.postgresNameCollision?.let { throw it }
         // Postgres/DuckDB resolve unqualified names via search_path, so the model's namespace handle
         // (the `dbo` default token) is NOT emitted — the schema is the connection's default (e.g.
         // `public`), bound or not. SQL Server and MySQL/MariaDB keep a namespace: a table whose model binds
@@ -153,3 +166,7 @@ object RelToSqlUnparser {
                 .build()
     }
 }
+
+internal class PostgresTableNameCollision(
+    message: String,
+) : IllegalArgumentException(message)
