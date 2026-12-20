@@ -33,11 +33,11 @@ jobs:
     if: startsWith(github.ref_name, 'python/v') && endsWith(github.ref_name, '-RELEASE')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: 'temurin'
           java-version: '21'      # only for the ANTLR generate step; not shipped to consumers
@@ -83,7 +83,7 @@ jobs:
           unzip -l packages/python/ttr-parser/dist/*.whl \
             | grep -E 'semantics/stock/cnc-roles\.ttr' \
             || { echo "::error::stock vocab missing from wheel"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist
           path: packages/python/ttr-parser/dist/
@@ -100,20 +100,20 @@ jobs:
     permissions:
       id-token: write          # OIDC token for Trusted Publishing
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist
           path: dist/
       - name: Publish to PyPI (Trusted Publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   # ── ttr-plan-proto (python-plan/v*-RELEASE) ───────────────────────────────
   build-plan:
     if: startsWith(github.ref_name, 'python-plan/v') && endsWith(github.ref_name, '-RELEASE')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
       # No JVM: the build hook runs grpcio-tools' bundled protoc over the sibling
@@ -149,7 +149,7 @@ jobs:
           unzip -l packages/python/ttr-plan-proto/dist/*.whl \
             | grep -E 'org/tatrman/statement/v1/statement_pb2\.py' \
             || { echo "::error::generated cn statement.v1 classes missing from wheel"; exit 1; }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: dist-plan
           path: packages/python/ttr-plan-proto/dist/
@@ -164,9 +164,9 @@ jobs:
     permissions:
       id-token: write          # OIDC token for Trusted Publishing
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: dist-plan
           path: dist/
       - name: Publish to PyPI (Trusted Publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
