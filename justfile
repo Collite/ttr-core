@@ -825,6 +825,8 @@ publish *args:
         LANES="INTERNAL GitHub Release — four installable npm tarballs; no public registry publication"
     elif [ "$PREFIX" = lsp ]; then
         LANES="GitHub Release + PUBLIC npmjs — the lsp family (already published coordinates reused)"
+    elif [ "$PREFIX" = ts-grammar ]; then
+        LANES="PUBLIC npmjs — @tatrman/grammar ${NEW_VERSION}, with or without 'release'; a published version cannot be withdrawn"
     elif [ "$RELEASE" = true ]; then
         LANES="GH Packages/PyPI (internal) + the public registry (Maven Central / PyPI) — published as bare ${NEW_VERSION}"
     else
