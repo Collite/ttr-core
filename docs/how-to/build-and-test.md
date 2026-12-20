@@ -11,7 +11,7 @@ TypeScript (pnpm workspace), Kotlin (Gradle) and Python (uv). `just` wraps all t
 | pnpm | 12.16.1 | `package.json` `packageManager` |
 | JDK | 21 | `jvmToolchain(21)` in the Kotlin builds; CI uses Temurin 21 |
 | Gradle | 9.8.1, through the wrapper | `gradle/wrapper/gradle-wrapper.properties` |
-| uv and Python | uv 0.9.27, Python 3.13 | `.github/workflows/ci.yml`; `requires-python` in `packages/python/*/pyproject.toml` |
+| uv and Python | uv 0.14.0, Python 3.13 | `.github/workflows/ci.yml`; `requires-python` in `packages/python/*/pyproject.toml` |
 | just | any recent | `justfile` |
 | Docker | only for the live PostgreSQL suites | see [Run the conformance suites](run-conformance.md) |
 

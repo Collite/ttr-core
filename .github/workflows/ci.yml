@@ -112,7 +112,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5.0.2
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.9.27'
+          version: '0.14.0'
           python-version: '3.13.9'
       # XM KindListSpec compares export decisions with the generated grammar inventory.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
@@ -269,7 +269,7 @@ jobs:
           python-version: '3.13'
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
-          version: '0.9.27'
+          version: '0.14.0'
       - uses: extractions/setup-just@53165ef7e734c5c07cb06b3c8e7b647c5aa16db3 # v4.0.0
       - name: catalog generator specs
         run: python3 -m unittest discover -s scripts/tests -p 'test_catalog_gen.py' -v
