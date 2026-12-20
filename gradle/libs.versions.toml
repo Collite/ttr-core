@@ -8,8 +8,8 @@
 # XM-P1 S1.3 — newest stable 5.x in Maven Central metadata, checked 2026-10-24 (6.x excluded).
 jena = "5.6.0"
 kotlin = "2.5.0"
-kotest = "6.1.2"
-mockk = "1.14.9"
+kotest = "6.3.0"
+mockk = "1.14.13"
 antlr-runtime = "4.13.2"
 slf4j = "2.0.17"
 ktlint = "15.0.1"
@@ -49,7 +49,7 @@ lsp4j = "0.24.0"
 mssql-jdbc = "13.2.1.jre11"
 pgsql = "42.7.15"
 hikaricp = "7.0.2"
-testcontainers = "2.0.3"
+testcontainers = "2.0.5"
 snakeyaml = "2.3"
 # SO-core-P2 — match kantheon report-renderer.
 apache-poi = "5.5.1"
@@ -63,7 +63,7 @@ commons-compress-snapshot = "1.27.1"
 zstd-jni = "1.5.6-3"
 # ttr-metadata (S6-A) — in-memory JDBC for the DbMemberSource unit test (test-only, never shipped;
 # the published artifact carries no JDBC driver, MD3 / architecture §2.1).
-h2 = "2.3.232"
+h2 = "2.5.252"
 # PL-P5.S2 — OpenPGP detached-signature verification for emit plugins (H-6, contracts §8). BouncyCastle
 # `*-jdk18on` (JDK 1.8+). `bcpg` is the OpenPGP layer; it needs `bcprov` (the provider) at runtime.
 bouncycastle = "1.87"
