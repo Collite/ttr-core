@@ -84,9 +84,9 @@ coordinate/version, so this rename is not a breaking change for consumers:
 | Tag | Modules published | `just publish` |
 |---|---|---|
 | `grammar/v<x.y.z>[-RELEASE]` | **THE unified TTR toolchain bundle** (2026-07-30): every module in the `grammar` branch of `MODULES` in `publish.yml`, which is the list to read: `ttr-parser`, `ttr-yaml`, `ttr-profile`, `ttr-writer`, `ttr-semantics`, `ttr-metadata`, `ttr-metadata-git`, `ttr-snapshot`, `ttr-md-resolver`, `ttr-lexicon`, `ttr-lexicon-compile`, `ttr-lexicon-cli`, `ttr-import`, `ttr-metadata-cli` (+ `ttr-metadata-cli:<v>:dist@zip`), `ttr-report`, `ttr-report-cli` (`bin/ttr-report`, + `ttr-report-cli:<v>:dist@zip` and `:dist@tar`), the TTR-P toolchain `ttrp-frontend`, `ttrp-graph`, `ttrp-emit`, `ttrp-doc`, `ttrp-emit-spi`, `ttrp-conform`, `ttrp-cli` (+ `ttrp-cli:<v>:dist@zip`, the self-contained CLI: `bin/ttrp-cli` + `lib/`), the emit plugins `ttr-emit-bash`/`-kestra`/`-airflow3`/`-n8n`/`-camunda`/`-python`/`-sql-job`, and `ttr-concept`. They are one **`api` closure**, so they share one version; see [Why one bundle](#why-one-bundle-2026-07-30) below. `ttrp-emit` `api`s **ttr-translator**, which keeps its own line: the grammar run pins it to the latest `translator/v*` tag in the POMs (`-PtranslatorVersion`, root `build.gradle.kts`) and fails if the translator sources changed since that tag — cut the translator first. `ttrp-lsp` is not published. **Since MW-P3 S3.7** the tag's GitHub release carries `ttr-metadata-cli-<v>.jar` (self-contained, `java -jar`) + `ttr-metadata-cli-<v>.jar.sha256`, attached by the workflow's own `cli-jar` job after `publish` (a failed attach: re-run the `cli-jar` job only — re-running `publish` would re-publish a fixed version), and `./gradlew build` runs the root `grammarBundleClosure` check: red when this MODULES list misses a project the published modules depend on at runtime | `just publish bundle grammar` |
-| `ttr-parser/v<x.y.z>[-RELEASE]` | `ttr-parser` only (rare; parser-only patch) | `just publish ttr-parser` |
-| `ttr-semantics/v<x.y.z>[-RELEASE]` | `ttr-semantics` only (Phase 2 cadence) | `just publish ttr-semantics` |
-| `ttr-writer/v<x.y.z>[-RELEASE]` | `ttr-writer` only | `just publish ttr-writer` |
+| `ttr-parser/v<x.y.z>[-RELEASE]` | `ttr-parser` only (rare; parser-only patch) | `just publish packages/kotlin/ttr-parser set <x.y.z>` |
+| `ttr-semantics/v<x.y.z>[-RELEASE]` | `ttr-semantics` only (Phase 2 cadence) | `just publish ttr-semantics set <x.y.z>` |
+| `ttr-writer/v<x.y.z>[-RELEASE]` | `ttr-writer` only | `just publish ttr-writer set <x.y.z>` |
 | `metadata/v<x.y.z>[-RELEASE]` | **RETIRED 2026-07-30** — folded into `grammar/v*`. The workflow trigger is kept deliberately, so a stale tag **fails loudly** instead of falling through and publishing the wrong module set at a metadata version number | ~~`just publish bundle metadata`~~ → errors with a pointer |
 | `translator/v<x.y.z>[-RELEASE]` | **both** `ttr-plan-proto` + `ttr-translator` (lockstep; ttr-translator arc). The line began under the old prefix (`kotlin-translator/v0.8.0`). Wire-format changes are append-only within `v1` | `just publish bundle translator` |
 | `validator/v<x.y.z>[-RELEASE]` | `ttr-validator-spi` | `just publish bundle validator` |
@@ -100,7 +100,8 @@ just publish bundle grammar release    # + Maven Central, patch bump
 
 The one-module lines (`ttr-parser/v*`, `ttr-semantics/v*`, `ttr-writer/v*`) need `set <x.y.z>`: the version
 must carry the grammar's `<major.minor>` (`@grammar-version` in `packages/grammar/src/TTR.g4`), and a patch bump
-from a line with no tag gives `0.0.1`, which the workflow refuses.
+from a line with no tag gives `0.0.1`, which the workflow refuses. `ttr-parser` is named by its path: a Python
+package has the same name, and the recipe refuses the bare one as ambiguous.
 
 ### Why one bundle (2026-07-30)
 
