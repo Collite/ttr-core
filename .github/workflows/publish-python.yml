@@ -105,7 +105,7 @@ jobs:
           name: dist
           path: dist/
       - name: Publish to PyPI (Trusted Publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
 
   # ── ttr-plan-proto (python-plan/v*-RELEASE) ───────────────────────────────
   build-plan:
@@ -169,4 +169,4 @@ jobs:
           name: dist-plan
           path: dist/
       - name: Publish to PyPI (Trusted Publishing)
-        uses: pypa/gh-action-pypi-publish@release/v1
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
