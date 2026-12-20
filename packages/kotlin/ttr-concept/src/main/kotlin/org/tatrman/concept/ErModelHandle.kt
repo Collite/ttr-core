@@ -24,6 +24,8 @@ import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.ErSchema
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.Model
+import org.tatrman.ttr.metadata.model.QualifiedName as MetadataName
+import org.tatrman.ttr.metadata.model.SchemaCode as MetadataSchemaCode
 
 /**
  * A ttr-metadata [Model] as the translator's [ModelHandle] (CN-P3 S3.4, A-CN-46): the er tier (`er.entity.<e>`, its
@@ -32,8 +34,9 @@ import org.tatrman.ttr.metadata.model.Model
  * test-only `GoldenModelHandle`; the live suite unparses through it). No production handle over a `Model` existed in
  * tatrman (`IslandModelHandle` is db-only). Public since S3.8 (A-CN-55, the AM-31 pre-check): a caller of
  * `definitionRender` — AU's `ttrp-doc` / `ttrp build`, P5's door — translates the island it gets over this handle,
- * with no ttr-concept internals. An entity without an explicit mapping maps to the db table of its own name when there
- * is one (TTR-M's convention); a query-bound entity maps to its query. Parameter-free ER query bodies compile once per handle to an ER plan;
+ * with no ttr-concept internals. Explicit table mappings use the declared DB namespace. An entity without a mapping
+ * uses the same-name table in the default namespace, including the legacy default alias for a unique nondefault table.
+ * A query-bound entity maps to its query. Parameter-free ER query bodies compile once per handle to an ER plan;
  * EXPAND_LOGICAL_BODIES/MAP_TO_PHYSICAL then expand the same stacked Sales shape the hop reads.
  */
 class ErModelHandle(
@@ -41,26 +44,43 @@ class ErModelHandle(
 ) : ModelHandle {
     private val db: DbSchema? = model.schemas["db"] as? DbSchema
     private val er: ErSchema? = model.schemas["er"] as? ErSchema
-    private val namespace: String = db?.namespace ?: "dbo"
+    private val defaultNamespace: String = db?.namespace ?: "dbo"
 
-    private val tables: List<ModelTable> by lazy {
+    private val declaredTables: Map<QualifiedName, ModelTable> by lazy {
         db
             ?.tables
             ?.values
             ?.sortedBy { it.qname.name }
-            ?.map { t ->
-                ModelTable(
-                    table(t.qname.name),
+            ?.associate { t ->
+                val qname = dbName(t.qname)
+                val columns =
                     t.columns.map {
-                        ModelColumn(
-                            it.qname.name.substringAfterLast('.'),
-                            surface(it.dataType),
-                            it.nullable,
-                        )
-                    },
-                    t.primaryKey,
-                )
+                        ModelColumn(it.qname.name.substringAfterLast('.'), surface(it.dataType), it.nullable)
+                    }
+                qname to ModelTable(qname, columns, t.primaryKey)
             }.orEmpty()
+    }
+
+    // Keep legacy default lookups for uniquely named tables. Explicit targets must use declaredTables.
+    private val defaultAliases: Map<QualifiedName, QualifiedName> by lazy {
+        declaredTables.keys
+            .groupBy { it.name }
+            .values
+            .mapNotNull { candidates ->
+                val target = candidates.singleOrNull() ?: return@mapNotNull null
+                val alias = table(target.name)
+                if (alias == target) null else alias to target
+            }.toMap()
+    }
+
+    private val tablesByNamespace: Map<String, Map<QualifiedName, ModelTable>> by lazy {
+        val aliases =
+            defaultAliases.mapValues { (alias, target) ->
+                declaredTables.getValue(target).copy(qname = alias)
+            }
+        (declaredTables + aliases).values.groupBy { it.qname.namespace }.mapValues { (_, tables) ->
+            tables.associateBy { it.qname }
+        }
     }
 
     private val entities: List<ModelEntity> by lazy {
@@ -87,22 +107,23 @@ class ErModelHandle(
         schemaCode: SchemaCode,
         namespace: String,
     ): Map<QualifiedName, ModelTable> =
-        if (schemaCode == SchemaCode.DB && namespace == this.namespace) tables.associateBy { it.qname } else emptyMap()
+        if (schemaCode == SchemaCode.DB) tablesByNamespace[namespace].orEmpty() else emptyMap()
 
     override fun columns(tableQname: QualifiedName): List<ModelColumn> =
-        tables
-            .firstOrNull {
-                it.qname == tableQname
-            }?.columns
-            .orEmpty()
+        tables(SchemaCode.DB, tableQname.namespace)[tableQname]?.columns.orEmpty()
 
     override fun foreignKeys(): List<ModelForeignKey> =
         db
             ?.foreignKeys
             ?.values
             ?.sortedBy { it.qname.name }
-            ?.map { fk ->
-                ModelForeignKey(fk.fromColumns.map { column(it.name) }, fk.toColumns.map { column(it.name) })
+            ?.flatMap { fk ->
+                val from = fk.fromColumns.map(::dbName)
+                val to = fk.toColumns.map(::dbName)
+                // Joins may combine explicitly mapped scans with implicit scans using the old alias.
+                val fromNames = listOf(from, from.map(::defaultColumnAlias)).distinct()
+                val toNames = listOf(to, to.map(::defaultColumnAlias)).distinct()
+                fromNames.flatMap { source -> toNames.map { target -> ModelForeignKey(source, target) } }
             }.orEmpty()
 
     override fun entities(
@@ -134,7 +155,7 @@ class ErModelHandle(
                     entityQname.name
             }
         return when (val t = explicit?.target) {
-            is MappingTarget.Table -> EntityMapping.ToTable(table(bare(t.qname.name)))
+            is MappingTarget.Table -> explicitTable(t.qname)?.let { EntityMapping.ToTable(it.qname) }
             is MappingTarget.View -> EntityMapping.ToTable(table(bare(t.qname.name)))
             is MappingTarget.SqlQuery ->
                 EntityMapping.ToQuery(
@@ -145,8 +166,18 @@ class ErModelHandle(
                         .setName(bare(t.qname.name))
                         .build(),
                 )
-            null -> tables.firstOrNull { it.qname.name == entityQname.name }?.let { EntityMapping.ToTable(it.qname) }
+            null -> {
+                val target = tables(SchemaCode.DB, defaultNamespace)[table(entityQname.name)]
+                target?.let { EntityMapping.ToTable(it.qname) }
+            }
         }
+    }
+
+    private fun explicitTable(name: MetadataName): ModelTable? {
+        if (name.schemaCode != MetadataSchemaCode.DB) return null
+        val target = dbName(name)
+        return declaredTables[target]
+            ?: declaredTables[target.toBuilder().setName(target.name.removePrefix("table.")).build()]
     }
 
     override fun attributeColumnRenames(entityQname: QualifiedName): Map<String, String> =
@@ -213,7 +244,7 @@ class ErModelHandle(
 
     override fun namespaces(schemaCode: SchemaCode): Set<String> =
         when (schemaCode) {
-            SchemaCode.DB -> if (tables.isEmpty()) emptySet() else setOf(namespace)
+            SchemaCode.DB -> tablesByNamespace.keys
             SchemaCode.ER ->
                 if (entities.isEmpty()) {
                     emptySet()
@@ -259,16 +290,25 @@ class ErModelHandle(
         QualifiedName
             .newBuilder()
             .setSchemaCode(SchemaCode.DB)
-            .setNamespace(namespace)
+            .setNamespace(defaultNamespace)
             .setName(name)
             .build()
 
-    /** A db column, `db.<namespace>.<table>.<column>`. */
-    private fun column(qualified: String): QualifiedName =
+    private fun dbName(qname: MetadataName): QualifiedName =
         QualifiedName
             .newBuilder()
             .setSchemaCode(SchemaCode.DB)
-            .setNamespace(namespace)
-            .setName(qualified)
+            .setNamespace(qname.namespace.ifEmpty { defaultNamespace })
+            .setName(qname.name)
             .build()
+
+    private fun defaultColumnAlias(column: QualifiedName): QualifiedName {
+        val tableName = column.name.substringBeforeLast('.')
+        val owner = column.toBuilder().setName(tableName).build()
+        return if (defaultAliases[table(tableName)] == owner) {
+            column.toBuilder().setNamespace(defaultNamespace).build()
+        } else {
+            column
+        }
+    }
 }
