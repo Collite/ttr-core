@@ -220,7 +220,7 @@ lint-py module="":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -z "{{module}}" ]; then
-        for d in packages/python/*/; do just lint-py "${d%/}"; done
+        for f in packages/python/*/pyproject.toml; do just lint-py "$(dirname "$f")"; done
         exit 0
     fi
     path=$(just _resolve "{{module}}")
@@ -231,7 +231,7 @@ build-py module="":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -z "{{module}}" ]; then
-        for d in packages/python/*/; do just build-py "${d%/}"; done
+        for f in packages/python/*/pyproject.toml; do just build-py "$(dirname "$f")"; done
         exit 0
     fi
     path=$(just _resolve "{{module}}")
@@ -243,7 +243,7 @@ test-py module="":
     #!/usr/bin/env bash
     set -euo pipefail
     if [ -z "{{module}}" ]; then
-        for d in packages/python/*/; do just test-py "${d%/}"; done
+        for f in packages/python/*/pyproject.toml; do just test-py "$(dirname "$f")"; done
         exit 0
     fi
     path=$(just _resolve "{{module}}")
@@ -292,7 +292,7 @@ render-types *args:
 # § Grammar regeneration for the full procedure and when to run each step.
 regen-grammar:
     pnpm --filter @tatrman/parser run prebuild
-    cd packages/vscode-ext && node scripts/generate-tm-grammar.ts
+    pnpm --filter ttr-modeler-vsc run regen-tmgrammar
 
 # ── Editor extensions (GitHub Releases — no internal/external duality) ─────────
 
