@@ -109,24 +109,25 @@ test('real TS CLI refuses an undeclared dialect before any batch write', () =>
     assert.deepEqual(readdirSync(dir).sort(), ['first.yaml', 'foreign.yaml']);
   }));
 
-test('packaged bridge migrates a 0.21 document by its marker, then reads it as 0.23', () => {
-  const old = input.replace('"ttr":"0.23"', '"ttr":"0.21"');
-  assert.notEqual(old, input);
-  const result = invoke(request(old, '0.21', '0.23'));
-  assert.equal(result.status, 0, result.stderr);
-  const value = JSON.parse(result.stdout);
-  assert.equal(value.changed, true);
-  assert.equal(value.source, JSON.parse(invoke(request(input)).stdout).source);
-  const refused = invoke(request(input, '0.21', '0.23'));
-  assert.equal(refused.status, 2);
-  assert.match(refused.stderr, /Expected ttr: "0.21"/);
-});
+for (const from of ['0.21', '0.22'])
+  test(`packaged bridge migrates a ${from} document by its marker, then reads it as 0.23`, () => {
+    const old = input.replace('"ttr":"0.23"', `"ttr":"${from}"`);
+    assert.notEqual(old, input);
+    const result = invoke(request(old, from, '0.23'));
+    assert.equal(result.status, 0, result.stderr);
+    const value = JSON.parse(result.stdout);
+    assert.equal(value.changed, true);
+    assert.equal(value.source, JSON.parse(invoke(request(input)).stdout).source);
+    const refused = invoke(request(input, from, '0.23'));
+    assert.equal(refused.status, 2);
+    assert.ok(refused.stderr.includes(`Expected ttr: "${from}"`), refused.stderr);
+  });
 
 test('real TS CLI refuses unsupported target versions without writing', () =>
   withFiles((dir) => {
     const path = join(dir, 'model.yaml');
     writeFileSync(path, input);
-    const result = runCli([path], ['--to', '0.23']);
+    const result = runCli([path], ['--to', '0.24']);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /No registered canonical YAML migration/);
     assert.equal(readFileSync(path, 'utf8'), input);
