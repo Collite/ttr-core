@@ -98,6 +98,19 @@ dialects refuse with `row_writes_unsupported_dialect`.
 Values accept only literals and parameters; predicates accept column refs, literals, parameters and these functions.
 CAST, `not` and aliases such as `neq`, `gte`, `lte` or `not_in` refuse during lowering as well as during unparse.
 
+## Procedure calls
+
+`PlanNode.procedure_call` (oneof field 19) is one call of a stored procedure: the connection, the procedure as
+`schema.name`, arguments bound by name, the declared outputs and the output that holds the code. It names physical
+objects only, so the translator reads no model for it.
+
+- `parseToRelNode` returns a `REL_NODE` source that is a procedure call as it came, for every target schema, and
+  `unparseFromRelNode` to `REL_NODE` returns its bytes. The translator does not check the call's fields: that is the
+  executor's part.
+- The node is a whole plan. Under any other node, or in a subquery inside an expression, both halves refuse it with
+  `procedure_call_nested`; so does a TransDSL parse whose `queryRefs` hold one.
+- It has no text form. SQL (every dialect), TransDSL and the DataFrame DSL refuse it with `procedure_call_no_text`.
+
 ## Release
 
 Released together with `ttr-plan-proto` under the tag `translator/v<x.y.z>` (lane `translator` in

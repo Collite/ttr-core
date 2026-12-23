@@ -6,6 +6,15 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — stored procedure calls in the plan (ttr-plan-proto, ttr-translator)
+
+- `PlanNode.procedure_call` (field 19) with the messages `ProcedureCall`, `ProcedureArg` and `ProcedureOut`: one call of
+  a stored procedure with bound arguments, its declared outputs and the output that holds its code. The bytes of existing
+  plans do not change.
+- `Translator` returns such a plan as it came. It refuses one under another node (`procedure_call_nested`) and one that is
+  to become SQL, TransDSL or DataFrame DSL text (`procedure_call_no_text`).
+- A Kotlin `when` over `PlanNode.NodeCase` without an `else` needs a branch for `PROCEDURE_CALL`.
+
 ### Changed — Kotlin 2.5 and library updates
 
 - **The artifacts are built with Kotlin 2.5.0 (from 2.4.21). A project that uses them needs Kotlin 2.4 or later:** 2.3

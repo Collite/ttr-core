@@ -14,7 +14,7 @@ Nine files under
 
 | File | Package | Holds |
 |---|---|---|
-| `plan/v1/plan.proto` | `org.tatrman.plan.v1` | The RelOp plan tree: `PlanNode`, `Expression`, `AggregateCall`, `SchemaCode`, row writes, … |
+| `plan/v1/plan.proto` | `org.tatrman.plan.v1` | The RelOp plan tree: `PlanNode`, `Expression`, `AggregateCall`, `SchemaCode`, row writes, procedure calls, … |
 | `plan/v1/context.proto` | `org.tatrman.plan.v1` | `PipelineContext` (user, roles, schema code) and `Warning` |
 | `plan/v1/parameters.proto` | `org.tatrman.plan.v1` | `ParameterBinding`, `Value` |
 | `transdsl/v1/transdsl.proto` | `org.tatrman.transdsl.v1` | The Transformation DSL AST |
@@ -45,6 +45,9 @@ dependency jar without regenerating. Adding or removing a proto means updating t
 
 Field numbers and types are append-only within `v1`; the protos mark reserved ranges and the next free number. A
 breaking wire change needs a new `v2` package.
+
+A reader built before a `PlanNode` member existed sees `NODE_NOT_SET` for it, not an error of its own. Update every
+reader on the path before the first plan with a new member is sent. The newest member is `procedure_call` (19).
 
 ## Release
 
