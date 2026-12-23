@@ -28,5 +28,5 @@ def world demo {
 
     def grant { who: role.ops,           workflow: *,                   as: identity.automation_decider }
     def grant { who: role.sales_manager, workflow: release_order,       as: identity.automation_decider }   // "release 4711" from Hebe: a service run she instructs
-    def grant { who: role.process_owner, workflow: *,                   as: identity.automation_decider }   // debug runs "as the recipe runs" (D-93)
+    def grant { who: role.process_owner, workflow: *,                   as: identity.automation_decider }   // debug runs "as the recipe runs"
 }

@@ -22,8 +22,8 @@ def world demo {
     def executor py     { extends: python_client }
     // removed: def executor bpmn { extends: camunda_8 } (file-only target) — the engine target deploys (D-145)
 
-    def grant { who: identity.process_engine, workflow: *,                   as: identity.automation_decider }   // F1a (D-158)
+    def grant { who: identity.process_engine, workflow: *,                   as: identity.automation_decider }
     def grant { who: role.ops,                workflow: *,                   as: identity.automation_decider }
     def grant { who: role.sales_manager,      workflow: release_order,       as: identity.maya }                  // "release 4711" from Hebe runs as Maya's persona
-    def grant { who: role.process_owner,      workflow: *,                   as: identity.automation_decider }   // debug runs (D-93)
+    def grant { who: role.process_owner,      workflow: *,                   as: identity.automation_decider }   // debug runs
 }

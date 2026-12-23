@@ -1,4 +1,4 @@
-// expect: ttr/automation-duplicate-grant — a grant is keyed by its who/workflow/as triple (D-91).
+// expect: ttr/automation-duplicate-grant — a grant is keyed by its who/workflow/as triple.
 package acme.worlds
 model world
 

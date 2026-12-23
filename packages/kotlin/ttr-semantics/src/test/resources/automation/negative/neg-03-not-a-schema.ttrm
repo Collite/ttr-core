@@ -1,4 +1,4 @@
-// expect: ttr/automation-event-not-schema — an operation's `request:` names a `def schema` (D-69).
+// expect: ttr/automation-event-not-schema — an operation's `request:` names a `def schema`.
 package acme.automation
 model automation
 
