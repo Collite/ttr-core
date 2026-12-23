@@ -1322,6 +1322,8 @@ export interface WorldDef {
   deployments?: DeploymentDef[];
   /** 0.16 — `def process <id> { instance, steps: [ def step … ] }` (D-39, D-86). */
   processes?: ProcessDef[];
+  /** 0.23 — `def client <id> { … }`, the applications that ask for runs, in authored order. */
+  clients?: ClientDef[];
 }
 
 /** `def engine <id> { … }` inside a world (D-d-α). */
@@ -1408,7 +1410,18 @@ export interface WorldSchemaField {
 // is validated in semantics, never here.
 // ============================================================================
 
-export type AutomationKind = 'parameter' | 'action' | 'service' | 'approval' | 'program' | 'recipe';
+export type AutomationKind =
+  | 'parameter'
+  | 'action'
+  | 'service'
+  | 'approval'
+  | 'program'
+  | 'recipe'
+  // 0.23 — operations of target systems, typed LLM calls and the lists they answer from.
+  | 'operation'
+  | 'llm_call'
+  | 'closed_list'
+  | 'template_list';
 
 /** A free-form automation value (`autoValue`). Lists/objects recurse through it. */
 export type AutoValue =
@@ -1513,7 +1526,7 @@ export interface AutoBody {
   entries: AutoEntry[];
 }
 
-/** `def parameter | action | service | approval | program | recipe <id> { … }`. */
+/** `def parameter | action | service | approval | program | recipe | operation | llm_call | closed_list | template_list <id> { … }`. */
 export interface AutomationDef extends AutoBody {
   kind: AutomationKind;
   name: string;
@@ -1538,6 +1551,13 @@ export interface GrantDef extends AutoBody {
 /** World `def deployment <id> { … }` (D-107). */
 export interface DeploymentDef extends AutoBody {
   kind: 'deployment';
+  name: string;
+  source: SourceLocation;
+}
+
+/** 0.23 — world `def client <id> { … }`: an application that asks for runs. */
+export interface ClientDef extends AutoBody {
+  kind: 'client';
   name: string;
   source: SourceLocation;
 }

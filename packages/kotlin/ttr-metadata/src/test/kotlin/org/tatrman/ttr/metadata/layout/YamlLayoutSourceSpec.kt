@@ -22,7 +22,7 @@ class YamlLayoutSourceSpec :
     StringSpec({
         val model =
             """
-            ttr: '0.22'
+            ttr: '0.23'
             package: demo.widgets
             model: er
             defs:

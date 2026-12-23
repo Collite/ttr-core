@@ -110,6 +110,7 @@ _MODEL_BY_KIND: dict[str, str] = {
     # 0.16 — the automation world members nest in a world; the automation kinds are `automation`.
     "identity": "world",
     "deployment": "world",
+    "client": "world",
     "process": "world",
     "parameter": "automation",
     "action": "automation",
@@ -117,6 +118,10 @@ _MODEL_BY_KIND: dict[str, str] = {
     "approval": "automation",
     "program": "automation",
     "recipe": "automation",
+    "operation": "automation",
+    "llm_call": "automation",
+    "closed_list": "automation",
+    "template_list": "automation",
 }
 
 

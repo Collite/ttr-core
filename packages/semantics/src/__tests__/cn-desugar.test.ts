@@ -385,7 +385,7 @@ def kind Party { }
       const p = project([
         {
           uri: 'c.yaml',
-          src: `ttr: '0.22'\npackage: hartland.stores\nmodel: cn\ndefs: [{kind: role, id: Buyer, properties: [{weight: ${number}}]}]`,
+          src: `ttr: '0.23'\npackage: hartland.stores\nmodel: cn\ndefs: [{kind: role, id: Buyer, properties: [{weight: ${number}}]}]`,
         },
         {
           uri: 'e.ttrm',
@@ -420,7 +420,7 @@ def kind Party { }
     const b = parse('package p\nmodel cn\n\n\ndef role Buyer {\n    event: Purchase\n}').definitions[0];
     if (a.kind !== 'concept' || b.kind !== 'concept') throw new Error('not a concept');
     expect(propertyFingerprint(a.properties[0])).toBe(propertyFingerprint(b.properties[0]));
-    const yaml = 'ttr: "0.22"\nmodel: cn\ndefs:\n- kind: phase\n  id: Overdue\n  properties:\n    definition: {form: string, block: "invoice_status = 5"}\n';
+    const yaml = 'ttr: "0.23"\nmodel: cn\ndefs:\n- kind: phase\n  id: Overdue\n  properties:\n    definition: {form: string, block: "invoice_status = 5"}\n';
     const native = parse('model cn def phase Overdue { definition: "invoice_status = 5" }').definitions[0];
     const first = parseYamlDocument(yaml).ast!.definitions[0];
     const shifted = parseYamlDocument('# another position\n\n' + yaml).ast!.definitions[0];

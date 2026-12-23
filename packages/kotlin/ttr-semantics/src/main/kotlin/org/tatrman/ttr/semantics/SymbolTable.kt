@@ -220,6 +220,7 @@ internal class DocumentSymbols(
                 def.identities.forEach { m -> m.name?.let { addChild(entry, it, "identity", m.source) } }
                 def.deployments.forEach { m -> m.name?.let { addChild(entry, it, "deployment", m.source) } }
                 def.processes.forEach { addChild(entry, it.name, "process", it.source) }
+                def.clients.forEach { m -> m.name?.let { addChild(entry, it, "client", m.source) } }
                 def.storages.forEach { s ->
                     addChild(entry, s.name, "storage", s.source)
                     s.schemas.forEach { sc ->

@@ -137,6 +137,7 @@ const KIND_KEYWORDS: ReadonlySet<string> = new Set([
   'md2db_cubelet', 'md2db_domain', 'md2db_map', 'md2er_cubelet', 'md2er_dimension',
   // 0.16 — the automation kinds.
   'parameter', 'action', 'service', 'approval', 'program', 'recipe',
+  'operation', 'llm_call', 'closed_list', 'template_list',
 ]);
 
 const VALID_DIALECTS: ReadonlySet<string> = new Set(['tsql', 'postgres', 'duckdb', 'mysql', 'bigquery']);

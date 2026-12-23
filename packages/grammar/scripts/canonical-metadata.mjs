@@ -132,7 +132,9 @@ export function deriveMetadata(source) {
     const id = dotted ? `(?:${part})(?:\\.${part})*` : `(?:${part})`;
     // TEXT / DATA_TYPE / PRECISION are whole-key alternatives, not idPart.
     const extras =
-      rule === 'autoKey' ? ['TEXT'] : rule === 'cnObjectEntry' ? ['DATA_TYPE', 'PRECISION'] : [];
+      rule === 'typeRef'
+        ? symbols(parse('typeWord'))
+        : rule === 'autoKey' ? ['TEXT'] : rule === 'cnObjectEntry' ? ['DATA_TYPE', 'PRECISION'] : [];
     return anchoredPattern(
       extras.length
         ? `(?:${id}|${extras
@@ -297,6 +299,8 @@ export function deriveMetadata(source) {
       cnKey: idPattern('cnKey'),
       autoKey: idPattern('autoKey'),
       cnObjectKey: idPattern('cnObjectEntry'),
+      // 0.23 — a name in an automation value may be a type word (`remark: text`).
+      typeRef: idPattern('typeRef'),
     },
     rules,
     literals,

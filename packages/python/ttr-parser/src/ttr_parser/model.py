@@ -965,6 +965,8 @@ class WorldDef(Definition):
     grants: tuple[WorldAutoMember, ...] = ()
     deployments: tuple[WorldAutoMember, ...] = ()
     processes: tuple[ProcessDef, ...] = ()
+    #: Grammar 0.23 — `def client <id> { … }`, the applications that ask for runs.
+    clients: tuple[WorldAutoMember, ...] = ()
     kind: ClassVar[str] = "world"
 
 
@@ -1147,6 +1149,26 @@ class AutomationRecipeDef(AutomationDef):
     kind: ClassVar[str] = "recipe"
 
 
+@dataclass(frozen=True, slots=True)
+class AutomationOperationDef(AutomationDef):
+    kind: ClassVar[str] = "operation"
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationLlmCallDef(AutomationDef):
+    kind: ClassVar[str] = "llm_call"
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationClosedListDef(AutomationDef):
+    kind: ClassVar[str] = "closed_list"
+
+
+@dataclass(frozen=True, slots=True)
+class AutomationTemplateListDef(AutomationDef):
+    kind: ClassVar[str] = "template_list"
+
+
 #: The automation def keyword → its class.
 AUTOMATION_KINDS: Mapping[str, type[AutomationDef]] = MappingProxyType(
     {
@@ -1156,6 +1178,10 @@ AUTOMATION_KINDS: Mapping[str, type[AutomationDef]] = MappingProxyType(
         "approval": AutomationApprovalDef,
         "program": AutomationProgramDef,
         "recipe": AutomationRecipeDef,
+        "operation": AutomationOperationDef,
+        "llm_call": AutomationLlmCallDef,
+        "closed_list": AutomationClosedListDef,
+        "template_list": AutomationTemplateListDef,
     }
 )
 

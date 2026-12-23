@@ -19,6 +19,7 @@ export interface SymbolEntry {
     | 'worldSchema'
     | 'identity'
     | 'deployment'
+    | 'client'
     | 'process'
     | 'participant';
   name: string;
@@ -304,7 +305,7 @@ export class DocumentSymbolTable {
       const worldEntry = entry;
       const members: Array<{
         name: string;
-        kind: 'engine' | 'executor' | 'storage' | 'identity' | 'deployment' | 'process';
+        kind: 'engine' | 'executor' | 'storage' | 'identity' | 'deployment' | 'process' | 'client';
         source: SourceLocation;
       }> = [
         ...def.engines.map((e) => ({ name: e.name, kind: 'engine' as const, source: e.source })),
@@ -314,6 +315,7 @@ export class DocumentSymbolTable {
         ...(def.identities ?? []).map((m) => ({ name: m.name, kind: 'identity' as const, source: m.source })),
         ...(def.deployments ?? []).map((m) => ({ name: m.name, kind: 'deployment' as const, source: m.source })),
         ...(def.processes ?? []).map((m) => ({ name: m.name, kind: 'process' as const, source: m.source })),
+        ...(def.clients ?? []).map((m) => ({ name: m.name, kind: 'client' as const, source: m.source })),
       ];
       for (const m of members) {
         const mQname = this.makeQnameChild(worldEntry, m.name);

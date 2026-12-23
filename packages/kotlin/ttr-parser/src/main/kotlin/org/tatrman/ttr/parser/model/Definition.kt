@@ -758,6 +758,8 @@ data class WorldDef(
     val deployments: List<WorldAutoMember> = emptyList(),
     /** Grammar 0.16 — `def process <id> { instance, steps: [ def step … ] }` (D-39, D-86). */
     val processes: List<ProcessDef> = emptyList(),
+    /** Grammar 0.23 — `def client <id> { … }`, the applications that ask for runs, in authored order. */
+    val clients: List<WorldAutoMember> = emptyList(),
 ) : Definition
 
 /** `def engine <id> { … }` inside a world (D-d-α). */
@@ -949,7 +951,8 @@ data class AutoBody(
 
 /**
  * Grammar 0.16 — `def parameter | action | service | approval | program | recipe <id> { … }`.
- * [kind] is the def keyword. One class for the six kinds: they share one grammar body; the
+ * Grammar 0.23 adds `operation | llm_call | closed_list | template_list`.
+ * [kind] is the def keyword. One class for every kind: they share one grammar body; the
  * per-kind property contract is semantic (AutomationValidator).
  */
 data class AutomationDef(
@@ -963,14 +966,27 @@ data class AutomationDef(
     override val tags: List<String> get() = body.tags
 
     companion object {
-        /** The six automation def keywords, in grammar order. */
-        val KINDS: List<String> = listOf("parameter", "action", "service", "approval", "program", "recipe")
+        /** The automation def keywords, in grammar order. */
+        val KINDS: List<String> =
+            listOf(
+                "parameter",
+                "action",
+                "service",
+                "approval",
+                "program",
+                "recipe",
+                "operation",
+                "llm_call",
+                "closed_list",
+                "template_list",
+            )
     }
 }
 
 /**
  * Grammar 0.16 — an automation world member: `def identity <id>`, `def grant { … }` (unnamed:
- * [name] is null, keyed by its who/program/as triple), `def deployment <id>`, or a process's
+ * [name] is null, keyed by its who/program/as triple), `def deployment <id>`, `def client <id>` (0.23), or a
+ * process's
  * `def step <id>`. [kind] is the def keyword.
  */
 data class WorldAutoMember(

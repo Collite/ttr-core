@@ -5,7 +5,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22"
+      "ttr": "0.23"
     }
   },
   {
@@ -14,7 +14,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "package": "demo.sales",
       "imports": [
         "demo.common.*"
@@ -30,7 +30,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "graph": {
         "id": "sales",
         "properties": {
@@ -51,7 +51,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "security": [
         [
           {
@@ -104,7 +104,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "models": []
     }
   },
@@ -114,7 +114,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "schema": "demo"
     }
   },
@@ -124,7 +124,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "locale": "cs"
     }
   },
@@ -134,7 +134,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "er",
       "graph": {
         "id": "g",
@@ -148,7 +148,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "invented"
     }
   },
@@ -158,7 +158,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "security": [
         [
           {
@@ -175,7 +175,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "security": [
         [
           {
@@ -193,7 +193,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "security": [
         [
           {
@@ -214,7 +214,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -246,7 +246,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "er",
       "defs": [
         {
@@ -275,7 +275,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "lexicon",
       "locale": "en",
       "defs": [
@@ -298,7 +298,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "binding",
       "defs": [
         {
@@ -318,7 +318,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "md",
       "defs": [
         {
@@ -339,7 +339,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "md",
       "defs": [
         {
@@ -367,7 +367,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "world",
       "defs": [
         {
@@ -427,7 +427,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "foreign_key",
@@ -443,7 +443,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "er2dbEntity",
@@ -459,7 +459,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "engine",
@@ -475,7 +475,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -493,7 +493,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -518,7 +518,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -543,7 +543,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -561,7 +561,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -584,7 +584,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -609,7 +609,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -632,7 +632,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entities",
@@ -648,7 +648,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "graph": {
         "id": "x",
         "properties": {
@@ -663,7 +663,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -687,7 +687,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "fk",
@@ -708,7 +708,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "fk",
@@ -737,7 +737,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "fk",
@@ -759,7 +759,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -792,7 +792,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {
@@ -826,7 +826,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {
@@ -854,7 +854,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "automation",
       "defs": [
         {
@@ -928,7 +928,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -949,7 +949,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {
@@ -972,7 +972,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {
@@ -991,7 +991,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {
@@ -1011,7 +1011,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {
@@ -1035,7 +1035,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -1055,7 +1055,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "automation",
       "defs": [
         {
@@ -1075,7 +1075,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -1096,7 +1096,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -1118,7 +1118,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -1136,7 +1136,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -1156,7 +1156,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "fk",
@@ -1177,7 +1177,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "automation",
       "defs": [
         {
@@ -2309,7 +2309,7 @@
     "group": "exact vocabulary and nested types",
     "name": "lexical policy rejects boolean",
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "lexicon",
       "defs": [
         {
@@ -2328,7 +2328,7 @@
     "group": "exact vocabulary and nested types",
     "name": "search method typed",
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -2352,7 +2352,7 @@
     "group": "exact vocabulary and nested types",
     "name": "search method wrong argument",
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -2377,7 +2377,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2397,7 +2397,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2417,7 +2417,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2436,7 +2436,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2457,7 +2457,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2477,7 +2477,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2497,7 +2497,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2516,7 +2516,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2537,7 +2537,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2557,7 +2557,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2577,7 +2577,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2596,7 +2596,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2617,7 +2617,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2641,7 +2641,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2665,7 +2665,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2688,7 +2688,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2713,7 +2713,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2737,7 +2737,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2761,7 +2761,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2784,7 +2784,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2809,7 +2809,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2831,7 +2831,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2853,7 +2853,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2874,7 +2874,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2897,7 +2897,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2921,7 +2921,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2942,7 +2942,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2967,7 +2967,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -2989,7 +2989,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -3017,7 +3017,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -3042,7 +3042,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -3067,7 +3067,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -3089,7 +3089,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "kind",
@@ -3198,7 +3198,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3223,7 +3223,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3247,7 +3247,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3274,7 +3274,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3296,7 +3296,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3320,7 +3320,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3343,7 +3343,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3368,7 +3368,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -3393,7 +3393,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "action",
@@ -3416,7 +3416,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3443,7 +3443,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3470,7 +3470,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3497,7 +3497,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3524,7 +3524,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3551,7 +3551,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3578,7 +3578,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3606,7 +3606,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3634,7 +3634,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3662,7 +3662,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3692,7 +3692,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "world",
@@ -3722,7 +3722,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "entity",
@@ -3761,7 +3761,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "query",
@@ -3783,7 +3783,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "role",
@@ -3807,7 +3807,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "action",
@@ -3829,7 +3829,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "action",
@@ -3851,7 +3851,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "action",
@@ -3872,7 +3872,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "kind",
@@ -3894,7 +3894,7 @@
     "schema": "model-yaml",
     "valid": false,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "kind",
@@ -3916,7 +3916,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "kind",
@@ -3937,7 +3937,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "kind",
@@ -4007,7 +4007,7 @@
     "valid": false,
     "path": "$.defs[0].properties.restrict.members",
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -4032,7 +4032,7 @@
     "valid": false,
     "path": "$.defs[0].properties.restrict.members",
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "defs": [
         {
           "kind": "domain",
@@ -4059,7 +4059,7 @@
     "schema": "model-yaml",
     "valid": true,
     "value": {
-      "ttr": "0.22",
+      "ttr": "0.23",
       "model": "cn",
       "defs": [
         {

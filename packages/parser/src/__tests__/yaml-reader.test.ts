@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { parseDocument, visit, isNode } from 'yaml';
 import { parseYamlDocument, parseString } from '../index.js';
 
-const envelope = 'ttr: "0.22"\nmodel: er\n';
+const envelope = 'ttr: "0.23"\nmodel: er\n';
 const source = `${envelope}defs:\n  - kind: entity\n    id: Customer\n    properties:\n      description: {cs: Zákazník, en: Customer}\n      attributes:\n        - id: name\n          properties: {type: text}\n`;
 const portable = (ast: unknown) =>
   JSON.parse(
@@ -66,11 +66,11 @@ describe('canonical YAML reader contract', () => {
   });
 
   it.each([
-    'ttr: "0.22"\nunknown: true\n',
+    'ttr: "0.23"\nunknown: true\n',
     `${envelope}defs: [{kind: entity, id: E, properties: {isKey: wrong}}]`,
-    'ttr: "0.22"\nttr: "0.22"',
-    'ttr: "0.22"\n---\nttr: "0.22"',
-    'ttr: "0.22"\npackage: !evil foo',
+    'ttr: "0.23"\nttr: "0.23"',
+    'ttr: "0.23"\n---\nttr: "0.23"',
+    'ttr: "0.23"\npackage: !evil foo',
   ])('returns a located ys/* diagnostic and no AST for invalid input: %s', (text) => {
     const result = parseYamlDocument(text, 'bad.yaml');
     expect(result.ast).toBeUndefined();
@@ -86,7 +86,7 @@ describe('canonical YAML reader contract', () => {
 
   it('honours the reserved range/storage slots, typed fallthrough and ordered field/member maps', () => {
     const doc = (model: string, kind: string, properties: unknown) =>
-      JSON.stringify({ ttr: '0.22', model, defs: [{ kind, id: 'P', properties }] });
+      JSON.stringify({ ttr: '0.23', model, defs: [{ kind, id: 'P', properties }] });
     for (const text of [
       doc('md', 'domain', { restrict: { members: { range: { en: 'bad' } } } }),
       doc('world', 'world', {
@@ -128,10 +128,10 @@ describe('canonical YAML reader contract', () => {
 
   it('reads !pl scalar sugar as the explicit tagged block at an embedded position', () => {
     const a = parseYamlDocument(
-      'ttr: "0.22"\nmodel: cn\ndefs:\n- kind: kind\n  id: Invoice\n  properties:\n    definition: !pl |\n      select x\n'
+      'ttr: "0.23"\nmodel: cn\ndefs:\n- kind: kind\n  id: Invoice\n  properties:\n    definition: !pl |\n      select x\n'
     );
     const b = parseYamlDocument(
-      'ttr: "0.22"\nmodel: cn\ndefs:\n- kind: kind\n  id: Invoice\n  properties:\n    definition: {block: "select x\\n", tag: pl}\n'
+      'ttr: "0.23"\nmodel: cn\ndefs:\n- kind: kind\n  id: Invoice\n  properties:\n    definition: {block: "select x\\n", tag: pl}\n'
     );
     expect(a.diagnostics).toEqual([]);
     expect(portable(a.ast)).toEqual(portable(b.ast));

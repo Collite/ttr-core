@@ -63,7 +63,7 @@ class YamlIngestionSpec :
                 storage(
                     "demo/db.yaml" to
                         """
-                        ttr: "0.22"
+                        ttr: "0.23"
                         package: demo
                         model: db
                         defs:
@@ -130,7 +130,7 @@ class YamlIngestionSpec :
                     listOf(
                         "$pkg/db.yaml" to
                             """
-                            ttr: "0.22"
+                            ttr: "0.23"
                             package: $pkg
                             model: db
                             defs: [{kind: table, id: sale, properties: {}}]
@@ -172,7 +172,7 @@ class YamlIngestionSpec :
                 storage(
                     "demo/db.yaml" to
                         """
-                        ttr: "0.22"
+                        ttr: "0.23"
                         package: demo
                         model: db
                         defs:
@@ -182,7 +182,7 @@ class YamlIngestionSpec :
                         """,
                     "demo/bindings.yaml" to
                         """
-                        ttr: "0.22"
+                        ttr: "0.23"
                         package: demo
                         model: binding
                         defs:

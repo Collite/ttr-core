@@ -56,7 +56,7 @@ describe('lossless scalars and output maps', () => {
   });
   it('canonical reader adds text while preserving its authored decimal spelling and spans', () => {
     const parsed = parseYamlDocument(
-      `ttr: '0.22'\nmodel: automation\ndefs: [{kind: program, id: Numbers, properties: {custom: [${values.join(', ')}]}}]`,
+      `ttr: '0.23'\nmodel: automation\ndefs: [{kind: program, id: Numbers, properties: {custom: [${values.join(', ')}]}}]`,
       'canonical.yaml'
     );
     expect(parsed.diagnostics).toEqual([]);
@@ -80,7 +80,7 @@ describe('lossless scalars and output maps', () => {
     ['0xFFFFFFFFFFFFFFFF', '18446744073709551615'],
   ])('canonical reader resolves %s without a rounded fallback', (source, text) => {
     const parsed = parseYamlDocument(
-      `ttr: '0.22'\nmodel: automation\ndefs: [{kind: program, id: Numbers, properties: {custom: ${source}}}]`
+      `ttr: '0.23'\nmodel: automation\ndefs: [{kind: program, id: Numbers, properties: {custom: ${source}}}]`
     );
     expect(parsed.diagnostics).toEqual([]);
     expect(numericNodes(parsed.ast).map((n) => n.text)).toEqual([text]);
@@ -120,7 +120,7 @@ describe('lossless scalars and output maps', () => {
       )
     );
     const raw = {
-      ttr: '0.22',
+      ttr: '0.23',
       package: 'parity',
       model: 'er',
       defs: [

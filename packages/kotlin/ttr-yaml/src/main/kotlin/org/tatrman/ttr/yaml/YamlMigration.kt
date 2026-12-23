@@ -47,9 +47,10 @@ object YamlMigration {
     private val transforms: Map<Pair<String, String>, (String) -> CanonicalDocument> =
         mapOf(
             (version to version) to { source -> CanonicalYaml.read(source) },
-            // Grammar 0.22 removed constructs canonical YAML never carried (D-142): the shape is unchanged, so a 0.21
-            // document migrates by its `ttr:` marker alone, then normalizes as the identity transform does.
-            ("0.21" to "0.22") to { source -> CanonicalYaml.read(remark(source, "0.21", "0.22")) },
+            // Neither 0.22 nor 0.23 changed a shape an older document carries, so a 0.21 or 0.22 document migrates
+            // by its `ttr:` marker alone, then normalizes as the identity transform does.
+            ("0.21" to version) to { source -> CanonicalYaml.read(remark(source, "0.21", version)) },
+            ("0.22" to version) to { source -> CanonicalYaml.read(remark(source, "0.22", version)) },
         )
 
     /**

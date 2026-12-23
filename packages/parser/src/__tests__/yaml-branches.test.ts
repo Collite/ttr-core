@@ -6,7 +6,7 @@ import { canonicalSchema, canonicalMetadata } from '../generated/canonical-yaml.
 import type { ConceptDef, QueryDef, WorldDef } from '../ast.js';
 
 const doc = (model: string, kind: string, properties: unknown) =>
-  JSON.stringify({ ttr: '0.22', model, defs: [{ kind, id: 'P', properties }] }, null, 2);
+  JSON.stringify({ ttr: '0.23', model, defs: [{ kind, id: 'P', properties }] }, null, 2);
 const portable = (value: unknown) =>
   JSON.parse(
     JSON.stringify(value, (key, v) =>
@@ -79,7 +79,7 @@ describe('canonical YAML branches and P2 section 7 rulings', () => {
   );
   it('preserves import wildcard identity, schema/locale context and security statement/block order', () => {
     const value = {
-      ttr: '0.22',
+      ttr: '0.23',
       package: 'demo',
       imports: ['other.*', 'one.E'],
       model: 'db',
@@ -110,7 +110,7 @@ describe('canonical YAML branches and P2 section 7 rulings', () => {
   it('reads graph properties in grammar order regardless of record field order', () => {
     const yaml = parseYamlDocument(
       JSON.stringify({
-        ttr: '0.22',
+        ttr: '0.23',
         graph: {
           properties: {
             layout: { x: 1 },
@@ -212,7 +212,7 @@ describe('canonical YAML branches and P2 section 7 rulings', () => {
   });
   it('preserves arbitrary embedded text and maps literal content lines to the YAML file', () => {
     const text =
-      'ttr: "0.22"\nmodel: db\ndefs:\n- kind: query\n  id: P\n  properties:\n    sourceText:\n      tag: sql\n      block: |\n        select """ as x\n          from T\n';
+      'ttr: "0.23"\nmodel: db\ndefs:\n- kind: query\n  id: P\n  properties:\n    sourceText:\n      tag: sql\n      block: |\n        select """ as x\n          from T\n';
     const yaml = parseYamlDocument(text, 'sql.yaml');
     expect(yaml.diagnostics).toEqual([]);
     const block = (yaml.ast!.definitions[0] as QueryDef).sourceText!;
@@ -242,14 +242,14 @@ describe('canonical YAML branches and P2 section 7 rulings', () => {
     );
   });
   it.each([
-    'ttr: "0.22"\npackage: &pkg demo',
-    'ttr: "0.22"\npackage: *missing',
-    'ttr: "0.22"\n<<: {}',
-    '%YAML 1.1\n---\nttr: "0.22"',
+    'ttr: "0.23"\npackage: &pkg demo',
+    'ttr: "0.23"\npackage: *missing',
+    'ttr: "0.23"\n<<: {}',
+    '%YAML 1.1\n---\nttr: "0.23"',
     '[]',
     'null',
     '',
-    'ttr: "0.22"\npackage: !pl demo',
+    'ttr: "0.23"\npackage: !pl demo',
     doc('cn', 'kind', { bad: Array.from({ length: 1 }, () => ({ triple: 'x' })) }).replace(
       '"bad"',
       '"<<"'
@@ -261,9 +261,9 @@ describe('canonical YAML branches and P2 section 7 rulings', () => {
   });
   it('locates an unknown typed key on that key, and a refused anchor on its scalar', () => {
     const text =
-      'ttr: "0.22"\nmodel: er\ndefs:\n- kind: entity\n  id: P\n  properties:\n    typo: 1';
+      'ttr: "0.23"\nmodel: er\ndefs:\n- kind: entity\n  id: P\n  properties:\n    typo: 1';
     expect(parseYamlDocument(text).diagnostics[0].source.offsetStart).toBe(text.indexOf('typo'));
-    const anchored = 'ttr: "0.22"\npackage: &pkg demo';
+    const anchored = 'ttr: "0.23"\npackage: &pkg demo';
     expect(parseYamlDocument(anchored).diagnostics[0].source.offsetStart).toBe(
       anchored.indexOf('demo')
     );
@@ -291,12 +291,12 @@ describe('canonical YAML branches and P2 section 7 rulings', () => {
     expect(result.diagnostics[0].message).toMatch(/retained|Retained/);
   });
   it('rejects deep collections and nonfinite or overlong numeric values', () => {
-    const nesting = 'ttr: "0.22"\ndefs: ' + '['.repeat(80) + '1' + ']'.repeat(80);
+    const nesting = 'ttr: "0.23"\ndefs: ' + '['.repeat(80) + '1' + ']'.repeat(80);
     expect(parseYamlDocument(nesting).diagnostics[0].message).toContain('nesting');
     for (const number of ['.nan', '.inf', '9'.repeat(1001), '1e9999']) {
       expect(
         parseYamlDocument(
-          `ttr: "0.22"\nmodel: cn\ndefs: [{kind: kind, id: P, properties: {x: ${number}}}]`
+          `ttr: "0.23"\nmodel: cn\ndefs: [{kind: kind, id: P, properties: {x: ${number}}}]`
         ).ast
       ).toBeUndefined();
     }

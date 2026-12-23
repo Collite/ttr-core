@@ -87,7 +87,7 @@ class CanonicalYamlRelocationSpec :
             // typed AST turns that string into the tagged block.
             val text = "  SELECT a\n    FROM t"
             val document =
-                "ttr: \"0.22\"\ndefs:\n  - kind: query\n    id: Q\n    properties:\n" +
+                "ttr: \"0.23\"\ndefs:\n  - kind: query\n    id: Q\n    properties:\n" +
                     "      sourceText: {tag: sql, block: \"  SELECT a\\n    FROM t\"}\n"
             val dialect = "Q:\n  sql: |2-\n      SELECT a\n        FROM t\n"
             val authored = YamlData.read(dialect, "/abs/q.yaml")

@@ -16,7 +16,7 @@ it('extension events preserve manual languages, never select on keystrokes, and 
     uri: { scheme: 'file', fsPath: '/work/e.yaml', toString: () => 'file:///work/e.yaml' },
     languageId: 'yaml',
     isClosed: false,
-    getText: () => 'ttr: "0.22"',
+    getText: () => 'ttr: "0.23"',
   };
   let onOpen: (doc: Doc) => void = () => {};
   const watchers: { change?: (uri: Doc['uri']) => void }[] = [];

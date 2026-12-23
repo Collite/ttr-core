@@ -115,6 +115,14 @@ const identifiers = new Map(
   Object.entries(metadata.identifiers).map(([key, value]) => [key, new RegExp(value)])
 );
 
+/** 0.23 — a key inside an automation object is any text: a name, a type word or a number stands bare, the rest is quoted. */
+const objectKey = (key: string): string =>
+  identifiers.get('typeRef')!.test(key) ||
+  /^-?[0-9]+(?:\.[0-9]+)?(?:[eE][+-]?[0-9]+)?$/.test(key) ||
+  ['type', 'description'].includes(key)
+    ? key
+    : encodeTtrString(key);
+
 export class YamlBridge {
   readonly embedded = new Set<string>();
   private readonly embeddedPaths: string[] = [];
@@ -238,7 +246,7 @@ export class YamlBridge {
       const itemPath = pointer(path, i);
       return Object.entries(record(v, itemPath)).map(([key, child]) => {
         const p = pointer(itemPath, key);
-        return mark(join([mark(raw(key), p), ': ', this.generic(child, p, 'autoValue')]), p);
+        return mark(join([mark(raw(objectKey(key)), p), ': ', this.generic(child, p, 'autoValue')]), p);
       });
     });
     return join(['{ ', join(values, ', '), ' }']);
@@ -399,9 +407,9 @@ export class YamlBridge {
   }
   private renderValue(name: string, value: Json, path: string): Piece {
     if (metadata.bodies[name]) return this.body(name, value, path);
-    if (['id', 'qualifiedName', 'key', 'cnKey', 'autoKey'].includes(name)) {
+    if (['id', 'qualifiedName', 'key', 'cnKey', 'autoKey', 'typeRef'].includes(name)) {
       const text = string(value);
-      const pattern = identifiers.get(['cnKey', 'autoKey'].includes(name) ? name : 'id')!;
+      const pattern = identifiers.get(['cnKey', 'autoKey', 'typeRef'].includes(name) ? name : 'id')!;
       if (!pattern.test(text)) throw new YamlFailure(path, `Invalid ${name}`);
       return raw(text);
     }
@@ -659,7 +667,7 @@ export class YamlBridge {
     else if (Array.isArray(value))
       piece = this.array(value, path, (v, p) => this.generic(v, p, mode));
     else if (Object.keys(value).length === 1 && 'ref' in value)
-      piece = this.render('id', value.ref, pointer(path, 'ref'));
+      piece = this.render(mode === 'autoValue' ? 'typeRef' : 'id', value.ref, pointer(path, 'ref'));
     else if (Object.keys(value).length === 1 && 'triple' in value)
       piece = mark(raw(encodeTtrString(string(value.triple))), path, 'triple');
     else if (mode === 'autoValue' && 'star' in value) piece = raw('*');

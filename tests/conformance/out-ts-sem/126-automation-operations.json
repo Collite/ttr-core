@@ -1,0 +1,15 @@
+{
+    "diagnostics": [],
+    "resolved": [],
+    "symbols": [
+        "acme.automation.automation.closed_list.remark_types",
+        "acme.automation.automation.llm_call.remark_replies",
+        "acme.automation.automation.llm_call.remark_type",
+        "acme.automation.automation.operation.ask_catalog",
+        "acme.automation.automation.operation.book_transfer",
+        "acme.automation.automation.operation.order_block_type",
+        "acme.automation.automation.operation.release_order_block",
+        "acme.automation.automation.operation.type_remark",
+        "acme.automation.automation.template_list.replies"
+    ]
+}

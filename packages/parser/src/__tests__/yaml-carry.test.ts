@@ -34,7 +34,7 @@ describe('review-334 S7.3 carry', () => {
     '>\n        SELECT 1\n\n        FROM t',
     '|\n        SELECT 1\n        FROM t',
   ])('N2 keeps SQL positions within the authored scalar and round trips: %s', (scalar) => {
-    const text = `ttr: "0.22"\nmodel: db\ndefs:\n- kind: query\n  id: Q\n  properties:\n    sourceText:\n      block: ${scalar}\n      tag: sql\n`;
+    const text = `ttr: "0.23"\nmodel: db\ndefs:\n- kind: query\n  id: Q\n  properties:\n    sourceText:\n      block: ${scalar}\n      tag: sql\n`;
     const result = parseYamlDocument(text);
     expect(result.diagnostics).toEqual([]);
     const block = (result.ast!.definitions[0] as QueryDef).sourceText!;
@@ -93,7 +93,7 @@ describe('review-334 S7.3 carry', () => {
     [{ security: [[{ verb: 'own', object: 5, owner: 'P' }]] }, '/security/0/0/object'],
     [{ defs: [{ kind: 'entity', id: 'E', properties: 5 }] }, '/defs/0/properties'],
   ])('N4 bridge failures retain their precise path: %j', (body, path) => {
-    const input = new YamlInput(JSON.stringify({ ttr: '0.22', ...body }), 'bad.yaml');
+    const input = new YamlInput(JSON.stringify({ ttr: '0.23', ...body }), 'bad.yaml');
     try {
       new YamlBridge(input).write();
       throw new Error('expected refusal');
@@ -104,7 +104,7 @@ describe('review-334 S7.3 carry', () => {
   });
   it.each(['nope', 'sql'])('N5 expression tag %s has the native twin AST and diagnostic', (tag) => {
     const text = JSON.stringify({
-      ttr: '0.22',
+      ttr: '0.23',
       model: 'cn',
       defs: [{ kind: 'kind', id: 'P', properties: { definition: { block: 'x', tag } } }],
     });

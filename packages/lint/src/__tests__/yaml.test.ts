@@ -63,7 +63,7 @@ describe('YAML lint input', { timeout: 30_000 }, () => {
       );
       writeFileSync(
         join(root, 'model/nested/e.yml'),
-        'ttr: "0.22"\nmodel: er\ndefs: [{kind: entity, id: Nested, properties: {}}]\n'
+        'ttr: "0.23"\nmodel: er\ndefs: [{kind: entity, id: Nested, properties: {}}]\n'
       );
       loader.invalidate();
       expect(loader.load().get(uri(root, 'model/nested/e.yml'))!.ast!.definitions[0].name).toBe(
@@ -350,9 +350,9 @@ describe('YAML lint input', { timeout: 30_000 }, () => {
     workspace((root) => {
       const canonical = '\nmodel: er\ndefs: [{kind: entity, id: Header, properties: {}}]\n';
       const cases: [string, string, boolean][] = [
-        ['canonical.yaml', 'ttr: 0.22' + canonical, true],
-        ['quoted.yaml', '"ttr": "0.22"' + canonical, true],
-        ['flow.yaml', '{ttr: "0.22", model: er, defs: []}', true],
+        ['canonical.yaml', 'ttr: 0.23' + canonical, true],
+        ['quoted.yaml', '"ttr": "0.23"' + canonical, true],
+        ['flow.yaml', '{ttr: "0.23", model: er, defs: []}', true],
         [
           'inline.yaml',
           'ttr: {profile: ./model/ttr-profile.yaml, grammar: ">=0.22 <1.0"}\nentity: {Header: {popis: value}}',

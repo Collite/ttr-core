@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://tatrman.org/schemas/0.22/profile.schema.json",
+  "$id": "https://tatrman.org/schemas/0.23/profile.schema.json",
   "title": "TTR profile definition or tree declaration",
   "oneOf": [
     {
@@ -134,6 +134,10 @@
                   "approval",
                   "program",
                   "recipe",
+                  "operation",
+                  "llm_call",
+                  "closed_list",
+                  "template_list",
                   "subkind",
                   "variant",
                   "kind",
@@ -157,6 +161,7 @@
                   "identity",
                   "grant",
                   "deployment",
+                  "client",
                   "process",
                   "step"
                 ]
@@ -288,6 +293,10 @@
                   "approval",
                   "program",
                   "recipe",
+                  "operation",
+                  "llm_call",
+                  "closed_list",
+                  "template_list",
                   "subkind",
                   "variant",
                   "kind",
@@ -311,6 +320,7 @@
                   "identity",
                   "grant",
                   "deployment",
+                  "client",
                   "process",
                   "step"
                 ]
@@ -364,6 +374,10 @@
                       "approval",
                       "program",
                       "recipe",
+                      "operation",
+                      "llm_call",
+                      "closed_list",
+                      "template_list",
                       "subkind",
                       "variant",
                       "kind",
@@ -387,6 +401,7 @@
                       "identity",
                       "grant",
                       "deployment",
+                      "client",
                       "process",
                       "step"
                     ]
@@ -525,6 +540,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -548,6 +567,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -607,6 +627,10 @@
                               "approval",
                               "program",
                               "recipe",
+                              "operation",
+                              "llm_call",
+                              "closed_list",
+                              "template_list",
                               "subkind",
                               "variant",
                               "kind",
@@ -630,6 +654,7 @@
                               "identity",
                               "grant",
                               "deployment",
+                              "client",
                               "process",
                               "step"
                             ]
@@ -816,6 +841,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -839,6 +868,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -931,6 +961,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -954,6 +988,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1050,6 +1085,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1073,6 +1112,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1162,6 +1202,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1185,6 +1229,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1274,6 +1319,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1297,6 +1346,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1427,6 +1477,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1450,6 +1504,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1507,6 +1562,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1530,6 +1589,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1681,6 +1741,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1704,6 +1768,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -1805,6 +1870,10 @@
                         "approval",
                         "program",
                         "recipe",
+                        "operation",
+                        "llm_call",
+                        "closed_list",
+                        "template_list",
                         "subkind",
                         "variant",
                         "kind",
@@ -1828,6 +1897,7 @@
                         "identity",
                         "grant",
                         "deployment",
+                        "client",
                         "process",
                         "step"
                       ]
@@ -3224,9 +3294,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -3248,9 +3323,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -3272,9 +3352,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -5675,9 +5760,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -5699,9 +5789,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -5723,9 +5818,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -5747,9 +5847,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -5771,9 +5876,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -5795,9 +5905,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -7323,9 +7438,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -7347,9 +7467,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -7371,9 +7496,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -7780,9 +7910,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -7804,9 +7939,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -8314,9 +8454,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -9450,9 +9595,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -9474,9 +9624,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -13924,9 +14079,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -13948,9 +14108,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -13972,9 +14137,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -14388,9 +14558,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -14412,9 +14587,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -15057,9 +15237,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -15081,9 +15266,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -15105,9 +15295,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -15129,9 +15324,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -16419,9 +16619,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -16443,9 +16648,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -16467,9 +16677,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -16491,9 +16706,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -16515,9 +16735,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -17141,9 +17366,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -17165,9 +17395,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -17716,9 +17951,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -17740,9 +17980,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -18057,9 +18302,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23273,9 +23523,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23297,9 +23552,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23321,9 +23581,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23345,9 +23610,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23369,9 +23639,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23393,9 +23668,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23417,9 +23697,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23441,9 +23726,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23465,9 +23755,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23489,9 +23784,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23513,9 +23813,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -23537,9 +23842,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -25273,9 +25583,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -25297,9 +25612,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -25321,9 +25641,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -28142,9 +28467,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -28166,9 +28496,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -31126,9 +31461,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -31150,9 +31490,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -31431,9 +31776,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -31455,9 +31805,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -31479,9 +31834,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -31503,9 +31863,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -32327,6 +32692,26 @@
                                   "type": "object",
                                   "properties": {
                                     "kind": {
+                                      "const": "client"
+                                    },
+                                    "id": {
+                                      "$ref": "#/$defs/identifier"
+                                    },
+                                    "properties": {
+                                      "$ref": "#/$defs/body_autoBody"
+                                    }
+                                  },
+                                  "required": [
+                                    "kind",
+                                    "id",
+                                    "properties"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "kind": {
                                       "const": "process"
                                     },
                                     "id": {
@@ -32452,6 +32837,26 @@
                                 "properties": {
                                   "kind": {
                                     "const": "deployment"
+                                  },
+                                  "id": {
+                                    "$ref": "#/$defs/identifier"
+                                  },
+                                  "properties": {
+                                    "$ref": "#/$defs/body_autoBody"
+                                  }
+                                },
+                                "required": [
+                                  "kind",
+                                  "id",
+                                  "properties"
+                                ],
+                                "additionalProperties": false
+                              },
+                              {
+                                "type": "object",
+                                "properties": {
+                                  "kind": {
+                                    "const": "client"
                                   },
                                   "id": {
                                     "$ref": "#/$defs/identifier"
@@ -32859,9 +33264,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -32883,9 +33293,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -32983,9 +33398,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -33007,9 +33427,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -33193,9 +33618,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -33217,9 +33647,14 @@
                                     "approval",
                                     "program",
                                     "recipe",
+                                    "operation",
+                                    "llm_call",
+                                    "closed_list",
+                                    "template_list",
                                     "identity",
                                     "grant",
                                     "deployment",
+                                    "client",
                                     "step"
                                   ]
                                 },
@@ -33498,6 +33933,19 @@
       ],
       "additionalProperties": false
     },
+    "autoRef": {
+      "type": "object",
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|text|int|float|bool|datetime|string|boolean|number|integer|double|object|list|char|varchar|decimal|date|timestamp)(?![\\s\\S])"
+        }
+      },
+      "required": [
+        "ref"
+      ],
+      "additionalProperties": false
+    },
     "autoObject": {
       "type": "object",
       "properties": {
@@ -33506,7 +33954,7 @@
           "items": {
             "type": "object",
             "patternProperties": {
-              "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|text)(?![\\s\\S])": {
+              "^": {
                 "$ref": "#/$defs/autoValue"
               }
             },
@@ -33564,7 +34012,7 @@
           "items": {
             "type": "object",
             "patternProperties": {
-              "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|text)(?![\\s\\S])": {
+              "^": {
                 "$ref": "#/$defs/autoValue"
               }
             },
@@ -33764,7 +34212,7 @@
           "type": "null"
         },
         {
-          "$ref": "#/$defs/genericRef"
+          "$ref": "#/$defs/autoRef"
         },
         {
           "$ref": "#/$defs/genericTriple"
@@ -36711,6 +37159,26 @@
                 "type": "object",
                 "properties": {
                   "kind": {
+                    "const": "client"
+                  },
+                  "id": {
+                    "$ref": "#/$defs/identifier"
+                  },
+                  "properties": {
+                    "$ref": "#/$defs/body_autoBody"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "id",
+                  "properties"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
                     "const": "process"
                   },
                   "id": {
@@ -37703,6 +38171,86 @@
       "properties": {
         "kind": {
           "const": "recipe"
+        },
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "properties": {
+          "$ref": "#/$defs/body_autoBody"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "def_operation": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "operation"
+        },
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "properties": {
+          "$ref": "#/$defs/body_autoBody"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "def_llm_call": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "llm_call"
+        },
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "properties": {
+          "$ref": "#/$defs/body_autoBody"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "def_closed_list": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "closed_list"
+        },
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "properties": {
+          "$ref": "#/$defs/body_autoBody"
+        }
+      },
+      "required": [
+        "kind",
+        "id",
+        "properties"
+      ],
+      "additionalProperties": false
+    },
+    "def_template_list": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "const": "template_list"
         },
         "id": {
           "$ref": "#/$defs/identifier"
@@ -49731,7 +50279,7 @@
     },
     "targetKey_4": {
       "type": "string",
-      "pattern": "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|text)(?![\\s\\S])"
+      "pattern": "^"
     },
     "path_roleDef_0": {
       "type": "array",
@@ -67573,6 +68121,10 @@
             "approval",
             "program",
             "recipe",
+            "operation",
+            "llm_call",
+            "closed_list",
+            "template_list",
             "subkind",
             "variant",
             "kind",
@@ -67596,6 +68148,7 @@
             "identity",
             "grant",
             "deployment",
+            "client",
             "process",
             "step"
           ]
@@ -69102,6 +69655,150 @@
           "if": {
             "properties": {
               "kind": {
+                "const": "operation"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "operation"
+              },
+              "property": {
+                "$ref": "#/$defs/propertyKey_autoBody"
+              },
+              "path": {
+                "$ref": "#/$defs/targetPath_autoBody"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "property",
+                "path"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "llm_call"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "llm_call"
+              },
+              "property": {
+                "$ref": "#/$defs/propertyKey_autoBody"
+              },
+              "path": {
+                "$ref": "#/$defs/targetPath_autoBody"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "property",
+                "path"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "closed_list"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "closed_list"
+              },
+              "property": {
+                "$ref": "#/$defs/propertyKey_autoBody"
+              },
+              "path": {
+                "$ref": "#/$defs/targetPath_autoBody"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "property",
+                "path"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "template_list"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "template_list"
+              },
+              "property": {
+                "$ref": "#/$defs/propertyKey_autoBody"
+              },
+              "path": {
+                "$ref": "#/$defs/targetPath_autoBody"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "property",
+                "path"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
                 "const": "subkind"
               }
             },
@@ -69906,6 +70603,42 @@
             "properties": {
               "kind": {
                 "const": "deployment"
+              },
+              "property": {
+                "$ref": "#/$defs/propertyKey_autoBody"
+              },
+              "path": {
+                "$ref": "#/$defs/targetPath_autoBody"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false,
+            "not": {
+              "required": [
+                "property",
+                "path"
+              ]
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "kind": {
+                "const": "client"
+              }
+            },
+            "required": [
+              "kind"
+            ]
+          },
+          "then": {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "const": "client"
               },
               "property": {
                 "$ref": "#/$defs/propertyKey_autoBody"

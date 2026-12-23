@@ -24,9 +24,9 @@ const hashes = (values) =>
     ])
   );
 
-test('exact grammar vocabulary includes all 58 top-level kinds and 8 distinct nested-only kinds', () => {
-  assert.equal(metadata.kinds.length, 58);
-  assert.equal(new Set(metadata.kinds.map((k) => k.kind)).size, 58);
+test('exact grammar vocabulary includes all 62 top-level kinds and 8 distinct nested-only kinds', () => {
+  assert.equal(metadata.kinds.length, 62);
+  assert.equal(new Set(metadata.kinds.map((k) => k.kind)).size, 62);
   for (const kind of [
     'domain',
     'map',
@@ -39,6 +39,10 @@ test('exact grammar vocabulary includes all 58 top-level kinds and 8 distinct ne
     'term',
     'pattern',
     'example',
+    'operation',
+    'llm_call',
+    'closed_list',
+    'template_list',
   ])
     assert.ok(
       metadata.kinds.some((k) => k.kind === kind),
@@ -186,7 +190,7 @@ test('all three generated outputs are deterministic UTF-8/LF JSON with the gramm
     const value = JSON.parse(bytes);
     assert.equal(
       name.endsWith('schema.json') ? value.$id.split('/schemas/')[1].split('/')[0] : value.version,
-      '0.22'
+      '0.23'
     );
     if (name.endsWith('schema.json'))
       assert.equal(value.$schema, 'https://json-schema.org/draft/2020-12/schema');

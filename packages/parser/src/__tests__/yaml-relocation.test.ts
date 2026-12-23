@@ -13,7 +13,7 @@ import { YamlBridge, type Piece, type Projection } from '../yaml/bridge.js';
 import { YamlLocations } from '../yaml/locations.js';
 
 const cn = (scalar: string) =>
-  `ttr: "0.22"\nmodel: cn\ndefs:\n- kind: kind\n  id: P\n  properties:\n    definition:\n      block: ${scalar}\n`;
+  `ttr: "0.23"\nmodel: cn\ndefs:\n- kind: kind\n  id: P\n  properties:\n    definition:\n      block: ${scalar}\n`;
 function block(text: string): EmbeddedBlock {
   const result = parseYamlDocument(text, 'block.yaml');
   expect(result.diagnostics).toEqual([]);
@@ -95,14 +95,14 @@ describe('YAML authored relocation (review-334)', () => {
 
   it('R3 uses code points after emoji and CRLF, including syntax/schema diagnostics', () => {
     const text =
-      'ttr: "0.22"\r\nmodel: er\r\ndefs: [{kind: entity, id: E, properties: {description: "😀😀", attributes: [{id: name, properties: {type: text}}]}}]';
+      'ttr: "0.23"\r\nmodel: er\r\ndefs: [{kind: entity, id: E, properties: {description: "😀😀", attributes: [{id: name, properties: {type: text}}]}}]';
     const result = parseYamlDocument(text);
     const entity = result.ast!.definitions[0];
     if (entity.kind !== 'entity') throw new Error('entity expected');
     expect(slice(text, entity.attributes![0].source)).toBe('{id: name, properties: {type: text}}');
     at(text, entity.attributes![0].source);
     for (const suffix of ['unknown: 1', 'broken: [']) {
-      const invalid = 'ttr: "0.22"\ndefs: []\n# 😀😀\n' + suffix;
+      const invalid = 'ttr: "0.23"\ndefs: []\n# 😀😀\n' + suffix;
       const errors = parseYamlDocument(invalid).diagnostics;
       expect(errors.length).toBeGreaterThan(0);
       expect(errors[0].code).toBe(suffix.startsWith('unknown') ? 'ys/schema' : 'ys/yaml-syntax');
@@ -171,7 +171,7 @@ describe('YAML authored relocation (review-334)', () => {
       errors.map(({ code, severity, message }) => ({ code, severity, message }));
     for (const tag of ['postgres', 'nope']) {
       const yaml = JSON.stringify({
-        ttr: '0.22',
+        ttr: '0.23',
         model: 'db',
         defs: [
           {
@@ -198,7 +198,7 @@ describe('YAML authored relocation (review-334)', () => {
   });
   it('R6 relocates a map named fields outside a world schema to its value', () => {
     const text = JSON.stringify({
-      ttr: '0.22',
+      ttr: '0.23',
       model: 'world',
       defs: [
         {
@@ -216,7 +216,7 @@ describe('YAML authored relocation (review-334)', () => {
     if (definition.kind !== 'world') throw new Error('world expected');
     const fields = definition.engines[0].manifest.fields;
     expect(slice(text, fields.source)).toBe('{"example":5}');
-    const input = new YamlInput('ttr: "0.22"\n', 'fields.yaml');
+    const input = new YamlInput('ttr: "0.23"\n', 'fields.yaml');
     const source = input.source('');
     const locations = new YamlLocations(input, { text: '', spans: [] }, []);
     locations.projection = (_source, literal) =>
@@ -244,11 +244,11 @@ describe('YAML authored relocation (review-334)', () => {
         const text =
           position === 'alternative'
             ? JSON.stringify({
-                ttr: '0.22',
+                ttr: '0.23',
                 defs: [{ kind: 'entity', id: 'P', properties: { description: { en: 'text' } } }],
               })
             : JSON.stringify({
-                ttr: '0.22',
+                ttr: '0.23',
                 model: 'world',
                 defs: [
                   {

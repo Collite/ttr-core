@@ -34,7 +34,7 @@ describe('canonical profile codec', () => {
 
   it.each(['search', 'concept'])('keeps a numeric %s block value scalar', (property) => {
     const bytes = canonicalWrite({
-      ttr: '0.22',
+      ttr: '0.23',
       model: 'er',
       defs: [{ kind: 'attribute', id: 'A', properties: { [property]: new NumericScalar(5, '5') } }],
     });
@@ -44,7 +44,7 @@ describe('canonical profile codec', () => {
   });
   it('keeps non-mapping entries in an ordered body scalar', () => {
     const bytes = canonicalWrite({
-      ttr: '0.22',
+      ttr: '0.23',
       model: 'er',
       defs: [{ kind: 'attribute', id: 'A', properties: { search: [new NumericScalar(5, '5')] } }],
     });
@@ -65,7 +65,7 @@ describe('canonical profile codec', () => {
   }
   it('drops empty imports and orders grammar properties before UTF-8 free keys', () => {
     const value = normalizeCanonical({
-      ttr: '0.22',
+      ttr: '0.23',
       package: 'demo',
       imports: [],
       model: 'er',
@@ -84,7 +84,7 @@ describe('canonical profile codec', () => {
   });
   it('quotes ambiguous keys and preserves multiline indentation and trailing newlines', () => {
     const raw = {
-      ttr: '0.22',
+      ttr: '0.23',
       package: 'demo',
       model: 'cn',
       defs: [{ kind: 'kind', id: 'A', properties: { true: 'yes', description: '  content\n\n' } }],

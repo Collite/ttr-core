@@ -1,0 +1,37 @@
+ttr: "0.23"
+package: "acme.sales"
+model: "er"
+defs:
+  -
+    kind: "entity"
+    id: "client"
+    properties:
+      attributes:
+        -
+          id: "operation"
+          properties:
+            type: "text"
+            isKey: true
+        -
+          id: "llm_call"
+          properties:
+            type: "text"
+        -
+          id: "closed_list"
+          properties:
+            type: "text"
+        -
+          id: "template_list"
+          properties:
+            type: "text"
+  -
+    kind: "relation"
+    id: "operation"
+    properties:
+      from:
+        ref: "er.entity.client"
+      to:
+        ref: "er.entity.client"
+      cardinality:
+        from: "0..N"
+        to: "1..1"
