@@ -618,6 +618,7 @@ class Ctx {
       this.shape(what, 'review', '`{ <route>: <parameter> }`', v);
       return;
     }
+    this.operations.once(what, 'review', v.entries);
     for (const e of v.entries) {
       const key = `review.${e.key}`;
       const path = idPath(e.value);

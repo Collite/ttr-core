@@ -66,7 +66,7 @@ const DELIVERIES = new Set(['poll', 'callback']);
 const FORMATS = new Set(['webhook', 'camunda7_message']);
 const CORRELATIONS = new Set(['process_instance', 'business_key']);
 const VALUE_TYPES = new Set(['text', 'int', 'decimal', 'date', 'timestamp', 'bool']);
-const QUALIFIED = /^[^\s.]+(\.[^\s.]+)+$/;
+const QUALIFIED = /^[^\s.]+\.[^\s.]+$/;
 const STATUS = /^[1-5][0-9][0-9]$/;
 const IDENTIFIER = /^[\p{L}_][\p{L}\p{N}_]*$/u;
 const ADDRESS = /^https?:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/;
@@ -144,8 +144,8 @@ export class AutomationOperations {
     const v = entry(def, 'procedure');
     const text = v && textOf(v);
     if (!v) this.ctx.missing(what, 'procedure', def.source);
-    else if (text === undefined) this.ctx.shape(what, 'procedure', 'a schema-qualified name in quotes', v);
-    else if (!QUALIFIED.test(text)) this.ctx.shape(what, 'procedure', 'a schema-qualified name', v);
+    else if (text === undefined) this.ctx.shape(what, 'procedure', 'a name of two parts in quotes, `"<schema>.<name>"`', v);
+    else if (!QUALIFIED.test(text)) this.ctx.shape(what, 'procedure', 'a name of two parts, `<schema>.<name>`', v);
     const onError = entry(def, 'on_error');
     if (onError) this.ctx.enumId(what, 'on_error', onError, ON_ERROR);
     const code = entry(def, 'code');
@@ -158,6 +158,7 @@ export class AutomationOperations {
     this.text(what, def, 'url', def.source);
     const headers = entry(def, 'headers');
     if (headers?.kind === 'autoObject') {
+      this.once(what, 'headers', headers.entries);
       for (const e of headers.entries) {
         if (textOf(e.value) === undefined) this.ctx.shape(what, `headers.${e.key}`, 'a text', e.value);
       }
@@ -423,7 +424,8 @@ export class AutomationOperations {
     }
   }
 
-  private once(what: string, path: string | undefined, entries: readonly AutoEntry[]): void {
+  /** One error per key of a map that is written again: the last would win silently. */
+  once(what: string, path: string | undefined, entries: readonly AutoEntry[]): void {
     const seen = new Set<string>();
     for (const e of entries) {
       const key = path === undefined ? e.key : `${path}.${e.key}`;

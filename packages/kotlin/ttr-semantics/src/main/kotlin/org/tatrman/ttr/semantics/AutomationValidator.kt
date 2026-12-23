@@ -733,6 +733,7 @@ object AutomationValidator {
                 shape(what, "review", "`{ <route>: <parameter> }`", v)
                 return
             }
+            operations.once(what, "review", v.entries)
             for (e in v.entries) {
                 val key = "review.${e.key}"
                 val name = (e.value as? AutoValue.Id)?.ref?.path?.removePrefix("parameter.")

@@ -143,7 +143,19 @@
     "expect": [
       [
         "ttr/automation-invalid-value",
-        "operation 'release_block': `procedure:` must be a schema-qualified name, not \"release_block\""
+        "operation 'release_block': `procedure:` must be a name of two parts, `<schema>.<name>`, not \"release_block\""
+      ]
+    ]
+  },
+  {
+    "name": "a procedure has no third part",
+    "file": "model",
+    "replace": "\"erp.release_block\"",
+    "by": "\"db.erp.release_block\"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `procedure:` must be a name of two parts, `<schema>.<name>`, not \"db.erp.release_block\""
       ]
     ]
   },
@@ -1244,5 +1256,29 @@
     "replace": "recipe: *, as: author }",
     "by": "recipe: *, as: author }\n    def grant { who: *, workflow: *, as: author }",
     "expect": []
+  },
+  {
+    "name": "a header is written once",
+    "file": "model",
+    "replace": "headers: { accept: \"application/json\" }",
+    "by": "headers: { accept: \"application/json\", accept: \"text/plain\" }",
+    "expect": [
+      [
+        "ttr/automation-duplicate-property",
+        "operation 'book_transfer': `headers.accept:` is written twice"
+      ]
+    ]
+  },
+  {
+    "name": "a reviewed route is written once",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_released, released: sample_released",
+    "expect": [
+      [
+        "ttr/automation-duplicate-property",
+        "deployment 'release_order': `review.released:` is written twice"
+      ]
+    ]
   }
 ]

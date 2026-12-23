@@ -67,8 +67,8 @@ internal class AutomationOperations(
         when (val v = body["procedure"]) {
             null -> ctx.missing(what, "procedure", def.source)
             is AutoValue.Str ->
-                if (!QUALIFIED.matches(v.raw)) ctx.shape(what, "procedure", "a schema-qualified name", v)
-            else -> ctx.shape(what, "procedure", "a schema-qualified name in quotes", v)
+                if (!QUALIFIED.matches(v.raw)) ctx.shape(what, "procedure", "a name of two parts, `<schema>.<name>`", v)
+            else -> ctx.shape(what, "procedure", "a name of two parts in quotes, `\"<schema>.<name>\"`", v)
         }
         body["on_error"]?.let { ctx.enumId(what, "on_error", it, ON_ERROR) }
         body["code"]?.let { word(what, "code", "`return` or the name of an output parameter", it) }
@@ -87,10 +87,12 @@ internal class AutomationOperations(
         }
         when (val v = body["headers"]) {
             null -> {}
-            is AutoValue.Obj ->
+            is AutoValue.Obj -> {
+                once(what, "headers", v.entries)
                 for (e in v.entries) {
                     if (e.value !is AutoValue.Str) ctx.shape(what, "headers.${e.key}", "a text", e.value)
                 }
+            }
             else -> ctx.shape(what, "headers", "an object of texts", v)
         }
         body["body"]?.let { schema(what, "body", it) }
@@ -441,7 +443,8 @@ internal class AutomationOperations(
         }
     }
 
-    private fun once(
+    /** One error per key of a map that is written again: the last would win silently. */
+    fun once(
         what: String,
         path: String?,
         entries: List<AutoEntry>,
@@ -505,7 +508,7 @@ internal class AutomationOperations(
         private val FORMATS = setOf("webhook", "camunda7_message")
         private val CORRELATIONS = setOf("process_instance", "business_key")
         private val VALUE_TYPES = setOf("text", "int", "decimal", "date", "timestamp", "bool")
-        private val QUALIFIED = Regex("[^\\s.]+(\\.[^\\s.]+)+")
+        private val QUALIFIED = Regex("[^\\s.]+\\.[^\\s.]+")
         private val STATUS = Regex("[1-5][0-9][0-9]")
         private val IDENTIFIER = Regex("[\\p{L}_][\\p{L}\\p{N}_]*")
         private val ADDRESS = Regex("https?://[^\\s/?#@]+(/[^\\s?#]*)?")

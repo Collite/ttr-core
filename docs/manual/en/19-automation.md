@@ -86,7 +86,7 @@ def operation read_order_block { kind: query, write: false, request: block_key, 
 | `write` | all | whether it writes; `query`, `golem` and `llm` are reads |
 | `request`, `response` | all | the `def schema` of the parameters and of the answer |
 | `timeout`, `retry` | all | defaults of a call; `retry` is `none` or a number of sends |
-| `connection`, `procedure` | `procedure` | the database, and the procedure's name with its schema |
+| `connection`, `procedure` | `procedure` | the database, and the procedure's name in exactly two parts, `<schema>.<name>` |
 | `code` | `procedure` | where the return code is read: `return`, or the name of an output parameter |
 | `on_error` | `procedure` | what a database error means: `not_confirmed` (the default) or `refused` |
 | `method`, `url`, `headers`, `body`, `credential` | `http` | the request |

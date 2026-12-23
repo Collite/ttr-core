@@ -55,7 +55,10 @@ object AutomationFingerprints {
             ).joinToString("\n"),
         )
 
-    /** An operation's: its kind and every property it is written with. The order they are written in does not count. */
+    /**
+     * An operation's: its kind and every property of its contract; `description:` and `label:` are not covered. The
+     * order of the properties does not count, the order inside one (the codes of `returns:`) does.
+     */
     fun operation(o: AutomationOperation): String = sha256(properties(o))
 
     /**
