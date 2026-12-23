@@ -62,6 +62,8 @@ message PlanNode {
     StoreNode       store        = 17;
     // AU D-163: ordered row DML; root-only, no relational result set.
     RowWrites       row_writes   = 18;
+    // One call of a stored procedure. The node is the whole plan: it has no input and never nests.
+    ProcedureCall   procedure_call = 19;
   }
   reserved 12 to 15;
 }
@@ -251,6 +253,26 @@ enum RowWriteOp {
 message ColumnValue {
   string name = 1;
   Expression value = 2;           // literal or parameter; always bound, never SQL text
+}
+
+// One call of a stored procedure. Its answer is one row: the code (int32), then one column per entry of
+// `outs`, in their order. Every parameter the procedure declares is named: an input in `args`, an output in
+// `outs` or in `code_out`.
+message ProcedureCall {
+  string connection = 1;           // the database connection the call is routed by
+  string procedure = 2;            // `schema.name`: exactly two parts, in the database's own letter case
+  repeated ProcedureArg args = 3;  // always bound by parameter name, never SQL text
+  repeated ProcedureOut outs = 4;  // the declared output parameters, without the one `code_out` names
+  string code_out = 5;             // the output parameter that holds the code; empty = the procedure's return value
+}
+message ProcedureArg {
+  string name = 1;
+  Literal value = 2;
+}
+message ProcedureOut {
+  string name = 1;
+  string type = 2;                 // surface type tag, as in Literal: text | int | float | bool | datetime;
+                                   // an exact decimal is declared as text
 }
 
 // Writeback spread strategy (contracts §5 R21). Only PROPORTIONAL changes the DML

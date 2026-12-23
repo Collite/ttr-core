@@ -70,6 +70,56 @@ def test_join_condition_required_roundtrip() -> None:
     assert not plan_pb2.JoinNode().condition_required
 
 
+def test_procedure_call_roundtrip() -> None:
+    """`PlanNode.procedure_call`, with and without `code_out`: the bytes the Kotlin WireRoundTripSpec pins."""
+    from org.tatrman.plan.v1 import plan_pb2
+
+    node = plan_pb2.PlanNode()
+    call = node.procedure_call
+    call.connection = "erp"
+    call.procedure = "sales.release_order"
+    order = call.args.add(name="p_order")
+    order.value.int_value = 42
+    order.value.type = "int"
+    note = call.args.add(name="p_note")
+    note.value.string_value = "O'Brien; ok"
+    note.value.type = "text"
+    call.outs.add(name="released_at", type="datetime")
+    call.outs.add(name="remark", type="text")
+
+    without_code = (
+        "9a01760a03657270121373616c65732e72656c656173655f6f726465721a120a07705f6f72646572"
+        "1207102a3a03696e741a1d0a06705f6e6f746512130a0b4f27427269656e3b206f6b3a0474657874"
+        "22170a0b72656c65617365645f617412086461746574696d65220e0a0672656d61726b1204746578"
+        "74"
+    )
+    with_code = (
+        "9a0183010a03657270121373616c65732e72656c656173655f6f726465721a120a07705f6f726465"
+        "721207102a3a03696e741a1d0a06705f6e6f746512130a0b4f27427269656e3b206f6b3a04746578"
+        "7422170a0b72656c65617365645f617412086461746574696d65220e0a0672656d61726b12047465"
+        "78742a0b726573756c745f636f6465"
+    )
+    for code_out, wire in (("", without_code), ("result_code", with_code)):
+        call.code_out = code_out
+        assert node.SerializeToString().hex() == wire
+        assert plan_pb2.PlanNode.FromString(bytes.fromhex(wire)) == node
+    assert plan_pb2.PlanNode.DESCRIPTOR.fields_by_name["procedure_call"].number == 19
+
+
+def test_plans_from_before_procedure_call_keep_their_bytes() -> None:
+    from org.tatrman.plan.v1 import plan_pb2
+
+    scan = "0a190a110801120364626f1a08637573746f6d6572120412026964"
+    row_write = (
+        "9201380a360a140801120364626f1a0b73616c65735f6f7264657210011a1c0a08736f5f73746174"
+        "6512100a0e0a06706c616365643a0474657874"
+    )
+    for wire, case in ((scan, "scan"), (row_write, "row_writes")):
+        plan = plan_pb2.PlanNode.FromString(bytes.fromhex(wire))
+        assert plan.WhichOneof("node") == case
+        assert plan.SerializeToString().hex() == wire
+
+
 def test_cn_frames_roundtrip() -> None:
     """CN-P3 S3.1 - the frozen cn frames import and round-trip (refs, `statement.v1`, `assertion.v1`)."""
     from org.tatrman.assertion.v1 import assertion_pb2
