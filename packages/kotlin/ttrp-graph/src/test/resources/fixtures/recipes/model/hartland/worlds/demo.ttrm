@@ -26,24 +26,7 @@ def world demo {
     def executor bpmn  { extends: camunda_8 }                                                     // file only (D-41)
     def executor py    { extends: python_client }
 
-    def grant { who: role.ops,           program: *,                    as: identity.automation_decider }
-    def grant { who: role.sales_manager, program: release_on_placement, as: identity.automation_decider }   // "release 4711" from Hebe: a service run she instructs
-    def grant { who: role.process_owner, program: *,                    as: identity.automation_decider }   // debug runs "as the recipe runs" (D-93)
-
-    def deployment release_morning { program: morning_release,      target: engine, run_as: identity.automation_decider }
-    def deployment release_event   { program: release_on_placement, target: engine, run_as: identity.automation_decider }
-    def deployment release_n8n            { program: release_on_placement, target: n8n,    run_as: identity.automation_decider, granularity: parts }
-    def deployment release_py             { program: release_on_placement, target: py,     run_as: identity.automation_decider }
-    def deployment release_bpmn           { program: release_on_placement, target: bpmn,   run_as: identity.automation_decider }
-
-    // H-2: six engine deployments (on-event + batch per recipe)
-    def deployment decide_event    { program: decide_on_request,   target: engine, run_as: identity.automation_decider }
-    def deployment decide_batch    { program: decide_catch_up,     target: engine, run_as: identity.automation_decider }
-    def deployment inbound_event   { program: inbound_on_receipt,  target: engine, run_as: identity.automation_decider }
-    def deployment inbound_batch   { program: inbound_daily,       target: engine, run_as: identity.automation_decider }
-    def deployment settle_event    { program: settle_on_document,  target: engine, run_as: identity.automation_decider }
-    def deployment settle_batch    { program: settle_daily,        target: engine, run_as: identity.automation_decider }
-
-    // H-2 on n8n, one program per deployment: the engine owns the waiting between them (D-142 took `def process`)
-    def deployment decide_n8n             { program: decide_on_request,   target: n8n,    run_as: identity.automation_decider }
+    def grant { who: role.ops,           workflow: *,                   as: identity.automation_decider }
+    def grant { who: role.sales_manager, workflow: release_order,       as: identity.automation_decider }   // "release 4711" from Hebe: a service run she instructs
+    def grant { who: role.process_owner, workflow: *,                   as: identity.automation_decider }   // debug runs "as the recipe runs"
 }

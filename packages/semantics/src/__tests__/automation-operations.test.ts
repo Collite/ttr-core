@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseString } from '@tatrman/parser';
+import { validateAutomationProject } from '../automation-validate.js';
+
+// The TypeScript twin of Kotlin `AutomationOperationsSpec`, on the same project and the same cases.
+const DIR = join(__dirname, '../../../kotlin/ttr-semantics/src/test/resources/automation/operations');
+const text = (name: string): string => readFileSync(join(DIR, name), 'utf-8');
+
+interface Case {
+  name: string;
+  file: string;
+  replace: string;
+  by: string;
+  expect: [string, string][];
+}
+
+const base: Record<string, string> = Object.fromEntries(['model', 'query', 'world'].map((n) => [n, text(`${n}.ttrm`)]));
+
+function findings(files: Record<string, string>): { code: string; message: string }[] {
+  const docs = Object.entries(files).map(([name, source]) => {
+    const r = parseString(source, `${name}.ttrm`);
+    expect(r.errors).toEqual([]);
+    return r.ast!;
+  });
+  return validateAutomationProject(docs).filter((d) => d.severity !== 'info');
+}
+
+describe('operations, LLM calls, lists, clients, deployments and grants', () => {
+  it('has no finding on the project as written', () => {
+    expect(findings(base)).toEqual([]);
+  });
+  it('has no finding on the release of a blocked order', () => {
+    const hero = join(__dirname, '../../../kotlin/ttrp-graph/src/test/resources/fixtures/recipes/hero/hartland');
+    const files = ['automation/operations', 'queries/order_block', 'worlds/hero'];
+    expect(findings(Object.fromEntries(files.map((n) => [n, readFileSync(join(hero, `${n}.ttrm`), 'utf-8')])))).toEqual([]);
+  });
+  for (const c of JSON.parse(text('cases.json')) as Case[]) {
+    it(c.name, () => {
+      const parts = base[c.file]!.split(c.replace);
+      expect(parts).toHaveLength(2);
+      const got = findings({ ...base, [c.file]: parts.join(c.by) });
+      expect(got.map((d) => [d.code, d.message])).toEqual(c.expect);
+    });
+  }
+});

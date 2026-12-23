@@ -71,14 +71,14 @@ class AutomationModelSpec :
             return reconcile(root)
         }
 
-        "design 17 §1–§2 load into the automation tier; D-142's removed constructs are load errors" {
+        "design 17 §1–§2 load into the automation tier; the removed constructs are load errors" {
             val r = hartland()
             r.errors
                 .map { it.message.substringBefore(':') }
                 .groupingBy { it }
                 .eachCount() shouldBe
                 mapOf(
-                    "ttr/automation-removed" to 33,
+                    "ttr/automation-removed" to 55,
                     // `returns_n8n { process: … }` has no program: it does not load
                     "ttr/automation-deployment-dropped" to 1,
                 )
@@ -166,6 +166,8 @@ class AutomationModelSpec :
                     "deployment.process" to 1,
                     "deployment.target" to 8,
                     "deployment.trigger" to 4,
+                    "deployment.program" to 11,
+                    "grant.program" to 3,
                 )
             world.removed.single { it.keyword == "process" }.name shouldBe "return_line_flow"
             world.removed.single { it.keyword == "deployment" && it.key == "process" }.name shouldBe "returns_n8n"
@@ -252,7 +254,6 @@ class AutomationModelSpec :
                 """
                 package acme.automation
                 model automation
-                def program p { recipe: r, port: none, mode: batch }
                 def role ops { resolve: keycloak_group "ops" }
                 """
 
@@ -333,11 +334,11 @@ class AutomationModelSpec :
                         package acme.automation
                         model automation
                         def schema s { columns: [def column a { type: text }] }
-                        def service q { request: nope, response: s }
+                        def operation q { kind: golem, request: nope, response: s }
                         """,
                 )
             // ModelReconciler's validator site: the reference `nope`.
-            validated.errors.single().column shouldBe "def service q { request: nope".indexOf("nope") + 1
+            validated.errors.single().column shouldBe "def operation q { kind: golem, request: nope".indexOf("nope") + 1
         }
 
         "M4: automation validation errors are load errors" {
@@ -349,7 +350,7 @@ class AutomationModelSpec :
                         package acme.automation
                         model automation
                         def schema s { columns: [def column a { type: text }] }
-                        def service q { request: nope, response: s }
+                        def operation q { kind: golem, request: nope, response: s }
                         """,
                 )
             r.errors.map { it.message.substringBefore(':') } shouldContainExactly
@@ -399,7 +400,7 @@ class AutomationModelSpec :
                         package hartland.automation
                         model automation
                         def schema line_received { columns: [def column line_id { type: text }] }
-                        def program on_line { recipe: r, port: key, mode: on_event }
+                        def parameter on_line { type: int, value: 1 }
                         """,
                     "hartland/x/e.ttrm" to
                         """

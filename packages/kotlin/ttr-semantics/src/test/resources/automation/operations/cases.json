@@ -1,0 +1,1284 @@
+[
+  {
+    "name": "an operation needs its kind",
+    "file": "model",
+    "replace": "kind: golem, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'ask_catalog': `kind:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a kind outside the list",
+    "file": "model",
+    "replace": "kind: golem",
+    "by": "kind: soap",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'ask_catalog': kind 'soap' is not one of procedure, query, golem, llm, http"
+      ]
+    ]
+  },
+  {
+    "name": "an operation needs its request",
+    "file": "model",
+    "replace": "kind: golem, request: block_in",
+    "by": "kind: golem",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'ask_catalog': `request:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an operation needs its response",
+    "file": "model",
+    "replace": "kind: golem, request: block_in, response: block_out",
+    "by": "kind: golem, request: block_in",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'ask_catalog': `response:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a request is a schema",
+    "file": "model",
+    "replace": "kind: golem, request: block_in",
+    "by": "kind: golem, request: nobody",
+    "expect": [
+      [
+        "ttr/automation-event-not-schema",
+        "operation 'ask_catalog': request 'nobody' is no `def schema`"
+      ]
+    ]
+  },
+  {
+    "name": "a response is a schema",
+    "file": "model",
+    "replace": "kind: llm, request: block_in, response: block_out",
+    "by": "kind: llm, request: block_in, response: nobody",
+    "expect": [
+      [
+        "ttr/automation-event-not-schema",
+        "operation 'type_remark': response 'nobody' is no `def schema`"
+      ]
+    ]
+  },
+  {
+    "name": "a procedure says whether it writes",
+    "file": "model",
+    "replace": "procedure: \"erp.release_block\", write: true",
+    "by": "procedure: \"erp.release_block\"",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'release_block': `write:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "write is a boolean",
+    "file": "model",
+    "replace": "procedure: \"erp.release_block\", write: true",
+    "by": "procedure: \"erp.release_block\", write: maybe",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `write:` must be `true` or `false`, not maybe"
+      ]
+    ]
+  },
+  {
+    "name": "a query never writes",
+    "file": "model",
+    "replace": "kind: query, write: false",
+    "by": "kind: query, write: true",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'read_block': a `query` operation is a read, `write:` cannot be true"
+      ],
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': status 'read_block' is no synchronous read"
+      ]
+    ]
+  },
+  {
+    "name": "a procedure needs its connection",
+    "file": "model",
+    "replace": "kind: procedure, connection: acme_erp, procedure: \"erp.release_block\"",
+    "by": "kind: procedure, procedure: \"erp.release_block\"",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'release_block': `connection:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a procedure needs its procedure",
+    "file": "model",
+    "replace": "procedure: \"erp.release_block\", ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'release_block': `procedure:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a procedure is schema-qualified",
+    "file": "model",
+    "replace": "\"erp.release_block\"",
+    "by": "\"release_block\"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `procedure:` must be a name of two parts, `<schema>.<name>`, not \"release_block\""
+      ]
+    ]
+  },
+  {
+    "name": "a procedure has no third part",
+    "file": "model",
+    "replace": "\"erp.release_block\"",
+    "by": "\"db.erp.release_block\"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `procedure:` must be a name of two parts, `<schema>.<name>`, not \"db.erp.release_block\""
+      ]
+    ]
+  },
+  {
+    "name": "a write needs its returns",
+    "file": "model",
+    "replace": "returns: { 0: done, 1: refused \"already released\" }, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'release_block': `returns:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "returns needs its code",
+    "file": "model",
+    "replace": "code: result_code, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'release_block': `code:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a return is done or refused",
+    "file": "model",
+    "replace": "1: refused \"already released\"",
+    "by": "1: maybe",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `returns.1:` must be `done` or `refused \"<reason>\"`, not maybe"
+      ]
+    ]
+  },
+  {
+    "name": "a refusal says why",
+    "file": "model",
+    "replace": "1: refused \"already released\"",
+    "by": "1: refused \"\"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `returns.1:` must be `done` or `refused \"<reason>\"`, not refused \"\""
+      ]
+    ]
+  },
+  {
+    "name": "a code is mapped once",
+    "file": "model",
+    "replace": "1: refused \"already released\"",
+    "by": "0: refused \"already released\"",
+    "expect": [
+      [
+        "ttr/automation-duplicate-property",
+        "operation 'release_block': `returns.0:` is written twice"
+      ]
+    ]
+  },
+  {
+    "name": "on_error is one of two",
+    "file": "model",
+    "replace": "on_error: refused",
+    "by": "on_error: retry",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': on_error 'retry' is not one of not_confirmed, refused"
+      ]
+    ]
+  },
+  {
+    "name": "a timeout is a duration",
+    "file": "model",
+    "replace": "timeout: 30 seconds, retry: 3",
+    "by": "timeout: 30, retry: 3",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `timeout:` must be a duration (`2 working_days`), not 30"
+      ]
+    ]
+  },
+  {
+    "name": "a timeout is more than nothing",
+    "file": "model",
+    "replace": "timeout: 30 seconds, retry: 3",
+    "by": "timeout: 0 seconds, retry: 3",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `timeout:` must be more than nothing"
+      ]
+    ]
+  },
+  {
+    "name": "retry is none or a number",
+    "file": "model",
+    "replace": "retry: none",
+    "by": "retry: 0",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'read_block': `retry:` must be `none` or a number of sends, not 0"
+      ]
+    ]
+  },
+  {
+    "name": "idempotency names a parameter",
+    "file": "model",
+    "replace": "idempotency: action_id",
+    "by": "idempotency: 5",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'release_block': `idempotency:` must be `none` or the parameter that takes the key, not 5"
+      ]
+    ]
+  },
+  {
+    "name": "a query takes no procedure",
+    "file": "model",
+    "replace": "query: block_type",
+    "by": "query: block_type, procedure: \"a.b\"",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'read_block': a `query` operation takes no `procedure:`"
+      ]
+    ]
+  },
+  {
+    "name": "a golem takes no mode",
+    "file": "model",
+    "replace": "kind: golem",
+    "by": "kind: golem, mode: sync",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'ask_catalog': a `golem` operation takes no `mode:`"
+      ]
+    ]
+  },
+  {
+    "name": "a procedure takes no url",
+    "file": "model",
+    "replace": "on_error: refused",
+    "by": "on_error: refused, url: \"https://x.example\"",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'release_block': a `procedure` operation takes no `url:`"
+      ]
+    ]
+  },
+  {
+    "name": "a typed property does not belong",
+    "file": "model",
+    "replace": "kind: golem",
+    "by": "kind: golem, type: text",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'ask_catalog': an operation takes no `type:`"
+      ]
+    ]
+  },
+  {
+    "name": "an unknown property is a warning",
+    "file": "model",
+    "replace": "kind: golem",
+    "by": "kind: golem, colour: red",
+    "expect": [
+      [
+        "ttr/automation-unknown-property",
+        "operation 'ask_catalog': unknown property `colour:`"
+      ]
+    ]
+  },
+  {
+    "name": "a query names a query",
+    "file": "model",
+    "replace": "query: block_type",
+    "by": "query: nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "operation 'read_block': query names no query 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "a query needs its query",
+    "file": "model",
+    "replace": ", query: block_type",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'read_block': `query:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an llm operation names an llm_call",
+    "file": "model",
+    "replace": "llm_call: remark_type",
+    "by": "llm_call: nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "operation 'type_remark': llm_call names no llm_call 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "an llm operation needs its llm_call",
+    "file": "model",
+    "replace": ", llm_call: remark_type",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'type_remark': `llm_call:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "http needs its method",
+    "file": "model",
+    "replace": "method: post, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `method:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "http knows its method",
+    "file": "model",
+    "replace": "method: post",
+    "by": "method: push",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': method 'push' is not one of get, post, put, patch, delete"
+      ]
+    ]
+  },
+  {
+    "name": "http needs its url",
+    "file": "model",
+    "replace": "url: \"https://bank.acme.example/transfers\", ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `url:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an http return is a status",
+    "file": "model",
+    "replace": "409: refused",
+    "by": "9: refused",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': returns.9 is no HTTP status"
+      ]
+    ]
+  },
+  {
+    "name": "headers are texts",
+    "file": "model",
+    "replace": "accept: \"application/json\"",
+    "by": "accept: 5",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': `headers.accept:` must be a text, not 5"
+      ]
+    ]
+  },
+  {
+    "name": "a body is a schema",
+    "file": "model",
+    "replace": "body: block_in",
+    "by": "body: nobody",
+    "expect": [
+      [
+        "ttr/automation-event-not-schema",
+        "operation 'book_transfer': body 'nobody' is no `def schema`"
+      ]
+    ]
+  },
+  {
+    "name": "async needs accepted",
+    "file": "model",
+    "replace": "accepted: [202], ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `accepted:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an accepted code is no final code",
+    "file": "model",
+    "replace": "accepted: [202]",
+    "by": "accepted: [202, 201]",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': '201' is in `accepted:` and in `returns:`"
+      ]
+    ]
+  },
+  {
+    "name": "async needs its reference",
+    "file": "model",
+    "replace": "reference: job_id, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `reference:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "async needs its completion",
+    "file": "model",
+    "replace": "completion: poll, status: read_block, poll_every: 30 seconds",
+    "by": "retry: 1",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `completion:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "completion is one of two",
+    "file": "model",
+    "replace": "completion: poll, status: read_block, poll_every: 30 seconds",
+    "by": "completion: later",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': completion 'later' is not one of callback, poll"
+      ]
+    ]
+  },
+  {
+    "name": "async needs its completion_timeout",
+    "file": "model",
+    "replace": ", completion_timeout: 2 hours",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `completion_timeout:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "poll needs its status",
+    "file": "model",
+    "replace": "status: read_block, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `status:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "poll needs its poll_every",
+    "file": "model",
+    "replace": ", poll_every: 30 seconds",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'book_transfer': `poll_every:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "status names an operation",
+    "file": "model",
+    "replace": "status: read_block",
+    "by": "status: nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "operation 'book_transfer': status names no operation 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "status is a read",
+    "file": "model",
+    "replace": "status: read_block",
+    "by": "status: release_block",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'book_transfer': status 'release_block' is no synchronous read"
+      ]
+    ]
+  },
+  {
+    "name": "poll takes no token",
+    "file": "model",
+    "replace": "completion: poll",
+    "by": "completion_token: t, completion: poll",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'book_transfer': `completion_token:` belongs to `completion: callback`"
+      ]
+    ]
+  },
+  {
+    "name": "callback needs its token",
+    "file": "model",
+    "replace": ", completion_token: report_to",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "operation 'start_job': `completion_token:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "callback takes no status",
+    "file": "model",
+    "replace": "completion: callback",
+    "by": "completion: callback, status: read_block",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'start_job': `status:` belongs to `completion: poll`"
+      ]
+    ]
+  },
+  {
+    "name": "completion_client names a client",
+    "file": "model",
+    "replace": "completion_client: camunda",
+    "by": "completion_client: nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "operation 'start_job': completion_client names no client 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "mode is one of two",
+    "file": "model",
+    "replace": "returns: { 0: done }, mode: async",
+    "by": "returns: { 0: done }, mode: later",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'start_job': mode 'later' is not one of sync, async"
+      ]
+    ]
+  },
+  {
+    "name": "a synchronous operation takes no accepted",
+    "file": "model",
+    "replace": "on_error: refused",
+    "by": "on_error: refused, accepted: [5]",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'release_block': `accepted:` belongs to `mode: async`"
+      ]
+    ]
+  },
+  {
+    "name": "an llm_call needs its model",
+    "file": "model",
+    "replace": "model: \"typing-small\", prompt: \"Propose.\"",
+    "by": "prompt: \"Propose.\"",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "llm_call 'many_replies': `model:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an llm_call needs its prompt",
+    "file": "model",
+    "replace": ", prompt: \"Propose.\"",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "llm_call 'many_replies': `prompt:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an llm_call needs its returns",
+    "file": "model",
+    "replace": ", returns: rows { reply: template_list.replies }",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "llm_call 'many_replies': `returns:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "returns is one value or rows",
+    "file": "model",
+    "replace": "returns: rows {",
+    "by": "returns: many {",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "llm_call 'many_replies': `returns:` must be `{ <field>: <class> }` or `rows { <field>: <class> }`, not many { … }"
+      ]
+    ]
+  },
+  {
+    "name": "a field has a class",
+    "file": "model",
+    "replace": "reason: free_text",
+    "by": "reason: text",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "llm_call 'remark_type': `returns.reason:` must be `closed_list.<name>`, `template_list.<name>` or `free_text`, not text"
+      ]
+    ]
+  },
+  {
+    "name": "a closed list exists",
+    "file": "model",
+    "replace": "closed_list.remark_types",
+    "by": "closed_list.nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "llm_call 'remark_type': returns.type names no closed_list 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "a template list exists",
+    "file": "model",
+    "replace": "reply: template_list.replies, reason",
+    "by": "reply: template_list.nobody, reason",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "llm_call 'remark_type': returns.reply names no template_list 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "a list is named by its kind",
+    "file": "model",
+    "replace": "closed_list.remark_types",
+    "by": "closed_list.replies",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "llm_call 'remark_type': returns.type names no closed_list 'replies'"
+      ]
+    ]
+  },
+  {
+    "name": "a param has a type",
+    "file": "model",
+    "replace": "params: { remark: text }",
+    "by": "params: { remark: rows }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "llm_call 'remark_type': params.remark 'rows' is not one of text, int, decimal, date, timestamp, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a list needs its items",
+    "file": "model",
+    "replace": "def closed_list remark_types { items: { complaint: { description: \"complains\" }, question: { description: \"asks\" } } }",
+    "by": "def closed_list remark_types { }",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "closed_list 'remark_types': `items:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a list has an item",
+    "file": "model",
+    "replace": "items: { complaint: { description: \"complains\" }, question: { description: \"asks\" } }",
+    "by": "items: { }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "closed_list 'remark_types': `items:` must be `{ <item>: { description: \"…\" } }` with at least one item, not {  }"
+      ]
+    ]
+  },
+  {
+    "name": "unknown is never written",
+    "file": "model",
+    "replace": "question: {",
+    "by": "unknown: {",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "closed_list 'remark_types': `unknown` is always a member and never written"
+      ]
+    ]
+  },
+  {
+    "name": "an item is written once",
+    "file": "model",
+    "replace": "question: {",
+    "by": "complaint: {",
+    "expect": [
+      [
+        "ttr/automation-duplicate-property",
+        "closed_list 'remark_types': `items.complaint:` is written twice"
+      ]
+    ]
+  },
+  {
+    "name": "an item is an identifier",
+    "file": "model",
+    "replace": "question: {",
+    "by": "\"two words\": {",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "closed_list 'remark_types': `items.two words:` must be named by an identifier"
+      ]
+    ]
+  },
+  {
+    "name": "an item has a description",
+    "file": "model",
+    "replace": "question: { description: \"asks\" }",
+    "by": "question: { }",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "closed_list 'remark_types' item 'question': `description:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a closed list takes no params",
+    "file": "model",
+    "replace": "description: \"asks\"",
+    "by": "description: \"asks\", params: { a: text }",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "closed_list 'remark_types' item 'question': an item of a closed list takes no `params:`"
+      ]
+    ]
+  },
+  {
+    "name": "a template param has a type",
+    "file": "model",
+    "replace": "day: date",
+    "by": "day: 5",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "template_list 'replies' item 'new_date': params.day '5' is not one of text, int, decimal, date, timestamp, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a client needs its keycloak_client",
+    "file": "world",
+    "replace": "keycloak_client: \"night-batch\", ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "client 'night_batch': `keycloak_client:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a client needs its delivery",
+    "file": "world",
+    "replace": ", delivery: poll",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "client 'night_batch': `delivery:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "delivery is one of two",
+    "file": "world",
+    "replace": "delivery: poll",
+    "by": "delivery: push",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "client 'night_batch': delivery 'push' is not one of poll, callback"
+      ]
+    ]
+  },
+  {
+    "name": "poll takes no callback",
+    "file": "world",
+    "replace": "delivery: poll",
+    "by": "delivery: poll, callback_format: webhook",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "client 'night_batch': `callback_format:` belongs to `delivery: callback`"
+      ]
+    ]
+  },
+  {
+    "name": "callback needs its format",
+    "file": "world",
+    "replace": "callback_format: camunda7_message,\n        callback_addresses: [\"https://camunda.acme.example/engine-rest\"], callback_credential: TTR_CONN_CAMUNDA,\n        callback_message: \"ttr_result\", correlate_by: business_key",
+    "by": "callback_addresses: [\"https://camunda.acme.example/engine-rest\"]",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "client 'camunda': `callback_format:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a format outside the list",
+    "file": "world",
+    "replace": "callback_format: camunda7_message,\n        callback_addresses: [\"https://camunda.acme.example/engine-rest\"], callback_credential: TTR_CONN_CAMUNDA,\n        callback_message: \"ttr_result\", correlate_by: business_key",
+    "by": "callback_format: fax, callback_addresses: [\"https://camunda.acme.example/engine-rest\"]",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "client 'camunda': callback_format 'fax' is not one of webhook, camunda7_message"
+      ]
+    ]
+  },
+  {
+    "name": "callback needs its addresses",
+    "file": "world",
+    "replace": "callback_addresses: [\"https://camunda.acme.example/engine-rest\"], ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "client 'camunda': `callback_addresses:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "an address is a URL",
+    "file": "world",
+    "replace": "\"https://camunda.acme.example/engine-rest\"",
+    "by": "\"camunda.acme.example\"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "client 'camunda': `callback_addresses:` must be a list of http(s) addresses without a user, a query or a fragment, not \"camunda.acme.example\""
+      ]
+    ]
+  },
+  {
+    "name": "an address carries no password",
+    "file": "world",
+    "replace": "\"https://camunda.acme.example/engine-rest\"",
+    "by": "\"https://me:pw@camunda.acme.example\"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "client 'camunda': `callback_addresses:` must be a list of http(s) addresses without a user, a query or a fragment, not \"https://me:pw@camunda.acme.example\""
+      ]
+    ]
+  },
+  {
+    "name": "a webhook takes no message",
+    "file": "world",
+    "replace": "callback_format: camunda7_message",
+    "by": "callback_format: webhook",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "client 'camunda': `callback_message:` belongs to `callback_format: camunda7_message`"
+      ],
+      [
+        "ttr/automation-misplaced-property",
+        "client 'camunda': `correlate_by:` belongs to `callback_format: camunda7_message`"
+      ]
+    ]
+  },
+  {
+    "name": "a message needs its correlation",
+    "file": "world",
+    "replace": ", correlate_by: business_key",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "client 'camunda': `correlate_by:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a correlation needs its message",
+    "file": "world",
+    "replace": "callback_message: \"ttr_result\", ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "client 'camunda': `callback_message:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "correlate_by is one of two",
+    "file": "world",
+    "replace": "correlate_by: business_key",
+    "by": "correlate_by: colour",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "client 'camunda': correlate_by 'colour' is not one of process_instance, business_key"
+      ]
+    ]
+  },
+  {
+    "name": "may_impersonate is a boolean",
+    "file": "world",
+    "replace": "may_impersonate: true",
+    "by": "may_impersonate: often",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "client 'camunda': `may_impersonate:` must be `true` or `false`, not often"
+      ]
+    ]
+  },
+  {
+    "name": "user_roles are roles",
+    "file": "world",
+    "replace": "user_roles: [role.ops]",
+    "by": "user_roles: [role.nobody]",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "client 'camunda': user_roles names no role 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "one name in the realm, one client",
+    "file": "world",
+    "replace": "\"night-batch\"",
+    "by": "\"camunda\"",
+    "expect": [
+      [
+        "ttr/automation-duplicate-member",
+        "world 'demo': keycloak client 'camunda' is named by two clients"
+      ]
+    ]
+  },
+  {
+    "name": "a client shares the name space of the world",
+    "file": "world",
+    "replace": "def client night_batch",
+    "by": "def client engine",
+    "expect": [
+      [
+        "ttr/automation-duplicate-member",
+        "world 'demo': 'engine' names two members"
+      ]
+    ]
+  },
+  {
+    "name": "a deployment needs its workflow",
+    "file": "world",
+    "replace": "workflow: my_orders, ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "deployment 'my_orders': `workflow:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a workflow is a name",
+    "file": "world",
+    "replace": "workflow: my_orders",
+    "by": "workflow: 5",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'my_orders': `workflow:` must be a workflow name, not 5"
+      ]
+    ]
+  },
+  {
+    "name": "a deployment needs its run_as",
+    "file": "world",
+    "replace": ", run_as: on_behalf_of",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "deployment 'my_orders': `run_as:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "run_as outside the list",
+    "file": "world",
+    "replace": "run_as: on_behalf_of",
+    "by": "run_as: nobody",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'my_orders': `run_as:` must be `identity.<n>`, `on_behalf_of`, `caller` or `author`, not nobody"
+      ]
+    ]
+  },
+  {
+    "name": "user belongs to an identity",
+    "file": "world",
+    "replace": "run_as: on_behalf_of",
+    "by": "run_as: on_behalf_of, user: gates_writes",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "deployment 'my_orders': `user:` belongs to `run_as: identity.<n>`"
+      ]
+    ]
+  },
+  {
+    "name": "user has one value",
+    "file": "world",
+    "replace": "user: gates_writes",
+    "by": "user: anyone",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': user 'anyone' is not one of gates_writes"
+      ]
+    ]
+  },
+  {
+    "name": "a deadline is a duration",
+    "file": "world",
+    "replace": "deadline: 10 minutes",
+    "by": "deadline: soon",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': `deadline:` must be a duration (`2 working_days`), not soon"
+      ]
+    ]
+  },
+  {
+    "name": "a target names an executor",
+    "file": "world",
+    "replace": "target: engine",
+    "by": "target: nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "deployment 'release_order': target names no executor 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "a target need not be written",
+    "file": "world",
+    "replace": "target: engine, ",
+    "by": "",
+    "expect": []
+  },
+  {
+    "name": "review names a parameter",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: nobody",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "deployment 'release_order': review.released names no parameter 'nobody'"
+      ]
+    ]
+  },
+  {
+    "name": "a sample is a decimal",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_label",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': `review.released:` names parameter 'sample_label', which is no decimal between 0 and 1"
+      ]
+    ]
+  },
+  {
+    "name": "a sample is a rate",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_wide",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': `review.released:` names parameter 'sample_wide', which is no decimal between 0 and 1"
+      ]
+    ]
+  },
+  {
+    "name": "a grant names its object",
+    "file": "world",
+    "replace": ", recipe: *",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "grant: `workflow:` or `recipe:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a grant names one object",
+    "file": "world",
+    "replace": "recipe: *",
+    "by": "recipe: *, workflow: *",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "grant: a grant names one of `workflow:`, `recipe:`, not both"
+      ]
+    ]
+  },
+  {
+    "name": "a grant object is a name",
+    "file": "world",
+    "replace": "recipe: *",
+    "by": "recipe: 5",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "grant: `recipe:` must be a recipe name, `*` or \"*\", not 5"
+      ]
+    ]
+  },
+  {
+    "name": "there is no client form of who",
+    "file": "world",
+    "replace": "who: *",
+    "by": "who: client.camunda",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "grant: `who:` must be `role.<r>`, `identity.<i>`, `user.<u>`, `user \"<u>\"`, `*` or \"*\", not client.camunda"
+      ]
+    ]
+  },
+  {
+    "name": "two grants on different objects are two",
+    "file": "world",
+    "replace": "recipe: *, as: author }",
+    "by": "recipe: *, as: author }\n    def grant { who: *, workflow: *, as: author }",
+    "expect": []
+  },
+  {
+    "name": "a header is written once",
+    "file": "model",
+    "replace": "headers: { accept: \"application/json\" }",
+    "by": "headers: { accept: \"application/json\", accept: \"text/plain\" }",
+    "expect": [
+      [
+        "ttr/automation-duplicate-property",
+        "operation 'book_transfer': `headers.accept:` is written twice"
+      ]
+    ]
+  },
+  {
+    "name": "a reviewed route is written once",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_released, released: sample_released",
+    "expect": [
+      [
+        "ttr/automation-duplicate-property",
+        "deployment 'release_order': `review.released:` is written twice"
+      ]
+    ]
+  }
+]

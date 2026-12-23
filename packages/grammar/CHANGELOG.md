@@ -12,6 +12,21 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## 0.23 — operations, LLM calls and clients; programs and services removed
+
+New kinds in `model automation`: `def operation` (kinds `procedure`, `query`, `golem`, `llm`, `http`), `def llm_call`,
+`def closed_list` and `def template_list`. New in `def world`: `def client`. A deployment gains `workflow`,
+`run_as: on_behalf_of`, `user`, `deadline` and `review`, and need not name a `target`; a grant's object is `workflow:` or
+`recipe:`. The new kind names stay usable as identifiers.
+
+Removed: `def service` and a recipe's `call` island, `def program`, a deployment's `program`, `startable_by` and `debug`,
+and a grant's `program:`. They still parse, and the semantics refuse each once: `ttr/automation-removed` from the
+automation validator (Kotlin and TS) and `TTRP-CUT-017…023` from the recipe checker, naming the replacement. A 0.22 model
+that uses them needs an edit before a 0.23 reader loads it. The 0.22 recognisers stay for now.
+
+Canonical YAML moves to `ttr: "0.23"`. A 0.22 document migrates by its marker alone
+(`migrate-yaml --from 0.22 --to 0.23`).
+
 ## 0.22.x — CG-2 engine attributes (D-144/D-145/D-158/D-161)
 
 No grammar productions or AST shapes change: `by`, `due`, `startable_by` and `egress_url` already parse through

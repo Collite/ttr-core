@@ -50,6 +50,10 @@ object ExportKinds {
             "approval" to setOf("approval"),
             "program" to setOf("program"),
             "recipe" to setOf("recipe"),
+            "operation" to setOf("operation"),
+            "llm_call" to setOf("llm_call"),
+            "closed_list" to setOf("closed_list"),
+            "template_list" to setOf("template_list"),
             "concept" to setOf("kind", "subkind", "role", "phase", "quality", "event", "relation_type"),
             "conceptBinding" to
                 setOf(
@@ -87,6 +91,11 @@ object ExportKinds {
             "approval",
             "program",
             "recipe",
+            "operation",
+            "llm_call",
+            "closed_list",
+            "template_list",
+            "client",
         )
     val bindings =
         setOf(

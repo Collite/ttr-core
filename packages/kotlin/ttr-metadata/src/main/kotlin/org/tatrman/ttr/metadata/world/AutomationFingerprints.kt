@@ -2,10 +2,17 @@
 package org.tatrman.ttr.metadata.world
 
 import kotlinx.serialization.json.JsonPrimitive
+import org.tatrman.ttr.metadata.model.AutomationLlmCall
+import org.tatrman.ttr.metadata.model.AutomationObject
+import org.tatrman.ttr.metadata.model.AutomationOperation
 import org.tatrman.ttr.metadata.model.AutomationProgram
+import org.tatrman.ttr.metadata.model.AutomationSchema
+import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttr.metadata.model.RunAsRef
 import org.tatrman.ttr.metadata.model.WorldDeployment
+import org.tatrman.ttr.parser.model.AutoEntry
 import org.tatrman.ttr.parser.model.AutoValue
+import org.tatrman.ttr.parser.serialization.AutoKeys
 import java.security.MessageDigest
 
 /**
@@ -48,6 +55,53 @@ object AutomationFingerprints {
             ).joinToString("\n"),
         )
 
+    /**
+     * An operation's: its kind and every property of its contract; `description:` and `label:` are not covered. The
+     * order of the properties does not count, the order inside one (the codes of `returns:`) does.
+     */
+    fun operation(o: AutomationOperation): String = sha256(properties(o))
+
+    /**
+     * An LLM call's: every property it is written with, and every item of every list its `returns:` names — a changed
+     * description of one item is a changed call. [automation] is the tier that holds the lists; a list that is not in
+     * it is an error, for a fingerprint that leaves it out would not move when it appears.
+     */
+    fun llmCall(
+        c: AutomationLlmCall,
+        automation: AutomationSchema,
+    ): String {
+        val named =
+            c.returns
+                ?.fields
+                ?.values
+                .orEmpty()
+                .mapNotNull {
+                    when (it) {
+                        is LlmFieldClass.ClosedList -> "closed_list" to it.name
+                        is LlmFieldClass.TemplateList -> "template_list" to it.name
+                        LlmFieldClass.FreeText -> null
+                    }
+                }.distinct()
+                .sortedWith(compareBy({ it.first }, { it.second }))
+        val lists =
+            named.map { (kind, name) ->
+                val candidates = automation.objects.values.filter { it.kind == kind && it.qname.name == name }
+                val list =
+                    candidates.firstOrNull { it.qname.`package` == c.qname.`package` } ?: candidates.firstOrNull()
+                requireNotNull(list) { "llm_call '${c.qname.name}' names no $kind '$name'" }
+            }
+        return sha256((listOf<AutomationObject>(c) + lists).joinToString("\n") { properties(it) })
+    }
+
+    private fun properties(o: AutomationObject): String =
+        "${o.kind} ${o.qname.name} {" +
+            entries(
+                o.properties
+                    .toMap()
+                    .toList()
+                    .sortedBy { it.first },
+            ) + "}"
+
     fun runAsWire(r: RunAsRef): String =
         when (r) {
             RunAsRef.Caller -> "caller"
@@ -68,11 +122,14 @@ object AutomationFingerprints {
             is AutoValue.Id -> v.parts.joinToString(".")
             is AutoValue.Duration -> "${number(v.amount)} ${v.unit}"
             is AutoValue.Tagged -> "${v.tag} ${JsonPrimitive(v.value)}"
-            is AutoValue.Call -> "${v.name} {" + v.entries.joinToString(", ") { "${it.key}: ${render(it.value)}" } + "}"
+            is AutoValue.Call -> "${v.name} " + fields(v.entries)
             is AutoValue.Star -> "*"
-            is AutoValue.Obj -> "{" + v.entries.joinToString(", ") { "${it.key}: ${render(it.value)}" } + "}"
+            is AutoValue.Obj -> fields(v.entries)
             is AutoValue.ListV -> "[" + v.items.joinToString(", ") { render(it) } + "]"
         }
+
+    private fun fields(e: List<AutoEntry>): String =
+        "{" + e.joinToString(", ") { "${AutoKeys.render(it.key)}: ${render(it.value)}" } + "}"
 
     private fun number(d: Double): String =
         if (d % 1.0 == 0.0 &&

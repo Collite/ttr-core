@@ -30,6 +30,10 @@ data class WorldSchema(
                 yieldAll(w.identities)
                 yieldAll(w.grants)
                 yieldAll(w.deployments)
+                // Grammar 0.23 — the members of the workflow generation.
+                yieldAll(w.clients)
+                yieldAll(w.workflowGrants)
+                yieldAll(w.workflowDeployments)
             }
         }
 }
@@ -58,12 +62,23 @@ data class World(
      * process`, and each removed entry of a `def deployment`, loaded or not (see [RemovedWorldMember]).
      */
     val removed: List<RemovedWorldMember> = emptyList(),
+    /** Grammar 0.23 — `def client`: the applications that ask for runs. */
+    val clients: List<WorldClient> = emptyList(),
+    /** Grammar 0.23 — the grants on a workflow or a recipe; [grants] holds only those on a program (refused, CUT-023). */
+    val workflowGrants: List<WorkflowGrant> = emptyList(),
+    /** Grammar 0.23 — the deployments of a workflow; [deployments] holds only those of a program (refused, CUT-020). */
+    val workflowDeployments: List<WorkflowDeployment> = emptyList(),
 ) : ModelObject {
     override val kind: String = "world"
 
     fun identity(name: String): WorldIdentity? = identities.firstOrNull { it.qname.name == name }
 
     fun deployment(name: String): WorldDeployment? = deployments.firstOrNull { it.qname.name == name }
+
+    fun client(name: String): WorldClient? = clients.firstOrNull { it.qname.name == name }
+
+    fun workflowDeployment(name: String): WorkflowDeployment? =
+        workflowDeployments.firstOrNull { it.qname.name == name }
 }
 
 data class WorldEngine(

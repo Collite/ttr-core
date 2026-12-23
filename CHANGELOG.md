@@ -6,6 +6,23 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — grammar 0.23: programs and services are refused (breaking)
+
+- **A model with `def program` or `def service`, a deployment with `program`, `startable_by` or `debug`, a grant with
+  `program:`, or a recipe with a `call` island no longer checks.** Each is refused once with `TTRP-CUT-017…023`, which
+  names what to write instead. They still parse and load (`AutomationProgram`, `AutomationService`), and no public class
+  was removed.
+- **`ttrp emit` has nothing to export with this grammar:** it exports the deployment of a program, and does not export a
+  workflow yet. Stay on the 0.22 toolchain for exports.
+- Canonical YAML documents need `ttr: "0.23"` (`migrate-yaml --from 0.22 --to 0.23`).
+
+### Added — operations, LLM calls and clients
+
+- `def operation`, `def llm_call`, `def closed_list` and `def template_list` in `model automation`, `def client` in a world,
+  and deployments and grants of workflows. `ttr-metadata` loads them as `AutomationOperation`, `AutomationLlmCall`,
+  `AutomationClosedList`, `AutomationTemplateList`, `WorldClient`, `WorkflowDeployment` and `WorkflowGrant`, and
+  `AutomationFingerprints` covers operations and LLM calls. See `docs/manual/en/19-automation.md`.
+
 ### Added — stored procedure calls in the plan (ttr-plan-proto, ttr-translator)
 
 - `PlanNode.procedure_call` (field 19) with the messages `ProcedureCall`, `ProcedureArg` and `ProcedureOut`: one call of

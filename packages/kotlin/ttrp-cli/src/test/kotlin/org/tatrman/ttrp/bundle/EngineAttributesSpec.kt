@@ -9,6 +9,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.tatrman.ttrp.bundle.ProgramFixtures.needsWorkflowExport
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.capability.ExecutorManifestGate
 import org.tatrman.ttrp.graph.capability.RecipeExecutorManifest
@@ -41,6 +42,21 @@ class EngineAttributesSpec :
             }
             return dir
         }
+
+        /** The project with its programs: every check of it refuses them, and still reads their deployments. */
+        fun programProject(): Path =
+            project().also { ProgramFixtures.addTo(it.resolve("models/hartland"), ProgramFixtures.engine) }
+
+        /** What the checker says beside the refusal of programs and of what only a program's deployment has. */
+        fun beside(checked: TtrpPipeline.PlanResult) =
+            checked.diagnostics.map { it.id.id }.filterNot {
+                it in
+                    setOf(
+                        "TTRP-CUT-019",
+                        "TTRP-CUT-020",
+                        "TTRP-CUT-021",
+                    )
+            }
 
         fun edit(
             dir: Path,
@@ -83,7 +99,7 @@ class EngineAttributesSpec :
                 .single { it.qname.name == "demo" }
 
         "startable_by checks every role in a list" {
-            val dir = project()
+            val dir = programProject()
             edit(dir, world, "startable_by: role.sales_manager", "startable_by: [role.sales_manager, role.nobody]")
             val result = plan(dir)
             result.ok shouldBe false
@@ -91,7 +107,7 @@ class EngineAttributesSpec :
         }
         "malformed startable_by stays fail-closed and the checker refuses it" {
             for (value in listOf("42", "[role.sales_manager, 42]", "sales_manager")) {
-                val dir = project()
+                val dir = programProject()
                 edit(dir, world, "startable_by: role.sales_manager", "startable_by: $value")
                 val checked = plan(dir)
                 checked.ok shouldBe false
@@ -101,15 +117,15 @@ class EngineAttributesSpec :
         }
         "absent and explicit empty startable_by remain distinct in metadata" {
             for ((entry, expected) in listOf("" to null, "startable_by: []" to emptyList<String>())) {
-                val dir = project()
+                val dir = programProject()
                 edit(dir, world, "startable_by: role.sales_manager", entry)
                 val checked = plan(dir)
-                checked.ok shouldBe true
+                beside(checked).shouldBeEmpty()
                 worldModel(checked).deployment("release_event")!!.startableBy shouldBe expected
             }
         }
-        "an empty startable_by list is preserved and egress_url must be a string" {
-            val dir = project()
+        "an empty startable_by list is preserved in the manifest".config(enabledOrReasonIf = needsWorkflowExport) {
+            val dir = programProject()
             edit(dir, world, "startable_by: role.sales_manager", "startable_by: []")
             val manifest = Json.parseToJsonElement(build(dir).manifest.toJson()).jsonObject
             manifest
@@ -121,6 +137,9 @@ class EngineAttributesSpec :
                 .jsonObject
                 .getValue("startableBy")
                 .jsonArray.size shouldBe 0
+        }
+        "egress_url must be a string" {
+            val dir = project()
             edit(dir, world, "egress_url: \"http://process-engine-egress/automation\"", "egress_url: 42")
             val checked = plan(dir)
             checked.ok shouldBe false
@@ -211,8 +230,10 @@ class EngineAttributesSpec :
                 RunManifest.fromJson(bundled.manifest.toJson()) shouldBe bundled.manifest
             }
         }
-        "only this recipe's deployments and their targeted executors enter its bundle" {
-            val dir = project()
+        "only this recipe's deployments and their targeted executors enter its bundle".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
+            val dir = programProject()
             edit(
                 dir,
                 world,
@@ -246,8 +267,8 @@ class EngineAttributesSpec :
             Files.readString(decide.dir.resolve("catalog/decide_return.ttrm")) shouldContain
                 "decide_event: { startable_by: [role.customer_care] }"
         }
-        "triple-quoted egress_url checks and reaches manifest and SPI" {
-            val dir = project()
+        "triple-quoted egress_url checks and reaches manifest and SPI".config(enabledOrReasonIf = needsWorkflowExport) {
+            val dir = programProject()
             val url = "http://process-engine-egress/automation"
             val triple = "\"\"\""
             edit(dir, world, "egress_url: \"$url\"", "egress_url: $triple$url$triple")
@@ -277,8 +298,10 @@ class EngineAttributesSpec :
                 )
             graph.deployment.egressUrl shouldBe url
         }
-        "by due startable_by and egress_url survive catalog and manifest round-trips" {
-            val dir = project()
+        "by due startable_by and egress_url survive catalog and manifest round-trips".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
+            val dir = programProject()
             edit(dir, world, "startable_by: role.sales_manager", "startable_by: [role.sales_manager, role.ops]")
             val bundled = build(dir)
             val recipe =

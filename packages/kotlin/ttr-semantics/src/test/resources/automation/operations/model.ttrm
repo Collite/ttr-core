@@ -1,0 +1,40 @@
+// Every property of an operation, an LLM call and its lists, valid as a whole; `cases.json` breaks it one edit at a time.
+package acme.automation
+model automation
+
+def role ops { members: ["maya"] }
+def parameter sample_released { type: decimal, value: 0.1 }
+def parameter sample_label { type: text, value: "x" }
+def parameter sample_wide { type: decimal, value: 1.5 }
+def schema block_in { columns: [def column block_id { type: int }] }
+def schema block_out { columns: [def column result_code { type: int }] }
+
+def operation release_block {
+    kind: procedure, connection: acme_erp, procedure: "erp.release_block", write: true,
+    request: block_in, response: block_out, idempotency: action_id, code: result_code, on_error: refused,
+    returns: { 0: done, 1: refused "already released" }, timeout: 30 seconds, retry: 3
+}
+def operation read_block { kind: query, write: false, request: block_in, response: block_out, query: block_type, retry: none }
+def operation ask_catalog { kind: golem, request: block_in, response: block_out }
+def operation type_remark { kind: llm, request: block_in, response: block_out, llm_call: remark_type }
+def operation book_transfer {
+    kind: http, method: post, url: "https://bank.acme.example/transfers", headers: { accept: "application/json" },
+    body: block_in, credential: TTR_CONN_BANK, write: true, request: block_in, response: block_out,
+    idempotency: "Idempotency-Key", returns: { 201: done, 409: refused "already booked" },
+    mode: async, accepted: [202], reference: job_id, completion_timeout: 2 hours,
+    completion: poll, status: read_block, poll_every: 30 seconds
+}
+def operation start_job {
+    kind: procedure, connection: acme_erp, procedure: "erp.start_job", write: true, request: block_in, response: block_out,
+    code: return, returns: { 0: done }, mode: async, accepted: [7], reference: job_no, completion_timeout: 1 hours,
+    completion: callback, completion_token: report_to, completion_client: camunda
+}
+
+def llm_call remark_type {
+    model: "typing-small", prompt: "Type the remark {remark}.", params: { remark: text },
+    returns: { type: closed_list.remark_types, reply: template_list.replies, reason: free_text }, timeout: 20 seconds, retry: 2
+}
+def llm_call many_replies { model: "typing-small", prompt: "Propose.", returns: rows { reply: template_list.replies } }
+
+def closed_list remark_types { items: { complaint: { description: "complains" }, question: { description: "asks" } } }
+def template_list replies { items: { new_date: { description: "offers a date", params: { day: date } }, sorry: { description: "apologises" } } }

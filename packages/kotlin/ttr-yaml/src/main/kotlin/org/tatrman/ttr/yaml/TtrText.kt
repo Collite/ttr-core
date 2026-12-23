@@ -3,6 +3,7 @@ package org.tatrman.ttr.yaml
 
 import kotlinx.serialization.json.*
 import org.tatrman.ttr.parser.TtrStrings
+import org.tatrman.ttr.parser.serialization.AutoKeys
 import org.tatrman.ttr.parser.walker.Dedent
 import org.antlr.v4.runtime.*
 import org.tatrman.ttr.parser.generated.TTRLexer
@@ -239,13 +240,13 @@ internal class TtrText(
         value: JsonElement,
     ): String {
         if (name in CanonicalGrammar.bodies) return body(name, value)
-        if (name in setOf("id", "qualifiedName", "key", "cnKey", "autoKey")) {
+        if (name in setOf("id", "qualifiedName", "key", "cnKey", "autoKey", "typeRef")) {
             require(value is JsonPrimitive && value.isString)
             require(
                 Regex(
                     CanonicalGrammar.metadata.getValue("identifiers").jsonObject.string(
                         if (name in
-                            setOf("cnKey", "autoKey")
+                            setOf("cnKey", "autoKey", "typeRef")
                         ) {
                             name
                         } else {
@@ -304,7 +305,7 @@ internal class TtrText(
                     .jsonArray
                     .flatMap {
                         it.jsonObject.entries
-                    }.joinToString(", ", "{ ", " }") { "${it.key}: ${generic(it.value, "autoValue")}" }
+                    }.joinToString(", ", "{ ", " }") { "${AutoKeys.render(it.key)}: ${generic(it.value, "autoValue")}" }
             "functionCall" ->
                 value.jsonObject.let {
                     "${it.string(
@@ -517,7 +518,8 @@ internal class TtrText(
             is JsonArray -> array(value) { generic(it, mode) }
             is JsonObject ->
                 when {
-                    value.keys == setOf("ref") -> render("id", value.getValue("ref"))
+                    value.keys == setOf("ref") ->
+                        render(if (mode == "autoValue") "typeRef" else "id", value.getValue("ref"))
                     value.keys == setOf("triple") -> triple(value.string("triple"), origin = value.getValue("triple"))
                     mode == "autoValue" && value.keys == setOf("star") -> "*"
                     mode == "autoValue" && "entries" in value -> render("callValue", value)

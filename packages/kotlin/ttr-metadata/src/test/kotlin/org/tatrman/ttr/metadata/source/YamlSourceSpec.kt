@@ -58,7 +58,7 @@ class YamlSourceSpec :
                 .map { it.substringAfter("name=").substringBefore(',') }
                 .sorted()
 
-        val entity = "ttr: \"0.22\"\nmodel: er\ndefs:\n  - kind: entity\n    id: %s\n    properties: {}\n"
+        val entity = "ttr: \"0.23\"\nmodel: er\ndefs:\n  - kind: entity\n    id: %s\n    properties: {}\n"
         val profile =
             "profile: d/1\ngrammar: '>=0.22 <1.0'\noperations:\n" +
                 "  - {op: package, mapping: {}, default: demo}\n  - {op: kinds, at: /entity, mapping: {entita: entity}}\n"

@@ -27,6 +27,10 @@ data class AutomationSchema(
     val approvals: List<AutomationApproval> get() = objects.values.filterIsInstance<AutomationApproval>()
     val programs: List<AutomationProgram> get() = objects.values.filterIsInstance<AutomationProgram>()
     val recipes: List<AutomationRecipe> get() = objects.values.filterIsInstance<AutomationRecipe>()
+    val operations: List<AutomationOperation> get() = objects.values.filterIsInstance<AutomationOperation>()
+    val llmCalls: List<AutomationLlmCall> get() = objects.values.filterIsInstance<AutomationLlmCall>()
+    val closedLists: List<AutomationClosedList> get() = objects.values.filterIsInstance<AutomationClosedList>()
+    val templateLists: List<AutomationTemplateList> get() = objects.values.filterIsInstance<AutomationTemplateList>()
 
     /** The object of [kind] named [name] (any package), or null. */
     fun byName(
@@ -37,7 +41,11 @@ data class AutomationSchema(
     override fun objects(): Sequence<ModelObject> = objects.values.asSequence()
 }
 
-/** One automation object (`def parameter | action | service | role | approval | program | recipe`). */
+/**
+ * One automation object (`def parameter | action | service | role | approval | program | recipe`, and since grammar 0.23
+ * `operation | llm_call | closed_list | template_list`). A `def service` and a `def program` still load, for the checkers
+ * to refuse (CUT-017, CUT-019).
+ */
 sealed interface AutomationObject : ModelObject {
     /** The localised `label:`; empty when absent. */
     val label: LocalizedText

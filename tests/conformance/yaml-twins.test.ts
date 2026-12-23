@@ -17,7 +17,7 @@ describe(`TS canonical YAML conformance (${twins.length} twins)`, () => {
     const native =
       'model er\ndef entity E {description: "😀😀", attributes: [def attribute name {type: text}]}';
     const yaml =
-      'ttr: "0.22"\nmodel: er\ndefs: [{kind: entity, id: E, properties: {description: "😀😀", attributes: [{id: name, properties: {type: text}}]}}]';
+      'ttr: "0.23"\nmodel: er\ndefs: [{kind: entity, id: E, properties: {description: "😀😀", attributes: [{id: name, properties: {type: text}}]}}]';
     const parsed = parseYamlDocument(yaml, 'emoji.yaml');
     checkYamlLocations(yaml, 'emoji.yaml', parsed.ast);
     for (const [text, ast] of [

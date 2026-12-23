@@ -1,5 +1,5 @@
 {
-  "version": "0.22",
+  "version": "0.23",
   "models": [
     "db",
     "er",
@@ -178,6 +178,22 @@
       "body": "autoBody"
     },
     {
+      "kind": "operation",
+      "body": "autoBody"
+    },
+    {
+      "kind": "llm_call",
+      "body": "autoBody"
+    },
+    {
+      "kind": "closed_list",
+      "body": "autoBody"
+    },
+    {
+      "kind": "template_list",
+      "body": "autoBody"
+    },
+    {
       "kind": "subkind",
       "body": "cnBody"
     },
@@ -274,6 +290,11 @@
     },
     {
       "kind": "deployment",
+      "body": "autoBody",
+      "named": true
+    },
+    {
+      "kind": "client",
       "body": "autoBody",
       "named": true
     },
@@ -2489,6 +2510,11 @@
           "named": true
         },
         {
+          "kind": "client",
+          "body": "autoBody",
+          "named": true
+        },
+        {
           "kind": "process",
           "body": "processBody",
           "named": true
@@ -3445,7 +3471,8 @@
     "id": "^(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*(?![\\s\\S])",
     "cnKey": "^(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|action|aggregation|aliases|allocation|approval|area|args|as|attribute|attributes|automation|basis|binding|bool|boolean|btree|calc|canvas|cardinality|changeSemantics|char|class|classify|cn|cn2db_concept|cn2er_event|cn2er_kind|cn2er_phase|cn2er_quality|cn2er_role|cn2md_event|cn2md_kind|cn2md_quality|cn2md_role|cnc|codeAttribute|column|columns|concept|constraint|constraints|cubelet|date|datetime|db|decimal|def|default|definition|definitionSql|delivery|deployment|description|descriptions|dimension|direction|display|displayLabel|domain|double|drill_map|engine|entities|entity|er|er2cnc_role|er2db_attribute|er2db_entity|er2db_relation|event|example|examples|executor|extends|extent|false|fk|float|for|forms|from|fulltext|fuzzy|grain|grant|graph|grounds|hierarchies|hosts|identity|import|index|indexed|indices|int|integer|involves|isKey|join|journaling|key|keywords|kind|label|labelPlural|language|layout|length|levels|lexicon|list|locale|management|map|mask|match|md|md2db_cubelet|md2db_domain|md2db_map|md2er_cubelet|md2er_dimension|measure|measures|members|method|model|name|nameAttribute|notNull|null|number|object|objects|on|optional|ordered|override|own|package|packages|parameter|parameters|pattern|patterns|per|period|phase|precision|primary|primaryKey|procedure|process|program|project|publish|quality|query|recipe|relation|relation_type|resolve|restrict|resultColumns|role|roles|schema|search|searchable|secondary|security|semantics|sense_priority|service|set|shape|source|sourceText|staging|states|step|steps|storage|string|table|tags|target|term|text|timestamp|to|transition|transitions|true|ttrl|type|unique|until|validBy|valueLabels|value_space|varchar|version|view|whereFilter|world|writeback)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?![\\s\\S])",
     "autoKey": "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|text)(?![\\s\\S])",
-    "cnObjectKey": "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|type|precision)(?![\\s\\S])"
+    "cnObjectKey": "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|type|precision)(?![\\s\\S])",
+    "typeRef": "^(?:(?:(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)(?:\\.(?!(?:DATAFRAME_DSL|REL_NODE|SQL|TRANSFORMATION_DSL|attributes|bool|boolean|btree|cardinality|char|codeAttribute|columns|constraints|date|datetime|decimal|def|definitionSql|description|descriptions|displayLabel|double|extends|false|float|fulltext|fuzzy|hosts|indexed|indices|int|integer|isKey|join|keywords|labelPlural|language|length|list|nameAttribute|notNull|null|number|object|optional|ordered|precision|primary|primaryKey|resultColumns|roles|search|searchable|secondary|sourceText|staging|string|tags|target|text|timestamp|true|type|unique|valueLabels|varchar|whereFilter)(?:\\.|(?![\\s\\S])))[A-Za-z_\\u00C0-\\u024F][A-Za-z0-9_\\u00C0-\\u024F]*)*|text|int|float|bool|datetime|string|boolean|number|integer|double|object|list|char|varchar|decimal|date|timestamp)(?![\\s\\S])"
   },
   "rules": {
     "document": "packageDecl ? importDecl * ( modelDirective | graphBlock ) ? ( definition | securityBlock ) * EOF",
@@ -3471,7 +3498,7 @@
     "modelDirective": "MODEL modelCode ( SCHEMA id ) ? ( LOCALE id ) ?",
     "modelCode": "DB | ER | BINDING | QUERY | CNC | MD | WORLD | LEXICON | AUTOMATION | CN",
     "definition": "DEF objectDefinition",
-    "objectDefinition": "PROJECT id projectDef | TABLE id tableDef | VIEW id viewDef | COLUMN id columnDef | INDEX id indexDef | CONSTRAINT id constraintDef | FK id fkDef | PROCEDURE id procedureDef | ENTITY id entityDef | ATTRIBUTE id attributeDef | RELATION id relationDef | ER2DB_ENTITY id er2dbEntityDef | ER2DB_ATTRIBUTE id er2dbAttributeDef | ER2DB_RELATION id er2dbRelationDef | QUERY id queryDef | ROLE id roleDef | ER2CNC_ROLE id er2cncRoleDef | DRILL_MAP id drillMapDef | AREA id areaDef | SCHEMA id schemaDef | DOMAIN id mdDomainDef | DIMENSION id dimensionDef | MAP id mdMapDef | HIERARCHY id hierarchyDef | MEASURE id measureDef | CUBELET id cubeletDef | MD2DB_CUBELET id md2dbCubeletDef | MD2DB_DOMAIN id md2dbDomainDef | MD2DB_MAP id md2dbMapDef | MD2ER_DIMENSION id md2erDimensionDef | MD2ER_CUBELET id md2erCubeletDef | WORLD id worldDef | TERM id lexiconEntryDef | PATTERN id lexiconEntryDef | EXAMPLE id lexiconEntryDef | PARAMETER id autoBody | ACTION id autoBody | SERVICE id autoBody | APPROVAL id autoBody | PROGRAM id autoBody | RECIPE id autoBody | ( SUBKIND | VARIANT ) id cnBody | KIND id cnBody | EVENT id cnBody | PHASE id cnBody | QUALITY id cnBody | RELATION_TYPE id cnBody | CN2MD_KIND id cnBindingBody | CN2MD_ROLE id cnBindingBody | CN2MD_QUALITY id cnBindingBody | CN2MD_EVENT id cnBindingBody | CN2ER_KIND id cnBindingBody | CN2ER_ROLE id cnBindingBody | CN2ER_EVENT id cnBindingBody | CN2ER_QUALITY id cnBindingBody | CN2ER_PHASE id cnBindingBody | CN2DB_CONCEPT id cnBindingBody",
+    "objectDefinition": "PROJECT id projectDef | TABLE id tableDef | VIEW id viewDef | COLUMN id columnDef | INDEX id indexDef | CONSTRAINT id constraintDef | FK id fkDef | PROCEDURE id procedureDef | ENTITY id entityDef | ATTRIBUTE id attributeDef | RELATION id relationDef | ER2DB_ENTITY id er2dbEntityDef | ER2DB_ATTRIBUTE id er2dbAttributeDef | ER2DB_RELATION id er2dbRelationDef | QUERY id queryDef | ROLE id roleDef | ER2CNC_ROLE id er2cncRoleDef | DRILL_MAP id drillMapDef | AREA id areaDef | SCHEMA id schemaDef | DOMAIN id mdDomainDef | DIMENSION id dimensionDef | MAP id mdMapDef | HIERARCHY id hierarchyDef | MEASURE id measureDef | CUBELET id cubeletDef | MD2DB_CUBELET id md2dbCubeletDef | MD2DB_DOMAIN id md2dbDomainDef | MD2DB_MAP id md2dbMapDef | MD2ER_DIMENSION id md2erDimensionDef | MD2ER_CUBELET id md2erCubeletDef | WORLD id worldDef | TERM id lexiconEntryDef | PATTERN id lexiconEntryDef | EXAMPLE id lexiconEntryDef | PARAMETER id autoBody | ACTION id autoBody | SERVICE id autoBody | APPROVAL id autoBody | PROGRAM id autoBody | RECIPE id autoBody | OPERATION id autoBody | LLM_CALL id autoBody | CLOSED_LIST id autoBody | TEMPLATE_LIST id autoBody | ( SUBKIND | VARIANT ) id cnBody | KIND id cnBody | EVENT id cnBody | PHASE id cnBody | QUALITY id cnBody | RELATION_TYPE id cnBody | CN2MD_KIND id cnBindingBody | CN2MD_ROLE id cnBindingBody | CN2MD_QUALITY id cnBindingBody | CN2MD_EVENT id cnBindingBody | CN2ER_KIND id cnBindingBody | CN2ER_ROLE id cnBindingBody | CN2ER_EVENT id cnBindingBody | CN2ER_QUALITY id cnBindingBody | CN2ER_PHASE id cnBindingBody | CN2DB_CONCEPT id cnBindingBody",
     "projectDef": "LBRACE ( projectProperty ( COMMA ? projectProperty ) * COMMA ? ) ? RBRACE",
     "tableDef": "LBRACE ( tableProperty ( COMMA ? tableProperty ) * COMMA ? ) ? RBRACE",
     "viewDef": "LBRACE ( viewProperty ( COMMA ? viewProperty ) * COMMA ? ) ? RBRACE",
@@ -3516,7 +3543,7 @@
     "defaultValueProperty": "DEFAULT_VALUE propSep ? stringLiteralForm",
     "bindsProperty": "BINDS propSep ? listOfIds",
     "worldDef": "LBRACE ( worldMember ( COMMA ? worldMember ) * COMMA ? ) ? RBRACE",
-    "worldMember": "DEF ENGINE id engineDef | DEF EXECUTOR id executorDef | DEF STORAGE id storageDef | DEF IDENTITY id autoBody | DEF GRANT autoBody | DEF DEPLOYMENT id autoBody | DEF PROCESS id processBody | worldProperty",
+    "worldMember": "DEF ENGINE id engineDef | DEF EXECUTOR id executorDef | DEF STORAGE id storageDef | DEF IDENTITY id autoBody | DEF GRANT autoBody | DEF DEPLOYMENT id autoBody | DEF CLIENT id autoBody | DEF PROCESS id processBody | worldProperty",
     "worldProperty": "descriptionProperty | tagsProperty | extendsProperty",
     "engineDef": "LBRACE ( enginePartProperty ( COMMA ? enginePartProperty ) * COMMA ? ) ? RBRACE",
     "executorDef": "LBRACE ( enginePartProperty ( COMMA ? enginePartProperty ) * COMMA ? ) ? RBRACE",
@@ -3533,8 +3560,11 @@
     "autoProperty": "descriptionProperty | tagsProperty | labelProperty | typeProperty | columnsProperty | targetProperty | transitionProperty | setProperty | autoEntry",
     "autoEntry": "autoKey propSep ? autoValue",
     "autoKey": "id | TEXT",
-    "autoValue": "durationLiteral | taggedValue | callValue | STAR | autoObject | autoList | literal | id",
-    "autoObject": "LBRACE ( autoEntry ( COMMA ? autoEntry ) * COMMA ? ) ? RBRACE",
+    "autoValue": "durationLiteral | taggedValue | callValue | STAR | autoObject | autoList | literal | typeWord | id",
+    "autoObject": "LBRACE ( autoObjectEntry ( COMMA ? autoObjectEntry ) * COMMA ? ) ? RBRACE",
+    "autoObjectEntry": "autoObjectKey propSep ? autoValue",
+    "autoObjectKey": "id | typeWord | DESCRIPTION | DATA_TYPE | NUMBER_LITERAL | STRING_LITERAL",
+    "typeWord": "TEXT | INT | FLOAT | BOOL | DATETIME | STRING | BOOLEAN | NUMBER | INTEGER | DOUBLE | OBJECT | LIST | CHAR | VARCHAR | DECIMAL | DATE | TIMESTAMP",
     "autoList": "LBRACK ( autoValue ( COMMA autoValue ) * ) ? COMMA ? RBRACK",
     "durationLiteral": "NUMBER_LITERAL id",
     "taggedValue": "id stringLiteralForm",
@@ -3563,7 +3593,7 @@
     "conceptMembersProperty": "MEMBERS propSep ? embeddedBlock",
     "valueSpaceProperty": "VALUE_SPACE propSep ? id",
     "cnEntry": "cnKey propSep ? cnValue",
-    "cnKey": "IDENT | HIERARCHY | VIA | INDEX_SECURITY | SKIP_SECURITY | DEFAULT_VALUE | BINDS | SUBKIND | VARIANT",
+    "cnKey": "IDENT | HIERARCHY | VIA | INDEX_SECURITY | SKIP_SECURITY | DEFAULT_VALUE | BINDS | SUBKIND | VARIANT | OPERATION | LLM_CALL | CLOSED_LIST | TEMPLATE_LIST | CLIENT",
     "cnValue": "cnObject | cnList | literal | id",
     "cnObject": "LBRACE ( cnObjectEntry ( COMMA ? cnObjectEntry ) * COMMA ? ) ? RBRACE",
     "cnObjectEntry": "( id | DATA_TYPE | PRECISION ) propSep ? cnValue",
@@ -3763,7 +3793,7 @@
     "key": "id",
     "functionCall": "id LPAREN ( value ( COMMA value ) * ) ? RPAREN",
     "id": "idPart ( DOT idPart ) *",
-    "idPart": "IDENT | INDEX_SECURITY | SKIP_SECURITY | DEFAULT_VALUE | BINDS | SUBKIND | PER | UNTIL | VARIANT | DB | ER | BINDING | MAP | QUERY | CNC | ROLE | ER2CNC_ROLE | TABLE | VIEW | COLUMN | INDEX | CONSTRAINT | FK | PROCEDURE | ENTITY | ATTRIBUTE | RELATION | ER2DB_ENTITY | ER2DB_ATTRIBUTE | ER2DB_RELATION | MODEL | SCHEMA | PROJECT | NAME | LABEL | DIRECTION | FROM | TO | PACKAGE | IMPORT | GRAPH | OBJECTS | LAYOUT | TTRL | CANVAS | DRILL_MAP | ARGS | DISPLAY | OVERRIDE | PACKAGES | ENTITIES | AREA | MD | DOMAIN | DIMENSION | HIERARCHY | MEASURE | CUBELET | MD2DB_CUBELET | MD2DB_DOMAIN | MD2DB_MAP | MD2ER_CUBELET | MD2ER_DIMENSION | RESTRICT | MEMBERS | KIND | CALC | KEY | HIERARCHIES | PUBLISH | LEVELS | VIA | CLASS | AGGREGATION | VALID_BY | GRAIN | MEASURES | SHAPE | JOURNALING | SOURCE | ALLOCATION | WORLD | ENGINE | EXECUTOR | STORAGE | VERSION | SEMANTICS | LEXICON | TERM | PATTERN | EXAMPLE | FOR | FORMS | MATCH | LOCALE | PATTERNS | EXAMPLES | ALIASES | MANAGEMENT | CHANGE_SEMANTICS | WRITEBACK | SECURITY | OWN | CLASSIFY | GRANT | MASK | ON | METHOD | AUTOMATION | PARAMETER | ACTION | SERVICE | APPROVAL | PROGRAM | RECIPE | IDENTITY | DEPLOYMENT | PROCESS | STEP | STEPS | TRANSITION | TRANSITIONS | STATES | SET | RESOLVE | DELIVERY | PARAMETERS | CN | EVENT | PHASE | QUALITY | RELATION_TYPE | CONCEPT | CN2MD_KIND | CN2MD_ROLE | CN2MD_QUALITY | CN2MD_EVENT | CN2ER_KIND | CN2ER_ROLE | CN2ER_EVENT | CN2ER_QUALITY | CN2ER_PHASE | CN2DB_CONCEPT | INVOLVES | PERIOD | GROUNDS | DEFINITION | VALUE_SPACE | EXTENT | BASIS | AS | DEFAULT | SENSE_PRIORITY",
+    "idPart": "IDENT | INDEX_SECURITY | SKIP_SECURITY | DEFAULT_VALUE | BINDS | SUBKIND | PER | UNTIL | VARIANT | DB | ER | BINDING | MAP | QUERY | CNC | ROLE | ER2CNC_ROLE | TABLE | VIEW | COLUMN | INDEX | CONSTRAINT | FK | PROCEDURE | ENTITY | ATTRIBUTE | RELATION | ER2DB_ENTITY | ER2DB_ATTRIBUTE | ER2DB_RELATION | MODEL | SCHEMA | PROJECT | NAME | LABEL | DIRECTION | FROM | TO | PACKAGE | IMPORT | GRAPH | OBJECTS | LAYOUT | TTRL | CANVAS | DRILL_MAP | ARGS | DISPLAY | OVERRIDE | PACKAGES | ENTITIES | AREA | MD | DOMAIN | DIMENSION | HIERARCHY | MEASURE | CUBELET | MD2DB_CUBELET | MD2DB_DOMAIN | MD2DB_MAP | MD2ER_CUBELET | MD2ER_DIMENSION | RESTRICT | MEMBERS | KIND | CALC | KEY | HIERARCHIES | PUBLISH | LEVELS | VIA | CLASS | AGGREGATION | VALID_BY | GRAIN | MEASURES | SHAPE | JOURNALING | SOURCE | ALLOCATION | WORLD | ENGINE | EXECUTOR | STORAGE | VERSION | SEMANTICS | LEXICON | TERM | PATTERN | EXAMPLE | FOR | FORMS | MATCH | LOCALE | PATTERNS | EXAMPLES | ALIASES | MANAGEMENT | CHANGE_SEMANTICS | WRITEBACK | SECURITY | OWN | CLASSIFY | GRANT | MASK | ON | METHOD | AUTOMATION | PARAMETER | ACTION | SERVICE | APPROVAL | PROGRAM | RECIPE | IDENTITY | DEPLOYMENT | PROCESS | STEP | STEPS | OPERATION | LLM_CALL | CLOSED_LIST | TEMPLATE_LIST | CLIENT | TRANSITION | TRANSITIONS | STATES | SET | RESOLVE | DELIVERY | PARAMETERS | CN | EVENT | PHASE | QUALITY | RELATION_TYPE | CONCEPT | CN2MD_KIND | CN2MD_ROLE | CN2MD_QUALITY | CN2MD_EVENT | CN2ER_KIND | CN2ER_ROLE | CN2ER_EVENT | CN2ER_QUALITY | CN2ER_PHASE | CN2DB_CONCEPT | INVOLVES | PERIOD | GROUNDS | DEFINITION | VALUE_SPACE | EXTENT | BASIS | AS | DEFAULT | SENSE_PRIORITY",
     "DEF": "'def'",
     "SCHEMA": "'schema'",
     "PROJECT": "'project'",
@@ -3850,6 +3880,11 @@
     "APPROVAL": "'approval'",
     "PROGRAM": "'program'",
     "RECIPE": "'recipe'",
+    "OPERATION": "'operation'",
+    "LLM_CALL": "'llm_call'",
+    "CLOSED_LIST": "'closed_list'",
+    "TEMPLATE_LIST": "'template_list'",
+    "CLIENT": "'client'",
     "IDENTITY": "'identity'",
     "DEPLOYMENT": "'deployment'",
     "PROCESS": "'process'",
@@ -4262,6 +4297,21 @@
     ],
     "RECIPE": [
       "recipe"
+    ],
+    "OPERATION": [
+      "operation"
+    ],
+    "LLM_CALL": [
+      "llm_call"
+    ],
+    "CLOSED_LIST": [
+      "closed_list"
+    ],
+    "TEMPLATE_LIST": [
+      "template_list"
+    ],
+    "CLIENT": [
+      "client"
     ],
     "IDENTITY": [
       "identity"

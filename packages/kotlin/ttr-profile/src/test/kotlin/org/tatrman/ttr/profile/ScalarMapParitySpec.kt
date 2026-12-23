@@ -20,7 +20,7 @@ class ScalarMapParitySpec :
         ).forEach { (source, expected) ->
             test("canonical scalar $source resolves without arithmetic rounding") {
                 val yaml =
-                    "ttr: '0.22'\nmodel: automation\n" +
+                    "ttr: '0.23'\nmodel: automation\n" +
                         "defs: [{kind: program, id: Numbers, properties: {custom: $source}}]"
                 CanonicalYaml.write(CanonicalYaml.read(yaml)) shouldContain "custom: $expected\n"
             }

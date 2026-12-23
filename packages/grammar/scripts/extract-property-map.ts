@@ -175,6 +175,11 @@ const allKinds = [
   'approval',
   'program',
   'recipe',
+  // 0.23 — operations of target systems, typed LLM calls and their lists.
+  'operation',
+  'llm_call',
+  'closed_list',
+  'template_list',
   // 0.17 — the conceptual model: the concept defs (every stereotype, a `model cn` role included) share
   // `cnProperty`, the ten cn bindings `cnBindingProperty`; keyed by the AST kind.
   'concept',
@@ -200,6 +205,10 @@ const KIND_RULE: Record<string, string> = {
   approval: 'autoProperty',
   program: 'autoProperty',
   recipe: 'autoProperty',
+  operation: 'autoProperty',
+  llm_call: 'autoProperty',
+  closed_list: 'autoProperty',
+  template_list: 'autoProperty',
   term: 'lexiconEntryProperty',
   pattern: 'lexiconEntryProperty',
   example: 'lexiconEntryProperty',

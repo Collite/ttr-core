@@ -214,7 +214,7 @@ describe('profile loading contract', () => {
     expect(GrammarRange.parse('>=9007199254740993.0').admits('9007199254740992.99')).toBe(false);
     const tree = DeclarationReader.readTree("profile: demo/1\ngrammar: '>=0.18 <1.0'\n");
     expect(DeclarationReader.select('records: []', 'one.yaml', tree)).toBe(tree);
-    expect(DeclarationReader.select("ttr: '0.22'\nmodel: er", 'one.yaml', tree)).toBeNull();
+    expect(DeclarationReader.select("ttr: '0.23'\nmodel: er", 'one.yaml', tree)).toBeNull();
     expect(
       DeclarationReader.select(
         "ttr: {profile: canonical/1, grammar: '>=0.18'}\nrecords: []",
@@ -229,7 +229,7 @@ describe('profile loading contract', () => {
     failure(() => DeclarationReader.header('ttr: []'), '/ttr');
     expect(DeclarationReader.header('ttr: null')).toEqual({ type: 'absent' });
     failure(() => DeclarationReader.header('[1, 2]'), '');
-    expect(DeclarationReader.header("ttr: '0.22'\nbody: !pl hello").type).toBe('canonical');
+    expect(DeclarationReader.header("ttr: '0.23'\nbody: !pl hello").type).toBe('canonical');
   });
 
   it('resolves local chains with real-path confinement, identity, cycle, depth and shipped rules', () => {

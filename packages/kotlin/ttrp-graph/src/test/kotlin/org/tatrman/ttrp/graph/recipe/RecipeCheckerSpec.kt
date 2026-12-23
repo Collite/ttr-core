@@ -124,7 +124,9 @@ class RecipeCheckerSpec :
         }
 
         "REC-005 — the candidates filter on the key" {
-            ids("rec-005-key-filter.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_005)
+            // a program on `port: key` binds the key, so the filter is the only finding
+            RecipeFixtures.negativeWithPrograms("rec-005-key-filter.ttrp").map { it.id } shouldContainExactly
+                listOf(TtrpDiagnosticId.REC_005)
         }
 
         "REC-010 — a set-level context without a window: a warning, an error under an on-event program" {
@@ -133,7 +135,7 @@ class RecipeCheckerSpec :
             warn.severity shouldBe Severity.WARNING
             warn.message shouldContain "context `siblings`"
             warn.message shouldContain "not on the key"
-            val error = RecipeFixtures.findings(RecipeFixtures.negative("rec-010-event.ttrp")).single()
+            val error = RecipeFixtures.negativeWithPrograms("rec-010-event.ttrp").single()
             error.severity shouldBe Severity.ERROR
             error.message shouldContain "program `probe_event_setlevel` runs it per event"
         }
@@ -144,13 +146,15 @@ class RecipeCheckerSpec :
         }
 
         "REC-011 — a daily batch program over a weekly window" {
-            ids("rec-011-batch-scope.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_011)
-            message("rec-011-batch-scope.ttrp") shouldContain "`probe_keys_batch`"
+            val d = RecipeFixtures.negativeWithPrograms("rec-011-batch-scope.ttrp").single()
+            d.id shouldBe TtrpDiagnosticId.REC_011
+            d.message shouldContain "`probe_keys_batch`"
         }
 
         "REC-012 — `port: key` on a set-level recipe" {
-            ids("rec-012-port-key-on-set-level.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_012)
-            message("rec-012-port-key-on-set-level.ttrp") shouldContain "program `probe_key`"
+            val d = RecipeFixtures.negativeWithPrograms("rec-012-port-key-on-set-level.ttrp").single()
+            d.id shouldBe TtrpDiagnosticId.REC_012
+            d.message shouldContain "program `probe_key`"
         }
 
         "REC-020 — a `:name` nothing binds" {

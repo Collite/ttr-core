@@ -1,0 +1,15 @@
+// Grammar 0.23: what named a program in a deployment and a grant (TTRP-CUT-020 to -023).
+package acme.worlds
+model world
+
+def world w {
+    def executor x { extends: n8n_l1 }
+    def grant { who: role.ops, program: nightly, as: author }
+    def deployment d {
+        program: nightly
+        target: x
+        run_as: caller
+        startable_by: [role.ops]
+        debug: true
+    }
+}

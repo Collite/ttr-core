@@ -4,7 +4,7 @@ import { parseYamlDocument } from '../index.js';
 
 it('R2 parses a 1600 × 10 model within 3 seconds', () => {
   const text =
-    'ttr: "0.22"\nmodel: er\ndefs:\n' +
+    'ttr: "0.23"\nmodel: er\ndefs:\n' +
     Array.from(
       { length: 1600 },
       (_, i) =>
@@ -14,7 +14,7 @@ it('R2 parses a 1600 × 10 model within 3 seconds', () => {
           (_, j) => `    - id: attribute${j}\n      properties: {type: text}\n`
         ).join('')
     ).join('');
-  parseYamlDocument('ttr: "0.22"'); // Exclude the one-time schema compilation.
+  parseYamlDocument('ttr: "0.23"'); // Exclude the one-time schema compilation.
   const start = performance.now();
   const result = parseYamlDocument(text);
   const elapsed = performance.now() - start;

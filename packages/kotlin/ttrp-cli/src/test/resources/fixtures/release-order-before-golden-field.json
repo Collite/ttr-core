@@ -831,16 +831,11 @@
           "unit": "working_days"
         }
       }
-    },
-    "executors": {
-      "engine": {
-        "egressUrl": "http://process-engine-egress.process-engine.svc/automation"
-      }
     }
   },
   "files": {
-    "catalog/release_order.ttrm": "sha256:2565b2eecd3783a6d8f35f6ae79de695e471acdb552efd5f07d27ae5133c9a0e",
-    "catalog/release_order_verdict.ttrm": "sha256:ba556b898d5ae21beb7cb439c796168657d1a1f153f7214c2615f860b38ff99e",
+    "catalog/release_order.ttrm": "sha256:fcb0430fbe4dd5d8ed3ff0c2b9fb2cd2c2c3acd3b607e5510d539ed863d7f7ab",
+    "catalog/release_order_verdict.ttrm": "sha256:d97af572dc504963d2aed53bc637b39f97a6ff1fe72074fe6c24eac2b7e0b45c",
     "islands/overdue.rows.sql": "sha256:3730c48e4975b3a5052a7e1a246a7c02f3c783c51505461e037842f503e6755a",
     "islands/placed_orders.orders.sql": "sha256:87fc1d71dba0be2a03e674da6d79188432e2ec439625472e0c33201c7e640ce0",
     "islands/price_differences.rows.sql": "sha256:8242affb2c600e197f69b99c2a3b565bf8ee11040e0a337a5d404ce549bb19ad",

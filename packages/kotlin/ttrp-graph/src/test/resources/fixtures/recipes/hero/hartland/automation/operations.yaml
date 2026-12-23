@@ -1,0 +1,224 @@
+ttr: "0.23"
+package: "hartland.automation"
+imports:
+  - "hartland.queries.*"
+model: "automation"
+defs:
+  -
+    kind: "schema"
+    id: "block_key"
+    properties:
+      columns:
+        -
+          id: "block_id"
+          properties:
+            type: "int"
+  -
+    kind: "schema"
+    id: "block_type"
+    properties:
+      columns:
+        -
+          id: "block_type"
+          properties:
+            type: "text"
+        -
+          id: "remark"
+          properties:
+            type: "text"
+            optional: true
+  -
+    kind: "schema"
+    id: "release_block_in"
+    properties:
+      columns:
+        -
+          id: "block_id"
+          properties:
+            type: "int"
+        -
+          id: "action_id"
+          properties:
+            type: "text"
+  -
+    kind: "schema"
+    id: "release_block_out"
+    properties:
+      columns:
+        -
+          id: "result_code"
+          properties:
+            type: "int"
+  -
+    kind: "schema"
+    id: "remark_in"
+    properties:
+      columns:
+        -
+          id: "remark"
+          properties:
+            type: "text"
+  -
+    kind: "schema"
+    id: "remark_typed"
+    properties:
+      columns:
+        -
+          id: "remark_type"
+          properties:
+            type: "text"
+  -
+    kind: "operation"
+    id: "release_order_block"
+    properties:
+      -
+        kind:
+          ref: "procedure"
+      -
+        connection:
+          ref: "hartland_erp"
+      -
+        procedure: "erp.release_order_block"
+      -
+        write: true
+      -
+        request:
+          ref: "release_block_in"
+      -
+        response:
+          ref: "release_block_out"
+      -
+        idempotency:
+          ref: "action_id"
+      -
+        code:
+          ref: "result_code"
+      -
+        returns:
+          object:
+            -
+              "0":
+                ref: "done"
+            -
+              "1":
+                tag: "refused"
+                value: "the block is already released"
+            -
+              "2":
+                tag: "refused"
+                value: "no such block"
+      -
+        timeout:
+          amount: 30
+          unit: "seconds"
+  -
+    kind: "operation"
+    id: "read_order_block"
+    properties:
+      -
+        kind:
+          ref: "query"
+      -
+        write: false
+      -
+        request:
+          ref: "block_key"
+      -
+        response:
+          ref: "block_type"
+      -
+        query:
+          ref: "order_block_type"
+      -
+        timeout:
+          amount: 10
+          unit: "seconds"
+  -
+    kind: "operation"
+    id: "type_order_remark"
+    properties:
+      -
+        kind:
+          ref: "llm"
+      -
+        write: false
+      -
+        request:
+          ref: "remark_in"
+      -
+        response:
+          ref: "remark_typed"
+      -
+        llm_call:
+          ref: "order_remark_type"
+  -
+    kind: "llm_call"
+    id: "order_remark_type"
+    properties:
+      -
+        model: "typing-small"
+      -
+        prompt:
+          triple: |2-
+            A customer wrote this remark on an order: {remark}
+            Say what the customer asks for.
+      -
+        params:
+          object:
+            -
+              remark:
+                ref: "text"
+      -
+        returns:
+          object:
+            -
+              remark_type:
+                ref: "closed_list.order_remark_types"
+      -
+        timeout:
+          amount: 20
+          unit: "seconds"
+      -
+        retry: 2
+  -
+    kind: "closed_list"
+    id: "order_remark_types"
+    properties:
+      -
+        items:
+          object:
+            -
+              release_now:
+                object:
+                  -
+                    description: "asks for the order to be sent as soon as possible"
+            -
+              hold:
+                object:
+                  -
+                    description: "asks to wait with the order"
+            -
+              change_order:
+                object:
+                  -
+                    description: "asks for another item, quantity or address"
+            -
+              no_request:
+                object:
+                  -
+                    description: "asks for nothing"
+  -
+    kind: "role"
+    id: "order_desk"
+    properties:
+      resolve:
+        tag: "keycloak_group"
+        value: "hartland-order-desk"
+  -
+    kind: "parameter"
+    id: "released_sample"
+    properties:
+      -
+        type: "decimal"
+      -
+        value: 0.05

@@ -1,0 +1,13 @@
+package acme.sales
+model er
+
+// 0.23 — the new def nouns stay usable as names, and as keys of a nested object.
+def entity client {
+    attributes: [
+        def attribute operation { type: text, isKey: true },
+        def attribute llm_call { type: text },
+        def attribute closed_list { type: text },
+        def attribute template_list { type: text }
+    ]
+}
+def relation operation { from: er.entity.client, to: er.entity.client, cardinality: { from: "0..N", to: "1..1" } }

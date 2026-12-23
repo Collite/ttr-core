@@ -215,6 +215,46 @@
     "transition",
     "set"
   ],
+  "operation": [
+    "description",
+    "tags",
+    "label",
+    "type",
+    "columns",
+    "target",
+    "transition",
+    "set"
+  ],
+  "llm_call": [
+    "description",
+    "tags",
+    "label",
+    "type",
+    "columns",
+    "target",
+    "transition",
+    "set"
+  ],
+  "closed_list": [
+    "description",
+    "tags",
+    "label",
+    "type",
+    "columns",
+    "target",
+    "transition",
+    "set"
+  ],
+  "template_list": [
+    "description",
+    "tags",
+    "label",
+    "type",
+    "columns",
+    "target",
+    "transition",
+    "set"
+  ],
   "concept": [
     "description",
     "label",

@@ -1,7 +1,11 @@
 // =============================================================================
 // TTR (Tatrman) grammar
 //
-// @grammar-version: 0.22
+// @grammar-version: 0.23
+// 0.23: operations of target systems (`def operation`), typed LLM calls (`def llm_call`) with their
+// `def closed_list` / `def template_list`, and the world's `def client`. A key inside an automation object may
+// also be a number, a string, a type word, `type` or `description`; a value may be a type word. `def service`,
+// `def program` and the pre-0.23 deployment and grant keys still parse, and the checkers refuse them.
 // 0.22 (AU-core CG, D-142): the orchestration constructs are removed from the language — `def process`
 // and a role's `delivery:` stay ONE release as recognisers only, so the semantics refuse them (TTRP-CUT).
 // 0.21 (MW-53): lexical indexSecurity; query skipSecurity; parameter
@@ -545,6 +549,10 @@ objectDefinition
   | APPROVAL       id  autoBody           // 0.16 — an approval kind: by, quorum
   | PROGRAM        id  autoBody           // 0.16 — recipe + port + mode (D-26)
   | RECIPE         id  autoBody           // 0.16 — the GENERATED recipe catalog object (contracts §5.3)
+  | OPERATION      id  autoBody           // 0.23 — one call of a target system: kind, request, response, outcome
+  | LLM_CALL       id  autoBody           // 0.23 — a prompt with typed parameters and typed returns
+  | CLOSED_LIST    id  autoBody           // 0.23 — items an LLM call may answer with, written out
+  | TEMPLATE_LIST  id  autoBody           // 0.23 — the same with typed parameters per item
   // ----- 0.17 cn model — concept def kinds (`model cn`); one shared permissive body -----
   // `def role` is NOT here: it stays the one ROLE alternative above (⚑CN-P6, CN-D28).
   | ( SUBKIND | VARIANT ) id cnBody      // 0.20 — rigid specialization; of: is required semantically. 0.21.x: `variant`
@@ -638,6 +646,7 @@ worldMember
   | DEF IDENTITY   id autoBody                        // 0.16 — a service principal (D-90)
   | DEF GRANT         autoBody                        // 0.16 — UNNAMED; keyed by its who/program/as triple (D-91)
   | DEF DEPLOYMENT id autoBody                        // 0.16 — program × target × run_as (D-107)
+  | DEF CLIENT     id autoBody                        // 0.23 — an application that asks for runs
   | DEF PROCESS    id processBody                     // REMOVED 0.22 (D-142) — recognised only to be refused (TTRP-CUT-001)
   | worldProperty
   ;
@@ -693,9 +702,16 @@ autoValue
   | autoObject
   | autoList
   | literal
+  | typeWord                                        // 0.23 — `params: { remark: text }`
   | id
   ;
-autoObject       : LBRACE (autoEntry (COMMA? autoEntry)* COMMA?)? RBRACE ;
+autoObject       : LBRACE (autoObjectEntry (COMMA? autoObjectEntry)* COMMA?)? RBRACE ;
+// 0.23 — inside an object a key names data as well: a return code (`0: done`), a header (`"Content-Type": …`),
+// an item's `description:`, a parameter called `date` or `type`. The top level of a body keeps `autoKey`.
+autoObjectEntry  : autoObjectKey propSep? autoValue ;
+autoObjectKey    : id | typeWord | DESCRIPTION | DATA_TYPE | NUMBER_LITERAL | STRING_LITERAL ;
+typeWord         : TEXT | INT | FLOAT | BOOL | DATETIME | STRING | BOOLEAN | NUMBER | INTEGER | DOUBLE
+                 | OBJECT | LIST | CHAR | VARCHAR | DECIMAL | DATE | TIMESTAMP ;
 autoList         : LBRACK (autoValue (COMMA autoValue)*)? COMMA? RBRACK ;
 durationLiteral  : NUMBER_LITERAL id ;              // 2 working_days · 30 days · 15 minutes (unit is semantic)
 taggedValue      : id stringLiteralForm ;           // schedule "06:00 Europe/Prague" · keycloak_group "hartland-sales"
@@ -766,7 +782,8 @@ valueSpaceProperty     : VALUE_SPACE propSep? id ;
 // also remain free-form keys, and so do 0.20's `subkind` (since 0.21.2) and 0.21.x's `variant`: none
 // starts a typed cn property. (`per` and `until`, 0.20's other soft keywords, do: `per:`, `until:`.)
 cnEntry          : cnKey propSep? cnValue ;
-cnKey            : IDENT | HIERARCHY | VIA | INDEX_SECURITY | SKIP_SECURITY | DEFAULT_VALUE | BINDS | SUBKIND | VARIANT ;
+cnKey            : IDENT | HIERARCHY | VIA | INDEX_SECURITY | SKIP_SECURITY | DEFAULT_VALUE | BINDS | SUBKIND | VARIANT
+                 | OPERATION | LLM_CALL | CLOSED_LIST | TEMPLATE_LIST | CLIENT ; // 0.23 — these words were free-form keys before
 cnValue          : cnObject | cnList | literal | id ;
 cnObject         : LBRACE (cnObjectEntry (COMMA? cnObjectEntry)* COMMA?)? RBRACE ;
 // Nested keys are any word, plus the two type keywords cn spells as keys: `relations: [ { type: supplies,
@@ -1324,6 +1341,7 @@ idPart
   | METHOD                                                      // v0.12 — `method` stays usable as an id fragment / object key (RV-P1.5; also makes `matchMethodValue`'s EXACT/TYPOS/TOKENS plain ids)
   | AUTOMATION | PARAMETER | ACTION | SERVICE | APPROVAL | PROGRAM | RECIPE    // 0.16 — automation def nouns (WORLD precedent: usable as names / columns / keys)
   | IDENTITY | DEPLOYMENT | PROCESS | STEP | STEPS                            // 0.16 — automation world members
+  | OPERATION | LLM_CALL | CLOSED_LIST | TEMPLATE_LIST | CLIENT             // 0.23 — automation def nouns
   | TRANSITION | TRANSITIONS | STATES | SET                                   // 0.16 — automation / lifecycle property keywords
   | RESOLVE | DELIVERY                                                       // 0.16 — automation role property keywords
   | PARAMETERS                                                  // 0.16 — `def recipe … parameters: [a, b]` through the free-form entry
@@ -1447,6 +1465,11 @@ SERVICE          : 'service' ;         // 0.16 — `def service`
 APPROVAL         : 'approval' ;        // 0.16 — `def approval`
 PROGRAM          : 'program' ;         // 0.16 — `def program`
 RECIPE           : 'recipe' ;          // 0.16 — `def recipe` (generated catalog)
+OPERATION        : 'operation' ;       // 0.23 — `def operation`
+LLM_CALL         : 'llm_call' ;        // 0.23 — `def llm_call`
+CLOSED_LIST      : 'closed_list' ;     // 0.23 — `def closed_list`
+TEMPLATE_LIST    : 'template_list' ;   // 0.23 — `def template_list`
+CLIENT           : 'client' ;          // 0.23 — world `def client`
 IDENTITY         : 'identity' ;        // 0.16 — world `def identity`
 DEPLOYMENT       : 'deployment' ;      // 0.16 — world `def deployment`
 PROCESS          : 'process' ;         // 0.16 — world `def process`

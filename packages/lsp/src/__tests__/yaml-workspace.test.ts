@@ -226,7 +226,7 @@ describe('S7.3 demo-cs/1 mixed workspace', () => {
       return tree ? extract(tree, dialect) : undefined;
     } });
     await w.open('table.ttrm', 'package demo\nmodel db schema dbo\ndef table Customer { columns { def column id { type: int } } }');
-    await w.open('model/sql.yaml', 'ttr: "0.22"\npackage: demo\nmodel: db\nschema: dbo\ndefs:\n- kind: query\n  id: Q\n  properties:\n    sourceText: {tag: sql, block: "SELECT id FROM Customer"}\n');
+    await w.open('model/sql.yaml', 'ttr: "0.23"\npackage: demo\nmodel: db\nschema: dbo\ndefs:\n- kind: query\n  id: Q\n  properties:\n    sourceText: {tag: sql, block: "SELECT id FROM Customer"}\n');
     const textDocument = { uri: w.uri('table.ttrm') }, position = { line: 2, character: 12 };
     const refs = await w.client.sendRequest<lsp.Location[]>('textDocument/references', { textDocument, position, context: { includeDeclaration: true } });
     expect(refs.some(ref => ref.uri === w.uri('model/sql.yaml'))).toBe(true);
@@ -271,7 +271,7 @@ describe('S7.3 demo-cs/1 mixed workspace', () => {
     mkdirSync(join(w.root, 'model/.github/workflows'), {recursive: true});
     await w.open('model/.github/workflows/ci.yml', 'notInProfile: CI');
     expect(w.diagnostics.has(w.uri('model/.github/workflows/ci.yml'))).toBe(false);
-    expect(await w.client.sendRequest('modeler/yamlLanguage', {uri: w.uri('canonical.yaml'), text: '"ttr": 0.22\nmodel: er\ndefs: []'})).toBe('ttr-yaml');
+    expect(await w.client.sendRequest('modeler/yamlLanguage', {uri: w.uri('canonical.yaml'), text: '"ttr": 0.23\nmodel: er\ndefs: []'})).toBe('ttr-yaml');
     expect(await w.client.sendRequest('modeler/yamlLanguage', {uri: w.uri('model/.github/workflows/ci.yml'), text: 'notInProfile: CI'})).toBe('yaml');
   });
 

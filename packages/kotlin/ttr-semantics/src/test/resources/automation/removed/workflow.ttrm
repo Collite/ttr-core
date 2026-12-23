@@ -1,0 +1,6 @@
+// Grammar 0.23: what a workflow and an operation replace, refused one each (TTRP-CUT-017, -019).
+package acme.automation
+model automation
+
+def service credit_check { request: evt, response: evt }
+def program nightly { recipe: r, port: none, mode: batch }

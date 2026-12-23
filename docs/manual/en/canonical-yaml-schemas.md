@@ -1,8 +1,8 @@
 # Canonical YAML schemas
 
 The grammar package generates a canonical document schema, a profile schema and
-shape metadata from `TTR.g4`. They describe grammar **0.22**, including its exact
-58 top-level definition spellings and nested world/automation declarations. Schema
+shape metadata from `TTR.g4`. They describe grammar **0.23**, including its exact
+62 top-level definition spellings and nested world/automation declarations. Schema
 validation checks syntax and value shapes; required domain fields, reference
 resolution and profile execution belong to semantic validation. The Kotlin YAML
 codec is available in the source module `packages/kotlin/ttr-yaml`; its internal bundle release follows certification.
@@ -41,7 +41,7 @@ YAML parser has already discarded it.
 The YAML examples below are accepted input; the writer normalizes their quoting and layout.
 
 ```yaml
-ttr: '0.22'
+ttr: '0.23'
 package: demo.sales
 imports: [demo.common.*]
 model: er
@@ -87,7 +87,7 @@ alternative order. A quoted string that is a valid qname at a typed-reference ke
 order and repeated declarations:
 
 ```yaml
-ttr: '0.22'
+ttr: '0.23'
 model: cn
 defs:
   - kind: kind
@@ -284,12 +284,14 @@ build directory; no pnpm installation is needed for that task. Tests compare
 source, classpath and jar bytes; the isolated npm consumer checks export paths,
 versions and byte hashes.
 
-These resources describe grammar version 0.22. Internal bundle versions are
-0.22.x. Publication follows the normal bundle process; the existing JVM rebuild
+These resources describe grammar version 0.23. Internal bundle versions are
+0.23.x. Publication follows the normal bundle process; the existing JVM rebuild
 notice for grammar 0.21's appended model fields still applies.
 
-Grammar 0.22 changed no canonical YAML shape, only the marker: a 0.22 reader
-refuses a `ttr: '0.21'` document. `migrate-yaml --from 0.21 --to 0.22` migrates
-one by rewriting that marker alone, then normalizes it as a 0.22 document. A
+Grammar 0.23 adds the kinds `operation`, `llm_call`, `closed_list` and `template_list`,
+the world member `client`, and object keys that are any text; no shape an older
+document carries changed. A 0.23 reader refuses a `ttr: '0.22'` document.
+`migrate-yaml --from 0.22 --to 0.23` (or `--from 0.21`) migrates one by rewriting
+that marker alone, then normalizes it as a 0.23 document. A
 document marked otherwise is refused at its marker, and every other version
 pair is refused.

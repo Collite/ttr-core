@@ -1228,6 +1228,7 @@ def _visit_world(od: Any, name: str, source: SourceLocation, file: str, warnings
     identities: list[WorldAutoMember] = []
     grants: list[WorldAutoMember] = []
     deployments: list[WorldAutoMember] = []
+    clients: list[WorldAutoMember] = []
     processes: list[ProcessDef] = []
     for m in od.worldDef().worldMember() or ():
         wp = m.worldProperty()
@@ -1254,6 +1255,8 @@ def _visit_world(od: Any, name: str, source: SourceLocation, file: str, warnings
             identities.append(WorldAutoMember("identity", member_name, member_src, _visit_auto_body(m.autoBody().autoProperty(), file, warnings, errors)))
         elif m.DEPLOYMENT() is not None:
             deployments.append(WorldAutoMember("deployment", member_name, member_src, _visit_auto_body(m.autoBody().autoProperty(), file, warnings, errors)))
+        elif m.CLIENT() is not None:
+            clients.append(WorldAutoMember("client", member_name, member_src, _visit_auto_body(m.autoBody().autoProperty(), file, warnings, errors)))
         elif m.PROCESS() is not None:
             processes.append(_visit_process(m.processBody(), member_name, member_src, file, warnings, errors))
         elif m.ENGINE() is not None:
@@ -1272,6 +1275,7 @@ def _visit_world(od: Any, name: str, source: SourceLocation, file: str, warnings
         name=name, source=source, description=description, description_localized=description_localized, tags=tags, extends=extends,
         engines=tuple(engines), executors=tuple(executors), storages=tuple(storages),
         identities=tuple(identities), grants=tuple(grants), deployments=tuple(deployments), processes=tuple(processes),
+        clients=tuple(clients),
     )
 
 
@@ -1293,6 +1297,14 @@ def _automation_kind(od: Any) -> str:
         return "approval"
     if od.PROGRAM() is not None:
         return "program"
+    if od.OPERATION() is not None:
+        return "operation"
+    if od.LLM_CALL() is not None:
+        return "llm_call"
+    if od.CLOSED_LIST() is not None:
+        return "closed_list"
+    if od.TEMPLATE_LIST() is not None:
+        return "template_list"
     return "recipe"
 
 
@@ -1375,6 +1387,20 @@ def _visit_auto_entry(ctx: Any, file: str) -> AutoEntry:
     return AutoEntry(key=ctx.autoKey().getText(), value=_visit_auto_value(ctx.autoValue(), file), source=make_source_location(ctx, file))
 
 
+def _visit_auto_object(ctx: Any, file: str) -> tuple[AutoEntry, ...]:
+    entries: list[AutoEntry] = []
+    for e in ctx.autoObjectEntry() or ():
+        key = e.autoObjectKey()
+        quoted = key.STRING_LITERAL()
+        entries.append(
+            AutoEntry(
+                key=_str_lit_value(quoted) if quoted is not None else key.getText(),
+                value=_visit_auto_value(e.autoValue(), file), source=make_source_location(e, file),
+            )
+        )
+    return tuple(entries)
+
+
 def _visit_auto_value(ctx: Any, file: str) -> AutoValue:
     src = make_source_location(ctx, file)
     dur = ctx.durationLiteral()
@@ -1386,13 +1412,13 @@ def _visit_auto_value(ctx: Any, file: str) -> AutoValue:
     call = ctx.callValue()
     if call is not None:
         return AutoCall(
-            source=src, name=_id_text(call.id_()), entries=tuple(_visit_auto_entry(e, file) for e in call.autoObject().autoEntry() or ()),
+            source=src, name=_id_text(call.id_()), entries=_visit_auto_object(call.autoObject(), file),
         )
     if ctx.STAR() is not None:
         return AutoStar(source=src)
     obj = ctx.autoObject()
     if obj is not None:
-        return AutoObj(source=src, entries=tuple(_visit_auto_entry(e, file) for e in obj.autoEntry() or ()))
+        return AutoObj(source=src, entries=_visit_auto_object(obj, file))
     lst = ctx.autoList()
     if lst is not None:
         return AutoList(source=src, items=tuple(_visit_auto_value(v, file) for v in lst.autoValue() or ()))
@@ -1411,6 +1437,11 @@ def _visit_auto_value(ctx: Any, file: str) -> AutoValue:
     if id_ is not None:
         parts = _id_parts(id_)
         return AutoId(source=src, ref=Reference(path=".".join(parts), parts=parts, source=make_source_location(id_, file)), parts=parts)
+    # Grammar 0.23 — a type word (`remark: text`) is a one-part name.
+    word = ctx.typeWord()
+    if word is not None:
+        text = word.getText()
+        return AutoId(source=src, ref=Reference(path=text, parts=(text,), source=make_source_location(word, file)), parts=(text,))
     return AutoNull(source=src)
 
 

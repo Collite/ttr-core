@@ -1,0 +1,277 @@
+ttr: "0.23"
+package: "acme.automation"
+model: "automation"
+defs:
+  -
+    kind: "operation"
+    id: "release_order_block"
+    properties:
+      -
+        description: "Release one order block"
+      -
+        kind:
+          ref: "procedure"
+      -
+        connection:
+          ref: "acme_erp"
+      -
+        procedure: "erp.release_order_block"
+      -
+        write: true
+      -
+        request:
+          ref: "release_block_in"
+      -
+        response:
+          ref: "release_block_out"
+      -
+        idempotency:
+          ref: "action_id"
+      -
+        code:
+          ref: "result_code"
+      -
+        on_error:
+          ref: "not_confirmed"
+      -
+        returns:
+          object:
+            -
+              "0":
+                ref: "done"
+            -
+              "1":
+                tag: "refused"
+                value: "the block is already released"
+            -
+              "2":
+                tag: "refused"
+                value: "no such block"
+      -
+        timeout:
+          amount: 30
+          unit: "seconds"
+      -
+        retry: 3
+  -
+    kind: "operation"
+    id: "order_block_type"
+    properties:
+      -
+        kind:
+          ref: "query"
+      -
+        write: false
+      -
+        request:
+          ref: "block_type_in"
+      -
+        response:
+          ref: "block_type_out"
+      -
+        query:
+          ref: "order_block_type"
+      -
+        retry:
+          ref: "none"
+  -
+    kind: "operation"
+    id: "ask_catalog"
+    properties:
+      -
+        kind:
+          ref: "golem"
+      -
+        write: false
+      -
+        request:
+          ref: "question_in"
+      -
+        response:
+          ref: "answer_out"
+  -
+    kind: "operation"
+    id: "type_remark"
+    properties:
+      -
+        kind:
+          ref: "llm"
+      -
+        write: false
+      -
+        request:
+          ref: "remark_in"
+      -
+        response:
+          ref: "remark_out"
+      -
+        llm_call:
+          ref: "remark_type"
+  -
+    kind: "operation"
+    id: "book_transfer"
+    properties:
+      -
+        kind:
+          ref: "http"
+      -
+        method:
+          ref: "post"
+      -
+        url: "https://bank.acme.example/transfers/{account}"
+      -
+        headers:
+          object:
+            -
+              "Content-Type": "application/json"
+            -
+              accept: "application/json"
+      -
+        body:
+          ref: "transfer_in"
+      -
+        credential:
+          ref: "TTR_CONN_BANK"
+      -
+        write: true
+      -
+        request:
+          ref: "transfer_in"
+      -
+        response:
+          ref: "transfer_out"
+      -
+        idempotency: "Idempotency-Key"
+      -
+        returns:
+          object:
+            -
+              "201":
+                ref: "done"
+            -
+              "409":
+                tag: "refused"
+                value: "already booked"
+      -
+        mode:
+          ref: "async"
+      -
+        accepted:
+          - 202
+      -
+        reference:
+          ref: "job_id"
+      -
+        completion:
+          ref: "poll"
+      -
+        status:
+          ref: "transfer_status"
+      -
+        poll_every:
+          amount: 30
+          unit: "seconds"
+      -
+        completion_timeout:
+          amount: 2
+          unit: "hours"
+  -
+    kind: "llm_call"
+    id: "remark_type"
+    properties:
+      -
+        model: "typing-small"
+      -
+        prompt:
+          triple: "Type the remark {remark} written on {date}."
+      -
+        params:
+          object:
+            -
+              remark:
+                ref: "text"
+            -
+              date:
+                ref: "date"
+      -
+        returns:
+          object:
+            -
+              type:
+                ref: "closed_list.remark_types"
+            -
+              reason:
+                ref: "free_text"
+      -
+        timeout:
+          amount: 20
+          unit: "seconds"
+      -
+        retry: 2
+  -
+    kind: "llm_call"
+    id: "remark_replies"
+    properties:
+      -
+        model: "typing-small"
+      -
+        prompt: "Propose replies to {remark}."
+      -
+        params:
+          object:
+            -
+              remark:
+                ref: "text"
+      -
+        returns:
+          call: "rows"
+          entries:
+            -
+              reply:
+                ref: "template_list.replies"
+            -
+              note:
+                ref: "free_text"
+  -
+    kind: "closed_list"
+    id: "remark_types"
+    properties:
+      -
+        items:
+          object:
+            -
+              delivery_date:
+                object:
+                  -
+                    description: "asks for another delivery date"
+            -
+              complaint:
+                object:
+                  -
+                    description: "complains about the goods"
+  -
+    kind: "template_list"
+    id: "replies"
+    properties:
+      -
+        items:
+          object:
+            -
+              new_date:
+                object:
+                  -
+                    description: "offers a delivery date"
+                  -
+                    params:
+                      object:
+                        -
+                          date:
+                            ref: "date"
+                        -
+                          amount:
+                            ref: "decimal"
+            -
+              sorry:
+                object:
+                  -
+                    description: "apologises"

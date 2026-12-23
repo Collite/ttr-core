@@ -1,0 +1,195 @@
+{
+    "definitions": [
+        {
+            "description": null,
+            "kind": "action",
+            "name": "probe",
+            "properties": {
+                "entries": {
+                    "adjacent": {
+                        "entries": {
+                            "a": {
+                                "kind": "number",
+                                "value": 1
+                            },
+                            "b": {
+                                "kind": "id",
+                                "parts": [
+                                    "text"
+                                ],
+                                "path": "text"
+                            },
+                            "c": {
+                                "kind": "tagged",
+                                "tag": "note",
+                                "value": "d"
+                            },
+                            "e": {
+                                "amount": 2,
+                                "kind": "duration",
+                                "unit": "days"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "dry_run": {
+                        "entries": {
+                            "": {
+                                "kind": "string",
+                                "value": "empty"
+                            },
+                            "-1": {
+                                "kind": "string",
+                                "value": "minus"
+                            },
+                            "2.5": {
+                                "kind": "string",
+                                "value": "half"
+                            },
+                            "decimal": {
+                                "kind": "string",
+                                "value": "y"
+                            },
+                            "description": {
+                                "kind": "string",
+                                "value": "d"
+                            },
+                            "en-GB": {
+                                "kind": "string",
+                                "value": "would probe"
+                            },
+                            "quote \" and \\": {
+                                "kind": "string",
+                                "value": "escaped"
+                            },
+                            "text": {
+                                "kind": "string",
+                                "value": "x"
+                            },
+                            "type": {
+                                "kind": "string",
+                                "value": "t"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "fallback": {
+                        "entries": {
+                            "0": {
+                                "kind": "id",
+                                "parts": [
+                                    "decimal"
+                                ],
+                                "path": "decimal"
+                            },
+                            "Content-Type": {
+                                "kind": "id",
+                                "parts": [
+                                    "text"
+                                ],
+                                "path": "text"
+                            },
+                            "date": {
+                                "kind": "id",
+                                "parts": [
+                                    "order",
+                                    "order_date"
+                                ],
+                                "path": "order.order_date"
+                            }
+                        },
+                        "kind": "call",
+                        "name": "hold"
+                    },
+                    "sinks": {
+                        "entries": {
+                            "def": {
+                                "kind": "id",
+                                "parts": [
+                                    "door"
+                                ],
+                                "path": "door"
+                            },
+                            "native": {
+                                "kind": "id",
+                                "parts": [
+                                    "transition"
+                                ],
+                                "path": "transition"
+                            },
+                            "true_name": {
+                                "kind": "id",
+                                "parts": [
+                                    "door"
+                                ],
+                                "path": "door"
+                            },
+                            "two words": {
+                                "kind": "id",
+                                "parts": [
+                                    "door"
+                                ],
+                                "path": "door"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "words": {
+                        "items": [
+                            {
+                                "kind": "id",
+                                "parts": [
+                                    "text"
+                                ],
+                                "path": "text"
+                            },
+                            {
+                                "kind": "id",
+                                "parts": [
+                                    "int"
+                                ],
+                                "path": "int"
+                            },
+                            {
+                                "kind": "id",
+                                "parts": [
+                                    "decimal"
+                                ],
+                                "path": "decimal"
+                            },
+                            {
+                                "kind": "id",
+                                "parts": [
+                                    "date"
+                                ],
+                                "path": "date"
+                            },
+                            {
+                                "kind": "id",
+                                "parts": [
+                                    "timestamp"
+                                ],
+                                "path": "timestamp"
+                            },
+                            {
+                                "kind": "id",
+                                "parts": [
+                                    "bool"
+                                ],
+                                "path": "bool"
+                            }
+                        ],
+                        "kind": "list"
+                    }
+                }
+            },
+            "tags": []
+        }
+    ],
+    "imports": [],
+    "package": "acme.automation",
+    "schemaDirective": {
+        "code": "automation",
+        "namespace": null
+    }
+}

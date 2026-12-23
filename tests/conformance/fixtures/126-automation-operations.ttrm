@@ -1,0 +1,66 @@
+package acme.automation
+model automation
+
+def operation release_order_block {
+    description: "Release one order block",
+    kind: procedure,
+    connection: acme_erp,
+    procedure: "erp.release_order_block",
+    write: true,
+    request: release_block_in,
+    response: release_block_out,
+    idempotency: action_id,
+    code: result_code,
+    on_error: not_confirmed,
+    returns: { 0: done, 1: refused "the block is already released", 2: refused "no such block" },
+    timeout: 30 seconds,
+    retry: 3
+}
+def operation order_block_type { kind: query, write: false, request: block_type_in, response: block_type_out, query: order_block_type, retry: none }
+def operation ask_catalog { kind: golem, write: false, request: question_in, response: answer_out }
+def operation type_remark { kind: llm, write: false, request: remark_in, response: remark_out, llm_call: remark_type }
+def operation book_transfer {
+    kind: http,
+    method: post,
+    url: "https://bank.acme.example/transfers/{account}",
+    headers: { "Content-Type": "application/json", accept: "application/json" },
+    body: transfer_in,
+    credential: TTR_CONN_BANK,
+    write: true,
+    request: transfer_in,
+    response: transfer_out,
+    idempotency: "Idempotency-Key",
+    returns: { 201: done, 409: refused "already booked" },
+    mode: async,
+    accepted: [202],
+    reference: job_id,
+    completion: poll,
+    status: transfer_status,
+    poll_every: 30 seconds,
+    completion_timeout: 2 hours
+}
+
+def llm_call remark_type {
+    model: "typing-small",
+    prompt: """Type the remark {remark} written on {date}.""",
+    params: { remark: text, date: date },
+    returns: { type: closed_list.remark_types, reason: free_text },
+    timeout: 20 seconds,
+    retry: 2
+}
+def llm_call remark_replies {
+    model: "typing-small",
+    prompt: "Propose replies to {remark}.",
+    params: { remark: text },
+    returns: rows { reply: template_list.replies, note: free_text }
+}
+
+def closed_list remark_types {
+    items: { delivery_date: { description: "asks for another delivery date" }, complaint: { description: "complains about the goods" } }
+}
+def template_list replies {
+    items: {
+        new_date: { description: "offers a delivery date", params: { date: date, amount: decimal } },
+        "sorry": { description: "apologises" }
+    }
+}

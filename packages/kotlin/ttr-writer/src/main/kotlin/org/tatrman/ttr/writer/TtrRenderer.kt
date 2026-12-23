@@ -81,6 +81,7 @@ import org.tatrman.ttr.parser.model.AutoValue
 import org.tatrman.ttr.parser.model.AutomationDef
 import org.tatrman.ttr.parser.model.ProcessDef
 import org.tatrman.ttr.parser.model.WorldAutoMember
+import org.tatrman.ttr.parser.serialization.AutoKeys
 
 /**
  * Renders the typed model back to TTR text. Property ordering within a block is
@@ -446,6 +447,7 @@ object TtrRenderer {
         for (m in def.identities) sb.append(" ").append(renderAutoMember(m))
         for (m in def.grants) sb.append(" ").append(renderAutoMember(m))
         for (m in def.deployments) sb.append(" ").append(renderAutoMember(m))
+        for (m in def.clients) sb.append(" ").append(renderAutoMember(m))
         for (p in def.processes) sb.append(" ").append(renderProcess(p))
         sb.append(" }")
         return sb.toString()
@@ -491,7 +493,9 @@ object TtrRenderer {
     }
 
     private fun renderAutoEntries(entries: List<AutoEntry>): String =
-        entries.joinToString(", ", prefix = "{ ", postfix = " }") { "${it.key}: ${renderAutoValue(it.value)}" }
+        entries.joinToString(", ", prefix = "{ ", postfix = " }") {
+            "${AutoKeys.render(it.key)}: ${renderAutoValue(it.value)}"
+        }
 
     private fun renderAutoValue(v: AutoValue): String =
         when (v) {

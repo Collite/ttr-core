@@ -312,7 +312,7 @@ describe('packaged browser worker YAML', () => {
     const ws = await workspace();
     try {
       openTree(ws);
-      ws.open('model/invalid.yaml', 'ttr: "0.22"\ndefs: invalid\n');
+      ws.open('model/invalid.yaml', 'ttr: "0.23"\ndefs: invalid\n');
       ws.open('other/plain.yaml', tree);
       await ws.finishLoad();
       expect(ws.diagnostics('model/invalid.yaml')).toEqual([

@@ -182,7 +182,7 @@ class Review269Spec :
             val canonical = Files.createTempDirectory("r269-f5").resolve("canonical")
             canonical.createDirectories()
             canonical.resolve("04-nest.yaml").writeText(
-                "ttr: \"0.22\"\npackage: \"demo\"\nmodel: \"er\"\ndefs:\n  -\n    kind: \"entity\"\n" +
+                "ttr: \"0.23\"\npackage: \"demo\"\nmodel: \"er\"\ndefs:\n  -\n    kind: \"entity\"\n" +
                     "    id: \"Order\"\n    properties:\n      semantics:\n        role: \"customer\"\n",
             )
             val line = exec(canonical.parent, "lint", "--root", "canonical", "--strict", "--format", "github")
@@ -230,7 +230,7 @@ class Review269Spec :
 
         test("F8: github cuts only a fan-out `#<model>` suffix; a `#` in a file name is kept") {
             val tree = Files.createTempDirectory("r269-f8-hash")
-            tree.resolve("a#b.yaml").writeText("ttr: \"0.22\"\npackage: p\nmodel: er\nentity:\n  X: {nope: 1}\n")
+            tree.resolve("a#b.yaml").writeText("ttr: \"0.23\"\npackage: p\nmodel: er\nentity:\n  X: {nope: 1}\n")
             val out = run("lint", "--root", "$tree", "--format", "github")
             out.stdout
                 .lines()

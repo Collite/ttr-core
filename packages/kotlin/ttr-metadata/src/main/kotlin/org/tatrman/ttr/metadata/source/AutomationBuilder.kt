@@ -133,6 +133,10 @@ internal object AutomationBuilder {
                     quorum = int(b["quorum"]) ?: 1,
                 )
             "program" -> program(def, b, q, id, label, props, sourceFile)
+            "operation" -> OperationBuilder.operation(def, q, id, sourceFile)
+            "llm_call" -> OperationBuilder.llmCall(def, q, id, sourceFile)
+            "closed_list" -> OperationBuilder.closedList(def, q, id, sourceFile)
+            "template_list" -> OperationBuilder.templateList(def, q, id, sourceFile)
             else ->
                 AutomationRecipe(
                     id,
@@ -242,7 +246,8 @@ internal object AutomationBuilder {
      * The world's grants, FAIL-CLOSED (review-114 M4): a grant whose `who`, `program` or `as` is missing or
      * malformed is dropped and [dropped] reports it — it never widens to "anyone" or "any program". The
      * contract spellings: `who: role.<r> | user.<u> | user "<u>" | identity.<i> | * | "*"`,
-     * `program: <name> | * | "*"`, `as: author | identity.<n>`.
+     * `program: <name> | * | "*"`, `as: author | identity.<n>`. A grant that names a `workflow:` or a `recipe:` is
+     * [WorkflowMembersBuilder]'s.
      */
     fun grants(
         def: WorldDef,
@@ -251,6 +256,7 @@ internal object AutomationBuilder {
         dropped: (org.tatrman.ttr.parser.model.SourceLocation, String) -> Unit,
     ): List<WorldGrant> =
         def.grants.mapIndexedNotNull { i, g ->
+            if (WorkflowMembersBuilder.owns(g)) return@mapIndexedNotNull null
             val q = FileBasedSource.qname("world", def.name, "grant#${i + 1}", pkg)
             val who = grantWho(g.body["who"])
             val anyProgram = g.body["program"].let { it is AutoValue.Star || (it as? AutoValue.Str)?.raw == "*" }
@@ -278,7 +284,7 @@ internal object AutomationBuilder {
             )
         }
 
-    private fun grantWho(v: AutoValue?): GrantWho? =
+    fun grantWho(v: AutoValue?): GrantWho? =
         when (v) {
             is AutoValue.Star -> GrantWho.Anyone
             is AutoValue.Str -> if (v.raw == "*") GrantWho.Anyone else null
@@ -296,10 +302,10 @@ internal object AutomationBuilder {
         }
 
     // Keep the role.<name> shape aligned with EngineAttributes.role and the validator twins.
-    private fun roleName(value: AutoValue?): String? =
+    fun roleName(value: AutoValue?): String? =
         (value as? AutoValue.Id)?.parts?.takeIf { it.size == 2 && it[0] == "role" }?.get(1)
 
-    private fun roleNames(value: AutoValue?): List<String>? =
+    fun roleNames(value: AutoValue?): List<String>? =
         when (value) {
             is AutoValue.Id -> roleName(value)?.let(::listOf)
             is AutoValue.ListV -> value.items.map { roleName(it) ?: return null }
@@ -323,6 +329,7 @@ internal object AutomationBuilder {
     ): List<WorldDeployment> =
         def.deployments.mapNotNull { d ->
             val name = d.name ?: return@mapNotNull null
+            if (WorkflowMembersBuilder.owns(d)) return@mapNotNull null
             val b = d.body
             val q = FileBasedSource.qname("world", def.name, name, pkg)
             val program = (b["program"] as? AutoValue.Id)?.ref?.path
@@ -332,12 +339,13 @@ internal object AutomationBuilder {
             val problem =
                 when {
                     badFlags.isNotEmpty() -> "has non-boolean ${badFlags.joinToString { "`$it:`" }}"
+                    b["program"] == null && b["process"] == null -> "has a missing or malformed `workflow:`"
                     runAs == null -> "has a missing or malformed `run_as:`"
                     target == null -> "has a missing or malformed `target:`"
                     // D-142: it ran a process; the flow moves to the engine, it does not gain a program
                     program == null && b["process"] != null ->
                         "runs the removed `process:` (CUT-002; model the flow in the process engine)"
-                    program == null -> "has a missing or malformed `program:`"
+                    program == null -> "has a missing or malformed `workflow:`"
                     else -> null
                 }
             if (problem != null) {
@@ -371,9 +379,9 @@ internal object AutomationBuilder {
         }
 
     /**
-     * What D-142 removed from the world, recognised by the 0.22 grammar only to be refused: every `def process`
+     * What is removed from the world, recognised by the grammar only to be refused: every `def process`
      * (CUT-001), and every removed entry of every `def deployment` — loaded or dropped — with `target: native` when the
-     * world declares no executor of that name (CUT-002…005). Each at its entry.
+     * world declares no executor of that name (CUT-002…005, CUT-020…022), and a grant's `program:` (CUT-023). Each at its entry.
      */
     fun removed(def: WorldDef): List<RemovedWorldMember> {
         val executors = def.executors.map { it.name }
@@ -392,6 +400,11 @@ internal object AutomationBuilder {
                         RemovedWorldMember("deployment", name, it.key, it.at)
                     } + native
                 ).sortedWith(compareBy({ it.sourceLocation?.line }, { it.sourceLocation?.column }))
+            } +
+            def.grants.flatMapIndexed { i, g ->
+                RemovedConstructs.inEntries("grant", g.body.entries).map {
+                    RemovedWorldMember("grant", "#${i + 1}", it.key, it.at)
+                }
             }
     }
 
@@ -436,7 +449,7 @@ internal object AutomationBuilder {
         return FileBasedSource(sourceId, Int.MIN_VALUE, storage).load()
     }
 
-    private fun runAs(v: AutoValue?): RunAsRef? =
+    fun runAs(v: AutoValue?): RunAsRef? =
         when (v) {
             is AutoValue.Id ->
                 when {
@@ -448,18 +461,18 @@ internal object AutomationBuilder {
             else -> null
         }
 
-    private fun text(v: AutoValue?): String? =
+    fun text(v: AutoValue?): String? =
         when (v) {
             is AutoValue.Id -> v.ref.path
             is AutoValue.Str -> v.raw
             else -> null
         }
 
-    private fun bool(v: AutoValue?): Boolean? = (v as? AutoValue.Bool)?.raw
+    fun bool(v: AutoValue?): Boolean? = (v as? AutoValue.Bool)?.raw
 
-    private fun int(v: AutoValue?): Int? = (v as? AutoValue.Num)?.raw?.takeIf { it == kotlin.math.floor(it) }?.toInt()
+    fun int(v: AutoValue?): Int? = (v as? AutoValue.Num)?.raw?.takeIf { it == kotlin.math.floor(it) }?.toInt()
 
-    private fun duration(v: AutoValue?): AutomationDuration? =
+    fun duration(v: AutoValue?): AutomationDuration? =
         (v as? AutoValue.Duration)?.let {
             AutomationDuration(it.amount, it.unit)
         }

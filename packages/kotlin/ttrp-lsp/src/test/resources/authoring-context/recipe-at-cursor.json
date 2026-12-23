@@ -3919,7 +3919,7 @@
     {
       "id": "TTRP-CUT-002",
       "area": "CUT",
-      "suggestedAlternative": "deploy the program; the BPMN process calls it"
+      "suggestedAlternative": "deploy a workflow; the BPMN process calls it"
     },
     {
       "id": "TTRP-CUT-003",
@@ -3990,6 +3990,41 @@
       "id": "TTRP-CUT-016",
       "area": "CUT",
       "suggestedAlternative": "the BPMN send task addresses the role's members"
+    },
+    {
+      "id": "TTRP-CUT-017",
+      "area": "CUT",
+      "suggestedAlternative": "`def operation`, which a workflow calls"
+    },
+    {
+      "id": "TTRP-CUT-018",
+      "area": "CUT",
+      "suggestedAlternative": "a workflow's `call` of a `def operation`"
+    },
+    {
+      "id": "TTRP-CUT-019",
+      "area": "CUT",
+      "suggestedAlternative": "a workflow, which a deployment runs"
+    },
+    {
+      "id": "TTRP-CUT-020",
+      "area": "CUT",
+      "suggestedAlternative": "`workflow:`"
+    },
+    {
+      "id": "TTRP-CUT-021",
+      "area": "CUT",
+      "suggestedAlternative": "a grant (`def grant { who: role.<r>, workflow: <w>, as: identity.<i> }`)"
+    },
+    {
+      "id": "TTRP-CUT-022",
+      "area": "CUT",
+      "suggestedAlternative": "a dry run (`dry_run: true`)"
+    },
+    {
+      "id": "TTRP-CUT-023",
+      "area": "CUT",
+      "suggestedAlternative": "`workflow:` or `recipe:`"
     },
     {
       "id": "TTRP-CAP-204",
