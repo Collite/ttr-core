@@ -76,6 +76,9 @@ describe('validateAutomationProject (grammar 0.16)', () => {
       'CUT-012': 2, // sinks.native: task
       'CUT-013': 1, // sinks.native: start
       'CUT-016': 2, // role delivery:
+      'CUT-019': 8, // def program
+      'CUT-020': 11, // a deployment's program:
+      'CUT-023': 3, // a grant's program:
     });
     const process = diags.find((d) => d.message.includes('CUT-001'))!;
     expect(process.message).toContain("process 'return_line_flow'");
@@ -91,7 +94,23 @@ describe('validateAutomationProject (grammar 0.16)', () => {
     ];
     const diags = validateAutomationProject(project, { stdlib: await loadAutomationStdlib() });
     expect(new Set(diags.filter((d) => d.severity !== 'info').map((d) => d.code))).toEqual(new Set([REMOVED]));
-    expect(cutIds(diags).sort()).toEqual(['CUT-005', 'CUT-008', 'CUT-014', 'CUT-015']);
+    expect(cutIds(diags).sort()).toEqual(['CUT-005', 'CUT-008', 'CUT-014', 'CUT-015', 'CUT-019']);
+  });
+
+  it('0.23: services, programs and what named a program are refused, one finding each, naming what replaces them', () => {
+    const diags = validateAutomationProject(
+      ['negative/common.ttrm', 'removed/workflow.ttrm', 'removed/workflow-world.ttrm'].map((f) => parse(join(SEMANTIC, f))),
+    );
+    expect(new Set(diags.map((d) => d.code))).toEqual(new Set([REMOVED]));
+    expect(cutIds(diags)).toEqual(['CUT-017', 'CUT-019', 'CUT-023', 'CUT-020', 'CUT-021', 'CUT-022']);
+    expect(diags.map((d) => d.message.split(' — ')[1])).toEqual([
+      'use `def operation`, which a workflow calls',
+      'use a workflow, which a deployment runs',
+      'use `workflow:` or `recipe:`',
+      'use `workflow:`',
+      'use a grant (`def grant { who: role.<r>, workflow: <w>, as: identity.<i> }`)',
+      'use a dry run (`dry_run: true`)',
+    ]);
   });
 
   it('D-142: `target: native` is refused only where the world declares no executor named `native`', async () => {
@@ -113,15 +132,15 @@ describe('validateAutomationProject (grammar 0.16)', () => {
       parse(join(SEMANTIC, 'removed/duplicate-key.ttrm')),
     ];
     const cuts = validateAutomationProject(project, { stdlib: await loadAutomationStdlib() }).filter((d) => d.code === REMOVED);
-    expect(cutIds(cuts)).toEqual(['CUT-007', 'CUT-007']);
-    expect(cuts.map((d) => d.source.line)).toEqual([6, 7]);
+    expect(cutIds(cuts)).toEqual(['CUT-019', 'CUT-007', 'CUT-007']);
+    expect(cuts.map((d) => d.source.line)).toEqual([5, 6, 7]);
   });
 
-  it('the Core fixture model as cut validates clean: only the pre-catalog recipe INFOs', async () => {
+  it('the Core fixture model as cut validates clean: only the by-name workflow INFO', async () => {
     const root = join(KOTLIN, 'ttrp-graph/src/test/resources/fixtures/recipes/model/hartland');
     const diags = validateAutomationProject(ttrmFiles(root).map(parse), { stdlib: await loadAutomationStdlib() });
     expect(diags.filter((d) => d.severity !== 'info')).toEqual([]);
-    expect(new Set(diags.map((d) => d.code))).toEqual(new Set(['ttr/automation-recipe-precatalog']));
+    expect(new Set(diags.map((d) => d.code))).toEqual(new Set(['ttr/automation-workflow-by-name']));
   });
 
   it('the stdlib joins a project that declares `model automation` (obligation.state resolves)', () => {
@@ -135,7 +154,7 @@ describe('validateAutomationProject (grammar 0.16)', () => {
   });
 
   const negatives: Array<[string, string[]]> = [
-    ['neg-01-deployment-without-program.ttrm', ['ttr/automation-missing-property']],
+    ['neg-01-deployment-without-workflow.ttrm', ['ttr/automation-missing-property']],
     ['neg-02-duplicate-grant.ttrm', ['ttr/automation-duplicate-grant']],
     ['neg-03-not-a-schema.ttrm', ['ttr/automation-event-not-schema']],
     ['neg-04-transitions-unknown-state.ttrm', ['ttr/states-unknown-state']],
@@ -231,12 +250,10 @@ describe('validateAutomationProject (grammar 0.16)', () => {
 });
 
 
-it('CG-2 checks by and every startable_by role, and requires approval by', () => {
-  const action = parseString('model automation\ndef role manager { members: ["maya"] }\ndef action release { columns: [def column x { type: text }], sinks: { native: writer }, approval: required, by: role.nobody }\ndef program p { recipe: r, port: none, mode: batch }');
-  const world = parseString('model world\ndef world demo { def executor engine { extends: native } def deployment d { program: p, target: engine, run_as: caller, startable_by: [role.manager, role.absent] } }');
+it('CG-2 checks an action\'s approving role, and requires it', () => {
+  const action = parseString('model automation\ndef role manager { members: ["maya"] }\ndef action release { columns: [def column x { type: text }], sinks: { native: writer }, approval: required, by: role.nobody }');
   expect(action.errors).toEqual([]);
-  expect(world.errors).toEqual([]);
-  expect(validateAutomationProject([action.ast!, world.ast!]).filter((d) => d.severity !== 'info').map((d) => d.code)).toEqual(['ttr/automation-unknown-reference', 'ttr/automation-unknown-reference']);
+  expect(validateAutomationProject([action.ast!]).filter((d) => d.severity !== 'info').map((d) => d.code)).toEqual(['ttr/automation-unknown-reference']);
   const missing = parseString('model automation\ndef action a { columns: [def column x { type: text }], sinks: { native: writer }, approval: required }');
   expect(validateAutomationProject([missing.ast!]).find((d) => d.message.includes('by'))?.code).toBe('ttr/automation-missing-property');
 });

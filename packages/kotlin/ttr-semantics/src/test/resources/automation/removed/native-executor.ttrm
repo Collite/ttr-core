@@ -5,10 +5,10 @@ model world
 
 def world w {
     def executor native { extends: native }
-    def deployment d { program: p, target: native, run_as: caller }
+    def deployment d { workflow: w1, target: native, run_as: caller }
 }
 
 def world bare {
     def executor x { extends: n8n_l1 }
-    def deployment d { program: p, target: native, run_as: caller }
+    def deployment d { workflow: w1, target: native, run_as: caller }
 }

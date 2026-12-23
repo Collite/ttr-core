@@ -15,6 +15,8 @@ it('offers by and due on actions and omits properties already present', () => {
 it('offers egress_url inside the world executor', () => {
   expect(labels('model world\ndef world demo {\n def executor engine {\n  \n }\n}', 3)).toContain('egress_url');
 });
-it('offers startable_by inside the world deployment', () => {
-  expect(labels('model world\ndef world demo {\n def deployment release {\n  \n }\n}', 3)).toContain('startable_by');
+it('offers what a workflow deployment has, and not the removed startable_by', () => {
+  const offered = labels('model world\ndef world demo {\n def deployment release {\n  \n }\n}', 3);
+  expect(offered).toEqual(expect.arrayContaining(['workflow', 'user', 'deadline', 'review']));
+  expect(offered).not.toContain('startable_by');
 });

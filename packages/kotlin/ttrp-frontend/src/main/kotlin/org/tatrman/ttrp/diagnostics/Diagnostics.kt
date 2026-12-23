@@ -460,6 +460,15 @@ enum class TtrpDiagnosticId(
     CUT_015("TTRP-CUT-015", Cut.ON_DUE.replacement),
     CUT_016("TTRP-CUT-016", Cut.ROLE_DELIVERY.replacement),
 
+    // Grammar 0.23: what a workflow and an operation replace, refused the same way.
+    CUT_017("TTRP-CUT-017", Cut.SERVICE.replacement),
+    CUT_018("TTRP-CUT-018", Cut.CALL_ISLAND.replacement),
+    CUT_019("TTRP-CUT-019", Cut.PROGRAM.replacement),
+    CUT_020("TTRP-CUT-020", Cut.DEPLOYMENT_PROGRAM.replacement),
+    CUT_021("TTRP-CUT-021", Cut.STARTABLE_BY.replacement),
+    CUT_022("TTRP-CUT-022", Cut.DEBUG.replacement),
+    CUT_023("TTRP-CUT-023", Cut.GRANT_PROGRAM.replacement),
+
     CAP_204(
         "TTRP-CAP-204",
         "this world's executor is read-only and does not allow `store` — route the rows to a `display`, " +

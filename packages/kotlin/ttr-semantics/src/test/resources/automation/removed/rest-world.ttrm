@@ -4,5 +4,5 @@ model world
 
 def world w {
     def executor x { extends: n8n_l1 }
-    def deployment d { program: q, target: x, run_as: caller, connectors: { deliver: "smtp", ask: "hebe" } }
+    def deployment d { workflow: w1, target: x, run_as: caller, connectors: { deliver: "smtp", ask: "hebe" } }
 }

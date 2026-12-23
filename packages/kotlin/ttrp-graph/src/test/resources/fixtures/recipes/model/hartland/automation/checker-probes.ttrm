@@ -1,14 +1,7 @@
-// TEST-ONLY (AU-core-P1 recipe-checker specs) — not hartland's: programs that run the negative fixtures'
-// recipes, so the program-side checks (REC-010 on an event program, REC-011, REC-012) have something to check
-// against, and the answer schema of the turn-rule fixture. The fixtures name their recipe with a `recipe:` header
-// — contracts §6 gives it to a multi-skeleton document; here it only lets one `.ttrp` file stand for a recipe
-// whose name a program can spell (a file name like `rec-011-batch-scope` is no id).
+// TEST-ONLY (the recipe-checker specs) — not hartland's: the answer schema of the turn-rule fixture and an action
+// with an attribute-typed column. The programs that run the negative recipes are in ../../../../programs/.
 package hartland.automation
 model automation
-
-def program probe_keys_batch     { recipe: rec_011,       port: keys, mode: batch,    as_of: run }   // D-142: no `schedule:`
-def program probe_key            { recipe: rec_012,       port: key,  mode: on_event, as_of: event }
-def program probe_event_setlevel { recipe: rec_010_event, port: none, mode: on_event, as_of: event }
 
 def schema care_answer { columns: [def column order_number { type: order.order_number }, def column approve { type: bool }] }
 

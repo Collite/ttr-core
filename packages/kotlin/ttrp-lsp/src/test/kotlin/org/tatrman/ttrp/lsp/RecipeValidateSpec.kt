@@ -128,7 +128,7 @@ class RecipeValidateSpec :
                 }
                 val demo = dir.resolve("model/hartland/worlds/demo.ttrm")
                 val planted =
-                    "    def deployment cut_trigger { program: morning_release, target: server, run_as: caller, " +
+                    "    def deployment cut_trigger { workflow: release_order, target: n8n, run_as: caller, " +
                         "trigger: schedule \"06:00 Europe/Prague\" }"
                 val world = Files.readString(demo)
                 Files.writeString(demo, world.substring(0, world.lastIndexOf('}')) + planted + "\n}\n")

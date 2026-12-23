@@ -20,7 +20,7 @@ import java.nio.file.Path
 /**
  * AU-core CG (D-142) T1 — a recipe build refuses every orchestration construct the grammar cut removed: one
  * `TTRP-CUT-nnn` per occurrence, at the construct, with the engine replacement as its suggestion. The planted model is
- * the Core fixture model as cut plus one of each removed construct (16 ids, 17 occurrences); the same recipes over the
+ * the Core fixture model as cut plus at least one of each removed construct; the same recipes over the
  * model as cut check clean ([RecipeCheckerSpec]).
  */
 class RemovedConstructSpec :
@@ -51,6 +51,8 @@ class RemovedConstructSpec :
             |    def deployment cut_connect { program: morning_release, target: n8n, run_as: caller, connectors: { deliver: "smtp" } }
             |    def process cut_flow { instance: order.order_number, steps: [ def step s { program: morning_release, port: key } ] }
             |    def deployment cut_proc    { process: cut_flow, target: n8n, run_as: caller }
+            |    def deployment cut_start   { program: morning_release, target: n8n, run_as: caller, startable_by: role.sales_manager, debug: true }
+            |    def grant { who: role.ops, program: *, as: author }
             |
             """.trimMargin()
 
@@ -67,6 +69,7 @@ class RemovedConstructSpec :
             |                       on_due: hold { order: order, department: "Sales" } }
             |def action cut_start { columns: [def column order { type: order.order_number }], sinks: { native: start }, approval: none }
             |def action cut_emit  { columns: [def column order { type: order.order_number }], sinks: { native: emit }, approval: none }
+            |def service cut_service { request: cut_event, response: cut_event }
             |def role cut_role    { resolve: keycloak_group "cut", delivery: { email: "cut@hartland.example" } }
             |
             """.trimMargin()
@@ -88,6 +91,9 @@ class RemovedConstructSpec :
                     .replace(
                         "due: 2 working_days }",
                         "due: 2 working_days, on_due: hold { order: order_number, department: \"Sales\" } }",
+                    ).replace(
+                        "    context overdue(",
+                        "    context cut_call(in orders, out rows) call cut_service\n\n    context overdue(",
                     )
             val r = plan(root, source, "release_order.ttrp")
             r.ok shouldBe false
@@ -110,10 +116,20 @@ class RemovedConstructSpec :
                     "TTRP-CUT-015", // cut_task { on_due: … }
                     "TTRP-CUT-015", // the recipe's wiring `on_due:`
                     "TTRP-CUT-016", // cut_role { delivery: … }
+                    "TTRP-CUT-017", // def service cut_service
+                    "TTRP-CUT-018", // the recipe's `call` island
+                    "TTRP-CUT-019", // def program cut_program
+                    "TTRP-CUT-020", // cut_native { program: … }
+                    "TTRP-CUT-020", // cut_connect { program: … }
+                    "TTRP-CUT-020", // cut_start { program: … }
+                    "TTRP-CUT-021", // cut_start { startable_by: … }
+                    "TTRP-CUT-022", // cut_start { debug: … }
+                    "TTRP-CUT-023", // the grant's `program:`
                 )
             for (d in cut(r)) {
                 d.severity shouldBe Severity.ERROR
-                d.message shouldContain "removed in grammar 0.22 (D-142)"
+                val grammar = if (d.id.id >= "TTRP-CUT-017") "0.23" else "0.22"
+                d.message shouldContain "removed in grammar $grammar"
                 d.suggestedAlternative shouldBe
                     RemovedConstructs.Cut.entries
                         .single { "TTRP-${it.ref}" == d.id.id }
@@ -123,6 +139,12 @@ class RemovedConstructSpec :
                 it.message shouldContain "process `cut_flow`"
                 it.location.file shouldEndWith "demo.ttrm"
             }
+            val at = { id: TtrpDiagnosticId -> cut(r).single { it.id == id } }
+            at(TtrpDiagnosticId.CUT_017).message shouldContain "service `cut_service`"
+            at(TtrpDiagnosticId.CUT_018).message shouldContain "`cut_call`"
+            at(TtrpDiagnosticId.CUT_018).location.file shouldEndWith "release_order.ttrp"
+            at(TtrpDiagnosticId.CUT_019).message shouldContain "program `cut_program`"
+            at(TtrpDiagnosticId.CUT_023).location.file shouldEndWith "demo.ttrm"
             cut(r)
                 .filter {
                     it.id == TtrpDiagnosticId.CUT_015
@@ -171,12 +193,14 @@ class RemovedConstructSpec :
             val expected =
                 listOf(
                     Triple("TTRP-CUT-001", "process `other_flow`", "def process"),
+                    Triple("TTRP-CUT-020", "deployment `o1`", "program:"),
                     Triple("TTRP-CUT-003", "deployment `o1`", "trigger:"),
+                    Triple("TTRP-CUT-020", "deployment `o2`", "program:"),
                     Triple("TTRP-CUT-004", "deployment `o2`", "native"),
                 )
             cut(r).map { it.id.id } shouldContainExactlyInAnyOrder expected.map { it.first }
             for ((id, what, entry) in expected) {
-                val d = cut(r).single { it.id.id == id }
+                val d = cut(r).single { it.id.id == id && what in it.message }
                 val line = other.indexOfFirst { it.contains(what.substringAfter('`').substringBefore('`') + " {") }
                 d.message shouldContain what
                 d.location.file shouldEndWith "other.ttrm"
@@ -201,15 +225,16 @@ class RemovedConstructSpec :
                     .replace("hold_ar: n_due > 0 ", "hold_ar: n_due > 0 and order_number = :order_number ")
             val stale =
                 plan(planted("", reader("port: event, event: schema.cut_event")), source, "cut_event_reader.ttrp")
-            cut(stale).map { it.id.id } shouldContainExactlyInAnyOrder listOf("TTRP-CUT-009", "TTRP-CUT-010")
+            cut(stale).map { it.id.id } shouldContainExactlyInAnyOrder
+                listOf("TTRP-CUT-009", "TTRP-CUT-010", "TTRP-CUT-019")
             stale.diagnostics.filter { it.id == TtrpDiagnosticId.REC_020 }.shouldBeEmpty()
             // control: the same read under a program that binds nothing is REC-020
             val none = plan(planted("", reader("port: none")), source, "cut_event_reader.ttrp")
-            cut(none).shouldBeEmpty()
+            cut(none).map { it.id.id } shouldContainExactly listOf("TTRP-CUT-019")
             none.diagnostics.map { it.id } shouldContain TtrpDiagnosticId.REC_020
             // a quoted `port: "event"` is not the removed construct (no CUT-009), so it silences nothing either
             val quoted = plan(planted("", reader("port: \"event\"")), source, "cut_event_reader.ttrp")
-            cut(quoted).shouldBeEmpty()
+            cut(quoted).map { it.id.id } shouldContainExactly listOf("TTRP-CUT-019")
             quoted.ok shouldBe false
             quoted.diagnostics.map { it.id } shouldContain TtrpDiagnosticId.REC_020
         }

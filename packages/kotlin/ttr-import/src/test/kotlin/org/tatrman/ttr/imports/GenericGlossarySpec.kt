@@ -209,7 +209,7 @@ class GenericGlossarySpec :
                         listOf(LexiconRule("kind", "/rows", "/name", "/synonyms", split = ";", locale = "en")),
                         mutableListOf(),
                     ),
-                    "0.22",
+                    "0.23",
                 )
             documents.keys.toList() shouldBe listOf("alfa/lexicon.en.ttrm", "beta/lexicon.en.ttrm")
             val forms = documents.mapValues { (_, document) -> document.value.toString() }

@@ -2,6 +2,9 @@
 /**
  * Grammar 0.22 — the orchestration constructs D-142 deleted from the automation model (2026-11-01, "delete,
  * don't deprecate"); the process engine in the estate owns flow, waits, human tasks, schedules and delivery.
+ * Grammar 0.23 adds the constructs a workflow replaces: `def service` with the `CALL` island, `def program` and what
+ * named a program in a deployment and a grant.
+ *
  * For ONE release each still parses and is refused with its own number (`CUT-nnn`; the recipe checker's TTR-P id
  * carries it). The TS twin of Kotlin `RemovedConstructs.kt`, number for number and word for word (the validator's
  * messages are a cross-target contract).
@@ -16,10 +19,12 @@ export interface Cut {
   ref: string;
   construct: string;
   replacement: string;
+  /** The grammar that removed it. */
+  since: string;
 }
 
-function cut(ref: string, construct: string, replacement: string): Cut {
-  return { ref, construct, replacement };
+function cut(ref: string, construct: string, replacement: string, since = '0.22'): Cut {
+  return { ref, construct, replacement, since };
 }
 
 export const CUTS = {
@@ -28,7 +33,7 @@ export const CUTS = {
     '`def process` (with its `def step`s and `after:` waits)',
     'a BPMN process — a service task per step calling the run API, a wait as a message catch with a timer boundary event',
   ),
-  DEPLOYMENT_PROCESS: cut('CUT-002', "a deployment's `process:`", 'deploy the program; the BPMN process calls it'),
+  DEPLOYMENT_PROCESS: cut('CUT-002', "a deployment's `process:`", 'deploy a workflow; the BPMN process calls it'),
   TRIGGER: cut('CUT-003', "a deployment's `trigger:`", 'a BPMN timer start event'),
   NATIVE_TARGET: cut(
     'CUT-004',
@@ -59,10 +64,23 @@ export const CUTS = {
   SINK_EMIT: cut('CUT-014', 'the native sink `emit`', 'a BPMN message the engine sends for the action row'),
   ON_DUE: cut('CUT-015', '`on_due:`', 'a timer boundary event on the BPMN user task'),
   ROLE_DELIVERY: cut('CUT-016', "a role's `delivery:`", "the BPMN send task addresses the role's members"),
+  SERVICE: cut('CUT-017', '`def service`', '`def operation`, which a workflow calls', '0.23'),
+  CALL_ISLAND: cut('CUT-018', 'the `CALL` island', "a workflow's `call` of a `def operation`", '0.23'),
+  PROGRAM: cut('CUT-019', '`def program`', 'a workflow, which a deployment runs', '0.23'),
+  DEPLOYMENT_PROGRAM: cut('CUT-020', "a deployment's `program:`", '`workflow:`', '0.23'),
+  STARTABLE_BY: cut(
+    'CUT-021',
+    "a deployment's `startable_by:`",
+    'a grant (`def grant { who: role.<r>, workflow: <w>, as: identity.<i> }`)',
+    '0.23',
+  ),
+  DEBUG: cut('CUT-022', "a deployment's `debug:`", 'a dry run (`dry_run: true`)', '0.23'),
+  GRANT_PROGRAM: cut('CUT-023', "a grant's `program:`", '`workflow:` or `recipe:`', '0.23'),
 } as const;
 
 /** The finding's text, after `<what>: ` — mirrors Kotlin `Cut.message`. */
 export function cutMessage(c: Cut): string {
+  if (c.since !== '0.22') return `${c.construct} was removed in grammar ${c.since} — use ${c.replacement}`;
   return `${c.construct} was removed in grammar 0.22 (D-142) — model it in the process engine: ${c.replacement}`;
 }
 
@@ -96,11 +114,15 @@ const KEYS: Record<string, Record<string, Cut>> = {
   deployment: {
     process: CUTS.DEPLOYMENT_PROCESS,
     trigger: CUTS.TRIGGER,
+    program: CUTS.DEPLOYMENT_PROGRAM,
+    startable_by: CUTS.STARTABLE_BY,
+    debug: CUTS.DEBUG,
     connectors: CUTS.CONNECTORS,
     deliver: CUTS.CONNECTORS,
     ask: CUTS.CONNECTORS,
     start: CUTS.CONNECTORS,
   },
+  grant: { program: CUTS.GRANT_PROGRAM },
 };
 
 function idOf(v: AutoValue): string | undefined {

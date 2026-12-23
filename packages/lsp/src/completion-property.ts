@@ -56,7 +56,13 @@ export interface PackageNameCompletionOptions {
 /** CG-2: free-form keys the checker types, offered by name. */
 const ENGINE_PROPERTIES: Record<string, PropertyInfo[]> = {
   action: [{ name: 'by', type: 'role reference' }, { name: 'due', type: 'duration' }],
-  deployment: [{ name: 'startable_by', type: 'role reference or list of role references' }],
+  // Grammar 0.23 removed `startable_by` (a grant says who may run a workflow), so it is not offered.
+  deployment: [
+    { name: 'workflow', type: 'workflow name' },
+    { name: 'user', type: 'gates_writes' },
+    { name: 'deadline', type: 'duration' },
+    { name: 'review', type: 'route to parameter' },
+  ],
   executor: [{ name: 'egress_url', type: 'string' }],
 };
 

@@ -2,4 +2,4 @@
 package acme.automation
 model automation
 
-def program p3 { recipe: r, recipe: r, port: none, mode: batch }
+def approval recipe { by: role.ops, by: role.ops }

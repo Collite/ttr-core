@@ -30,6 +30,7 @@ dependencies {
 
     testImplementation(libs.bundles.kotest)
     testImplementation(libs.mockk)
+    testImplementation(libs.kotlinx.ser.json)
     testImplementation(testFixtures(project(":packages:kotlin:ttr-semantics")))
 }
 

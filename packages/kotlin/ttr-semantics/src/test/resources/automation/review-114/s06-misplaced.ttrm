@@ -2,4 +2,4 @@
 package acme.automation
 model automation
 
-def program p2 { recipe: r, port: none, mode: batch, transition: order.state -> held }
+def parameter p2 { type: int, value: 1, transition: order.state -> held }

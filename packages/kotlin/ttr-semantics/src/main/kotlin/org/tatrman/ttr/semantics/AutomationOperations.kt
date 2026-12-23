@@ -1,0 +1,513 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttr.semantics
+
+import org.tatrman.ttr.parser.model.AutoBody
+import org.tatrman.ttr.parser.model.AutoEntry
+import org.tatrman.ttr.parser.model.AutoValue
+import org.tatrman.ttr.parser.model.AutomationDef
+import org.tatrman.ttr.parser.model.SourceLocation
+import org.tatrman.ttr.parser.model.WorldAutoMember
+import org.tatrman.ttr.semantics.AutomationValidator.render
+
+/**
+ * Grammar 0.23 — the property contract of `def operation`, `def llm_call`, `def closed_list`, `def template_list` and
+ * a world's `def client`: what each kind and mode needs, what it takes, the closed values and the references. Part of
+ * [AutomationValidator]; the TS twin is `automation-operations.ts`, message for message.
+ */
+internal class AutomationOperations(
+    private val ix: AutomationValidator.Index,
+    private val ctx: AutomationValidator.Ctx,
+) {
+    fun operation(
+        def: AutomationDef,
+        what: String,
+    ) {
+        val body = def.body
+        val kind = closed(what, body, "kind", KINDS.keys, def.source)
+        for (key in listOf("request", "response")) {
+            if (body[key] == null) ctx.missing(what, key, def.source) else schema(what, key, body.getValue(key))
+        }
+        body["timeout"]?.let { ctx.positiveDuration(what, "timeout", it) }
+        body["retry"]?.let { retry(what, it) }
+        val write = body["write"]
+        write?.let { ctx.bool(what, "write", it) }
+        if (kind == null) return
+        val takes = KINDS.getValue(kind)
+        for (e in body.entries) {
+            if (e.key in OPERATION_KEYS && e.key !in COMMON && e.key !in takes) {
+                ctx.report(MISPLACED, "$what: a `$kind` operation takes no `${e.key}:`", e.source)
+            }
+        }
+        when (kind) {
+            "query" ->
+                reference(what, body, "query", def.source) { name ->
+                    if (name.substringAfterLast('.') in ix.queries) null else "query"
+                }
+            "llm" ->
+                reference(what, body, "llm_call", def.source) { name ->
+                    if (ix.has("llm_call", name.removePrefix("llm_call."))) null else "llm_call"
+                }
+            "procedure" -> procedure(def, what)
+            "http" -> http(def, what)
+        }
+        if (kind in WRITERS) {
+            if (write == null) ctx.missing(what, "write", def.source)
+            outcome(def, what, kind)
+        } else if ((write as? AutoValue.Bool)?.raw == true) {
+            ctx.report(INVALID, "$what: a `$kind` operation is a read, `write:` cannot be true", write.source)
+        }
+    }
+
+    private fun procedure(
+        def: AutomationDef,
+        what: String,
+    ) {
+        val body = def.body
+        name(what, body, "connection", "a connection name", def.source)
+        when (val v = body["procedure"]) {
+            null -> ctx.missing(what, "procedure", def.source)
+            is AutoValue.Str ->
+                if (!QUALIFIED.matches(v.raw)) ctx.shape(what, "procedure", "a schema-qualified name", v)
+            else -> ctx.shape(what, "procedure", "a schema-qualified name in quotes", v)
+        }
+        body["on_error"]?.let { ctx.enumId(what, "on_error", it, ON_ERROR) }
+        body["code"]?.let { word(what, "code", "`return` or the name of an output parameter", it) }
+        if (body["returns"] != null && body["code"] == null) ctx.missing(what, "code", def.source)
+    }
+
+    private fun http(
+        def: AutomationDef,
+        what: String,
+    ) {
+        val body = def.body
+        closed(what, body, "method", METHODS, def.source)
+        when (val v = body["url"]) {
+            null -> ctx.missing(what, "url", def.source)
+            else -> if (!isText(v)) ctx.shape(what, "url", "a text", v)
+        }
+        when (val v = body["headers"]) {
+            null -> {}
+            is AutoValue.Obj ->
+                for (e in v.entries) {
+                    if (e.value !is AutoValue.Str) ctx.shape(what, "headers.${e.key}", "a text", e.value)
+                }
+            else -> ctx.shape(what, "headers", "an object of texts", v)
+        }
+        body["body"]?.let { schema(what, "body", it) }
+        body["credential"]?.let { if (it !is AutoValue.Id) ctx.shape(what, "credential", "a connection name", it) }
+    }
+
+    /** What a write answers: the idempotency key, the codes and, for `mode: async`, how the outcome comes. */
+    private fun outcome(
+        def: AutomationDef,
+        what: String,
+        kind: String,
+    ) {
+        val body = def.body
+        body["idempotency"]?.let { word(what, "idempotency", "`none` or the parameter that takes the key", it) }
+        val final = returns(what, body, kind)
+        if (body["returns"] == null && (body["write"] as? AutoValue.Bool)?.raw == true) {
+            ctx.missing(what, "returns", def.source)
+        }
+        val mode = if (body["mode"] == null) "sync" else closed(what, body, "mode", CALL_MODES, def.source)
+        if (mode == "sync") belongs(what, body, ASYNC - "mode", "mode: async")
+        if (mode != "async") return
+        when (val v = body["accepted"]) {
+            null -> ctx.missing(what, "accepted", def.source)
+            is AutoValue.ListV -> {
+                if (v.items.isEmpty()) ctx.shape(what, "accepted", "a list of codes", v)
+                for (item in v.items) {
+                    val code = codeOf(item)
+                    if (code == null) {
+                        ctx.shape(what, "accepted", "a list of codes", item)
+                    } else if (code in final) {
+                        ctx.report(INVALID, "$what: '$code' is in `accepted:` and in `returns:`", item.source)
+                    }
+                }
+            }
+            else -> ctx.shape(what, "accepted", "a list of codes", v)
+        }
+        name(what, body, "reference", "a field of the first answer", def.source)
+        val timeout = body["completion_timeout"]
+        if (timeout == null) {
+            ctx.missing(what, "completion_timeout", def.source)
+        } else {
+            ctx.positiveDuration(what, "completion_timeout", timeout)
+        }
+        when (closed(what, body, "completion", COMPLETIONS, def.source)) {
+            "callback" -> {
+                belongs(what, body, POLL, "completion: poll")
+                name(what, body, "completion_token", "the parameter that takes the address to report to", def.source)
+                if (body["completion_client"] != null) {
+                    reference(what, body, "completion_client", def.source) { name ->
+                        if (name.removePrefix("client.") in ix.clients) null else "client"
+                    }
+                }
+            }
+            "poll" -> {
+                belongs(what, body, CALLBACK, "completion: callback")
+                status(what, body, def.source)
+                val every = body["poll_every"]
+                if (every == null) {
+                    ctx.missing(what, "poll_every", def.source)
+                } else {
+                    ctx.positiveDuration(what, "poll_every", every)
+                }
+            }
+        }
+    }
+
+    /** `status:` names a read that answers at once. */
+    private fun status(
+        what: String,
+        body: AutoBody,
+        at: SourceLocation,
+    ) {
+        reference(what, body, "status", at) { name ->
+            val target = ix.autos["operation"]?.get(name.removePrefix("operation."))
+            if (target != null) {
+                val writes = (target.body["write"] as? AutoValue.Bool)?.raw == true
+                val async = (target.body["mode"] as? AutoValue.Id)?.ref?.path == "async"
+                if (writes || async) {
+                    ctx.report(
+                        INVALID,
+                        "$what: status '${target.name}' is no synchronous read",
+                        body.getValue("status").source,
+                    )
+                }
+            }
+            if (target == null) "operation" else null
+        }
+    }
+
+    /** `returns: { 0: done, 1: refused "why" }`; the codes it maps. */
+    private fun returns(
+        what: String,
+        body: AutoBody,
+        kind: String,
+    ): Set<String> {
+        val v = body["returns"] ?: return emptySet()
+        if (v !is AutoValue.Obj || v.entries.isEmpty()) {
+            ctx.shape(what, "returns", RETURNS_SHAPE, v)
+            return emptySet()
+        }
+        once(what, "returns", v.entries)
+        for (e in v.entries) {
+            val value = e.value
+            val ok =
+                (value is AutoValue.Id && value.ref.path == "done") ||
+                    (value is AutoValue.Tagged && value.tag == "refused" && value.value.isNotBlank())
+            if (!ok) ctx.shape(what, "returns.${e.key}", "`done` or `refused \"<reason>\"`", value)
+            if (kind == "http" && !STATUS.matches(e.key)) {
+                ctx.report(INVALID, "$what: returns.${e.key} is no HTTP status", e.source)
+            }
+        }
+        return v.entries.map { it.key }.toSet()
+    }
+
+    fun llmCall(
+        def: AutomationDef,
+        what: String,
+    ) {
+        val body = def.body
+        for (key in listOf("model", "prompt")) {
+            when (val v = body[key]) {
+                null -> ctx.missing(what, key, def.source)
+                else -> if (!isText(v)) ctx.shape(what, key, "a text", v)
+            }
+        }
+        body["params"]?.let { params(what, it) }
+        val returns = body["returns"]
+        val fields =
+            when {
+                returns is AutoValue.Obj -> returns.entries
+                returns is AutoValue.Call && returns.name == "rows" -> returns.entries
+                else -> null
+            }
+        if (returns == null) {
+            ctx.missing(what, "returns", def.source)
+        } else if (fields.isNullOrEmpty()) {
+            ctx.shape(what, "returns", "`{ <field>: <class> }` or `rows { <field>: <class> }`", returns)
+        } else {
+            once(what, "returns", fields)
+            for (f in fields) returnField(what, f)
+        }
+        body["timeout"]?.let { ctx.positiveDuration(what, "timeout", it) }
+        body["retry"]?.let { retry(what, it) }
+    }
+
+    private fun returnField(
+        what: String,
+        f: AutoEntry,
+    ) {
+        val key = "returns.${f.key}"
+        val v = f.value as? AutoValue.Id
+        val list = v?.parts?.firstOrNull()
+        when {
+            v?.ref?.path == "free_text" -> {}
+            v != null && v.parts.size == 2 && (list == "closed_list" || list == "template_list") ->
+                if (!ix.has(list, v.parts[1])) ctx.unknownRef(what, key, list, v.parts[1], v.source)
+            else ->
+                ctx.shape(what, key, "`closed_list.<name>`, `template_list.<name>` or `free_text`", f.value)
+        }
+    }
+
+    /** A closed or a template list: every item written out, each an identifier with a description. */
+    fun list(
+        def: AutomationDef,
+        what: String,
+    ) {
+        val items = def.body["items"]
+        if (items == null) {
+            ctx.missing(what, "items", def.source)
+            return
+        }
+        if (items !is AutoValue.Obj || items.entries.isEmpty()) {
+            ctx.shape(what, "items", "`{ <item>: { description: \"…\" } }` with at least one item", items)
+            return
+        }
+        once(what, "items", items.entries)
+        for (item in items.entries) {
+            if (item.key == "unknown") {
+                ctx.report(INVALID, "$what: `unknown` is always a member and never written", item.source)
+            } else if (!IDENTIFIER.matches(item.key)) {
+                ctx.report(INVALID, "$what: `items.${item.key}:` must be named by an identifier", item.source)
+            }
+            val value = item.value
+            if (value !is AutoValue.Obj) {
+                ctx.shape(what, "items.${item.key}", "`{ description: \"…\" }`", value)
+                continue
+            }
+            val at = "$what item '${item.key}'"
+            once(at, null, value.entries)
+            when (val d = value["description"]) {
+                null -> ctx.missing(at, "description", item.source)
+                else -> if (!isText(d)) ctx.shape(at, "description", "a text", d)
+            }
+            for (e in value.entries) {
+                when {
+                    e.key == "description" -> {}
+                    e.key != "params" -> ctx.unknownKey(at, e.key, e.source)
+                    def.kind == "template_list" -> params(at, e.value)
+                    else -> ctx.report(MISPLACED, "$at: an item of a closed list takes no `params:`", e.source)
+                }
+            }
+        }
+    }
+
+    fun client(m: WorldAutoMember) {
+        val what = "client '${m.name}'"
+        val body = m.body
+        when (val v = body["keycloak_client"]) {
+            null -> ctx.missing(what, "keycloak_client", m.source)
+            else -> if (!isText(v)) ctx.shape(what, "keycloak_client", "a text", v)
+        }
+        when (closed(what, body, "delivery", DELIVERIES, m.source)) {
+            "poll" -> belongs(what, body, CLIENT_CALLBACK, "delivery: callback")
+            "callback" -> clientCallback(what, body, m.source)
+        }
+        body["may_impersonate"]?.let { ctx.bool(what, "may_impersonate", it) }
+        when (val v = body["user_roles"]) {
+            null -> {}
+            is AutoValue.ListV ->
+                if (v.items.isEmpty()) {
+                    ctx.shape(what, "user_roles", "a list of roles", v)
+                } else {
+                    v.items.forEach { ctx.roleRef(what, "user_roles", it) }
+                }
+            else -> ctx.shape(what, "user_roles", "a list of roles", v)
+        }
+    }
+
+    private fun clientCallback(
+        what: String,
+        body: AutoBody,
+        at: SourceLocation,
+    ) {
+        when (closed(what, body, "callback_format", FORMATS, at)) {
+            "webhook" -> belongs(what, body, MESSAGE, "callback_format: camunda7_message")
+            "camunda7_message" -> {
+                when (val v = body["callback_message"]) {
+                    null -> ctx.missing(what, "callback_message", at)
+                    else -> if (!isText(v)) ctx.shape(what, "callback_message", "a text", v)
+                }
+                closed(what, body, "correlate_by", CORRELATIONS, at)
+            }
+        }
+        when (val v = body["callback_addresses"]) {
+            null -> ctx.missing(what, "callback_addresses", at)
+            is AutoValue.ListV -> {
+                if (v.items.isEmpty()) ctx.shape(what, "callback_addresses", ADDRESSES_SHAPE, v)
+                for (item in v.items) {
+                    if (item !is AutoValue.Str || !ADDRESS.matches(item.raw)) {
+                        ctx.shape(what, "callback_addresses", ADDRESSES_SHAPE, item)
+                    }
+                }
+            }
+            else -> ctx.shape(what, "callback_addresses", ADDRESSES_SHAPE, v)
+        }
+        body["callback_credential"]?.let {
+            if (it !is AutoValue.Id) ctx.shape(what, "callback_credential", "a connection name", it)
+        }
+    }
+
+    // ----- shared -----
+
+    /** A required value of a closed set; null when it is absent or outside (reported). */
+    private fun closed(
+        what: String,
+        body: AutoBody,
+        key: String,
+        allowed: Set<String>,
+        at: SourceLocation,
+    ): String? {
+        val v = body[key]
+        if (v == null) {
+            ctx.missing(what, key, at)
+            return null
+        }
+        ctx.enumId(what, key, v, allowed)
+        return (v as? AutoValue.Id)?.ref?.path?.takeIf { it in allowed }
+    }
+
+    /** A required reference: [unresolved] answers what kind the name is none of, or null when it resolves. */
+    private fun reference(
+        what: String,
+        body: AutoBody,
+        key: String,
+        at: SourceLocation,
+        unresolved: (String) -> String?,
+    ) {
+        when (val v = body[key]) {
+            null -> ctx.missing(what, key, at)
+            is AutoValue.Id -> unresolved(v.ref.path)?.let { ctx.unknownRef(what, key, it, v.ref.path, v.source) }
+            else -> ctx.shape(what, key, "a name", v)
+        }
+    }
+
+    private fun schema(
+        what: String,
+        key: String,
+        v: AutoValue,
+    ) = if (v is AutoValue.Id) ctx.schemaRef(what, key, v) else ctx.shape(what, key, "a `def schema` name", v)
+
+    /** A required name, bare or in quotes. */
+    private fun name(
+        what: String,
+        body: AutoBody,
+        key: String,
+        expected: String,
+        at: SourceLocation,
+    ) = body[key]?.let { word(what, key, expected, it) } ?: ctx.missing(what, key, at)
+
+    private fun word(
+        what: String,
+        key: String,
+        expected: String,
+        v: AutoValue,
+    ) {
+        if (v !is AutoValue.Id && !isText(v)) ctx.shape(what, key, expected, v)
+    }
+
+    private fun retry(
+        what: String,
+        v: AutoValue,
+    ) {
+        if ((v as? AutoValue.Id)?.ref?.path != "none" && !ctx.isPositiveInt(v)) {
+            ctx.shape(what, "retry", "`none` or a number of sends", v)
+        }
+    }
+
+    private fun params(
+        what: String,
+        v: AutoValue,
+    ) {
+        if (v !is AutoValue.Obj) {
+            ctx.shape(what, "params", "`{ <name>: <type> }`", v)
+            return
+        }
+        once(what, "params", v.entries)
+        for (e in v.entries) ctx.enumId(what, "params.${e.key}", e.value, VALUE_TYPES)
+    }
+
+    private fun belongs(
+        what: String,
+        body: AutoBody,
+        keys: Set<String>,
+        owner: String,
+    ) {
+        for (e in body.entries) {
+            if (e.key in keys) ctx.report(MISPLACED, "$what: `${e.key}:` belongs to `$owner`", e.source)
+        }
+    }
+
+    private fun once(
+        what: String,
+        path: String?,
+        entries: List<AutoEntry>,
+    ) {
+        val seen = mutableSetOf<String>()
+        for (e in entries) {
+            if (!seen.add(e.key)) {
+                val key = if (path == null) e.key else "$path.${e.key}"
+                ctx.report("ttr/automation-duplicate-property", "$what: `$key:` is written twice", e.source)
+            }
+        }
+    }
+
+    private fun isText(v: AutoValue): Boolean = v is AutoValue.Str && v.raw.isNotBlank()
+
+    private fun codeOf(v: AutoValue): String? =
+        when (v) {
+            is AutoValue.Num -> render(v)
+            is AutoValue.Str -> v.raw
+            else -> null
+        }
+
+    private fun AutoBody.getValue(key: String): AutoValue = requireNotNull(this[key])
+
+    companion object {
+        private const val INVALID = "ttr/automation-invalid-value"
+        private const val MISPLACED = "ttr/automation-misplaced-property"
+        private const val RETURNS_SHAPE = "`{ <code>: done, <code>: refused \"<reason>\" }`"
+        private const val ADDRESSES_SHAPE = "a list of http(s) addresses without a user, a query or a fragment"
+
+        private val POLL = setOf("status", "poll_every")
+        private val CALLBACK = setOf("completion_token", "completion_client")
+        private val ASYNC =
+            setOf("mode", "accepted", "reference", "completion", "completion_timeout") + POLL + CALLBACK
+        private val COMMON = setOf("kind", "write", "request", "response", "timeout", "retry")
+
+        /** What each kind takes beside [COMMON]. */
+        private val KINDS =
+            mapOf(
+                "procedure" to setOf("connection", "procedure", "idempotency", "returns", "on_error", "code") + ASYNC,
+                "query" to setOf("query"),
+                "golem" to emptySet(),
+                "llm" to setOf("llm_call"),
+                "http" to
+                    setOf("method", "url", "headers", "body", "credential", "idempotency", "returns") + ASYNC,
+            )
+        val OPERATION_KEYS: Set<String> = COMMON + KINDS.values.flatten()
+        val LLM_CALL_KEYS: Set<String> = setOf("model", "prompt", "params", "returns", "timeout", "retry")
+
+        private val MESSAGE = setOf("callback_message", "correlate_by")
+        private val CLIENT_CALLBACK = setOf("callback_format", "callback_addresses", "callback_credential") + MESSAGE
+        val CLIENT_KEYS: Set<String> =
+            setOf("keycloak_client", "delivery", "may_impersonate", "user_roles") + CLIENT_CALLBACK
+
+        private val WRITERS = setOf("procedure", "http")
+        private val ON_ERROR = setOf("not_confirmed", "refused")
+        private val CALL_MODES = setOf("sync", "async")
+        private val COMPLETIONS = setOf("callback", "poll")
+        private val METHODS = setOf("get", "post", "put", "patch", "delete")
+        private val DELIVERIES = setOf("poll", "callback")
+        private val FORMATS = setOf("webhook", "camunda7_message")
+        private val CORRELATIONS = setOf("process_instance", "business_key")
+        private val VALUE_TYPES = setOf("text", "int", "decimal", "date", "timestamp", "bool")
+        private val QUALIFIED = Regex("[^\\s.]+(\\.[^\\s.]+)+")
+        private val STATUS = Regex("[1-5][0-9][0-9]")
+        private val IDENTIFIER = Regex("[\\p{L}_][\\p{L}\\p{N}_]*")
+        private val ADDRESS = Regex("https?://[^\\s/?#@]+(/[^\\s?#]*)?")
+    }
+}

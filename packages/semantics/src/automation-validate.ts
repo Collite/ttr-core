@@ -10,6 +10,10 @@
  * the caller passes it and the project needs it (`automationStdlibNeeded`). Name matching is by
  * object name within the project (`role.ops` → the role `ops`).
  *
+ * Grammar 0.23: operations, LLM calls, their lists and clients are checked by `automation-operations.ts`; a deployment
+ * runs a workflow and a grant names a workflow or a recipe. `def service`, `def program` and what named a program are
+ * refused the same way as the constructs below.
+ *
  * Grammar 0.22 (D-142): the orchestration constructs the process engine took over still parse for one
  * release and are refused here, one `ttr/automation-removed` error each, naming its `CUT-nnn` and what
  * models it now (`removed-constructs.ts`, the twin of Kotlin `RemovedConstructs`).
@@ -25,11 +29,11 @@ import type {
   SourceLocation,
   WorldDef,
 } from '@tatrman/parser';
+import { AutomationOperations, CLIENT_KEYS, LLM_CALL_KEYS, OPERATION_KEYS } from './automation-operations.js';
 import {
   CUTS,
   REMOVED_CODE,
   cutMessage,
-  isEventPort,
   isNativeTarget,
   isRemovedKey,
   isRemovedSink,
@@ -52,38 +56,42 @@ const DURATION_UNITS = new Set(['seconds', 'minutes', 'hours', 'days', 'working_
 const COLUMN_TYPES = new Set(['text', 'int', 'decimal', 'date', 'timestamp', 'bool', 'rows', 'role', 'action']);
 const NATIVE_SINKS = new Set(['transition', 'writer', 'obligation']);
 const APPROVAL_KINDS = new Set(['recipe', 'values', 'program', 'deployment', 'personal']);
-const PORTS = new Set(['none', 'key', 'keys']);
-const MODES = new Set(['batch', 'on_event', 'windowed']);
-const PROTOCOLS = new Set(['always', 'on_route']);
+const RUN_AS = new Set(['on_behalf_of', 'caller', 'author']);
 const GRANULARITIES = new Set(['recipe', 'parts', 'islands']);
-const DEPLOYMENT_FLAGS = ['dry_run', 'enabled', 'debug', 'ungoverned', 'allow_restricted_view', 'approval_override', 'obo_only'];
+const DEPLOYMENT_FLAGS = ['dry_run', 'enabled', 'ungoverned', 'allow_restricted_view', 'approval_override', 'obo_only'];
 const WHO_SHAPE = '`role.<r>`, `identity.<i>`, `user.<u>`, `user "<u>"`, `*` or "*"';
 
 /** The typed body properties each kind takes (description and tags are universal). */
-const TYPED: Record<string, Set<string>> = {
+const TYPED: Record<string, ReadonlySet<string>> = {
   parameter: new Set(['type', 'label']),
   action: new Set(['columns', 'transition', 'set', 'label']),
-  service: new Set(['label']),
   approval: new Set(['label']),
-  program: new Set(['label']),
+  operation: new Set(['label']),
+  llm_call: new Set(['label']),
+  closed_list: new Set(['label']),
+  template_list: new Set(['label']),
+  client: new Set(),
   identity: new Set(),
   grant: new Set(),
   deployment: new Set(['target']),
 };
 
 /** Known free-form keys per kind (the typed alternatives are always allowed). */
-const KNOWN: Record<string, Set<string>> = {
+const KNOWN: Record<string, ReadonlySet<string>> = {
   parameter: new Set(['value']),
   action: new Set(['sinks', 'approval', 'by', 'deliverable', 'due', 'dry_run']),
-  service: new Set(['request', 'response', 'timeout', 'budget', 'write', 'idempotency']),
   approval: new Set(['by', 'quorum']),
-  program: new Set([
-    'recipe', 'port', 'mode', 'as_of', 'overrides', 'budget', 'turn_budget', 'protocol',
-  ]),
+  operation: OPERATION_KEYS,
+  llm_call: LLM_CALL_KEYS,
+  closed_list: new Set(['items']),
+  template_list: new Set(['items']),
   role: new Set(['resolve', 'members']),
   identity: new Set(['principal', 'credential']),
-  grant: new Set(['who', 'program', 'as']),
-  deployment: new Set(['program', 'run_as', 'granularity', 'read_ceiling', 'startable_by', ...DEPLOYMENT_FLAGS]),
+  grant: new Set(['who', 'workflow', 'recipe', 'as']),
+  deployment: new Set([
+    'workflow', 'run_as', 'user', 'deadline', 'review', 'granularity', 'read_ceiling', ...DEPLOYMENT_FLAGS,
+  ]),
+  client: CLIENT_KEYS,
 };
 
 /** A project needs the stdlib when a document declares `model automation` (an import path segment does not count). */
@@ -116,6 +124,10 @@ export function validateAutomationProject(
         case 'approval':
         case 'program':
         case 'recipe':
+        case 'operation':
+        case 'llm_call':
+        case 'closed_list':
+        case 'template_list':
           ctx.automation(def);
           break;
         case 'role':
@@ -138,10 +150,6 @@ export function validateAutomationProject(
 function entry(body: { entries: { key: string; value: AutoValue }[] }, key: string): AutoValue | undefined {
   for (let i = body.entries.length - 1; i >= 0; i--) if (body.entries[i].key === key) return body.entries[i].value;
   return undefined;
-}
-
-function objEntry(v: AutoValue, key: string): AutoValue | undefined {
-  return v.kind === 'autoObject' ? entry(v, key) : undefined;
 }
 
 function idPath(v: AutoValue | undefined): string | undefined {
@@ -182,11 +190,24 @@ function render(v: AutoValue): string {
   }
 }
 
+/** `who / workflow x / as`: two grants with one key are one grant written twice. */
+function grantKey(g: AutoBody): string {
+  const objects = ['workflow', 'recipe', 'program'].flatMap((key) => {
+    const v = entry(g, key);
+    return v ? [`${key} ${render(v).replace(/^"+|"+$/g, '')}`] : [];
+  });
+  const who = entry(g, 'who');
+  const as = entry(g, 'as');
+  return [who ? render(who) : '?', objects.join(', ') || '?', as ? render(as) : '?'].join(' / ');
+}
+
 class Index {
   readonly entities = new Map<string, EntityDef>();
   readonly schemas = new Set<string>();
   readonly autos = new Map<string, Map<string, AutomationDef>>();
   readonly roles = new Set<string>();
+  readonly queries = new Set<string>();
+  readonly clients = new Set<string>();
 
   constructor(docs: readonly Document[]) {
     for (const doc of docs) {
@@ -199,12 +220,22 @@ class Index {
           case 'schema':
             this.schemas.add(def.name);
             break;
+          case 'query':
+            this.queries.add(def.name);
+            break;
+          case 'world':
+            for (const c of def.clients ?? []) this.clients.add(c.name);
+            break;
           case 'parameter':
           case 'action':
           case 'service':
           case 'approval':
           case 'program':
-          case 'recipe': {
+          case 'recipe':
+          case 'operation':
+          case 'llm_call':
+          case 'closed_list':
+          case 'template_list': {
             let m = this.autos.get(def.kind);
             if (!m) this.autos.set(def.kind, (m = new Map()));
             m.set(def.name, def);
@@ -238,10 +269,13 @@ class Ctx {
   readonly out: AutomationDiagnostic[] = [];
   /** The world being checked: identity and process references resolve within it (review-114). */
   private currentWorld: WorldDef | undefined;
+  private readonly operations: AutomationOperations;
 
-  constructor(private readonly ix: Index) {}
+  constructor(private readonly ix: Index) {
+    this.operations = new AutomationOperations(ix, this);
+  }
 
-  private report(code: string, message: string, source: SourceLocation, severity: AutomationSeverity = 'error'): void {
+  report(code: string, message: string, source: SourceLocation, severity: AutomationSeverity = 'error'): void {
     this.out.push({ code, message, severity, source });
   }
 
@@ -254,11 +288,17 @@ class Ctx {
     this.report(REMOVED_CODE, `${what}: ${c.ref} ${cutMessage(c)}`, at);
   }
 
-  // ----- the six kinds -----
+  // ----- the kinds of `model automation` -----
 
   automation(def: AutomationDef): void {
     if (def.kind === 'recipe') return; // generated by the compiler; its shape is the compiler's contract
     const what = `${def.kind} '${def.name}'`;
+    if (def.kind === 'service' || def.kind === 'program') {
+      // one refusal for the object, one for each construct in it that went earlier; no property checks
+      this.cut(what, def.kind === 'service' ? CUTS.SERVICE : CUTS.PROGRAM, def.source);
+      this.removed(def.kind, what, def.entries);
+      return;
+    }
     this.commonEntries(def.kind, what, def);
     this.misplaced(def.kind, what, def, def.source);
     this.removed(def.kind, what, def.entries);
@@ -269,14 +309,18 @@ class Ctx {
       case 'action':
         this.action(def, what);
         break;
-      case 'service':
-        this.service(def, what);
-        break;
       case 'approval':
         this.approval(def, what);
         break;
-      case 'program':
-        this.program(def, what);
+      case 'operation':
+        this.operations.operation(def, what);
+        break;
+      case 'llm_call':
+        this.operations.llmCall(def, what);
+        break;
+      case 'closed_list':
+      case 'template_list':
+        this.operations.list(def, what);
         break;
     }
   }
@@ -366,26 +410,6 @@ class Ctx {
     }
   }
 
-  private service(def: AutomationDef, what: string): void {
-    for (const key of ['request', 'response']) {
-      const v = entry(def, key);
-      if (!v) this.missing(what, key, def.source);
-      else if (v.kind === 'id') this.schemaRef(what, key, v);
-      else this.shape(what, key, 'a `def schema` name', v);
-    }
-    const timeout = entry(def, 'timeout');
-    if (timeout) this.duration(what, 'timeout', timeout);
-    const budget = entry(def, 'budget');
-    if (budget) {
-      const perRun = objEntry(budget, 'per_run');
-      if (!perRun || !isPositiveInt(perRun)) this.shape(what, 'budget', '`{ per_run: <int> }`', budget);
-    }
-    const write = entry(def, 'write');
-    if (write) this.bool(what, 'write', write);
-    const idem = entry(def, 'idempotency');
-    if (idem) this.enumId(what, 'idempotency', idem, new Set(['row']));
-  }
-
   private approval(def: AutomationDef, what: string): void {
     if (!APPROVAL_KINDS.has(def.name)) {
       this.report('ttr/automation-invalid-value', `${what}: an approval is named by its kind (${[...APPROVAL_KINDS].join(', ')})`, def.source);
@@ -395,56 +419,6 @@ class Ctx {
     else this.roleRef(what, 'by', by);
     const quorum = entry(def, 'quorum');
     if (quorum && !isPositiveInt(quorum)) this.shape(what, 'quorum', 'a positive integer', quorum);
-  }
-
-  private program(def: AutomationDef, what: string): void {
-    const recipe = entry(def, 'recipe');
-    if (!recipe) this.missing(what, 'recipe', def.source);
-    else if (recipe.kind === 'id') {
-      if (!this.ix.has('recipe', recipe.path)) {
-        this.report('ttr/automation-recipe-precatalog', `${what}: recipe '${recipe.path}' is not in the catalog yet (accepted by name)`, recipe.source, 'info');
-      }
-    } else this.shape(what, 'recipe', 'a recipe name', recipe);
-    const port = entry(def, 'port');
-    if (!port) this.missing(what, 'port', def.source);
-    // `port: event` is refused by `removed` (D-142)
-    else if (!isEventPort(port)) this.enumId(what, 'port', port, PORTS);
-    const mode = entry(def, 'mode');
-    if (!mode) this.missing(what, 'mode', def.source);
-    else this.enumId(what, 'mode', mode, MODES);
-    const asOf = entry(def, 'as_of');
-    if (asOf && asOf.kind !== 'string' && asOf.kind !== 'tripleString') this.enumId(what, 'as_of', asOf, new Set(['run', 'event']));
-    const overrides = entry(def, 'overrides');
-    if (overrides) {
-      if (overrides.kind === 'autoObject') {
-        for (const e of overrides.entries) {
-          if (!this.ix.has('parameter', e.key)) {
-            this.report('ttr/automation-unknown-reference', `${what}: overrides '${e.key}', which is no \`def parameter\``, e.source, 'warning');
-          }
-        }
-      } else this.shape(what, 'overrides', 'an object of parameter values', overrides);
-    }
-    const budget = entry(def, 'budget');
-    if (budget) {
-      if (budget.kind === 'autoObject') {
-        for (const e of budget.entries) {
-          if (e.key === 'sync' || e.key === 'batch') this.duration(what, `budget.${e.key}`, e.value);
-          else this.unknownKey(what, `budget.${e.key}`, e.source);
-        }
-      } else this.shape(what, 'budget', '`{ sync: <duration>, batch: <duration> }`', budget);
-    }
-    const turnBudget = entry(def, 'turn_budget');
-    if (turnBudget) {
-      if (turnBudget.kind === 'autoObject') {
-        for (const e of turnBudget.entries) {
-          if (e.key === 'per_run' || e.key === 'per_candidate') {
-            if (!isPositiveInt(e.value)) this.shape(what, `turn_budget.${e.key}`, 'a positive integer', e.value);
-          } else this.unknownKey(what, `turn_budget.${e.key}`, e.source);
-        }
-      } else this.shape(what, 'turn_budget', '`{ per_run: <int>, per_candidate: <int> }`', turnBudget);
-    }
-    const protocol = entry(def, 'protocol');
-    if (protocol) this.enumId(what, 'protocol', protocol, PROTOCOLS);
   }
 
   // ----- the automation role -----
@@ -477,7 +451,7 @@ class Ctx {
     // World members share one name space; a duplicate involving an automation member is an error (an
     // engine/executor/storage clash among themselves predates 0.16 and is left as it was).
     const seenNames = new Set([...world.engines, ...world.executors, ...world.storages].map((m) => m.name));
-    for (const m of [...(world.identities ?? []), ...(world.deployments ?? [])]) {
+    for (const m of [...(world.identities ?? []), ...(world.deployments ?? []), ...(world.clients ?? [])]) {
       if (seenNames.has(m.name)) this.report('ttr/automation-duplicate-member', `world '${world.name}': '${m.name}' names two members`, m.source);
       seenNames.add(m.name);
     }
@@ -490,13 +464,27 @@ class Ctx {
       const credential = entry(m, 'credential');
       if (!credential || credential.kind !== 'id') this.missingOr(what, 'credential', 'a connection name', credential, m.source);
     }
+    const realmClients = new Set<string>();
+    for (const m of world.clients ?? []) {
+      const what = `client '${m.name}'`;
+      this.commonEntries('client', what, m);
+      this.misplaced('client', what, m, m.source);
+      this.operations.client(m);
+      const realm = entry(m, 'keycloak_client');
+      if (realm?.kind !== 'string' && realm?.kind !== 'tripleString') continue;
+      if (realmClients.has(realm.value)) {
+        this.report(
+          'ttr/automation-duplicate-member',
+          `world '${world.name}': keycloak client '${realm.value}' is named by two clients`,
+          realm.source,
+        );
+      }
+      realmClients.add(realm.value);
+    }
     const seen = new Set<string>();
     for (const g of world.grants ?? []) {
       this.grant(g);
-      const triple = ['who', 'program', 'as'].map((k) => {
-        const v = entry(g, k);
-        return v ? render(v) : '?';
-      }).join(' / ');
+      const triple = grantKey(g);
       if (seen.has(triple)) this.report('ttr/automation-duplicate-grant', `world '${world.name}': grant (${triple}) is declared twice`, g.source);
       seen.add(triple);
     }
@@ -548,15 +536,21 @@ class Ctx {
         if (who.parts.length < 2) this.shape(what, 'who', WHO_SHAPE, who);
       } else this.shape(what, 'who', WHO_SHAPE, who);
     } else this.shape(what, 'who', WHO_SHAPE, who);
-    const program = entry(g, 'program');
-    if (!program) this.missing(what, 'program', g.source);
-    else if (program.kind === 'star') {
-      // any program
-    } else if (program.kind === 'string' || program.kind === 'tripleString') {
-      if (program.value !== '*') this.shape(what, 'program', 'a program name, `*` or "*"', program);
-    } else if (program.kind === 'id') {
-      if (!this.ix.has('program', program.path)) this.unknownRef(what, 'program', 'program', program.path, program.source);
-    } else this.shape(what, 'program', 'a program name, `*` or "*"', program);
+    this.removed('grant', what, g.entries);
+    const objects = ['workflow', 'recipe'].filter((key) => entry(g, key) !== undefined);
+    if (objects.length === 0 && !entry(g, 'program')) {
+      this.report('ttr/automation-missing-property', `${what}: \`workflow:\` or \`recipe:\` is required`, g.source);
+    }
+    if (objects.length > 1) {
+      this.report('ttr/automation-invalid-value', `${what}: a grant names one of \`workflow:\`, \`recipe:\`, not both`, g.source);
+    }
+    for (const key of objects) {
+      const v = entry(g, key)!;
+      if (v.kind === 'star' || ((v.kind === 'string' || v.kind === 'tripleString') && v.value === '*')) continue;
+      if (v.kind !== 'id') this.shape(what, key, `a ${key} name, \`*\` or "*"`, v);
+      else if (key === 'recipe') this.recipeRef(what, v);
+      else this.workflowRef(what, v);
+    }
     const asV = entry(g, 'as');
     if (!asV) this.missing(what, 'as', g.source);
     else if (asV.kind === 'id') {
@@ -572,32 +566,32 @@ class Ctx {
     this.commonEntries('deployment', what, d);
     this.misplaced('deployment', what, d, d.source);
     this.removed('deployment', what, d.entries);
-    const startable = entry(d, 'startable_by');
-    if (startable) {
-      for (const ref of startable.kind === 'autoList' ? startable.items : [startable]) this.roleRef(what, 'startable_by', ref);
-    }
-    const program = entry(d, 'program');
-    // a deployment that ran a process (`process:`, refused by `removed`) is not also told it lacks a program
-    if (program === undefined && entry(d, 'process') === undefined) this.missing(what, 'program', d.source);
-    if (program) {
-      if (program.kind === 'id') {
-        if (!this.ix.has('program', program.path)) this.unknownRef(what, 'program', 'program', program.path, program.source);
-      } else this.shape(what, 'program', 'a program name', program);
-    }
+    const workflow = entry(d, 'workflow');
+    // a deployment refused for its `program:` or `process:` is not also told it lacks a workflow
+    if (!workflow) {
+      if (!entry(d, 'program') && !entry(d, 'process')) this.missing(what, 'workflow', d.source);
+    } else if (workflow.kind === 'id') this.workflowRef(what, workflow);
+    else this.shape(what, 'workflow', 'a workflow name', workflow);
     const target = d.target;
-    if (!target) this.missing(what, 'target', d.source);
-    else if ('path' in target) {
+    if (target && 'path' in target) {
       if (isNativeTarget(target.path, executors)) this.cut(what, CUTS.NATIVE_TARGET, target.source);
       else if (!executors.has(target.path)) this.unknownRef(what, 'target', 'executor', target.path, target.source);
-    } else this.report('ttr/automation-invalid-value', `${what}: target is an executor name`, target.source);
+    } else if (target) this.report('ttr/automation-invalid-value', `${what}: target is an executor name`, target.source);
     const runAs = entry(d, 'run_as');
+    const named = runAs?.kind === 'id' && runAs.parts[0] === 'identity';
     if (!runAs) this.missing(what, 'run_as', d.source);
-    else if (runAs.kind === 'id') {
-      if (runAs.path !== 'caller' && runAs.path !== 'author') {
-        if (runAs.parts[0] === 'identity') this.identityRef(what, 'run_as', runAs);
-        else this.shape(what, 'run_as', '`caller`, `author` or `identity.<n>`', runAs);
-      }
-    } else this.shape(what, 'run_as', '`caller`, `author` or `identity.<n>`', runAs);
+    else if (runAs.kind === 'id' && named) this.identityRef(what, 'run_as', runAs);
+    else if (!RUN_AS.has(idPath(runAs) ?? '')) {
+      this.shape(what, 'run_as', '`identity.<n>`, `on_behalf_of`, `caller` or `author`', runAs);
+    }
+    const user = d.entries.filter((e) => e.key === 'user').pop();
+    if (user && runAs && !named) {
+      this.report('ttr/automation-misplaced-property', `${what}: \`user:\` belongs to \`run_as: identity.<n>\``, user.source);
+    } else if (user) this.enumId(what, 'user', user.value, new Set(['gates_writes']));
+    const deadline = entry(d, 'deadline');
+    if (deadline) this.positiveDuration(what, 'deadline', deadline);
+    const review = entry(d, 'review');
+    if (review) this.review(what, review);
     const granularity = entry(d, 'granularity');
     if (granularity) this.enumId(what, 'granularity', granularity, GRANULARITIES);
     for (const flag of DEPLOYMENT_FLAGS) {
@@ -606,6 +600,46 @@ class Ctx {
     }
     const ceiling = entry(d, 'read_ceiling');
     if (ceiling && !isPositiveInt(ceiling)) this.shape(what, 'read_ceiling', 'a positive integer', ceiling);
+  }
+
+  private workflowRef(what: string, v: Extract<AutoValue, { kind: 'id' }>): void {
+    this.report('ttr/automation-workflow-by-name', `${what}: workflow '${v.path}' is accepted by name`, v.source, 'info');
+  }
+
+  private recipeRef(what: string, v: Extract<AutoValue, { kind: 'id' }>): void {
+    if (!this.ix.has('recipe', v.path)) {
+      this.report('ttr/automation-recipe-precatalog', `${what}: recipe '${v.path}' is not in the catalog yet (accepted by name)`, v.source, 'info');
+    }
+  }
+
+  /** `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. */
+  private review(what: string, v: AutoValue): void {
+    if (v.kind !== 'autoObject' || v.entries.length === 0) {
+      this.shape(what, 'review', '`{ <route>: <parameter> }`', v);
+      return;
+    }
+    for (const e of v.entries) {
+      const key = `review.${e.key}`;
+      const path = idPath(e.value);
+      if (path === undefined) {
+        this.shape(what, key, 'a parameter name', e.value);
+        continue;
+      }
+      const name = path.startsWith('parameter.') ? path.slice('parameter.'.length) : path;
+      const parameter = this.ix.autos.get('parameter')?.get(name);
+      if (!parameter) {
+        this.unknownRef(what, key, 'parameter', name, e.value.source);
+        continue;
+      }
+      const rate = entry(parameter, 'value');
+      if (typeName(parameter.type) !== 'decimal' || rate?.kind !== 'number' || rate.value < 0 || rate.value > 1) {
+        this.report(
+          'ttr/automation-invalid-value',
+          `${what}: \`${key}:\` names parameter '${name}', which is no decimal between 0 and 1`,
+          e.value.source,
+        );
+      }
+    }
   }
 
   // ----- attribute lifecycle (D-67) -----
@@ -654,12 +688,12 @@ class Ctx {
     return found;
   }
 
-  private schemaRef(what: string, key: string, v: Extract<AutoValue, { kind: 'id' }>): void {
+  schemaRef(what: string, key: string, v: Extract<AutoValue, { kind: 'id' }>): void {
     const name = v.parts.length === 2 && v.parts[0] === 'schema' ? v.parts[1] : v.path;
     if (!this.ix.schemas.has(name)) this.report('ttr/automation-event-not-schema', `${what}: ${key} '${v.path}' is no \`def schema\``, v.source);
   }
 
-  private roleRef(what: string, key: string, v: AutoValue): void {
+  roleRef(what: string, key: string, v: AutoValue): void {
     if (v.kind !== 'id' || v.parts.length !== 2 || v.parts[0] !== 'role') {
       this.shape(what, key, '`role.<name>`', v);
       return;
@@ -681,6 +715,13 @@ class Ctx {
     }
   }
 
+  /** A `duration` of more than nothing (a timeout, a deadline, an interval). */
+  positiveDuration(what: string, key: string, v: AutoValue): void {
+    if (v.kind === 'duration' && v.amount === 0) {
+      this.report('ttr/automation-invalid-value', `${what}: \`${key}:\` must be more than nothing`, v.source);
+    } else this.duration(what, key, v);
+  }
+
   /** A typed property the kind does not take (`transition:` on a program, `target:` on an action, …). */
   private misplaced(kind: string, what: string, body: AutoBody, source: SourceLocation): void {
     const allowed = TYPED[kind] ?? new Set<string>();
@@ -692,20 +733,20 @@ class Ctx {
     if (body.transition) present.push(['transition', body.transition.source]);
     if (body.set) present.push(['set', body.set.source]);
     for (const [key, at] of present) {
-      if (!allowed.has(key)) this.report('ttr/automation-misplaced-property', `${what}: a ${kind} takes no \`${key}:\``, at ?? source);
+      if (!allowed.has(key)) this.report('ttr/automation-misplaced-property', `${what}: ${/^[aeio]/.test(kind) ? 'an' : 'a'} ${kind} takes no \`${key}:\``, at ?? source);
     }
   }
 
-  private bool(what: string, key: string, v: AutoValue): void {
+  bool(what: string, key: string, v: AutoValue): void {
     if (v.kind !== 'bool') this.shape(what, key, '`true` or `false`', v);
   }
 
-  private enumId(what: string, key: string, v: AutoValue, allowed: Set<string>): void {
+  enumId(what: string, key: string, v: AutoValue, allowed: ReadonlySet<string>): void {
     const id = idPath(v);
     if (id === undefined || !allowed.has(id)) this.invalid(what, key, render(v), allowed, v.source);
   }
 
-  private missing(what: string, key: string, source: SourceLocation): void {
+  missing(what: string, key: string, source: SourceLocation): void {
     this.report('ttr/automation-missing-property', `${what}: \`${key}:\` is required`, source);
   }
 
@@ -714,19 +755,19 @@ class Ctx {
     else this.shape(what, key, expected, v);
   }
 
-  private shape(what: string, key: string, expected: string, v: AutoValue): void {
+  shape(what: string, key: string, expected: string, v: AutoValue): void {
     this.report('ttr/automation-invalid-value', `${what}: \`${key}:\` must be ${expected}, not ${render(v)}`, v.source);
   }
 
-  private invalid(what: string, key: string, value: string, allowed: Set<string>, source: SourceLocation): void {
+  private invalid(what: string, key: string, value: string, allowed: ReadonlySet<string>, source: SourceLocation): void {
     this.report('ttr/automation-invalid-value', `${what}: ${key} '${value}' is not one of ${[...allowed].join(', ')}`, source);
   }
 
-  private unknownKey(what: string, key: string, source: SourceLocation): void {
+  unknownKey(what: string, key: string, source: SourceLocation): void {
     this.report('ttr/automation-unknown-property', `${what}: unknown property \`${key}:\``, source, 'warning');
   }
 
-  private unknownRef(what: string, key: string, kind: string, name: string, source: SourceLocation): void {
+  unknownRef(what: string, key: string, kind: string, name: string, source: SourceLocation): void {
     this.report('ttr/automation-unknown-reference', `${what}: ${key} names no ${kind} '${name}'`, source);
   }
 }

@@ -1,0 +1,4 @@
+package acme.queries
+model query
+
+def query block_type { language: SQL, sourceText: "select 1" }
