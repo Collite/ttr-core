@@ -1643,6 +1643,7 @@ class TtrWalker(
         val identities = mutableListOf<WorldAutoMember>()
         val grants = mutableListOf<WorldAutoMember>()
         val deployments = mutableListOf<WorldAutoMember>()
+        val clients = mutableListOf<WorldAutoMember>()
         val processes = mutableListOf<ProcessDef>()
 
         for (m in members) {
@@ -1676,6 +1677,15 @@ class TtrWalker(
                     deployments.add(
                         WorldAutoMember(
                             "deployment",
+                            memberName,
+                            location(m),
+                            visitAutoBody(m.autoBody().autoProperty()),
+                        ),
+                    )
+                m.CLIENT() != null ->
+                    clients.add(
+                        WorldAutoMember(
+                            "client",
                             memberName,
                             location(m),
                             visitAutoBody(m.autoBody().autoProperty()),
@@ -1720,6 +1730,7 @@ class TtrWalker(
             grants = grants,
             deployments = deployments,
             processes = processes,
+            clients = clients,
         )
     }
 
@@ -2210,6 +2221,10 @@ class TtrWalker(
                 od.SERVICE() != null -> "service"
                 od.APPROVAL() != null -> "approval"
                 od.PROGRAM() != null -> "program"
+                od.OPERATION() != null -> "operation"
+                od.LLM_CALL() != null -> "llm_call"
+                od.CLOSED_LIST() != null -> "closed_list"
+                od.TEMPLATE_LIST() != null -> "template_list"
                 else -> "recipe"
             }
         return AutomationDef(kind, od.id().text, defSource(od), visitAutoBody(od.autoBody().autoProperty()))
@@ -2272,15 +2287,25 @@ class TtrWalker(
     private fun visitAutoEntry(ctx: TTRParser.AutoEntryContext): AutoEntry =
         AutoEntry(ctx.autoKey().text, visitAutoValue(ctx.autoValue()), location(ctx))
 
+    private fun visitAutoObject(ctx: TTRParser.AutoObjectContext): List<AutoEntry> =
+        ctx.autoObjectEntry().map { e ->
+            val key = e.autoObjectKey()
+            AutoEntry(
+                key.STRING_LITERAL()?.let { stringLiteral(it) } ?: key.text,
+                visitAutoValue(e.autoValue()),
+                location(e),
+            )
+        }
+
     private fun visitAutoValue(ctx: TTRParser.AutoValueContext): AutoValue {
         val src = location(ctx)
         ctx.durationLiteral()?.let { return AutoValue.Duration(it.NUMBER_LITERAL().text.toDouble(), it.id().text, src) }
         ctx.taggedValue()?.let { return AutoValue.Tagged(it.id().text, stringForm(it.stringLiteralForm()) ?: "", src) }
         ctx.callValue()?.let { c ->
-            return AutoValue.Call(c.id().text, c.autoObject().autoEntry().map { visitAutoEntry(it) }, src)
+            return AutoValue.Call(c.id().text, visitAutoObject(c.autoObject()), src)
         }
         if (ctx.STAR() != null) return AutoValue.Star(src)
-        ctx.autoObject()?.let { o -> return AutoValue.Obj(o.autoEntry().map { visitAutoEntry(it) }, src) }
+        ctx.autoObject()?.let { o -> return AutoValue.Obj(visitAutoObject(o), src) }
         ctx.autoList()?.let { l -> return AutoValue.ListV(l.autoValue().map { visitAutoValue(it) }, src) }
         ctx.literal()?.let { lit ->
             return when {
@@ -2298,6 +2323,11 @@ class TtrWalker(
         ctx.id()?.let { id ->
             val path = id.text
             return AutoValue.Id(Reference(path, path.split("."), location(id)), path.split("."), src)
+        }
+        // Grammar 0.23 — a type word (`remark: text`) is a one-part name.
+        ctx.typeWord()?.let { word ->
+            val parts = listOf(word.text)
+            return AutoValue.Id(Reference(word.text, parts, location(word)), parts, src)
         }
         return AutoValue.Null(src)
     }

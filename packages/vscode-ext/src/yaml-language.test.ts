@@ -9,7 +9,7 @@ describe('YAML language selection', () => {
       uri: { toString: () => 'file:///work/e.yaml', scheme: 'file' },
       languageId,
       isClosed: false,
-      getText: () => 'ttr: "0.22"',
+      getText: () => 'ttr: "0.23"',
     };
   }
   it.each(['yaml', 'ttr-yaml'] as const)(
@@ -37,7 +37,7 @@ describe('YAML language selection', () => {
     const selector = new YamlLanguageSelector(
       async (_uri, text) => {
         calls++;
-        expect(text).toBe('ttr: "0.22"');
+        expect(text).toBe('ttr: "0.23"');
         return selected;
       },
       async (doc, language) => {

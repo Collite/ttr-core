@@ -1,16 +1,18 @@
-// hartland's programs — design 17 §1 (binding; D-26), as written for grammar 0.16 (`model automation`;
-// `on_event` for `on-event`, R5) and cut by D-142 for grammar 0.22: no `deliver:`, `schedule:` or `port: event`
-// (the engine's timer starts a batch run, its message carries the key of an on-event one).
+// Programs, which grammar 0.23 removed (a workflow and its deployment replace them). They still load, so the checks
+// that read them keep their specs; no recipe over a model that has them compiles.
 package hartland.automation
 model automation
 
-// ---- programs (binding; D-26) ----
 def program morning_release        { recipe: release_order,  port: none,  mode: batch,    as_of: run }
 def program release_on_placement   { recipe: release_order,  port: key,   mode: on_event, as_of: event }
-
 def program decide_on_request      { recipe: decide_return,  port: key,   mode: on_event, as_of: event }
 def program decide_catch_up        { recipe: decide_return,  port: none,  mode: batch,    as_of: run }
 def program inbound_on_receipt     { recipe: monitor_inbound, port: key,  mode: on_event, as_of: event }
 def program inbound_daily          { recipe: monitor_inbound, port: none, mode: batch,    as_of: run }
 def program settle_on_document     { recipe: settle,          port: key,  mode: on_event, as_of: event }
 def program settle_daily           { recipe: settle,          port: none, mode: batch,    as_of: run }
+
+// one program per negative recipe that a program refuses
+def program probe_keys_batch     { recipe: rec_011,       port: keys, mode: batch,    as_of: run }
+def program probe_key            { recipe: rec_012,       port: key,  mode: on_event, as_of: event }
+def program probe_event_setlevel { recipe: rec_010_event, port: none, mode: on_event, as_of: event }

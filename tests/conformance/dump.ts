@@ -39,6 +39,7 @@ import type {
   IdentityDef,
   GrantDef,
   DeploymentDef,
+  ClientDef,
   StepDef,
   ConceptBody,
   ConceptSugar,
@@ -305,6 +306,7 @@ function propsOf(d: Definition): { [k: string]: Json } {
       if (d.grants?.length) p.grants = d.grants.map(autoMemberTree);
       if (d.deployments?.length) p.deployments = d.deployments.map(autoMemberTree);
       if (d.processes?.length) p.processes = d.processes.map(processTree);
+      if (d.clients?.length) p.clients = d.clients.map(autoMemberTree);
       break;
     // 0.16 — the automation kinds share one body.
     case 'parameter':
@@ -313,6 +315,11 @@ function propsOf(d: Definition): { [k: string]: Json } {
     case 'approval':
     case 'program':
     case 'recipe':
+    // 0.23
+    case 'operation':
+    case 'llm_call':
+    case 'closed_list':
+    case 'template_list':
       Object.assign(p, autoBodyProps(d));
       break;
     case 'term':
@@ -453,7 +460,7 @@ function autoBodyProps(b: AutoBody): { [k: string]: Json } {
   return p;
 }
 
-function autoMemberTree(m: IdentityDef | GrantDef | DeploymentDef | StepDef): Json {
+function autoMemberTree(m: IdentityDef | GrantDef | DeploymentDef | ClientDef | StepDef): Json {
   const o: { [k: string]: Json } = { kind: m.kind };
   if ('name' in m && m.name !== undefined) o.name = m.name;
   const desc = descOf(m.description);

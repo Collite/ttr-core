@@ -74,7 +74,7 @@ class ProfileReview225Spec :
                 val emitted = runOps("entity: {A: {popis: \"a${escape}b\"}}", entityOps + description)
                 emitted.properties().string("description") shouldBe "a${decoded}b"
                 val canonical =
-                    "ttr: '0.22'\npackage: demo\nmodel: er\ndefs:\n" +
+                    "ttr: '0.23'\npackage: demo\nmodel: er\ndefs:\n" +
                         "- {kind: entity, id: A, properties: {description: \"a${escape}b\"}}\n"
                 emitted.documents.single().write() shouldBe CanonicalYaml.write(CanonicalYaml.read(canonical))
             }

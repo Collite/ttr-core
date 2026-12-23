@@ -7,11 +7,12 @@ Two places hold it:
 
 | where | what |
 |---|---|
-| a `model automation` file (e.g. `hartland/automation/automation.ttrm`) | `def parameter` · `def action` · `def service` · `def role` · `def approval` · `def program` |
-| the world (`model world`, inside `def world <name> { … }`) | `def identity` · `def grant` · `def deployment` — the parts that differ per environment |
+| a `model automation` file (e.g. `hartland/automation/automation.ttrm`) | `def parameter` · `def action` · `def operation` · `def llm_call` · `def closed_list` · `def template_list` · `def role` · `def approval` · `def schema` |
+| the world (`model world`, inside `def world <name> { … }`) | `def identity` · `def client` · `def grant` · `def deployment` — the parts that differ per environment |
 
 The flow around a decision — waiting, asking a person, scheduling, sending — is a process in the process engine
-(BPMN), not part of this model. See [Removed in grammar 0.22](#removed-in-grammar-022).
+(BPMN), not part of this model. See [Removed in grammar 0.23](#removed-in-grammar-023) and
+[Removed in grammar 0.22](#removed-in-grammar-022).
 
 ## Parameters
 
@@ -52,25 +53,79 @@ def action hold {
 - Column types: a model attribute (`order.order_number`), `text`, `int`, `decimal`, `date`, and `rows` (context rows),
   `role`, `action`.
 
-## Roles, approvals, services
+## Roles and approvals
 
 ```ttrm
 def role sales        { resolve: keycloak_group "hartland-sales" }
 def approval values   { by: role.process_owner, quorum: 1 }
-def service pricing   { request: price_request, response: price_answer, timeout: 30 seconds, budget: { per_run: 200 } }
 ```
 
-## Programs
+## Operations
 
-A program binds a recipe to how it is invoked — the whole candidate set, one key, or a list of keys:
+An operation is one thing a workflow may call: a database procedure, a query of the model, a golem, a language model or
+an HTTP endpoint. Its `request` and `response` name a `def schema`.
 
 ```ttrm
-def program morning_release      { recipe: release_order, port: none, mode: batch,    as_of: run }
-def program release_on_placement { recipe: release_order, port: key,  mode: on_event, as_of: event }
+def operation release_order_block {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.release_order_block",
+    write: true,
+    request: release_block_in,
+    response: release_block_out,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done, 1: refused "the block is already released", 2: refused "no such block" },
+    timeout: 30 seconds
+}
+def operation read_order_block { kind: query, write: false, request: block_key, response: block_type, query: order_block_type }
 ```
 
-`port: none | key | keys` · `mode: batch | on_event | windowed` · `protocol: always | on_route`. The engine starts a
-run: its timer for a batch, its message (carrying the key) for an on-event program.
+| property | for `kind` | meaning |
+|---|---|---|
+| `write` | all | whether it writes; `query`, `golem` and `llm` are reads |
+| `request`, `response` | all | the `def schema` of the parameters and of the answer |
+| `timeout`, `retry` | all | defaults of a call; `retry` is `none` or a number of sends |
+| `connection`, `procedure` | `procedure` | the database, and the procedure's name in exactly two parts, `<schema>.<name>` |
+| `code` | `procedure` | where the return code is read: `return`, or the name of an output parameter |
+| `on_error` | `procedure` | what a database error means: `not_confirmed` (the default) or `refused` |
+| `method`, `url`, `headers`, `body`, `credential` | `http` | the request |
+| `idempotency` | `procedure`, `http` | `none`, or the parameter (for `http` also a header) that takes the key of a write |
+| `returns` | `procedure`, `http` | each code: `done` or `refused "<reason>"` |
+| `mode` | `procedure`, `http` | `sync` (the default) or `async` |
+| `query` | `query` | a `def query` of the model |
+| `llm_call` | `llm` | a `def llm_call` |
+
+With `mode: async` the target only accepts the request. `accepted` lists the codes that say so, `reference` names the
+field with the target's own reference, and `completion` says how the outcome comes: `callback` (with `completion_token`
+and, if you want, `completion_client`) or `poll` (with `status`, a read operation, and `poll_every`).
+`completion_timeout` limits the wait.
+
+## LLM calls and their lists
+
+An LLM call is a prompt with typed parameters and typed answers. A field of the answer is an item of a **closed list**,
+an item of a **template list** with that template's parameters, or `free_text`:
+
+```ttrm
+def llm_call order_remark_type {
+    model: "typing-small",
+    prompt: "What does the customer ask for? {remark}",
+    params: { remark: text },
+    returns: { remark_type: closed_list.order_remark_types },
+    timeout: 20 seconds,
+    retry: 2
+}
+def closed_list order_remark_types {
+    items: { hold: { description: "asks to wait with the order" }, no_request: { description: "asks for nothing" } }
+}
+def template_list replies {
+    items: { new_date: { description: "offers a delivery date", params: { day: date } } }
+}
+```
+
+Write `returns: rows { … }` when the answer is several rows. Every item is written out in the model. `unknown` is always
+a member of a closed list, so it is never written. The call's fingerprint covers the model, the prompt, the parameters,
+the answer and every item of every list it names: a changed description is a changed call.
 
 ## The world: identities, grants, deployments
 
@@ -84,19 +139,30 @@ def world demo {
                           egress_url: "http://process-engine-egress.process-engine.svc/automation", connection: engine_bp_dsk }
     def executor n8n    { extends: n8n_l1, url: "https://n8n.hartland.example", connection: n8n_hartland }
 
-    def grant { who: role.ops, program: *, as: identity.automation_decider }
+    def client order_desk {
+        keycloak_client: "order-desk", delivery: callback, callback_format: camunda7_message,
+        callback_addresses: ["https://process-engine.hartland.example/engine-rest"],
+        callback_message: "ttr_result", correlate_by: process_instance, user_roles: [role.ops]
+    }
 
-    def deployment release_morning { program: morning_release, target: engine, run_as: identity.automation_decider }
-    def deployment release_event   { program: release_on_placement, target: engine, run_as: identity.automation_decider,
-                                     startable_by: role.sales_manager }
+    def grant { who: role.ops, workflow: release_blocked_order, as: identity.automation_decider }
+
+    def deployment release_blocked_order { workflow: release_blocked_order, run_as: identity.automation_decider,
+                                           user: gates_writes, deadline: 10 minutes, review: { released: released_sample } }
 }
 ```
 
 - **Identity** — a service principal; its credential is an environment variable (`TTR_CONN_<NAME>` holding
   `<client id>:<secret>`), never a value in the model.
-- **Grant** — `who` (a role, an identity or `*`) may run `program` (or `*`) **as** an identity or `author`. Unnamed; a
-  grant is its triple.
-- **Deployment** — a program on a target (an executor of the world), with `run_as: caller | author | identity.<n>`.
+- **Client** — a program that starts runs, known by its `keycloak_client`. `delivery` is `poll` or `callback`; a callback
+  goes only to an address under one of `callback_addresses`, as a `webhook` or a `camunda7_message`
+  (`callback_message` and `correlate_by` belong to the message). `may_impersonate` (default `false`) lets it act on
+  behalf of a user, and a user needs one of `user_roles` to use it.
+- **Grant** — `who` (a role, a user, an identity or `*`) may run a `workflow:` or a `recipe:` (a name or `*`) **as** an
+  identity or `author`. Unnamed; a grant is its triple.
+- **Deployment** — a workflow and how it runs: `run_as: identity.<n> | on_behalf_of | caller | author`. `user: gates_writes`
+  goes only with a named identity: the writes also need the right of the user the run is for. `deadline` limits the
+  run, `review` names for a route the parameter with its sample rate (0 to 1), and `target` need not be written.
 - **Executor types** are names: `process_engine`, `n8n_l1`, `camunda_7`, `camunda_8`, `python_client`,
   `python_offline`, `sql_job` — `extends: n8n_l1`. `process_engine` is the estate's BPMN engine (D-145): `url:` is its
   REST base (`…/engine-rest`), `egress_url:` the run API as the engine's HTTP steps reach it (the egress adds the
@@ -120,20 +186,39 @@ an `expect`-style action and fulfilled by a later run), `state_history` (one row
 `approvals` — in the stock package `automation`. A recipe reads them like any entity (`er.entity.obligation`).
 
 The values in these objects are checked by the validator (`ttr/automation-*`, `ttr/states-*` diagnostics): required
-properties, enumerated values, references (a program's recipe, a service's schemas, a grant's identity), duration
-units, a deployment's program, and duplicate grants.
+properties, enumerated values, which property belongs to which kind of operation, references (an operation's schemas and
+query, the lists of an LLM call, a grant's identity), duration units, and duplicate grants. A workflow is taken by its
+name (`ttr/automation-workflow-by-name`, an information) until the model can declare one.
+
+## Removed in grammar 0.23
+
+A workflow and the operations it calls replace programs and services. These constructs still parse, so a tool can name
+them, and both checkers refuse them:
+
+| id | removed | write |
+|---|---|---|
+| `TTRP-CUT-017` | `def service` | `def operation`, which a workflow calls |
+| `TTRP-CUT-018` | a recipe's `call` island | a workflow's `call` of a `def operation` |
+| `TTRP-CUT-019` | `def program` | a workflow, which a deployment runs |
+| `TTRP-CUT-020` | a deployment's `program:` | `workflow:` |
+| `TTRP-CUT-021` | a deployment's `startable_by:` | a grant |
+| `TTRP-CUT-022` | a deployment's `debug:` | a dry run (`dry_run: true`) |
+| `TTRP-CUT-023` | a grant's `program:` | `workflow:` or `recipe:` |
+
+**Nothing can be exported with this grammar yet.** `ttrp emit` exports the deployment of a program, which is refused
+now, and does not export a workflow. The sections on exports below describe it as it was with grammar 0.22.
 
 ## Removed in grammar 0.22
 
 The process engine in the estate (BPMN) owns the flow around a decision (D-142); the automation model keeps the
-decision layer. These constructs were removed on 2026-11-01. For one release they still parse and are refused with
+decision layer. These constructs were removed on 2026-11-01. They still parse and are refused with
 their own diagnostic — `ttr/automation-removed` from the validator, `TTRP-CUT-nnn` from `ttrp build` — naming what
 models them now:
 
 | id | removed | model it as |
 |---|---|---|
 | `TTRP-CUT-001` | `def process` (`def step`, `after:`) | a BPMN process: a service task per step calling the run API; a wait is a message catch with a timer boundary event |
-| `TTRP-CUT-002` | a deployment's `process:` | deploy the program; the BPMN process calls it |
+| `TTRP-CUT-002` | a deployment's `process:` | deploy a workflow; the BPMN process calls it |
 | `TTRP-CUT-003` | a deployment's `trigger:` | a BPMN timer start event |
 | `TTRP-CUT-004` | `target: native` | an executor of the world — the estate's engine is `def executor engine { extends: process_engine, … }` |
 | `TTRP-CUT-005` | a deployment's `connectors:` | the engine's tasks call the connectors |
@@ -466,7 +551,7 @@ Invalid values produce `TTRP-ACT-003`. A timer boundary and its fallback remain
 part of the authored BPMN process. This is the action's declared default (D-98).
 A wiring call's `due:` wins for that call and is carried in `wiring[].columns.due`.
 
-`def deployment.startable_by: role.sales_manager` limits who can start that
+Until grammar 0.23 removed it, `def deployment.startable_by: role.sales_manager` limited who can start that
 deployment (D-161). A list such as `[role.sales_manager, role.ops]` is also accepted;
 every entry must resolve to a declared role (`TTRP-ACT-002`). An explicit empty
 list is retained and permits no role to start the deployment. Absence leaves
@@ -493,4 +578,4 @@ A bundle keeps its bytes when its wired actions declare no `by`/`due`, and its d
 declare no `startable_by`/`egress_url`. A `due:` written before CG-2 now adds `recipe.actions.<a>.due` and the
 catalog's `actions:` line. JVM consumers must
 rebuild against the released grammar bundle because metadata and SPI data-class
-constructors gain fields; the grammar remains 0.22.
+constructors gain fields.

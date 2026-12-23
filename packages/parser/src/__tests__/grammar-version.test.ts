@@ -6,12 +6,12 @@ import { TTR_GRAMMAR_VERSION, PROPERTY_MAP } from '@tatrman/grammar';
 // the grammar prebuild) is what moves this constant; the assertion is the
 // reminder that the CHANGELOG entry + downstream proto/version sync move with it.
 describe('grammar version', () => {
-  it('is 0.22 (the grammar cut, D-142)', () => {
-    expect(TTR_GRAMMAR_VERSION).toBe('0.22');
+  it('is 0.23 (operations, LLM calls and clients)', () => {
+    expect(TTR_GRAMMAR_VERSION).toBe('0.23');
   });
 
   it('advertises the automation kinds on the one shared body (typed alternatives only)', () => {
-    for (const kind of ['parameter', 'action', 'service', 'approval', 'program', 'recipe'] as const) {
+    for (const kind of ['parameter', 'action', 'service', 'approval', 'program', 'recipe', 'operation', 'llm_call', 'closed_list', 'template_list'] as const) {
       expect(PROPERTY_MAP[kind].map((p) => p.name)).toEqual([
         'description', 'tags', 'label', 'type', 'columns', 'target', 'transition', 'set',
       ]);

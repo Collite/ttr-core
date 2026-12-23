@@ -17,36 +17,24 @@ import java.nio.file.Paths
 /**
  * Grammar 0.16 — the automation validator (AU-core-P0 S0.2 T3). Design `17` §1–§2 as written for 0.16 parse, and
  * since grammar 0.22 (D-142) refuse exactly their orchestration constructs, one `ttr/automation-removed` each; the
- * Core fixture model as cut validates clean against the implicit stdlib — the only findings are the INFO "recipe not
- * in the catalog yet"; each planted negative fires exactly its code. Mirrors the TS `automation-validate.test.ts` on
+ * Core fixture model as cut validates clean against the implicit stdlib — the only finding is the INFO that a workflow is
+ * taken by name; each planted negative fires exactly its code. Mirrors the TS `automation-validate.test.ts` on
  * the same fixtures.
  */
 class AutomationValidatorSpec :
     StringSpec({
 
-        "CG-2 resolves action by and every startable_by role" {
+        "CG-2 resolves an action's approving role" {
             val action =
                 TtrLoader.parseString(
                     """
                     model automation
                     def role manager { members: ["maya"] }
                     def action release { columns: [def column x { type: text }], sinks: { native: writer }, approval: required, by: role.nobody }
-                    def program p { recipe: r, port: none, mode: batch }
                     """.trimIndent(),
                 )
-            val world =
-                TtrLoader.parseString(
-                    """
-                    model world
-                    def world demo {
-                        def executor engine { extends: native }
-                        def deployment d { program: p, target: engine, run_as: caller, startable_by: [role.manager, role.absent] }
-                    }
-                    """.trimIndent(),
-                )
-            val findings = AutomationValidator.validate(listOf(action, world)).filter { it.severity != "info" }
-            findings.map { it.code } shouldContainExactly
-                listOf("ttr/automation-unknown-reference", "ttr/automation-unknown-reference")
+            val findings = AutomationValidator.validate(listOf(action)).filter { it.severity != "info" }
+            findings.map { it.code } shouldContainExactly listOf("ttr/automation-unknown-reference")
             val missing =
                 TtrLoader.parseString(
                     "model automation\ndef action a { columns: [def column x { type: text }], sinks: { native: writer }, approval: required }",
@@ -83,6 +71,9 @@ class AutomationValidatorSpec :
                     "CUT-012" to 2, // sinks.native: task
                     "CUT-013" to 1, // sinks.native: start
                     "CUT-016" to 2, // role delivery:
+                    "CUT-019" to 8, // def program
+                    "CUT-020" to 11, // a deployment's program:
+                    "CUT-023" to 3, // a grant's program:
                 )
             val process = diags.single { it.message.contains("CUT-001") }
             process.message shouldContain "process 'return_line_flow'"
@@ -100,7 +91,29 @@ class AutomationValidatorSpec :
             val diags = AutomationValidator.validate(project)
             diags.filter { it.severity != "info" }.map { it.code }.toSet() shouldBe setOf(RemovedConstructs.CODE)
             cutIds(diags) shouldContainExactlyInAnyOrder
-                listOf("CUT-008", "CUT-014", "CUT-015", "CUT-005")
+                listOf("CUT-019", "CUT-008", "CUT-014", "CUT-015", "CUT-005")
+        }
+
+        "0.23: services, programs and what named a program are refused, one finding each, naming what replaces them" {
+            val project =
+                listOf(
+                    parse(resource("automation/negative/common.ttrm")),
+                    parse(resource("automation/removed/workflow.ttrm")),
+                    parse(resource("automation/removed/workflow-world.ttrm")),
+                )
+            val diags = AutomationValidator.validate(project)
+            diags.map { it.code }.toSet() shouldBe setOf(RemovedConstructs.CODE)
+            cutIds(diags) shouldContainExactly
+                listOf("CUT-017", "CUT-019", "CUT-023", "CUT-020", "CUT-021", "CUT-022")
+            diags.map { it.message.substringAfter(" — ") } shouldContainExactly
+                listOf(
+                    "use `def operation`, which a workflow calls",
+                    "use a workflow, which a deployment runs",
+                    "use `workflow:` or `recipe:`",
+                    "use `workflow:`",
+                    "use a grant (`def grant { who: role.<r>, workflow: <w>, as: identity.<i> }`)",
+                    "use a dry run (`dry_run: true`)",
+                )
         }
 
         "D-142: `target: native` is refused only where the world declares no executor named `native`" {
@@ -124,17 +137,17 @@ class AutomationValidatorSpec :
                     parse(resource("automation/removed/duplicate-key.ttrm")),
                 )
             val cuts = AutomationValidator.validate(project).filter { it.code == RemovedConstructs.CODE }
-            cutIds(cuts) shouldContainExactly listOf("CUT-007", "CUT-007")
-            cuts.map { it.source.line } shouldContainExactly listOf(6, 7)
+            cutIds(cuts) shouldContainExactly listOf("CUT-019", "CUT-007", "CUT-007")
+            cuts.map { it.source.line } shouldContainExactly listOf(5, 6, 7)
         }
 
-        "the Core fixture model as cut validates clean: only the pre-catalog recipe INFOs" {
+        "the Core fixture model as cut validates clean: only the by-name workflow INFO" {
             val root = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/model/hartland")
             val files =
                 Files.walk(root).use { s -> s.filter { it.toString().endsWith(".ttrm") }.sorted().toList() }
             val diags = AutomationValidator.validate(files.map { parse(it) })
             diags.filter { it.severity != "info" } shouldBe emptyList()
-            diags.map { it.code }.toSet() shouldBe setOf("ttr/automation-recipe-precatalog")
+            diags.map { it.code }.toSet() shouldBe setOf("ttr/automation-workflow-by-name")
         }
 
         "the stdlib joins a project that declares `model automation` (obligation.state resolves)" {
@@ -151,7 +164,7 @@ class AutomationValidatorSpec :
         }
 
         listOf(
-            "neg-01-deployment-without-program.ttrm" to listOf("ttr/automation-missing-property"),
+            "neg-01-deployment-without-workflow.ttrm" to listOf("ttr/automation-missing-property"),
             "neg-02-duplicate-grant.ttrm" to listOf("ttr/automation-duplicate-grant"),
             "neg-03-not-a-schema.ttrm" to listOf("ttr/automation-event-not-schema"),
             "neg-04-transitions-unknown-state.ttrm" to listOf("ttr/states-unknown-state"),

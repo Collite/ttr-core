@@ -23,28 +23,27 @@ class TimeTypingSpec :
             header: String = "",
             key: String = "order.order_number",
             candidates: String = "load(er.entity.order) -> orders",
+            programs: Boolean = false,
         ): List<TtrpDiagnostic> {
-            val r =
-                RecipeFixtures.plan(
-                    """
-                    uses world "hartland.worlds.demo"
-                    import hartland.*
-                    import hartland.automation.*
-                    recipe {
-                        $header
-                        key: $key
-                        parameters: $parameters
-                        candidates placed(out orders) target erp { $candidates }
-                        context c(in orders, out rows) target erp {
-                    $body
-                        }
-                        decision v(in orders) { orders -> switch { go: true  because: "x" } }
-                        actions { v.go -> notify { who: role.ops, detail: c } }
+            val source =
+                """
+                uses world "hartland.worlds.demo"
+                import hartland.*
+                import hartland.automation.*
+                recipe {
+                    $header
+                    key: $key
+                    parameters: $parameters
+                    candidates placed(out orders) target erp { $candidates }
+                    context c(in orders, out rows) target erp {
+                $body
                     }
-                    """.trimIndent(),
-                    "time.ttrp",
-                )
-            return RecipeFixtures.findings(r)
+                    decision v(in orders) { orders -> switch { go: true  because: "x" } }
+                    actions { v.go -> notify { who: role.ops, detail: c } }
+                }
+                """.trimIndent()
+            if (programs) return RecipeFixtures.findingsWithPrograms(source, "time.ttrp")
+            return RecipeFixtures.findings(RecipeFixtures.plan(source, "time.ttrp"))
         }
 
         "ceil and round preserve numeric types and refuse durations" {
@@ -161,13 +160,14 @@ class TimeTypingSpec :
             ).shouldBeEmpty()
         }
 
-        "a `:name` the program's event carries binds to it; `as_of` cannot be a parameter" {
-            // decide_return runs under `decide_on_request { port: event, event: schema.line_received }` — `:line_id`
+        "the key of a program on `port: key` binds a `:name`; `as_of` cannot be a parameter" {
+            // decide_return runs under `decide_on_request { port: key }` — `:line_id`
             findings(
                 "orders -> filter(line_id = :line_id) -> rows",
                 header = "recipe: decide_return",
                 key = "return_request_line.line_id",
                 candidates = "load(er.entity.return_request_line) -> orders",
+                programs = true,
             ).filter { it.id == TtrpDiagnosticId.REC_020 }.shouldBeEmpty()
             findings("orders -> filter(order_number = :line_id) -> rows").map { it.id } shouldContainExactly
                 listOf(TtrpDiagnosticId.REC_020)

@@ -7,5 +7,5 @@ def world a {
 }
 def world b {
     def executor x { extends: n8n_l1 }
-    def deployment d { program: p, target: x, run_as: identity.bot }
+    def deployment d { workflow: w1, target: x, run_as: identity.bot }
 }

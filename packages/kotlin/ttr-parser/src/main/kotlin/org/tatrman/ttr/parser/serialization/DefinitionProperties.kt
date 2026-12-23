@@ -220,6 +220,7 @@ object DefinitionProperties {
                         "grants" to d.grants,
                         "deployments" to d.deployments,
                         "processes" to d.processes,
+                        "clients" to d.clients,
                     )
                 is ConceptDef -> concept(d.body)
                 is ConceptBindingDef -> concept(d.body)

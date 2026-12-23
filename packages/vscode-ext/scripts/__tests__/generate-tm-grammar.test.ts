@@ -124,8 +124,9 @@ describe('TextMate grammar generator', () => {
     'SECURITY', 'OWN', 'CLASSIFY', 'GRANT', 'MASK', 'ON', // security block (0.11, PL-P4)
   ]);
   // Words a pattern of their own scopes, never the global keyword list: `variant` is a def kind only
-  // after `def` (the #def-kind rule) and a column / attribute name elsewhere (review-200 R1).
-  const SCOPED_BY_A_RULE = new Set(['VARIANT']);
+  // after `def` (the #def-kind rule) and a column / attribute name elsewhere (review-200 R1),
+  // and so are 0.23's `operation` and `client`.
+  const SCOPED_BY_A_RULE = new Set(['VARIANT', 'OPERATION', 'CLIENT']);
 
   it('every keyword token has a scope (or is a known pre-guard gap)', () => {
     const unscoped = tokens

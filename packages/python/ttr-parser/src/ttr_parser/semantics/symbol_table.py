@@ -168,6 +168,7 @@ class SymbolTable:
                 + [(m.name, "identity") for m in definition.identities if m.name is not None]
                 + [(m.name, "deployment") for m in definition.deployments if m.name is not None]
                 + [(pr.name, "process") for pr in definition.processes]
+                + [(m.name, "client") for m in definition.clients if m.name is not None]
             )
             for member_name, member_kind in members:
                 mq = build_canonical_key(package, namespace, definition.kind, [definition.name, member_name])

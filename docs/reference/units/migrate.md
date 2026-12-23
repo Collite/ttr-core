@@ -40,8 +40,8 @@ Registered pairs (`YamlMigration.kt`):
 
 | From → to | Effect |
 |---|---|
-| `0.22` → `0.22` (current → current) | Normalizes spelling and layout; idempotent. |
-| `0.21` → `0.22` | Rewrites only the `ttr:` marker (grammar 0.22 changed no canonical YAML shape), then normalizes as 0.22. |
+| `0.23` → `0.23` (current → current) | Normalizes spelling and layout; idempotent. |
+| `0.21` → `0.23`, `0.22` → `0.23` | Rewrites only the `ttr:` marker (neither 0.22 nor 0.23 changed a shape an older document carries), then normalizes as 0.23. |
 
 Versions are grammar `major.minor` strings; a bundle patch such as `0.21.0` is not a syntax version. A future
 grammar change must register and test its own transform.
@@ -52,8 +52,8 @@ Build the bridge (Java 21) and run a migration:
 ./gradlew :packages:kotlin:ttr-yaml:installDist
 pnpm --filter '@tatrman/migrate...' build
 export TTR_YAML_BRIDGE="$PWD/packages/kotlin/ttr-yaml/build/install/ttr-yaml-migrate/bin/ttr-yaml-migrate"
-pnpm --filter @tatrman/migrate cli -- migrate-yaml path/to/model.yaml --from 0.22 --to 0.22 --dry-run
-pnpm --filter @tatrman/migrate cli -- migrate-yaml path/to/model.yaml --from 0.22 --to 0.22
+pnpm --filter @tatrman/migrate cli -- migrate-yaml path/to/model.yaml --from 0.23 --to 0.23 --dry-run
+pnpm --filter @tatrman/migrate cli -- migrate-yaml path/to/model.yaml --from 0.23 --to 0.23
 ```
 
 Bridge protocol: one UTF-8 JSON request on stdin, one JSON result (`source`, `changed`) on stdout; errors go to

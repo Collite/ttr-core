@@ -10,6 +10,7 @@ import org.tatrman.ttr.parser.model.AutoValue
 import org.tatrman.ttr.parser.model.AutomationDef
 import org.tatrman.ttr.parser.model.EntityDef
 import org.tatrman.ttr.parser.model.PropertyValue
+import org.tatrman.ttr.parser.model.QueryDef
 import org.tatrman.ttr.parser.model.RoleDef
 import org.tatrman.ttr.parser.model.SchemaDef
 import org.tatrman.ttr.parser.model.SourceLocation
@@ -33,9 +34,13 @@ data class AutomationDiagnostic(
  * Grammar 0.16 — the automation model's semantic contract (AU-core-P0 S0.2 T3; AU ttr-core
  * contracts §2–§3): the per-kind property contract of the one permissive grammar body (required
  * and known properties, enum values, durations), the references between the automation objects
- * (programs → recipes; approvals → roles; grants and deployments → programs, identities, executors),
+ * (operations → schemas, queries, lists; approvals → roles; grants and deployments → identities, executors),
  * the action columns' attribute types, and the attribute lifecycle (`states:` / `transitions:` and the
  * actions' transitions against them, D-67/D-85).
+ *
+ * Grammar 0.23: operations, LLM calls, their lists and clients are checked by [AutomationOperations]; a deployment
+ * runs a workflow and a grant names a workflow or a recipe. `def service`, `def program` and what named a program are
+ * refused the same way as the constructs below.
  *
  * Grammar 0.22 (D-142): the orchestration constructs the process engine took over — `def process`,
  * `trigger:`, `target: native`, the connectors, `deliver:`, `schedule:`, `ask_due:`, `port: event`,
@@ -57,12 +62,10 @@ object AutomationValidator {
     private val COLUMN_TYPES = setOf("text", "int", "decimal", "date", "timestamp", "bool", "rows", "role", "action")
     private val NATIVE_SINKS = setOf("transition", "writer", "obligation")
     private val APPROVAL_KINDS = setOf("recipe", "values", "program", "deployment", "personal")
-    private val PORTS = setOf("none", "key", "keys")
-    private val MODES = setOf("batch", "on_event", "windowed")
-    private val PROTOCOLS = setOf("always", "on_route")
+    private val RUN_AS = setOf("on_behalf_of", "caller", "author")
     private val GRANULARITIES = setOf("recipe", "parts", "islands")
     private val DEPLOYMENT_FLAGS =
-        setOf("dry_run", "enabled", "debug", "ungoverned", "allow_restricted_view", "approval_override", "obo_only")
+        setOf("dry_run", "enabled", "ungoverned", "allow_restricted_view", "approval_override", "obo_only")
 
     private const val WHO_SHAPE = "`role.<r>`, `identity.<i>`, `user.<u>`, `user \"<u>\"`, `*` or \"*\""
 
@@ -71,9 +74,12 @@ object AutomationValidator {
         mapOf(
             "parameter" to setOf("type", "label"),
             "action" to setOf("columns", "transition", "set", "label"),
-            "service" to setOf("label"),
             "approval" to setOf("label"),
-            "program" to setOf("label"),
+            "operation" to setOf("label"),
+            "llm_call" to setOf("label"),
+            "closed_list" to setOf("label"),
+            "template_list" to setOf("label"),
+            "client" to emptySet(),
             "identity" to emptySet(),
             "grant" to emptySet(),
             "deployment" to setOf("target"),
@@ -84,20 +90,18 @@ object AutomationValidator {
         mapOf(
             "parameter" to setOf("value"),
             "action" to setOf("sinks", "approval", "by", "deliverable", "due", "dry_run"),
-            "service" to setOf("request", "response", "timeout", "budget", "write", "idempotency"),
             "approval" to setOf("by", "quorum"),
-            "program" to
-                setOf("recipe", "port", "mode", "as_of", "overrides", "budget", "turn_budget", "protocol"),
+            "operation" to AutomationOperations.OPERATION_KEYS,
+            "llm_call" to AutomationOperations.LLM_CALL_KEYS,
+            "closed_list" to setOf("items"),
+            "template_list" to setOf("items"),
             "role" to setOf("resolve", "members"),
             "identity" to setOf("principal", "credential"),
-            "grant" to setOf("who", "program", "as"),
-            "deployment" to setOf(
-                "program",
-                "run_as",
-                "granularity",
-                "read_ceiling",
-                "startable_by",
-            ) + DEPLOYMENT_FLAGS,
+            "grant" to setOf("who", "workflow", "recipe", "as"),
+            "deployment" to
+                setOf("workflow", "run_as", "user", "deadline", "review", "granularity", "read_ceiling") +
+                DEPLOYMENT_FLAGS,
+            "client" to AutomationOperations.CLIENT_KEYS,
         )
 
     /**
@@ -131,14 +135,15 @@ object AutomationValidator {
     }
 
     /** Every object the references resolve against, by name. */
-    private class Index(
+    internal class Index(
         docs: List<ParseResult>,
     ) {
         val entities = LinkedHashMap<String, EntityDef>()
         val schemas = mutableSetOf<String>()
         val autos = LinkedHashMap<String, MutableMap<String, AutomationDef>>()
         val roles = mutableSetOf<String>()
-        val executors = mutableSetOf<String>()
+        val queries = mutableSetOf<String>()
+        val clients = mutableSetOf<String>()
 
         init {
             for (r in docs) {
@@ -149,7 +154,8 @@ object AutomationValidator {
                         is SchemaDef -> schemas += def.name
                         is AutomationDef -> autos.getOrPut(def.kind) { LinkedHashMap() }[def.name] = def
                         is RoleDef -> if (automationFile || def.entries.isNotEmpty()) roles += def.name
-                        is WorldDef -> def.executors.mapTo(executors) { it.name }
+                        is QueryDef -> queries += def.name
+                        is WorldDef -> def.clients.mapNotNullTo(clients) { it.name }
                         else -> {}
                     }
                 }
@@ -170,13 +176,14 @@ object AutomationValidator {
         }
     }
 
-    private class Ctx(
+    internal class Ctx(
         val ix: Index,
     ) {
         val out = mutableListOf<AutomationDiagnostic>()
 
         /** The world being checked: identity and process references resolve within it (review-114). */
         private var world: WorldDef? = null
+        private val operations = AutomationOperations(ix, this)
 
         fun report(
             code: String,
@@ -202,20 +209,27 @@ object AutomationValidator {
             at: SourceLocation,
         ) = report(RemovedConstructs.CODE, "$what: ${c.ref} ${c.message}", at)
 
-        // ----- the six kinds -----
+        // ----- the kinds of `model automation` -----
 
         fun automation(def: AutomationDef) {
             if (def.kind == "recipe") return // generated by the compiler; its shape is the compiler's contract
             val what = "${def.kind} '${def.name}'"
+            RemovedConstructs.ofKind(def.kind)?.let {
+                // one refusal for the object, one for each construct in it that went earlier; no property checks
+                cut(what, it, def.source)
+                removed(def.kind, what, def.body.entries)
+                return
+            }
             commonEntries(def.kind, what, def.body)
             misplaced(def.kind, what, def.body, def.source)
             removed(def.kind, what, def.body.entries)
             when (def.kind) {
                 "parameter" -> parameter(def, what)
                 "action" -> action(def, what)
-                "service" -> service(def, what)
                 "approval" -> approval(def, what)
-                "program" -> program(def, what)
+                "operation" -> operations.operation(def, what)
+                "llm_call" -> operations.llmCall(def, what)
+                "closed_list", "template_list" -> operations.list(def, what)
             }
         }
 
@@ -384,27 +398,6 @@ object AutomationValidator {
             }
         }
 
-        private fun service(
-            def: AutomationDef,
-            what: String,
-        ) {
-            val body = def.body
-            for (key in listOf("request", "response")) {
-                when (val v = body[key]) {
-                    null -> missing(what, key, def.source)
-                    is AutoValue.Id -> schemaRef(what, key, v)
-                    else -> shape(what, key, "a `def schema` name", v)
-                }
-            }
-            body["timeout"]?.let { duration(what, "timeout", it) }
-            body["budget"]?.let { v ->
-                val perRun = (v as? AutoValue.Obj)?.get("per_run")
-                if (perRun == null || !isPositiveInt(perRun)) shape(what, "budget", "`{ per_run: <int> }`", v)
-            }
-            body["write"]?.let { bool(what, "write", it) }
-            body["idempotency"]?.let { enumId(what, "idempotency", it, setOf("row")) }
-        }
-
         private fun approval(
             def: AutomationDef,
             what: String,
@@ -421,85 +414,6 @@ object AutomationValidator {
                 else -> roleRef(what, "by", by)
             }
             def.body["quorum"]?.let { if (!isPositiveInt(it)) shape(what, "quorum", "a positive integer", it) }
-        }
-
-        private fun program(
-            def: AutomationDef,
-            what: String,
-        ) {
-            val body = def.body
-            when (val recipe = body["recipe"]) {
-                null -> missing(what, "recipe", def.source)
-                is AutoValue.Id ->
-                    if (!ix.has("recipe", recipe.ref.path)) {
-                        report(
-                            "ttr/automation-recipe-precatalog",
-                            "$what: recipe '${recipe.ref.path}' is not in the catalog yet (accepted by name)",
-                            recipe.source,
-                            "info",
-                        )
-                    }
-                else -> shape(what, "recipe", "a recipe name", recipe)
-            }
-            val port = body["port"]
-            when {
-                port == null -> missing(what, "port", def.source)
-                // `port: event` is refused by [removed] (D-142)
-                !RemovedConstructs.isEventPort(port) -> enumId(what, "port", port, PORTS)
-            }
-            val mode = body["mode"]
-            if (mode == null) missing(what, "mode", def.source) else enumId(what, "mode", mode, MODES)
-            body["as_of"]?.let { v -> if (v !is AutoValue.Str) enumId(what, "as_of", v, setOf("run", "event")) }
-            body["overrides"]?.let { v ->
-                if (v is AutoValue.Obj) {
-                    for (e in v.entries) {
-                        if (!ix.has("parameter", e.key)) {
-                            report(
-                                "ttr/automation-unknown-reference",
-                                "$what: overrides '${e.key}', which is no `def parameter`",
-                                e.source,
-                                "warning",
-                            )
-                        }
-                    }
-                } else {
-                    shape(what, "overrides", "an object of parameter values", v)
-                }
-            }
-            body["budget"]?.let { v ->
-                if (v is AutoValue.Obj) {
-                    for (e in v.entries) {
-                        if (e.key in
-                            setOf("sync", "batch")
-                        ) {
-                            duration(what, "budget.${e.key}", e.value)
-                        } else {
-                            unknownKey(what, "budget.${e.key}", e.source)
-                        }
-                    }
-                } else {
-                    shape(what, "budget", "`{ sync: <duration>, batch: <duration> }`", v)
-                }
-            }
-            body["turn_budget"]?.let { v ->
-                if (v is AutoValue.Obj) {
-                    for (e in v.entries) {
-                        if (e.key in setOf("per_run", "per_candidate")) {
-                            if (!isPositiveInt(
-                                    e.value,
-                                )
-                            ) {
-                                shape(what, "turn_budget.${e.key}", "a positive integer", e.value)
-                            }
-                        } else {
-                            unknownKey(what, "turn_budget.${e.key}", e.source)
-                        }
-                    }
-                } else {
-                    shape(what, "turn_budget", "`{ per_run: <int>, per_candidate: <int> }`", v)
-                }
-            }
-            body["protocol"]?.let { enumId(what, "protocol", it, PROTOCOLS) }
         }
 
         // ----- the automation role -----
@@ -546,7 +460,8 @@ object AutomationValidator {
                     world.storages.map { it.name to it.source }
             val automationMembers =
                 world.identities.mapNotNull { m -> m.name?.let { it to m.source } } +
-                    world.deployments.mapNotNull { m -> m.name?.let { it to m.source } }
+                    world.deployments.mapNotNull { m -> m.name?.let { it to m.source } } +
+                    world.clients.mapNotNull { m -> m.name?.let { it to m.source } }
             val seenNames = members.map { it.first }.toMutableSet()
             for ((name, source) in automationMembers) {
                 if (!seenNames.add(name)) {
@@ -558,10 +473,25 @@ object AutomationValidator {
                 }
             }
             for (m in world.identities) identity(m)
+            val realmClients = mutableSetOf<String>()
+            for (m in world.clients) {
+                val what = "client '${m.name}'"
+                commonEntries("client", what, m.body)
+                misplaced("client", what, m.body, m.source)
+                operations.client(m)
+                val realm = m.body["keycloak_client"] as? AutoValue.Str ?: continue
+                if (!realmClients.add(realm.raw)) {
+                    report(
+                        "ttr/automation-duplicate-member",
+                        "world '${world.name}': keycloak client '${realm.raw}' is named by two clients",
+                        realm.source,
+                    )
+                }
+            }
             val seen = HashMap<String, SourceLocation>()
             for (g in world.grants) {
                 grant(g)
-                val triple = listOf("who", "program", "as").joinToString(" / ") { g.body[it]?.let(::render) ?: "?" }
+                val triple = grantKey(g)
                 if (seen.putIfAbsent(triple, g.source) != null) {
                     report(
                         "ttr/automation-duplicate-grant",
@@ -605,6 +535,19 @@ object AutomationValidator {
                     }
                 }
             }
+        }
+
+        /** `who / workflow x / as`: two grants with one key are one grant written twice. */
+        private fun grantKey(g: WorldAutoMember): String {
+            val objects =
+                listOf("workflow", "recipe", "program").mapNotNull { key ->
+                    g.body[key]?.let { "$key ${render(it).trim('"')}" }
+                }
+            return listOf(
+                g.body["who"]?.let(::render) ?: "?",
+                objects.joinToString(", ").ifEmpty { "?" },
+                g.body["as"]?.let(::render) ?: "?",
+            ).joinToString(" / ")
         }
 
         private fun identity(m: WorldAutoMember) {
@@ -657,24 +600,25 @@ object AutomationValidator {
                 }
                 else -> shape(what, "who", WHO_SHAPE, who)
             }
-            when (val program = g.body["program"]) {
-                null -> missing(what, "program", g.source)
-                is AutoValue.Star -> {}
-                is AutoValue.Str ->
-                    if (program.raw !=
-                        "*"
-                    ) {
-                        shape(what, "program", "a program name, `*` or \"*\"", program)
-                    }
-                is AutoValue.Id ->
-                    if (!ix.has(
-                            "program",
-                            program.ref.path,
-                        )
-                    ) {
-                        unknownRef(what, "program", "program", program.ref.path, program.source)
-                    }
-                else -> shape(what, "program", "a program name, `*` or \"*\"", program)
+            removed("grant", what, g.body.entries)
+            val objects = listOf("workflow", "recipe").filter { g.body[it] != null }
+            if (objects.isEmpty() && g.body["program"] == null) {
+                report("ttr/automation-missing-property", "$what: `workflow:` or `recipe:` is required", g.source)
+            }
+            if (objects.size > 1) {
+                report(
+                    "ttr/automation-invalid-value",
+                    "$what: a grant names one of `workflow:`, `recipe:`, not both",
+                    g.source,
+                )
+            }
+            for (key in objects) {
+                when (val v = g.body[key]) {
+                    is AutoValue.Star -> {}
+                    is AutoValue.Str -> if (v.raw != "*") shape(what, key, "a $key name, `*` or \"*\"", v)
+                    is AutoValue.Id -> if (key == "recipe") recipeRef(what, v) else workflowRef(what, v)
+                    else -> v?.let { shape(what, key, "a $key name, `*` or \"*\"", it) }
+                }
             }
             when (val asV = g.body["as"]) {
                 null -> missing(what, "as", g.source)
@@ -700,22 +644,15 @@ object AutomationValidator {
             commonEntries("deployment", what, d.body)
             misplaced("deployment", what, d.body, d.source)
             removed("deployment", what, d.body.entries)
-            d.body["startable_by"]?.let { value ->
-                val refs = if (value is AutoValue.ListV) value.items else listOf(value)
-                refs.forEach { roleRef(what, "startable_by", it) }
-            }
-            val program = d.body["program"]
-            // a deployment that ran a process (`process:`, refused by [removed]) is not also told it lacks a program
-            if (program == null && d.body["process"] == null) missing(what, "program", d.source)
-            program?.let { v ->
-                if (v is AutoValue.Id) {
-                    if (!ix.has("program", v.ref.path)) unknownRef(what, "program", "program", v.ref.path, v.source)
-                } else {
-                    shape(what, "program", "a program name", v)
-                }
+            // a deployment refused for its `program:` or `process:` is not also told it lacks a workflow
+            when (val v = d.body["workflow"]) {
+                null ->
+                    if (d.body["program"] == null && d.body["process"] == null) missing(what, "workflow", d.source)
+                is AutoValue.Id -> workflowRef(what, v)
+                else -> shape(what, "workflow", "a workflow name", v)
             }
             when (val target = d.body.target) {
-                null -> missing(what, "target", d.source)
+                null -> {}
                 is TargetReferenceValue ->
                     when {
                         RemovedConstructs.isNativeTarget(target.ref.path, executors) ->
@@ -730,20 +667,27 @@ object AutomationValidator {
                         target.source,
                     )
             }
-            when (val runAs = d.body["run_as"]) {
-                null -> missing(what, "run_as", d.source)
-                is AutoValue.Id ->
-                    if (runAs.ref.path !in setOf("caller", "author")) {
-                        if (runAs.parts.firstOrNull() ==
-                            "identity"
-                        ) {
-                            identityRef(what, "run_as", runAs)
-                        } else {
-                            shape(what, "run_as", "`caller`, `author` or `identity.<n>`", runAs)
-                        }
-                    }
-                else -> shape(what, "run_as", "`caller`, `author` or `identity.<n>`", runAs)
+            val runAs = d.body["run_as"]
+            val named = (runAs as? AutoValue.Id)?.parts?.firstOrNull() == "identity"
+            when {
+                runAs == null -> missing(what, "run_as", d.source)
+                runAs is AutoValue.Id && named -> identityRef(what, "run_as", runAs)
+                (runAs as? AutoValue.Id)?.ref?.path !in RUN_AS ->
+                    shape(what, "run_as", "`identity.<n>`, `on_behalf_of`, `caller` or `author`", runAs)
             }
+            d.body.entries.lastOrNull { it.key == "user" }?.let {
+                if (runAs != null && !named) {
+                    report(
+                        "ttr/automation-misplaced-property",
+                        "$what: `user:` belongs to `run_as: identity.<n>`",
+                        it.source,
+                    )
+                } else {
+                    enumId(what, "user", it.value, setOf("gates_writes"))
+                }
+            }
+            d.body["deadline"]?.let { positiveDuration(what, "deadline", it) }
+            d.body["review"]?.let { review(what, it) }
             d.body["granularity"]?.let { enumId(what, "granularity", it, GRANULARITIES) }
             for (flag in DEPLOYMENT_FLAGS) d.body[flag]?.let { bool(what, flag, it) }
             d.body["read_ceiling"]?.let {
@@ -752,6 +696,61 @@ object AutomationValidator {
                     )
                 ) {
                     shape(what, "read_ceiling", "a positive integer", it)
+                }
+            }
+        }
+
+        private fun workflowRef(
+            what: String,
+            v: AutoValue.Id,
+        ) = report(
+            "ttr/automation-workflow-by-name",
+            "$what: workflow '${v.ref.path}' is accepted by name",
+            v.source,
+            "info",
+        )
+
+        private fun recipeRef(
+            what: String,
+            v: AutoValue.Id,
+        ) {
+            if (!ix.has("recipe", v.ref.path)) {
+                report(
+                    "ttr/automation-recipe-precatalog",
+                    "$what: recipe '${v.ref.path}' is not in the catalog yet (accepted by name)",
+                    v.source,
+                    "info",
+                )
+            }
+        }
+
+        /** `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. */
+        private fun review(
+            what: String,
+            v: AutoValue,
+        ) {
+            if (v !is AutoValue.Obj || v.entries.isEmpty()) {
+                shape(what, "review", "`{ <route>: <parameter> }`", v)
+                return
+            }
+            operations.once(what, "review", v.entries)
+            for (e in v.entries) {
+                val key = "review.${e.key}"
+                val name = (e.value as? AutoValue.Id)?.ref?.path?.removePrefix("parameter.")
+                val parameter = name?.let { ix.autos["parameter"]?.get(it) }
+                if (name == null) {
+                    shape(what, key, "a parameter name", e.value)
+                } else if (parameter == null) {
+                    unknownRef(what, key, "parameter", name, e.value.source)
+                } else {
+                    val rate = (parameter.body["value"] as? AutoValue.Num)?.raw
+                    if (parameter.body.type?.name != "decimal" || rate == null || rate < 0 || rate > 1) {
+                        report(
+                            "ttr/automation-invalid-value",
+                            "$what: `$key:` names parameter '$name', which is no decimal between 0 and 1",
+                            e.value.source,
+                        )
+                    }
                 }
             }
         }
@@ -840,7 +839,7 @@ object AutomationValidator {
             return entity to attr
         }
 
-        private fun schemaRef(
+        fun schemaRef(
             what: String,
             key: String,
             v: AutoValue.Id,
@@ -852,7 +851,7 @@ object AutomationValidator {
             }
         }
 
-        private fun roleRef(
+        fun roleRef(
             what: String,
             key: String,
             v: AutoValue,
@@ -889,6 +888,19 @@ object AutomationValidator {
             }
         }
 
+        /** A [duration] of more than nothing (a timeout, a deadline, an interval). */
+        fun positiveDuration(
+            what: String,
+            key: String,
+            v: AutoValue,
+        ) {
+            if (v is AutoValue.Duration && v.amount == 0.0) {
+                report("ttr/automation-invalid-value", "$what: `$key:` must be more than nothing", v.source)
+            } else {
+                duration(what, key, v)
+            }
+        }
+
         /** A typed property the kind does not take (`transition:` on a program, `target:` on an action, …). */
         private fun misplaced(
             kind: String,
@@ -915,11 +927,15 @@ object AutomationValidator {
                         "columns" -> body.columns.firstOrNull()?.source
                         else -> null
                     } ?: source
-                report("ttr/automation-misplaced-property", "$what: a $kind takes no `$key:`", at)
+                report(
+                    "ttr/automation-misplaced-property",
+                    "$what: ${if (kind.first() in "aeio") "an" else "a"} $kind takes no `$key:`",
+                    at,
+                )
             }
         }
 
-        private fun bool(
+        fun bool(
             what: String,
             key: String,
             v: AutoValue,
@@ -927,7 +943,7 @@ object AutomationValidator {
             if (v !is AutoValue.Bool) shape(what, key, "`true` or `false`", v)
         }
 
-        private fun enumId(
+        fun enumId(
             what: String,
             key: String,
             v: AutoValue,
@@ -937,10 +953,9 @@ object AutomationValidator {
             if (id == null || id !in allowed) invalid(what, key, render(v), allowed, v.source)
         }
 
-        private fun isPositiveInt(v: AutoValue): Boolean =
-            v is AutoValue.Num && v.raw >= 1 && v.raw == kotlin.math.floor(v.raw)
+        fun isPositiveInt(v: AutoValue): Boolean = v is AutoValue.Num && v.raw >= 1 && v.raw == kotlin.math.floor(v.raw)
 
-        private fun missing(
+        fun missing(
             what: String,
             key: String,
             source: SourceLocation,
@@ -954,7 +969,7 @@ object AutomationValidator {
             source: SourceLocation,
         ) = if (v == null) missing(what, key, source) else shape(what, key, expected, v)
 
-        private fun shape(
+        fun shape(
             what: String,
             key: String,
             expected: String,
@@ -973,13 +988,13 @@ object AutomationValidator {
             source,
         )
 
-        private fun unknownKey(
+        fun unknownKey(
             what: String,
             key: String,
             source: SourceLocation,
         ) = report("ttr/automation-unknown-property", "$what: unknown property `$key:`", source, "warning")
 
-        private fun unknownRef(
+        fun unknownRef(
             what: String,
             key: String,
             kind: String,

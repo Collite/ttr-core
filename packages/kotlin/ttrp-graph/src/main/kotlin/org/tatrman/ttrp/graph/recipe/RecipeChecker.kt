@@ -260,22 +260,26 @@ class RecipeChecker(
     // ---- the grammar cut (D-142) --------------------------------------------------------------------------
 
     /**
-     * CG (grammar 0.22): every orchestration construct the process engine took over is refused once, where it was
+     * Grammar 0.22 and 0.23: every construct the process engine or a workflow took over is refused once, where it was
      * written. The scope is the whole model the recipe is checked against, as the 0.22 metadata load refuses it — every
-     * program, action and role, every world's removed members and deployment entries ([World.removed], which keeps
-     * those of a deployment that did not load; not only the manifest's world) — plus this recipe's wiring. Once per
-     * recipe check.
+     * service, program, action and role, every world's removed members and deployment entries ([World.removed], which keeps
+     * those of a deployment that did not load; not only the manifest's world) — plus this recipe's `call` islands and
+     * its wiring. Once per recipe check.
      */
     private fun checkRemoved(recipe: RecipeDecl) {
         val idx = model ?: return
         for (obj in idx.automationAll()) {
             val kind =
                 when (obj) {
+                    is AutomationService -> "service"
                     is AutomationProgram -> "program"
                     is AutomationAction -> "action"
                     is AutomationRole -> "role"
                     else -> continue
                 }
+            RemovedConstructs.ofKind(kind)?.let { c ->
+                obj.sourceLocation?.let { removed(c, "$kind `${obj.qname.name}`", it) }
+            }
             for (hit in RemovedConstructs.inProperties(kind, obj.properties)) {
                 removed(hit.cut, "$kind `${obj.qname.name}`", hit.at)
             }
@@ -284,6 +288,11 @@ class RecipeChecker(
             for (m in world.removed) {
                 val c = RemovedConstructs.ofWorldMember(m.keyword, m.key) ?: continue
                 (m.sourceLocation ?: world.sourceLocation)?.let { removed(c, "${m.keyword} `${m.name}`", it) }
+            }
+        }
+        for (role in recipe.roleContainers) {
+            if (role.form is IslandForm.Call) {
+                diags += cut(Cut.CALL_ISLAND, "`${role.name}`", role.form.location)
             }
         }
         for (w in recipe.wirings) {
@@ -416,19 +425,7 @@ class RecipeChecker(
                                     it,
                                 ) == null
                             }?.let { "no `def schema $it` in the imports for the answer" }
-                    is IslandForm.Call -> {
-                        val service =
-                            automation<AutomationService>().firstOrNull {
-                                it.qname.name ==
-                                    f.service.parts.last()
-                            }
-                        when {
-                            service == null -> "no `def service ${f.service.text}` in the imports"
-                            service.response != null && rowSchema(service.response!!) == null ->
-                                "service `${f.service.text}`'s response `${service.response}` is no `def schema` of the imports"
-                            else -> null
-                        }
-                    }
+                    // a `call` island is refused by [checkRemoved], whatever it names
                     else -> null
                 }
             missing?.let { diags += err(TtrpDiagnosticId.RES_001, "`${role.name}`: $it", f.location) }

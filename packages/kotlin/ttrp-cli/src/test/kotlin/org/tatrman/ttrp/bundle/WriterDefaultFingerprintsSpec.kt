@@ -18,6 +18,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
+import org.tatrman.ttrp.bundle.ProgramFixtures.needsWorkflowExport
 import org.tatrman.ttrp.cli.EmitCommand
 import org.tatrman.ttrp.cli.TtrpCommand
 import org.tatrman.ttrp.cli.BuildCommand
@@ -135,7 +136,9 @@ class WriterDefaultFingerprintsSpec :
             return root
         }
 
-        "engine export validates dotted host packages using the loader provider" {
+        "engine export validates dotted host packages using the loader provider".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val result =
                 bundle(
                     sourceText = recipe.replace("hartland", "acme.sales"),
@@ -212,7 +215,9 @@ class WriterDefaultFingerprintsSpec :
                 true
         }
 
-        "rereview R3 an evidence free export identifies model ambiguity without inventing a recorded scope" {
+        "rereview R3 an evidence free export identifies model ambiguity without inventing a recorded scope".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val result = bundle { it.replace("writer_defaults: { state: { expression: \"'released'\" } }", "") }
             val root = exportProject(result)
             Files.createDirectories(root.resolve("models/other"))
@@ -243,7 +248,9 @@ class WriterDefaultFingerprintsSpec :
             Files.exists(out.resolve("release_morning.process_engine.export")) shouldBe false
         }
 
-        "rereview n4 an unknown recorded import is named before any export is written" {
+        "rereview n4 an unknown recorded import is named before any export is written".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val result = bundle()
             val root = exportProject(result)
             val recipe = result.manifest.recipe!!
@@ -594,7 +601,9 @@ class WriterDefaultFingerprintsSpec :
             after.fingerprints.text shouldNotBe before.fingerprints.text
         }
 
-        "engine export propagates text2 and refuses stale missing or unbound dependency evidence" {
+        "engine export propagates text2 and refuses stale missing or unbound dependency evidence".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val result = bundle()
             val root = exportProject(result)
 

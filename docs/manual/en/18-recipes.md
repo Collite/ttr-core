@@ -90,7 +90,7 @@ A role container is a container header with a role word in front and an **island
 | `target erp` + a body | SQL, canonical TTR-P or a fragment, like any island |
 | `builtin geo.distance { … }` | a capability of the automation service |
 | `foreign python per candidate schema s` + a body | foreign code, once per candidate or once for the set, its rows checked against `def schema s` |
-| `call pricing.quote [per candidate \| set]` | a `def service` |
+| `call pricing.quote [per candidate \| set]` | removed in grammar 0.23 (`TTRP-CUT-018`): a workflow calls a `def operation` |
 | `turn agents.care ask "…" answer s` | an agent's answer — never alone behind an action that needs no approval |
 
 A context may declare a **window** — `window { by: item over: day }` (also `over: rows: 5`, `over: gap: 30 minutes`) —

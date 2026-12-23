@@ -1,0 +1,13 @@
+{
+    "diagnostics": [],
+    "resolved": [],
+    "symbols": [
+        "acme.worlds.world.world.demo",
+        "acme.worlds.world.world.demo.acme_camunda",
+        "acme.worlds.world.world.demo.automation_decider",
+        "acme.worlds.world.world.demo.engine",
+        "acme.worlds.world.world.demo.my_orders",
+        "acme.worlds.world.world.demo.night_batch",
+        "acme.worlds.world.world.demo.release_blocked_order"
+    ]
+}

@@ -1,4 +1,4 @@
-ttr: '0.22'
+ttr: '0.23'
 model: md
 defs:
     - kind: domain

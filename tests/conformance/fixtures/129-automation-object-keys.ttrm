@@ -1,0 +1,11 @@
+package acme.automation
+model automation
+
+// 0.23 — a key inside an object is a word, a type word, `type`, `description`, a number or a string.
+def action probe {
+    sinks: { native: transition, "two words": door, "def": door, true_name: door }
+    dry_run: { "en-GB": "would probe", description: "d", type: "t", text: "x", decimal: "y", -1: "minus", 2.5: "half", "": "empty", "quote \" and \\": "escaped" }
+    fallback: hold { date: order.order_date, "Content-Type": text, 0: decimal }
+    words: [text, int, decimal, date, timestamp, bool]
+    adjacent: { a: 1 b: text c: note "d" e: 2 days }
+}

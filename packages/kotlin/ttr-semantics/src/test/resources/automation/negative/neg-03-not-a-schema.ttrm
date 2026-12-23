@@ -1,5 +1,5 @@
-// expect: ttr/automation-event-not-schema — a service's `request:` names a `def schema` (D-69).
+// expect: ttr/automation-event-not-schema — an operation's `request:` names a `def schema`.
 package acme.automation
 model automation
 
-def service q { request: nope, response: evt }
+def operation q { kind: golem, request: nope, response: evt }

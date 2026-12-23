@@ -1,0 +1,20 @@
+package acme.worlds
+model world
+
+def world demo {
+    def executor engine { extends: process_engine }
+    def identity decider { principal: "svc-decider", credential: TTR_CONN_DECIDER }
+    def client camunda {
+        keycloak_client: "camunda", delivery: callback, callback_format: camunda7_message,
+        callback_addresses: ["https://camunda.acme.example/engine-rest"], callback_credential: TTR_CONN_CAMUNDA,
+        callback_message: "ttr_result", correlate_by: business_key, may_impersonate: true, user_roles: [role.ops]
+    }
+    def client night_batch { keycloak_client: "night-batch", delivery: poll }
+    def grant { who: role.ops, workflow: release_order, as: identity.decider }
+    def grant { who: *, recipe: *, as: author }
+    def deployment release_order {
+        workflow: release_order, target: engine, run_as: identity.decider, user: gates_writes, deadline: 10 minutes,
+        review: { released: sample_released }, dry_run: false, enabled: true
+    }
+    def deployment my_orders { workflow: my_orders, run_as: on_behalf_of }
+}

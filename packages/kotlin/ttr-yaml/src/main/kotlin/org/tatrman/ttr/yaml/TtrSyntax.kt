@@ -468,6 +468,10 @@ internal class TtrSyntax(
         return recorded(tree, result)
     }
 
+    /** Grammar 0.23: a key inside an automation object is a word, a number or a string; all are text here. */
+    private fun objectKey(tree: ParseTree): String =
+        if (tree.text.startsWith("\"")) TtrStrings.decode(tree.text) else tree.text
+
     private fun decodeValue(tree: ParseTree): JsonElement {
         val name = tree.name()
         if (name in CanonicalGrammar.bodies) return body(tree)
@@ -522,7 +526,7 @@ internal class TtrSyntax(
             "value", "cnValue", "autoValue" -> {
                 val child = tree.nodes().single()
                 when {
-                    child.name() == "id" -> obj("ref" to text(child.text))
+                    child.name() in setOf("id", "typeWord") -> obj("ref" to text(child.text))
                     child.name() == "literal" && child.text.startsWith("\"\"\"") -> obj("triple" to value(child))
                     child.text == "*" -> obj("star" to JsonPrimitive(true))
                     else -> value(child)
@@ -552,7 +556,9 @@ internal class TtrSyntax(
                 obj(
                     "object" to
                         JsonArray(
-                            tree.named("autoEntry").map { obj(it.one("autoKey").text to value(it.one("autoValue"))) },
+                            tree.named("autoObjectEntry").map {
+                                obj(objectKey(it.one("autoObjectKey")) to value(it.one("autoValue")))
+                            },
                         ),
                 )
             "functionCall" ->

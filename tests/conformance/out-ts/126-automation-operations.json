@@ -1,0 +1,577 @@
+{
+    "definitions": [
+        {
+            "description": "Release one order block",
+            "kind": "operation",
+            "name": "release_order_block",
+            "properties": {
+                "entries": {
+                    "code": {
+                        "kind": "id",
+                        "parts": [
+                            "result_code"
+                        ],
+                        "path": "result_code"
+                    },
+                    "connection": {
+                        "kind": "id",
+                        "parts": [
+                            "acme_erp"
+                        ],
+                        "path": "acme_erp"
+                    },
+                    "idempotency": {
+                        "kind": "id",
+                        "parts": [
+                            "action_id"
+                        ],
+                        "path": "action_id"
+                    },
+                    "kind": {
+                        "kind": "id",
+                        "parts": [
+                            "procedure"
+                        ],
+                        "path": "procedure"
+                    },
+                    "on_error": {
+                        "kind": "id",
+                        "parts": [
+                            "not_confirmed"
+                        ],
+                        "path": "not_confirmed"
+                    },
+                    "procedure": {
+                        "kind": "string",
+                        "value": "erp.release_order_block"
+                    },
+                    "request": {
+                        "kind": "id",
+                        "parts": [
+                            "release_block_in"
+                        ],
+                        "path": "release_block_in"
+                    },
+                    "response": {
+                        "kind": "id",
+                        "parts": [
+                            "release_block_out"
+                        ],
+                        "path": "release_block_out"
+                    },
+                    "retry": {
+                        "kind": "number",
+                        "value": 3
+                    },
+                    "returns": {
+                        "entries": {
+                            "0": {
+                                "kind": "id",
+                                "parts": [
+                                    "done"
+                                ],
+                                "path": "done"
+                            },
+                            "1": {
+                                "kind": "tagged",
+                                "tag": "refused",
+                                "value": "the block is already released"
+                            },
+                            "2": {
+                                "kind": "tagged",
+                                "tag": "refused",
+                                "value": "no such block"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "timeout": {
+                        "amount": 30,
+                        "kind": "duration",
+                        "unit": "seconds"
+                    },
+                    "write": {
+                        "kind": "bool",
+                        "value": true
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "operation",
+            "name": "order_block_type",
+            "properties": {
+                "entries": {
+                    "kind": {
+                        "kind": "id",
+                        "parts": [
+                            "query"
+                        ],
+                        "path": "query"
+                    },
+                    "query": {
+                        "kind": "id",
+                        "parts": [
+                            "order_block_type"
+                        ],
+                        "path": "order_block_type"
+                    },
+                    "request": {
+                        "kind": "id",
+                        "parts": [
+                            "block_type_in"
+                        ],
+                        "path": "block_type_in"
+                    },
+                    "response": {
+                        "kind": "id",
+                        "parts": [
+                            "block_type_out"
+                        ],
+                        "path": "block_type_out"
+                    },
+                    "retry": {
+                        "kind": "id",
+                        "parts": [
+                            "none"
+                        ],
+                        "path": "none"
+                    },
+                    "write": {
+                        "kind": "bool",
+                        "value": false
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "operation",
+            "name": "ask_catalog",
+            "properties": {
+                "entries": {
+                    "kind": {
+                        "kind": "id",
+                        "parts": [
+                            "golem"
+                        ],
+                        "path": "golem"
+                    },
+                    "request": {
+                        "kind": "id",
+                        "parts": [
+                            "question_in"
+                        ],
+                        "path": "question_in"
+                    },
+                    "response": {
+                        "kind": "id",
+                        "parts": [
+                            "answer_out"
+                        ],
+                        "path": "answer_out"
+                    },
+                    "write": {
+                        "kind": "bool",
+                        "value": false
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "operation",
+            "name": "type_remark",
+            "properties": {
+                "entries": {
+                    "kind": {
+                        "kind": "id",
+                        "parts": [
+                            "llm"
+                        ],
+                        "path": "llm"
+                    },
+                    "llm_call": {
+                        "kind": "id",
+                        "parts": [
+                            "remark_type"
+                        ],
+                        "path": "remark_type"
+                    },
+                    "request": {
+                        "kind": "id",
+                        "parts": [
+                            "remark_in"
+                        ],
+                        "path": "remark_in"
+                    },
+                    "response": {
+                        "kind": "id",
+                        "parts": [
+                            "remark_out"
+                        ],
+                        "path": "remark_out"
+                    },
+                    "write": {
+                        "kind": "bool",
+                        "value": false
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "operation",
+            "name": "book_transfer",
+            "properties": {
+                "entries": {
+                    "accepted": {
+                        "items": [
+                            {
+                                "kind": "number",
+                                "value": 202
+                            }
+                        ],
+                        "kind": "list"
+                    },
+                    "body": {
+                        "kind": "id",
+                        "parts": [
+                            "transfer_in"
+                        ],
+                        "path": "transfer_in"
+                    },
+                    "completion": {
+                        "kind": "id",
+                        "parts": [
+                            "poll"
+                        ],
+                        "path": "poll"
+                    },
+                    "completion_timeout": {
+                        "amount": 2,
+                        "kind": "duration",
+                        "unit": "hours"
+                    },
+                    "credential": {
+                        "kind": "id",
+                        "parts": [
+                            "TTR_CONN_BANK"
+                        ],
+                        "path": "TTR_CONN_BANK"
+                    },
+                    "headers": {
+                        "entries": {
+                            "Content-Type": {
+                                "kind": "string",
+                                "value": "application/json"
+                            },
+                            "accept": {
+                                "kind": "string",
+                                "value": "application/json"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "idempotency": {
+                        "kind": "string",
+                        "value": "Idempotency-Key"
+                    },
+                    "kind": {
+                        "kind": "id",
+                        "parts": [
+                            "http"
+                        ],
+                        "path": "http"
+                    },
+                    "method": {
+                        "kind": "id",
+                        "parts": [
+                            "post"
+                        ],
+                        "path": "post"
+                    },
+                    "mode": {
+                        "kind": "id",
+                        "parts": [
+                            "async"
+                        ],
+                        "path": "async"
+                    },
+                    "poll_every": {
+                        "amount": 30,
+                        "kind": "duration",
+                        "unit": "seconds"
+                    },
+                    "reference": {
+                        "kind": "id",
+                        "parts": [
+                            "job_id"
+                        ],
+                        "path": "job_id"
+                    },
+                    "request": {
+                        "kind": "id",
+                        "parts": [
+                            "transfer_in"
+                        ],
+                        "path": "transfer_in"
+                    },
+                    "response": {
+                        "kind": "id",
+                        "parts": [
+                            "transfer_out"
+                        ],
+                        "path": "transfer_out"
+                    },
+                    "returns": {
+                        "entries": {
+                            "201": {
+                                "kind": "id",
+                                "parts": [
+                                    "done"
+                                ],
+                                "path": "done"
+                            },
+                            "409": {
+                                "kind": "tagged",
+                                "tag": "refused",
+                                "value": "already booked"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "status": {
+                        "kind": "id",
+                        "parts": [
+                            "transfer_status"
+                        ],
+                        "path": "transfer_status"
+                    },
+                    "url": {
+                        "kind": "string",
+                        "value": "https://bank.acme.example/transfers/{account}"
+                    },
+                    "write": {
+                        "kind": "bool",
+                        "value": true
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "llm_call",
+            "name": "remark_type",
+            "properties": {
+                "entries": {
+                    "model": {
+                        "kind": "string",
+                        "value": "typing-small"
+                    },
+                    "params": {
+                        "entries": {
+                            "date": {
+                                "kind": "id",
+                                "parts": [
+                                    "date"
+                                ],
+                                "path": "date"
+                            },
+                            "remark": {
+                                "kind": "id",
+                                "parts": [
+                                    "text"
+                                ],
+                                "path": "text"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "prompt": {
+                        "kind": "tripleString",
+                        "value": "Type the remark {remark} written on {date}."
+                    },
+                    "retry": {
+                        "kind": "number",
+                        "value": 2
+                    },
+                    "returns": {
+                        "entries": {
+                            "reason": {
+                                "kind": "id",
+                                "parts": [
+                                    "free_text"
+                                ],
+                                "path": "free_text"
+                            },
+                            "type": {
+                                "kind": "id",
+                                "parts": [
+                                    "closed_list",
+                                    "remark_types"
+                                ],
+                                "path": "closed_list.remark_types"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "timeout": {
+                        "amount": 20,
+                        "kind": "duration",
+                        "unit": "seconds"
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "llm_call",
+            "name": "remark_replies",
+            "properties": {
+                "entries": {
+                    "model": {
+                        "kind": "string",
+                        "value": "typing-small"
+                    },
+                    "params": {
+                        "entries": {
+                            "remark": {
+                                "kind": "id",
+                                "parts": [
+                                    "text"
+                                ],
+                                "path": "text"
+                            }
+                        },
+                        "kind": "object"
+                    },
+                    "prompt": {
+                        "kind": "string",
+                        "value": "Propose replies to {remark}."
+                    },
+                    "returns": {
+                        "entries": {
+                            "note": {
+                                "kind": "id",
+                                "parts": [
+                                    "free_text"
+                                ],
+                                "path": "free_text"
+                            },
+                            "reply": {
+                                "kind": "id",
+                                "parts": [
+                                    "template_list",
+                                    "replies"
+                                ],
+                                "path": "template_list.replies"
+                            }
+                        },
+                        "kind": "call",
+                        "name": "rows"
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "closed_list",
+            "name": "remark_types",
+            "properties": {
+                "entries": {
+                    "items": {
+                        "entries": {
+                            "complaint": {
+                                "entries": {
+                                    "description": {
+                                        "kind": "string",
+                                        "value": "complains about the goods"
+                                    }
+                                },
+                                "kind": "object"
+                            },
+                            "delivery_date": {
+                                "entries": {
+                                    "description": {
+                                        "kind": "string",
+                                        "value": "asks for another delivery date"
+                                    }
+                                },
+                                "kind": "object"
+                            }
+                        },
+                        "kind": "object"
+                    }
+                }
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "template_list",
+            "name": "replies",
+            "properties": {
+                "entries": {
+                    "items": {
+                        "entries": {
+                            "new_date": {
+                                "entries": {
+                                    "description": {
+                                        "kind": "string",
+                                        "value": "offers a delivery date"
+                                    },
+                                    "params": {
+                                        "entries": {
+                                            "amount": {
+                                                "kind": "id",
+                                                "parts": [
+                                                    "decimal"
+                                                ],
+                                                "path": "decimal"
+                                            },
+                                            "date": {
+                                                "kind": "id",
+                                                "parts": [
+                                                    "date"
+                                                ],
+                                                "path": "date"
+                                            }
+                                        },
+                                        "kind": "object"
+                                    }
+                                },
+                                "kind": "object"
+                            },
+                            "sorry": {
+                                "entries": {
+                                    "description": {
+                                        "kind": "string",
+                                        "value": "apologises"
+                                    }
+                                },
+                                "kind": "object"
+                            }
+                        },
+                        "kind": "object"
+                    }
+                }
+            },
+            "tags": []
+        }
+    ],
+    "imports": [],
+    "package": "acme.automation",
+    "schemaDirective": {
+        "code": "automation",
+        "namespace": null
+    }
+}

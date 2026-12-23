@@ -64,6 +64,13 @@ class Review115Spec :
                 ),
             )
 
+        /** The same over the model whose programs run `rec_012` and `rec_010_event`. */
+        fun programFindings(body: String): List<TtrpDiagnostic> =
+            RecipeFixtures.findingsWithPrograms(
+                "uses world \"hartland.worlds.demo\"\nimport hartland.*\nimport hartland.automation.*\nrecipe {\n$body\n}\n",
+                "probe.ttrp",
+            )
+
         val set = ContextClass.SET_LEVEL
         val keyed = ContextClass.PER_CANDIDATE
 
@@ -236,14 +243,14 @@ class Review115Spec :
             batch.message shouldContain "context `big_ones` reads the candidates but `limit(10)`"
             batch.message shouldContain "batch only"
             // `probe_event_setlevel` runs `rec_010_event` per event: 4711 alone is always in its own top 10.
-            val event = findings("recipe: rec_010_event\n$body").single { it.id == TtrpDiagnosticId.REC_010 }
+            val event = programFindings("recipe: rec_010_event\n$body").single { it.id == TtrpDiagnosticId.REC_010 }
             event.severity shouldBe Severity.ERROR
             event.message shouldContain "program `probe_event_setlevel` runs it per event"
         }
 
         "B7 (D-133): at most 50 releases per run — `port: key` is refused, not one slot of 50 per key" {
             val d =
-                findings(
+                programFindings(
                     """
                     recipe: rec_012
                     key: order.order_number
@@ -316,8 +323,8 @@ class Review115Spec :
         "M2: a program in a package the recipe does not import still counts" {
             // `decide_on_request` (hartland.automation) runs decide_return per event; the probe imports only hartland.*
             val d =
-                RecipeFixtures.findings(
-                    RecipeFixtures.plan(
+                RecipeFixtures.run {
+                    findingsWithPrograms(
                         """
                         uses world "hartland.worlds.demo"
                         import hartland.*
@@ -328,8 +335,8 @@ class Review115Spec :
                         }
                         """.trimIndent(),
                         "decide_return.ttrp",
-                    ),
-                )
+                    )
+                }
             d.first { it.id == TtrpDiagnosticId.REC_010 }.severity shouldBe Severity.ERROR
         }
 

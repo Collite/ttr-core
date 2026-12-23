@@ -1,0 +1,82 @@
+ttr: "0.23"
+package: "hartland.worlds"
+model: "world"
+defs:
+  -
+    kind: "world"
+    id: "hero"
+    properties:
+      members:
+        -
+          kind: "identity"
+          id: "automation_decider"
+          properties:
+            -
+              principal: "svc-hartland-automation"
+            -
+              credential:
+                ref: "TTR_CONN_AUTOMATION_DECIDER"
+        -
+          kind: "client"
+          id: "process_engine"
+          properties:
+            -
+              keycloak_client: "process-engine"
+            -
+              delivery:
+                ref: "callback"
+            -
+              callback_format:
+                ref: "camunda7_message"
+            -
+              callback_addresses:
+                - "https://process-engine.hartland.example/engine-rest"
+            -
+              callback_credential:
+                ref: "TTR_CONN_PROCESS_ENGINE"
+            -
+              callback_message: "ttr_result"
+            -
+              correlate_by:
+                ref: "process_instance"
+            -
+              may_impersonate: false
+            -
+              user_roles:
+                -
+                  ref: "role.order_desk"
+        -
+          kind: "grant"
+          properties:
+            -
+              who:
+                ref: "role.order_desk"
+            -
+              workflow:
+                ref: "release_blocked_order"
+            -
+              as:
+                ref: "identity.automation_decider"
+        -
+          kind: "deployment"
+          id: "release_blocked_order"
+          properties:
+            -
+              workflow:
+                ref: "release_blocked_order"
+            -
+              run_as:
+                ref: "identity.automation_decider"
+            -
+              user:
+                ref: "gates_writes"
+            -
+              deadline:
+                amount: 10
+                unit: "minutes"
+            -
+              review:
+                object:
+                  -
+                    released:
+                      ref: "released_sample"

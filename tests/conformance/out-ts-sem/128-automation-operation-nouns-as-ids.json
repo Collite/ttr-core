@@ -1,0 +1,15 @@
+{
+    "diagnostics": [],
+    "resolved": [
+        "er.entity.client => acme.sales.er.entity.client",
+        "er.entity.client => acme.sales.er.entity.client"
+    ],
+    "symbols": [
+        "acme.sales.er.entity.client",
+        "acme.sales.er.entity.client.closed_list",
+        "acme.sales.er.entity.client.llm_call",
+        "acme.sales.er.entity.client.operation",
+        "acme.sales.er.entity.client.template_list",
+        "acme.sales.er.relation.operation"
+    ]
+}

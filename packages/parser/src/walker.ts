@@ -204,6 +204,7 @@ import type {
   IdentityDef,
   GrantDef,
   DeploymentDef,
+  ClientDef,
   ProcessDef,
   StepDef,
   DrillArgEntry,
@@ -637,6 +638,7 @@ function walkWorldDef(ctx: WorldDefContext, name: string, source: SourceLocation
   const identities: IdentityDef[] = [];
   const grants: GrantDef[] = [];
   const deployments: DeploymentDef[] = [];
+  const clients: ClientDef[] = [];
   const processes: ProcessDef[] = [];
 
   for (const m of ctx.worldMember()) {
@@ -666,12 +668,14 @@ function walkWorldDef(ctx: WorldDefContext, name: string, source: SourceLocation
       identities.push({ kind: 'identity', name: memberName, source: memberSource, ...walkAutoBody(m.autoBody()!.autoProperty(), file, errors) });
     else if (m.DEPLOYMENT())
       deployments.push({ kind: 'deployment', name: memberName, source: memberSource, ...walkAutoBody(m.autoBody()!.autoProperty(), file, errors) });
+    else if (m.CLIENT())
+      clients.push({ kind: 'client', name: memberName, source: memberSource, ...walkAutoBody(m.autoBody()!.autoProperty(), file, errors) });
     else if (m.PROCESS()) processes.push(walkProcessDef(m.processBody()!, memberName, memberSource, file, errors));
   }
 
   return {
     kind: 'world', name, description, descriptionLocalized, tags, extends: extendsRef, engines, executors, storages,
-    identities, grants, deployments, processes, source,
+    identities, grants, deployments, clients, processes, source,
   };
 }
 
@@ -776,6 +780,10 @@ function automationKindOf(objDef: ObjectDefinitionContext): AutomationKind | und
   if (objDef.APPROVAL()) return 'approval';
   if (objDef.PROGRAM()) return 'program';
   if (objDef.RECIPE()) return 'recipe';
+  if (objDef.OPERATION()) return 'operation';
+  if (objDef.LLM_CALL()) return 'llm_call';
+  if (objDef.CLOSED_LIST()) return 'closed_list';
+  if (objDef.TEMPLATE_LIST()) return 'template_list';
   return undefined;
 }
 
@@ -855,7 +863,17 @@ function walkAutoEntry(ctx: AutoEntryContext, file: string): AutoEntry | undefin
 }
 
 function walkAutoEntries(ctx: AutoObjectContext | null, file: string): AutoEntry[] {
-  return (ctx?.autoEntry() ?? []).flatMap((e) => walkAutoEntry(e, file) ?? []);
+  return (ctx?.autoObjectEntry() ?? []).flatMap((e) => {
+    const key = e.autoObjectKey();
+    const value = e.autoValue();
+    if (!key || !value) return [];
+    const quoted = key.STRING_LITERAL();
+    return {
+      key: quoted ? decodeTtrString(quoted.getText()) : key.getText(),
+      value: walkAutoValue(value, file),
+      source: makeSourceLocation(e, file),
+    };
+  });
 }
 
 function walkAutoValue(ctx: AutoValueContext, file: string): AutoValue {
@@ -883,6 +901,9 @@ function walkAutoValue(ctx: AutoValueContext, file: string): AutoValue {
     if (lit.kind === 'string' || lit.kind === 'tripleString' || lit.kind === 'bool' || lit.kind === 'null') return lit;
     return { kind: 'null', source };
   }
+  // 0.23 — a type word (`remark: text`) is a one-part name.
+  const word = ctx.typeWord()?.getText();
+  if (word) return { kind: 'id', path: word, parts: [word], source };
   if (ctx.id()) return walkId(ctx.id()!, file);
   return { kind: 'null', source };
 }

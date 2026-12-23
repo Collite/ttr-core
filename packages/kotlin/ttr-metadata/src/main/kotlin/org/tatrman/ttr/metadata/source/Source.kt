@@ -888,6 +888,9 @@ class FileBasedSource(
             grants = AutomationBuilder.grants(def, pkg, sourceFile, dropped),
             deployments = AutomationBuilder.deployments(def, pkg, sourceFile, dropped),
             removed = AutomationBuilder.removed(def),
+            clients = WorkflowMembersBuilder.clients(def, pkg, sourceFile, dropped),
+            workflowGrants = WorkflowMembersBuilder.grants(def, pkg, sourceFile, dropped),
+            workflowDeployments = WorkflowMembersBuilder.deployments(def, pkg, sourceFile, dropped),
         )
     }
 

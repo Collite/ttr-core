@@ -267,6 +267,12 @@ function tokenToScope(name, literal) {
         case 'EVENT': return 'keyword.other.kind.ttrm';
         case 'SUBKIND': return 'keyword.other.kind.ttrm';
         case 'VARIANT': return null;
+        // 0.23. `operation` and `client` are everyday names too, so only `def operation` / `def client` colour (#def-kind).
+        case 'OPERATION': return null;
+        case 'CLIENT': return null;
+        case 'LLM_CALL': return 'keyword.other.kind.ttrm';
+        case 'CLOSED_LIST': return 'keyword.other.kind.ttrm';
+        case 'TEMPLATE_LIST': return 'keyword.other.kind.ttrm';
         case 'PER': return 'keyword.other.property.ttrm';
         case 'UNTIL': return 'keyword.other.property.ttrm';
         case 'PHASE': return 'keyword.other.kind.ttrm';
@@ -449,7 +455,7 @@ function buildGrammar(tokens) {
             'pl-expression': PL_EXPRESSION,
             'def-kind': {
                 patterns: [{
-                        match: '\\b(def)\\s+(kind|variant)\\b',
+                        match: '\\b(def)\\s+(kind|variant|operation|client)\\b',
                         captures: {
                             1: { name: 'keyword.control.def.ttrm' },
                             2: { name: 'keyword.other.kind.ttrm' },

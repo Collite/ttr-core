@@ -1,0 +1,12 @@
+    def deployment release_morning { program: morning_release,      target: engine, run_as: identity.automation_decider }
+    def deployment release_event   { program: release_on_placement, target: engine, run_as: identity.automation_decider }
+    def deployment release_n8n            { program: release_on_placement, target: n8n,    run_as: identity.automation_decider, granularity: parts }
+    def deployment release_py             { program: release_on_placement, target: py,     run_as: identity.automation_decider }
+    def deployment release_bpmn           { program: release_on_placement, target: bpmn,   run_as: identity.automation_decider }
+    def deployment decide_event    { program: decide_on_request,   target: engine, run_as: identity.automation_decider }
+    def deployment decide_batch    { program: decide_catch_up,     target: engine, run_as: identity.automation_decider }
+    def deployment inbound_event   { program: inbound_on_receipt,  target: engine, run_as: identity.automation_decider }
+    def deployment inbound_batch   { program: inbound_daily,       target: engine, run_as: identity.automation_decider }
+    def deployment settle_event    { program: settle_on_document,  target: engine, run_as: identity.automation_decider }
+    def deployment settle_batch    { program: settle_daily,        target: engine, run_as: identity.automation_decider }
+    def deployment decide_n8n             { program: decide_on_request,   target: n8n,    run_as: identity.automation_decider }

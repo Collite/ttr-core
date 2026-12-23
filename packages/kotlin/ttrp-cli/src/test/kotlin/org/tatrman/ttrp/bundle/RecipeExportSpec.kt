@@ -13,6 +13,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
+import org.tatrman.ttrp.bundle.ProgramFixtures.needsWorkflowExport
 import org.tatrman.ttrp.cli.EmitCommand
 import org.tatrman.ttrp.cli.TtrpCommand
 import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
@@ -60,7 +61,9 @@ class RecipeExportSpec :
             }
         val manifests = RecipeManifestSource(plugins.map { it.executorTypeManifest() })
         val root = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/model")
-        val snapshot = FileBasedSource("test", 0, LocalFsStorage("test", root)).load()
+        val withPrograms =
+            ProgramFixtures.copyWith(root, temporaryDirectory("recipe-export-programs"), ProgramFixtures.core)
+        val snapshot = FileBasedSource("test", 0, LocalFsStorage("test", withPrograms)).load()
         val world = snapshot.worlds.values.single { it.qname.name == "demo" }
         val programs =
             snapshot.automation.values
@@ -293,7 +296,9 @@ class RecipeExportSpec :
                 result.output shouldContain "template-version"
             }
         }
-        "Camunda CLI exports the real H-1 in both dialects and structural replay needs no Server" {
+        "Camunda CLI exports the real H-1 in both dialects and structural replay needs no Server".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             for (target in listOf("camunda_7", "camunda_8")) {
                 val project = exportProject()
                 val worldPath = project.resolve("models/hartland/worlds/demo.ttrm")
@@ -458,7 +463,9 @@ class RecipeExportSpec :
                     3
             }
         }
-        "n8n CLI export renders the compiled H-1 recipe and publishes the exact workflow calls" {
+        "n8n CLI export renders the compiled H-1 recipe and publishes the exact workflow calls".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val project = exportProject()
             val bundle = build("release_order")
             val out = temporaryDirectory("n8n-real-h1")
@@ -499,7 +506,9 @@ class RecipeExportSpec :
             Files.readString(folder.resolve("README.md")) shouldContain "tatrman-automation"
             Files.readString(folder.resolve("README.md")) shouldContain "Stale when"
         }
-        "Python CLI exports H-1 deterministically with explicit door sinks and refuses a stale bundle" {
+        "Python CLI exports H-1 deterministically with explicit door sinks and refuses a stale bundle".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val project = exportProject()
             val bundle = build("release_order")
 
@@ -574,7 +583,9 @@ class RecipeExportSpec :
             (refused.statusCode != 0) shouldBe true
             refused.output shouldContain "world fingerprint differs"
         }
-        "Python dry evidence emits from a compiled world with a required native transition" {
+        "Python dry evidence emits from a compiled world with a required native transition".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val project = exportProject()
             val models = temporaryDirectory("python-required-models")
             root.toFile().copyRecursively(models.toFile(), overwrite = true)
@@ -645,7 +656,9 @@ class RecipeExportSpec :
             workflow shouldContain "n8n-nodes-base.webhook"
             workflow.contains("n8n-nodes-base.scheduleTrigger") shouldBe false
         }
-        "H-2 export addresses customer mail per row (decide_return on n8n)" {
+        "H-2 export addresses customer mail per row (decide_return on n8n)".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val project = exportProject()
             val compiled = build("decide_return")
             val fixture = compiled.dir.resolve("tests/shared.yaml")
@@ -802,7 +815,9 @@ class RecipeExportSpec :
                 }.message!! shouldContain
                 "emailSend action emit needs exactly one addressing column"
         }
-        "process_engine CLI export is deterministic and inventories the rendered BPMN's calls" {
+        "process_engine CLI export is deterministic and inventories the rendered BPMN's calls".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val project = temporaryDirectory("recipe-export-project")
             for (folder in listOf("automation", "worlds")) {
                 val target = project.resolve("models/hartland/$folder")

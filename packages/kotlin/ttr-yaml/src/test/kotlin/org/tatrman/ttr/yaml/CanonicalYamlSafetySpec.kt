@@ -10,7 +10,7 @@ import org.snakeyaml.engine.v2.events.ScalarEvent
 
 class CanonicalYamlSafetySpec :
     FunSpec({
-        val header = "ttr: '0.22'\nmodel: er\ndefs:\n"
+        val header = "ttr: '0.23'\nmodel: er\ndefs:\n"
         val properties = header + "  - kind: kind\n    id: Order\n    properties:\n"
         val mergeMessage = "Mapping keys must be strings; merge keys are not supported"
         val budgetMessage = "The incoming YAML document exceeds the limit: 6000000 code points."
@@ -80,7 +80,7 @@ class CanonicalYamlSafetySpec :
         }
 
         test("a second document fails at its start before its later merge key in both reader modes") {
-            val valid = "ttr: '0.22'\nmodel: cn\ndefs: []\n"
+            val valid = "ttr: '0.23'\nmodel: cn\ndefs: []\n"
             listOf<(String) -> Any>(
                 { CanonicalYaml.read(it, "documents.yaml") },
                 { YamlData.read(it, "documents.yaml") },
@@ -151,24 +151,24 @@ class CanonicalYamlSafetySpec :
                 val scalar = "x".repeat(boundary - 3) + "😀"
                 YamlData.read("a: $scalar").value["a"].toString() shouldBe "\"$scalar\""
                 val prefix = "# " + "x".repeat(boundary - 2) + "😀\n"
-                val source = prefix + "ttr: '0.22'\nmodel: er\ndefs: []\n"
+                val source = prefix + "ttr: '0.23'\nmodel: er\ndefs: []\n"
                 CanonicalYaml.read(source).ast.errors shouldBe emptyList()
                 // A differing marker must be found before the canonical reader, so this exercises the marker's Reader.
-                val old = source.replace("0.22", "0.21")
+                val old = source.replace("0.23", "0.21")
                 val request =
                     kotlinx.serialization.json.buildJsonObject {
                         put("operation", kotlinx.serialization.json.JsonPrimitive("migrate"))
                         put("from", kotlinx.serialization.json.JsonPrimitive("0.21"))
-                        put("to", kotlinx.serialization.json.JsonPrimitive("0.22"))
+                        put("to", kotlinx.serialization.json.JsonPrimitive("0.23"))
                         put("source", kotlinx.serialization.json.JsonPrimitive(old))
                     }
-                YamlMigration.migrate(request)["source"].toString().contains("0.22") shouldBe true
+                YamlMigration.migrate(request)["source"].toString().contains("0.23") shouldBe true
             }
         }
         test("document-one composition errors precede the second document guard") {
             val error =
                 shouldThrow<CanonicalYamlException> {
-                    CanonicalYaml.read("ttr: '0.22'\nmodel: cn\ndefs: *missing\n---\nx: 1\n", "earliest.yaml")
+                    CanonicalYaml.read("ttr: '0.23'\nmodel: cn\ndefs: *missing\n---\nx: 1\n", "earliest.yaml")
                 }
             error.message shouldBe "earliest.yaml:3:7: found undefined alias missing"
         }

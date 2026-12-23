@@ -130,8 +130,10 @@ export function createSchemas(metadata) {
     key: 'id',
     functionCall: 'id LPAREN ( value (COMMA value)* )? RPAREN',
     autoValue:
-      'durationLiteral | taggedValue | callValue | STAR | autoObject | autoList | literal | id',
-    autoObject: 'LBRACE (autoEntry (COMMA? autoEntry)* COMMA?)? RBRACE',
+      'durationLiteral | taggedValue | callValue | STAR | autoObject | autoList | literal | typeWord | id',
+    autoObject: 'LBRACE (autoObjectEntry (COMMA? autoObjectEntry)* COMMA?)? RBRACE',
+    autoObjectEntry: 'autoObjectKey propSep? autoValue',
+    autoObjectKey: 'id | typeWord | DESCRIPTION | DATA_TYPE | NUMBER_LITERAL | STRING_LITERAL',
     autoEntry: 'autoKey propSep? autoValue',
     autoKey: 'id | TEXT',
     autoList: 'LBRACK (autoValue (COMMA autoValue)*)? COMMA? RBRACK',
@@ -185,7 +187,9 @@ export function createSchemas(metadata) {
     'graphBlock',
   ])
     checkReachable(name);
-  const entrySequence = (value, key = identifiers.autoKey) =>
+  // 0.23 — inside an automation object a key is any text: the text form quotes what is no name.
+  const anyKey = '^';
+  const entrySequence = (value, key = anyKey) =>
     array({ ...patternMap(key, value), minProperties: 1, maxProperties: 1 });
 
   defs.genericRef = object({ ref: identifier }, ['ref']);
@@ -214,6 +218,7 @@ export function createSchemas(metadata) {
     'call',
     'args',
   ]);
+  defs.autoRef = object({ ref: { type: 'string', pattern: identifiers.typeRef } }, ['ref']);
   defs.autoObject = object({ object: entrySequence(ref('autoValue')) }, ['object']);
   defs.durationLiteral = object({ amount: number, unit: identifier }, ['amount', 'unit']);
   defs.taggedValue = object({ tag: identifier, value: string }, ['tag', 'value']);
@@ -247,7 +252,7 @@ export function createSchemas(metadata) {
     number,
     boolean,
     { type: 'null' },
-    ref('genericRef'),
+    ref('autoRef'),
     ref('genericTriple'),
     array(ref('autoValue')),
     ref('autoObject'),
@@ -662,7 +667,7 @@ export function createSchemas(metadata) {
   const recursiveValues = {
     genericValue: identifiers.id,
     cnValue: identifiers.cnObjectKey,
-    autoValue: identifiers.autoKey,
+    autoValue: anyKey,
   };
   function objectVariants(schema, seen = new Set()) {
     if (schema.$ref) {
@@ -705,6 +710,7 @@ export function createSchemas(metadata) {
         if (
           [
             'genericRef',
+            'autoRef',
             'genericTriple',
             'embeddedBlock',
             'functionCall',

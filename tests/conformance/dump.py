@@ -184,6 +184,11 @@ KIND_KEYWORD: dict[str, str] = {
     "approval": "approval",
     "program": "program",
     "recipe": "recipe",
+    # 0.23
+    "operation": "operation",
+    "llm_call": "llm_call",
+    "closed_list": "closed_list",
+    "template_list": "template_list",
     # 0.17 — the md hosts of the `concept { }` sugar (the keyword, not the Python kind).
     "md_domain": "domain",
     "dimension": "dimension",
@@ -676,6 +681,8 @@ def _world_props(d: WorldDef) -> dict[str, Any]:
         p["deployments"] = [_auto_member_tree(m) for m in d.deployments]
     if d.processes:
         p["processes"] = [_process_tree(pr) for pr in d.processes]
+    if d.clients:
+        p["clients"] = [_auto_member_tree(m) for m in d.clients]
     return p
 
 

@@ -430,6 +430,7 @@ object ConformanceDump {
                 if (d.grants.isNotEmpty()) p["grants"] = JsonArray(d.grants.map { autoMemberTree(it) })
                 if (d.deployments.isNotEmpty()) p["deployments"] = JsonArray(d.deployments.map { autoMemberTree(it) })
                 if (d.processes.isNotEmpty()) p["processes"] = JsonArray(d.processes.map { processTree(it) })
+                if (d.clients.isNotEmpty()) p["clients"] = JsonArray(d.clients.map { autoMemberTree(it) })
             }
             is AutomationDef -> p.putAll(autoBodyProps(d.body))
             is LexiconEntryDef -> {

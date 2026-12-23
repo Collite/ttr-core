@@ -1,0 +1,104 @@
+{
+    "definitions": [
+        {
+            "description": null,
+            "kind": "entity",
+            "name": "client",
+            "properties": {
+                "attributes": [
+                    {
+                        "description": null,
+                        "kind": "attribute",
+                        "name": "operation",
+                        "properties": {
+                            "isKey": true,
+                            "type": {
+                                "name": "text"
+                            }
+                        },
+                        "tags": []
+                    },
+                    {
+                        "description": null,
+                        "kind": "attribute",
+                        "name": "llm_call",
+                        "properties": {
+                            "type": {
+                                "name": "text"
+                            }
+                        },
+                        "tags": []
+                    },
+                    {
+                        "description": null,
+                        "kind": "attribute",
+                        "name": "closed_list",
+                        "properties": {
+                            "type": {
+                                "name": "text"
+                            }
+                        },
+                        "tags": []
+                    },
+                    {
+                        "description": null,
+                        "kind": "attribute",
+                        "name": "template_list",
+                        "properties": {
+                            "type": {
+                                "name": "text"
+                            }
+                        },
+                        "tags": []
+                    }
+                ]
+            },
+            "tags": []
+        },
+        {
+            "description": null,
+            "kind": "relation",
+            "name": "operation",
+            "properties": {
+                "cardinality": {
+                    "entries": {
+                        "from": {
+                            "kind": "string",
+                            "value": "0..N"
+                        },
+                        "to": {
+                            "kind": "string",
+                            "value": "1..1"
+                        }
+                    },
+                    "kind": "object"
+                },
+                "from": {
+                    "kind": "id",
+                    "parts": [
+                        "er",
+                        "entity",
+                        "client"
+                    ],
+                    "path": "er.entity.client"
+                },
+                "to": {
+                    "kind": "id",
+                    "parts": [
+                        "er",
+                        "entity",
+                        "client"
+                    ],
+                    "path": "er.entity.client"
+                }
+            },
+            "tags": []
+        }
+    ],
+    "imports": [],
+    "package": "acme.sales",
+    "schemaDirective": {
+        "code": "er",
+        "namespace": null
+    }
+}

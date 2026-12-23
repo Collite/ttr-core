@@ -70,7 +70,7 @@ class ProfileLoadingSpec :
             DeclarationReader.select(header, "one.yaml", tree)!!.profile shouldBe "canonical/1"
             DeclarationReader.select("entities: []\n", "one.yaml", tree) shouldBe tree
             DeclarationReader.select("entities: []\n", "one.yaml", null) shouldBe null
-            DeclarationReader.readFile("ttr: '0.22'\nmodel: er\n", "canonical.yaml") shouldBe null
+            DeclarationReader.readFile("ttr: '0.23'\nmodel: er\n", "canonical.yaml") shouldBe null
             shouldThrow<ProfileException> { ProfileReader.read("profile: demo-cs/1\ngrammar: '>=0.18'\n") }
                 .code shouldBe "ys/profile-invalid"
             shouldThrow<ProfileException> { DeclarationReader.readTree(definition()) }
@@ -284,7 +284,7 @@ class ProfileLoadingSpec :
                 CanonicalIdentity.apply(input, path.toString()) shouldBe input
             }
             names.forEach { name -> yamlFiles.any { name in it.toString().lowercase() } shouldBe true }
-            val bad = "ttr: '0.22'\nmodel: typo\n"
+            val bad = "ttr: '0.23'\nmodel: typo\n"
             val original = shouldThrow<CanonicalYamlException> { CanonicalYaml.read(bad, "broken.yaml") }
             val identity = shouldThrow<CanonicalYamlException> { CanonicalIdentity.apply(bad, "broken.yaml") }
             identity.message shouldBe original.message

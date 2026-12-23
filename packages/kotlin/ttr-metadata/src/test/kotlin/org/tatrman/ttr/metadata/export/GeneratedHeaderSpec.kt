@@ -50,13 +50,13 @@ class GeneratedHeaderSpec :
                 "generated-from: ../tree@$sha overlay ../tree/o.yaml@$other profile demo/1 generator 1.2.3 — do not edit"
             header.line(GeneratedHeader.Form.TTRM) shouldBe "// ${header.text}\n"
             header.line(GeneratedHeader.Form.YAML) shouldBe "# ${header.text}\n"
-            GeneratedHeader.read(header.line(GeneratedHeader.Form.YAML) + "ttr: \"0.22\"\n") shouldBe header
+            GeneratedHeader.read(header.line(GeneratedHeader.Form.YAML) + "ttr: \"0.23\"\n") shouldBe header
             GeneratedHeader.read(header.line(GeneratedHeader.Form.TTRM)) shouldBe header
             // The overlay is optional; a file without a header is not generated; a mangled one is claimed but invalid.
             val bare = header.copy(overlay = null)
             bare.text shouldBe "generated-from: ../tree@$sha profile demo/1 generator 1.2.3 — do not edit"
             GeneratedHeader.parse("# ${bare.text}") shouldBe bare
-            GeneratedHeader.read("ttr: \"0.22\"\n").shouldBeNull()
+            GeneratedHeader.read("ttr: \"0.23\"\n").shouldBeNull()
             GeneratedHeader.claimed("# generated-from: whatever\n") shouldBe true
             GeneratedHeader.read("# generated-from: whatever\n").shouldBeNull()
             GeneratedHeader.body("${header.line(GeneratedHeader.Form.YAML)}ttr: x\n") shouldBe "ttr: x\n"

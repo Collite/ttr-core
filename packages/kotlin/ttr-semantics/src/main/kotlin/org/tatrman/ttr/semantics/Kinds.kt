@@ -156,8 +156,10 @@ private fun modelForKindOnly(kind: String): String =
         "mdDomain", "dimension", "mdMap", "hierarchy", "measure", "cubelet" -> "md"
         "world", "engine", "executor", "storage", "worldSchema" -> "world"
         // 0.16 — the automation world members nest in a world; the automation kinds are `automation`.
-        "identity", "deployment", "process" -> "world"
-        "parameter", "action", "service", "approval", "program", "recipe" -> "automation"
+        "identity", "deployment", "process", "client" -> "world"
+        "parameter", "action", "service", "approval", "program", "recipe",
+        "operation", "llm_call", "closed_list", "template_list",
+        -> "automation"
         else -> "db"
     }
 

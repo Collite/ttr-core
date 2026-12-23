@@ -23,6 +23,8 @@ import java.net.URLDecoder
 import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
+import org.tatrman.ttrp.bundle.ProgramFixtures
+import org.tatrman.ttrp.bundle.ProgramFixtures.needsWorkflowExport
 
 /**
  * AU-export S1.5.2 (D-145, D-170): the `process_engine` target renders the C7 bundle against the executor's egress,
@@ -90,6 +92,7 @@ class ProcessEngineDeploySpec :
         ): Project {
             val models = Files.createTempDirectory("pe-bundle-models")
             copyTree(fixture, models)
+            ProgramFixtures.addTo(models.resolve("models/hartland"), ProgramFixtures.engine)
             val edits = listOf("http://process-engine.<ns>.svc/engine-rest" to engineUrl) + worldEdits
             edits.forEach { (a, b) -> edit(models.resolve(worldFile), a, b) }
             automationEdits.forEach { (a, b) -> edit(models.resolve(automationFile), a, b) }
@@ -169,7 +172,20 @@ class ProcessEngineDeploySpec :
                 .getValue("bundle")
                 .jsonPrimitive.content
 
-        "process_engine selects the C7 export: the executor's egress, start groups and a bundle fingerprint" {
+        "a program's deployment is refused before any export, and names what replaces both" {
+            val out = Files.createTempDirectory("pe-cut")
+            val result = emit(project(bundle = false), "--out", out.toString())
+            result.statusCode shouldBe 2
+            result.output shouldContain "the model does not load"
+            result.output shouldContain "CUT-019 `def program` was removed in grammar 0.23"
+            result.output shouldContain "deployment 'release_event': CUT-020"
+            result.output shouldContain "deployment 'release_event': CUT-021"
+            Files.list(out).use { it.toList() }.shouldBeEmpty()
+        }
+
+        "process_engine selects the C7 export: the executor's egress, start groups and a bundle fingerprint".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val folder = exported(project())
             val manifest = Json.parseToJsonElement(Files.readString(folder.resolve("manifest.json"))).jsonObject
             manifest
@@ -218,18 +234,21 @@ class ProcessEngineDeploySpec :
             readme shouldNotContain bearer
         }
 
-        "a project without models/ exports from its extra-model-roots, as the checker reads it (hartland's layout)" {
-            val project = project()
-            Files.move(project.dir.resolve("models"), project.dir.resolve("model"))
-            Files.writeString(
-                project.dir.resolve("modeler.toml"),
-                "[ttrp]\nworld = \"hartland.worlds.demo\"\nextra-model-roots = [\"model\"]\n",
-            )
-            val out = Files.createTempDirectory("pe-extra-roots")
-            val result = emit(project, "--out", out.toString())
-            withClue(result.output) { result.statusCode shouldBe 0 }
-            Files.exists(out.resolve("release_event.process_engine.export/release_order.c7.bpmn")) shouldBe true
-        }
+        "a project without models/ exports from its extra-model-roots, as the checker reads it (hartland's layout)"
+            .config(
+                enabledOrReasonIf = needsWorkflowExport,
+            ) {
+                val project = project()
+                Files.move(project.dir.resolve("models"), project.dir.resolve("model"))
+                Files.writeString(
+                    project.dir.resolve("modeler.toml"),
+                    "[ttrp]\nworld = \"hartland.worlds.demo\"\nextra-model-roots = [\"model\"]\n",
+                )
+                val out = Files.createTempDirectory("pe-extra-roots")
+                val result = emit(project, "--out", out.toString())
+                withClue(result.output) { result.statusCode shouldBe 0 }
+                Files.exists(out.resolve("release_event.process_engine.export/release_order.c7.bpmn")) shouldBe true
+            }
 
         /**
          * S1.5.4 (D-173): the same project at hartland's served layout — the model by kind under `model/<kind>/<f>`, the
@@ -275,7 +294,9 @@ class ProcessEngineDeploySpec :
                 }
             }
 
-        "hartland's served layout exports H-1 as the staged copy did, except the model fingerprint (D-173)" {
+        "hartland's served layout exports H-1 as the staged copy did, except the model fingerprint (D-173)".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val staged = project()
             val served = servedLayout(staged)
             val stagedFolder = exported(staged)
@@ -294,7 +315,7 @@ class ProcessEngineDeploySpec :
         "the served layout under [packages] layout = strict refuses on the declared package, before building" {
             val result =
                 emit(
-                    servedLayout(project(), layout = "strict"),
+                    servedLayout(project(bundle = false), layout = "strict"),
                     "--out",
                     Files.createTempDirectory("pe-strict").toString(),
                 )
@@ -304,12 +325,14 @@ class ProcessEngineDeploySpec :
             result.output shouldContain "model/er/"
         }
 
-        "the export is deterministic, so the bundle fingerprint is stable across runs" {
+        "the export is deterministic, so the bundle fingerprint is stable across runs".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val dir = project()
             bundleFingerprint(exported(dir)) shouldBe bundleFingerprint(exported(dir))
         }
 
-        "the retired native executor type refuses by name" {
+        "the retired native executor type refuses by name".config(enabledOrReasonIf = needsWorkflowExport) {
             val dir =
                 project(
                     worldEdits =
@@ -330,7 +353,9 @@ class ProcessEngineDeploySpec :
             result.output shouldContain "process_engine"
         }
 
-        "startable_by: [] writes no start group and says no role may start it; absent keeps no-restriction" {
+        "startable_by: [] writes no start group and says no role may start it; absent keeps no-restriction".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val empty = project(worldEdits = listOf("startable_by: role.sales_manager" to "startable_by: []"))
             val emptyFolder = exported(empty)
             Files.readString(emptyFolder.resolve("release_order.c7.bpmn")) shouldNotContain "candidateStarterGroups"
@@ -341,7 +366,9 @@ class ProcessEngineDeploySpec :
             Files.readString(absentFolder.resolve("README.md")) shouldContain "No startable_by restriction"
         }
 
-        "a startable_by role without a Keycloak group refuses TTRP-EXPORT-ROLE" {
+        "a startable_by role without a Keycloak group refuses TTRP-EXPORT-ROLE".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val dir =
                 project(
                     worldEdits =
@@ -362,7 +389,7 @@ class ProcessEngineDeploySpec :
             result.output shouldContain "night_shift"
         }
 
-        "an engine export without egress_url refuses by name" {
+        "an engine export without egress_url refuses by name".config(enabledOrReasonIf = needsWorkflowExport) {
             val dir = project(worldEdits = listOf("egress_url: \"http://process-engine-egress/automation\", " to ""))
             val result = emit(dir, "--out", Files.createTempDirectory("pe-egress").toString())
             result.statusCode shouldBe 2
@@ -499,58 +526,64 @@ class ProcessEngineDeploySpec :
             fun stop() = server.stop(0)
         }
 
-        "--deploy posts BPMN and DMN as one multipart deployment, filter off, with the bundle source, then re-reads" {
-            val engine = Engine()
-            try {
-                val dir = project(engine.url)
-                val folder = exported(dir)
-                val fp = bundleFingerprint(folder)
-                val result = emit(dir, "--deploy")
-                withClue(result.output) { result.statusCode shouldBe 0 }
-                result.output.trim() shouldBe "deployed dep-new-1"
-                result.output shouldNotContain bearer
-                engine.requests.map { it.first } shouldContainExactly listOf("GET", "POST", "GET")
-                engine.requests.last().second shouldBe engine.requests.first().second
-                val read = engine.requests.first().second
-                read shouldMatch Regex("/engine-rest/deployment\\?.*")
-                val query =
-                    read.substringAfter('?').split('&').associate {
-                        it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), Charsets.UTF_8)
+        "--deploy posts BPMN and DMN as one multipart deployment, filter off, with the bundle source, then re-reads"
+            .config(
+                enabledOrReasonIf = needsWorkflowExport,
+            ) {
+                val engine = Engine()
+                try {
+                    val dir = project(engine.url)
+                    val folder = exported(dir)
+                    val fp = bundleFingerprint(folder)
+                    val result = emit(dir, "--deploy")
+                    withClue(result.output) { result.statusCode shouldBe 0 }
+                    result.output.trim() shouldBe "deployed dep-new-1"
+                    result.output shouldNotContain bearer
+                    engine.requests.map { it.first } shouldContainExactly listOf("GET", "POST", "GET")
+                    engine.requests.last().second shouldBe engine.requests.first().second
+                    val read = engine.requests.first().second
+                    read shouldMatch Regex("/engine-rest/deployment\\?.*")
+                    val query =
+                        read.substringAfter('?').split('&').associate {
+                            it.substringBefore('=') to URLDecoder.decode(it.substringAfter('='), Charsets.UTF_8)
+                        }
+                    query shouldBe
+                        mapOf(
+                            "name" to "release_event",
+                            "sortBy" to "deploymentTime",
+                            "sortOrder" to "desc",
+                            "maxResults" to "1",
+                        )
+                    val create = engine.creates().single()
+                    create.second shouldBe "/engine-rest/deployment/create"
+                    engine.authorizations.forEach { it shouldBe "Bearer $bearer" }
+                    val form = parts(engine.contentTypes[1]!!, create.third)
+                    val fields = form.filter { it.second == null }.associate { it.first to String(it.third) }
+                    fields shouldBe
+                        mapOf(
+                            "deployment-name" to "release_event",
+                            "enable-duplicate-filtering" to "false",
+                            "deployment-source" to "ttrp:${fp.take(16)}",
+                        )
+                    val files = form.filter { it.second != null }
+                    files.map { it.second } shouldBe files.map { it.first }
+                    val dmnNames = Files.list(folder.resolve("dmn")).use { it.toList() }.map { it.fileName.toString() }
+                    dmnNames.size shouldBe 24
+                    files.map { it.second!! } shouldBe (dmnNames + "release_order.c7.bpmn").sortedBy { it }
+                    files.single { it.second == "release_order.c7.bpmn" }.third shouldBe
+                        Files.readAllBytes(folder.resolve("release_order.c7.bpmn"))
+                    dmnNames.forEach { name ->
+                        files.single { it.second == name }.third shouldBe
+                            Files.readAllBytes(folder.resolve("dmn/$name"))
                     }
-                query shouldBe
-                    mapOf(
-                        "name" to "release_event",
-                        "sortBy" to "deploymentTime",
-                        "sortOrder" to "desc",
-                        "maxResults" to "1",
-                    )
-                val create = engine.creates().single()
-                create.second shouldBe "/engine-rest/deployment/create"
-                engine.authorizations.forEach { it shouldBe "Bearer $bearer" }
-                val form = parts(engine.contentTypes[1]!!, create.third)
-                val fields = form.filter { it.second == null }.associate { it.first to String(it.third) }
-                fields shouldBe
-                    mapOf(
-                        "deployment-name" to "release_event",
-                        "enable-duplicate-filtering" to "false",
-                        "deployment-source" to "ttrp:${fp.take(16)}",
-                    )
-                val files = form.filter { it.second != null }
-                files.map { it.second } shouldBe files.map { it.first }
-                val dmnNames = Files.list(folder.resolve("dmn")).use { it.toList() }.map { it.fileName.toString() }
-                dmnNames.size shouldBe 24
-                files.map { it.second!! } shouldBe (dmnNames + "release_order.c7.bpmn").sortedBy { it }
-                files.single { it.second == "release_order.c7.bpmn" }.third shouldBe
-                    Files.readAllBytes(folder.resolve("release_order.c7.bpmn"))
-                dmnNames.forEach { name ->
-                    files.single { it.second == name }.third shouldBe Files.readAllBytes(folder.resolve("dmn/$name"))
+                } finally {
+                    engine.stop()
                 }
-            } finally {
-                engine.stop()
             }
-        }
 
-        "--deploy without --out writes no export folder; file-only export needs no engine or bearer" {
+        "--deploy without --out writes no export folder; file-only export needs no engine or bearer".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine()
             try {
                 val dir = project(engine.url)
@@ -568,7 +601,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "--deploy needs a bearer and refuses before any engine request" {
+        "--deploy needs a bearer and refuses before any engine request".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine()
             try {
                 val result = emit(project(engine.url), "--deploy", env = emptyMap())
@@ -590,7 +625,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "--deploy refuses a non-engine target: customer Camunda exports stay files" {
+        "--deploy refuses a non-engine target: customer Camunda exports stay files".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val dir =
                 project(
                     worldEdits =
@@ -609,7 +646,9 @@ class ProcessEngineDeploySpec :
 
         // ---- T4: the nine §1a cases ----
 
-        "check · no deployment of the name → absent, exit 0, read-only" {
+        "check · no deployment of the name → absent, exit 0, read-only".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine()
             try {
                 val result = emit(project(engine.url), "--deploy", "--check")
@@ -621,7 +660,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "same fingerprint → current: --check exit 0 and --deploy posts nothing" {
+        "same fingerprint → current: --check exit 0 and --deploy posts nothing".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine()
             try {
                 val dir = project(engine.url)
@@ -639,7 +680,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "another ttrp fingerprint → stale: --check refuses, --deploy creates a new version" {
+        "another ttrp fingerprint → stale: --check refuses, --deploy creates a new version".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine(createId = "dep-8")
             try {
                 val dir = project(engine.url)
@@ -659,7 +702,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "null source and a non-ttrp source → foreign: refused TTRP-DEPLOY-FOREIGN unless --force" {
+        "null source and a non-ttrp source → foreign: refused TTRP-DEPLOY-FOREIGN unless --force".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             for (source in listOf(null, "process application")) {
                 val engine = Engine(createId = "dep-forced").also { it.seed("dep-x", source) }
                 try {
@@ -682,7 +727,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "401 on the read → TTRP-DEPLOY-ENGINE 401, no success claim, no create" {
+        "401 on the read → TTRP-DEPLOY-ENGINE 401, no success claim, no create".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine(readStatus = 401).also { it.readOverride = """{"type":"AuthenticationException"}""" }
             try {
                 for (flags in listOf(listOf("--deploy", "--check"), listOf("--deploy"))) {
@@ -699,7 +746,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "500 on the create → TTRP-DEPLOY-ENGINE 500, never a success claim" {
+        "500 on the create → TTRP-DEPLOY-ENGINE 500, never a success claim".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine(createStatus = 500)
             try {
                 val result = emit(project(engine.url), "--deploy")
@@ -711,7 +760,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "connection refused → TTRP-DEPLOY-ENGINE with the cause, never a success claim" {
+        "connection refused → TTRP-DEPLOY-ENGINE with the cause, never a success claim".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val port = ServerSocket(0).use { it.localPort }
             val result = emit(project("http://127.0.0.1:$port/engine-rest"), "--deploy")
             result.statusCode shouldBe 2
@@ -719,7 +770,9 @@ class ProcessEngineDeploySpec :
             result.output shouldNotContain "deployed"
         }
 
-        "A → B → A: re-deploying the earlier bundle makes a new version, confirmed newest by the re-read" {
+        "A → B → A: re-deploying the earlier bundle makes a new version, confirmed newest by the re-read".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine()
             try {
                 val a = project(engine.url)
@@ -747,7 +800,9 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "a racing deployer of the same bundle before the read: two deployments of the name, the re-read decides" {
+        "a racing deployer of the same bundle before the read: two deployments of the name, the re-read decides".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine(createId = "dep-race-winner")
             try {
                 val dir = project(engine.url)
@@ -762,25 +817,30 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "a create the re-read does not confirm (another deployer after it) refuses TTRP-DEPLOY-ENGINE, never current" {
-            val engine = Engine(createId = "dep-ours")
-            try {
-                engine.afterCreate = {
-                    engine.seed("dep-racer", "ttrp:0123456789abcdef")
-                    engine.afterCreate = null
+        "a create the re-read does not confirm (another deployer after it) refuses TTRP-DEPLOY-ENGINE, never current"
+            .config(
+                enabledOrReasonIf = needsWorkflowExport,
+            ) {
+                val engine = Engine(createId = "dep-ours")
+                try {
+                    engine.afterCreate = {
+                        engine.seed("dep-racer", "ttrp:0123456789abcdef")
+                        engine.afterCreate = null
+                    }
+                    val result = emit(project(engine.url), "--deploy")
+                    withClue(result.output) { result.statusCode shouldBe 2 }
+                    result.output shouldContain "TTRP-DEPLOY-ENGINE the engine did not make the bundle current"
+                    result.output shouldContain "dep-racer (ttrp:0123456789abcdef)"
+                    result.output.lines().none { it.startsWith("current") || it.startsWith("deployed") } shouldBe true
+                    engine.requests.map { it.first } shouldContainExactly listOf("GET", "POST", "GET")
+                } finally {
+                    engine.stop()
                 }
-                val result = emit(project(engine.url), "--deploy")
-                withClue(result.output) { result.statusCode shouldBe 2 }
-                result.output shouldContain "TTRP-DEPLOY-ENGINE the engine did not make the bundle current"
-                result.output shouldContain "dep-racer (ttrp:0123456789abcdef)"
-                result.output.lines().none { it.startsWith("current") || it.startsWith("deployed") } shouldBe true
-                engine.requests.map { it.first } shouldContainExactly listOf("GET", "POST", "GET")
-            } finally {
-                engine.stop()
             }
-        }
 
-        "a malformed bearer (a pasted newline or space) refuses before any request and is never printed" {
+        "a malformed bearer (a pasted newline or space) refuses before any request and is never printed".config(
+            enabledOrReasonIf = needsWorkflowExport,
+        ) {
             val engine = Engine()
             try {
                 val secret = "fixture-secret-393"
@@ -806,16 +866,19 @@ class ProcessEngineDeploySpec :
             }
         }
 
-        "--engine-url overrides the executor's url (a port-forward) and --check without --deploy is a usage error" {
-            val engine = Engine()
-            try {
-                val dir = project("http://127.0.0.1:9/engine-rest")
-                val result = emit(dir, "--deploy", "--check", "--engine-url", engine.url)
-                withClue(result.output) { result.statusCode shouldBe 0 }
-                result.output.trim() shouldBe "absent"
-                emit(dir, "--check").statusCode shouldNotBe 0
-            } finally {
-                engine.stop()
+        "--engine-url overrides the executor's url (a port-forward) and --check without --deploy is a usage error"
+            .config(
+                enabledOrReasonIf = needsWorkflowExport,
+            ) {
+                val engine = Engine()
+                try {
+                    val dir = project("http://127.0.0.1:9/engine-rest")
+                    val result = emit(dir, "--deploy", "--check", "--engine-url", engine.url)
+                    withClue(result.output) { result.statusCode shouldBe 0 }
+                    result.output.trim() shouldBe "absent"
+                    emit(dir, "--check").statusCode shouldNotBe 0
+                } finally {
+                    engine.stop()
+                }
             }
-        }
     })

@@ -32,7 +32,7 @@ class ProfileReview220Spec :
             val sugar = Path.of("../../../tests/conformance/yaml-migration/pl-sugar.yaml").readText()
             DeclarationReader.readFile(sugar, "pl-sugar.yaml") shouldBe null
             // §4 (c), S3.5 T0: its canonical version header makes it canonical, so the tree's profile never applies.
-            DeclarationReader.header(sugar, "pl-sugar.yaml") shouldBe FileHeader.Canonical("0.22")
+            DeclarationReader.header(sugar, "pl-sugar.yaml") shouldBe FileHeader.Canonical("0.23")
             DeclarationReader.select(sugar, "pl-sugar.yaml", tree) shouldBe null
         }
 

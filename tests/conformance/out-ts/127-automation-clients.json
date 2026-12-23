@@ -1,0 +1,264 @@
+{
+    "definitions": [
+        {
+            "description": null,
+            "kind": "world",
+            "name": "demo",
+            "properties": {
+                "clients": [
+                    {
+                        "description": "The process engine of the order desk",
+                        "entries": {
+                            "callback_addresses": {
+                                "items": [
+                                    {
+                                        "kind": "string",
+                                        "value": "https://camunda.acme.example/engine-rest"
+                                    }
+                                ],
+                                "kind": "list"
+                            },
+                            "callback_credential": {
+                                "kind": "id",
+                                "parts": [
+                                    "TTR_CONN_CAMUNDA"
+                                ],
+                                "path": "TTR_CONN_CAMUNDA"
+                            },
+                            "callback_format": {
+                                "kind": "id",
+                                "parts": [
+                                    "camunda7_message"
+                                ],
+                                "path": "camunda7_message"
+                            },
+                            "callback_message": {
+                                "kind": "string",
+                                "value": "ttr_result"
+                            },
+                            "correlate_by": {
+                                "kind": "id",
+                                "parts": [
+                                    "process_instance"
+                                ],
+                                "path": "process_instance"
+                            },
+                            "delivery": {
+                                "kind": "id",
+                                "parts": [
+                                    "callback"
+                                ],
+                                "path": "callback"
+                            },
+                            "keycloak_client": {
+                                "kind": "string",
+                                "value": "camunda"
+                            },
+                            "may_impersonate": {
+                                "kind": "bool",
+                                "value": false
+                            },
+                            "user_roles": {
+                                "items": [
+                                    {
+                                        "kind": "id",
+                                        "parts": [
+                                            "role",
+                                            "ops"
+                                        ],
+                                        "path": "role.ops"
+                                    },
+                                    {
+                                        "kind": "id",
+                                        "parts": [
+                                            "role",
+                                            "sales"
+                                        ],
+                                        "path": "role.sales"
+                                    }
+                                ],
+                                "kind": "list"
+                            }
+                        },
+                        "kind": "client",
+                        "name": "acme_camunda"
+                    },
+                    {
+                        "entries": {
+                            "delivery": {
+                                "kind": "id",
+                                "parts": [
+                                    "poll"
+                                ],
+                                "path": "poll"
+                            },
+                            "keycloak_client": {
+                                "kind": "string",
+                                "value": "night-batch"
+                            }
+                        },
+                        "kind": "client",
+                        "name": "night_batch"
+                    }
+                ],
+                "deployments": [
+                    {
+                        "entries": {
+                            "deadline": {
+                                "amount": 10,
+                                "kind": "duration",
+                                "unit": "minutes"
+                            },
+                            "dry_run": {
+                                "kind": "bool",
+                                "value": false
+                            },
+                            "enabled": {
+                                "kind": "bool",
+                                "value": true
+                            },
+                            "review": {
+                                "entries": {
+                                    "refused": {
+                                        "kind": "id",
+                                        "parts": [
+                                            "sample_refused"
+                                        ],
+                                        "path": "sample_refused"
+                                    },
+                                    "released": {
+                                        "kind": "id",
+                                        "parts": [
+                                            "sample_released"
+                                        ],
+                                        "path": "sample_released"
+                                    }
+                                },
+                                "kind": "object"
+                            },
+                            "run_as": {
+                                "kind": "id",
+                                "parts": [
+                                    "identity",
+                                    "automation_decider"
+                                ],
+                                "path": "identity.automation_decider"
+                            },
+                            "user": {
+                                "kind": "id",
+                                "parts": [
+                                    "gates_writes"
+                                ],
+                                "path": "gates_writes"
+                            },
+                            "workflow": {
+                                "kind": "id",
+                                "parts": [
+                                    "release_blocked_order"
+                                ],
+                                "path": "release_blocked_order"
+                            }
+                        },
+                        "kind": "deployment",
+                        "name": "release_blocked_order",
+                        "target": "engine"
+                    },
+                    {
+                        "entries": {
+                            "run_as": {
+                                "kind": "id",
+                                "parts": [
+                                    "on_behalf_of"
+                                ],
+                                "path": "on_behalf_of"
+                            },
+                            "workflow": {
+                                "kind": "id",
+                                "parts": [
+                                    "my_orders"
+                                ],
+                                "path": "my_orders"
+                            }
+                        },
+                        "kind": "deployment",
+                        "name": "my_orders"
+                    }
+                ],
+                "executors": [
+                    {
+                        "extends": "process_engine",
+                        "kind": "executor",
+                        "name": "engine"
+                    }
+                ],
+                "grants": [
+                    {
+                        "entries": {
+                            "as": {
+                                "kind": "id",
+                                "parts": [
+                                    "identity",
+                                    "automation_decider"
+                                ],
+                                "path": "identity.automation_decider"
+                            },
+                            "who": {
+                                "kind": "id",
+                                "parts": [
+                                    "role",
+                                    "ops"
+                                ],
+                                "path": "role.ops"
+                            },
+                            "workflow": {
+                                "kind": "id",
+                                "parts": [
+                                    "release_blocked_order"
+                                ],
+                                "path": "release_blocked_order"
+                            }
+                        },
+                        "kind": "grant"
+                    },
+                    {
+                        "entries": {
+                            "as": {
+                                "kind": "id",
+                                "parts": [
+                                    "author"
+                                ],
+                                "path": "author"
+                            },
+                            "recipe": {
+                                "kind": "star"
+                            },
+                            "who": {
+                                "kind": "star"
+                            }
+                        },
+                        "kind": "grant"
+                    }
+                ],
+                "identities": [
+                    {
+                        "entries": {
+                            "principal": {
+                                "kind": "string",
+                                "value": "svc-acme-automation"
+                            }
+                        },
+                        "kind": "identity",
+                        "name": "automation_decider"
+                    }
+                ]
+            },
+            "tags": []
+        }
+    ],
+    "imports": [],
+    "package": "acme.worlds",
+    "schemaDirective": {
+        "code": "world",
+        "namespace": null
+    }
+}

@@ -35,10 +35,44 @@ object RecipeFixtures {
         TtrpPipeline(TtrpManifest(world = "hartland.worlds.demo", manifestDir = root), root.resolve("model"))
     }
 
+    /**
+     * The model with the programs and their deployments of `programs/`. Grammar 0.23 removed both, but they load, so
+     * the checks that read a program still answer beside the refusal.
+     */
+    private val programs by lazy {
+        val dir = Files.createTempDirectory("recipes-with-programs")
+        val model = root.resolve("model")
+        Files.walk(model).use { paths ->
+            paths.forEach { p ->
+                val to = dir.resolve("model").resolve(model.relativize(p).toString())
+                if (Files.isDirectory(p)) Files.createDirectories(to) else Files.copy(p, to)
+            }
+        }
+        Files.copy(root.resolve("programs/programs.ttrm"), dir.resolve("model/hartland/automation/programs.ttrm"))
+        val demo = dir.resolve("model/hartland/worlds/demo.ttrm")
+        val world = Files.readString(demo)
+        val deployments = Files.readString(root.resolve("programs/deployments.txt"))
+        Files.writeString(demo, world.substring(0, world.lastIndexOf('}')) + deployments + "}\n")
+        TtrpPipeline(TtrpManifest(world = "hartland.worlds.demo", manifestDir = dir), dir.resolve("model"))
+    }
+
     fun plan(
         source: String,
         fileName: String,
     ): TtrpPipeline.PlanResult = pipeline.plan(source, fileName)
+
+    /** What the checker says of a recipe that a program runs, but the refusal of the programs themselves. */
+    fun findingsWithPrograms(
+        source: String,
+        fileName: String,
+    ): List<TtrpDiagnostic> {
+        val r = programs.plan(source, fileName)
+        check(!r.ok && r.diagnostics.any { it.id == TtrpDiagnosticId.CUT_019 }) { "a program must refuse the recipe" }
+        return findings(r).filter { it.id !in setOf(TtrpDiagnosticId.CUT_019, TtrpDiagnosticId.CUT_020) }
+    }
+
+    fun negativeWithPrograms(name: String): List<TtrpDiagnostic> =
+        findingsWithPrograms(Files.readString(root.resolve("negative/$name")), "negative/$name")
 
     fun sharedRecipe(name: String): TtrpPipeline.PlanResult = plan(Files.readString(shared.resolve(name)), name)
 

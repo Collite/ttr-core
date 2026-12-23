@@ -1,0 +1,128 @@
+ttr: "0.23"
+package: "acme.worlds"
+model: "world"
+defs:
+  -
+    kind: "world"
+    id: "demo"
+    properties:
+      members:
+        -
+          kind: "executor"
+          id: "engine"
+          properties:
+            extends: "process_engine"
+        -
+          kind: "identity"
+          id: "automation_decider"
+          properties:
+            -
+              principal: "svc-acme-automation"
+        -
+          kind: "client"
+          id: "acme_camunda"
+          properties:
+            -
+              description: "The process engine of the order desk"
+            -
+              keycloak_client: "camunda"
+            -
+              delivery:
+                ref: "callback"
+            -
+              callback_format:
+                ref: "camunda7_message"
+            -
+              callback_addresses:
+                - "https://camunda.acme.example/engine-rest"
+            -
+              callback_credential:
+                ref: "TTR_CONN_CAMUNDA"
+            -
+              callback_message: "ttr_result"
+            -
+              correlate_by:
+                ref: "process_instance"
+            -
+              may_impersonate: false
+            -
+              user_roles:
+                -
+                  ref: "role.ops"
+                -
+                  ref: "role.sales"
+        -
+          kind: "client"
+          id: "night_batch"
+          properties:
+            -
+              keycloak_client: "night-batch"
+            -
+              delivery:
+                ref: "poll"
+        -
+          kind: "grant"
+          properties:
+            -
+              who:
+                ref: "role.ops"
+            -
+              workflow:
+                ref: "release_blocked_order"
+            -
+              as:
+                ref: "identity.automation_decider"
+        -
+          kind: "grant"
+          properties:
+            -
+              who:
+                star: true
+            -
+              recipe:
+                star: true
+            -
+              as:
+                ref: "author"
+        -
+          kind: "deployment"
+          id: "release_blocked_order"
+          properties:
+            -
+              workflow:
+                ref: "release_blocked_order"
+            -
+              target: "engine"
+            -
+              run_as:
+                ref: "identity.automation_decider"
+            -
+              user:
+                ref: "gates_writes"
+            -
+              deadline:
+                amount: 10
+                unit: "minutes"
+            -
+              review:
+                object:
+                  -
+                    released:
+                      ref: "sample_released"
+                  -
+                    refused:
+                      ref: "sample_refused"
+            -
+              dry_run: false
+            -
+              enabled: true
+        -
+          kind: "deployment"
+          id: "my_orders"
+          properties:
+            -
+              workflow:
+                ref: "my_orders"
+            -
+              run_as:
+                ref: "on_behalf_of"

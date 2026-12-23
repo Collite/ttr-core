@@ -101,6 +101,7 @@ export function modelForKind(kind: string, declaringModel?: string): ModelCode {
     case 'identity':
     case 'deployment':
     case 'process':
+    case 'client':
       return 'world';
     // 0.16 — the automation model kinds (`model automation`).
     case 'parameter':
@@ -109,6 +110,10 @@ export function modelForKind(kind: string, declaringModel?: string): ModelCode {
     case 'approval':
     case 'program':
     case 'recipe':
+    case 'operation':
+    case 'llm_call':
+    case 'closed_list':
+    case 'template_list':
       return 'automation';
     // D14 — query + drillMap are db-layer objects (no separate `query` model).
     case 'query':

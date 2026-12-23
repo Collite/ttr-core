@@ -1,4 +1,4 @@
-// expect: ttr/automation-missing-property — a deployment runs a program (D-142 took `process:`).
+// expect: ttr/automation-missing-property — a deployment runs a workflow.
 package acme.worlds
 model world
 

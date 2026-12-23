@@ -132,6 +132,7 @@ export type {
   IdentityDef,
   GrantDef,
   DeploymentDef,
+  ClientDef,
   ProcessDef,
   StepDef,
   ConceptStereotype,

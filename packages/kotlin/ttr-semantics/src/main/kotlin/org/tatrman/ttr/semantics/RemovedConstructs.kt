@@ -10,6 +10,9 @@ import org.tatrman.ttr.parser.model.SourceLocation
  * deprecate"). The process engine in the estate owns flow, waits, human tasks, schedules and delivery (D-141, D-143,
  * D-144, D-147, D-148); the calculus keeps the decision layer.
  *
+ * Grammar 0.23 adds the constructs a workflow replaces: `def service` with the `CALL` island, `def program` and what
+ * named a program in a deployment and a grant.
+ *
  * For ONE release every removed construct still parses and is refused with its own number — the automation
  * validator reports `ttr/automation-removed` naming `CUT-nnn`, the recipe checker the TTR-P id built from it (ttrp-frontend
  * mints the TTR-P ids, MD5) — so a stale model fails loudly and names what models it now, instead of reading as an
@@ -23,6 +26,8 @@ object RemovedConstructs {
         val number: Int,
         val construct: String,
         val replacement: String,
+        /** The grammar that removed it. */
+        val since: String = "0.22",
     ) {
         PROCESS(
             1,
@@ -30,7 +35,7 @@ object RemovedConstructs {
             "a BPMN process — a service task per step calling the run API, a wait as a message catch with a timer " +
                 "boundary event",
         ),
-        DEPLOYMENT_PROCESS(2, "a deployment's `process:`", "deploy the program; the BPMN process calls it"),
+        DEPLOYMENT_PROCESS(2, "a deployment's `process:`", "deploy a workflow; the BPMN process calls it"),
         TRIGGER(3, "a deployment's `trigger:`", "a BPMN timer start event"),
         NATIVE_TARGET(
             4,
@@ -61,6 +66,18 @@ object RemovedConstructs {
         SINK_EMIT(14, "the native sink `emit`", "a BPMN message the engine sends for the action row"),
         ON_DUE(15, "`on_due:`", "a timer boundary event on the BPMN user task"),
         ROLE_DELIVERY(16, "a role's `delivery:`", "the BPMN send task addresses the role's members"),
+        SERVICE(17, "`def service`", "`def operation`, which a workflow calls", "0.23"),
+        CALL_ISLAND(18, "the `CALL` island", "a workflow's `call` of a `def operation`", "0.23"),
+        PROGRAM(19, "`def program`", "a workflow, which a deployment runs", "0.23"),
+        DEPLOYMENT_PROGRAM(20, "a deployment's `program:`", "`workflow:`", "0.23"),
+        STARTABLE_BY(
+            21,
+            "a deployment's `startable_by:`",
+            "a grant (`def grant { who: role.<r>, workflow: <w>, as: identity.<i> }`)",
+            "0.23",
+        ),
+        DEBUG(22, "a deployment's `debug:`", "a dry run (`dry_run: true`)", "0.23"),
+        GRANT_PROGRAM(23, "a grant's `program:`", "`workflow:` or `recipe:`", "0.23"),
         ;
 
         /** `CUT-001` — the number the validator names and the recipe checker's id carries (locale-free digits). */
@@ -68,7 +85,12 @@ object RemovedConstructs {
 
         /** The finding's text, after `<what>: ` — what was removed, when, and what models it now. */
         val message: String
-            get() = "$construct was removed in grammar 0.22 (D-142) — model it in the process engine: $replacement"
+            get() =
+                if (since == "0.22") {
+                    "$construct was removed in grammar 0.22 (D-142) — model it in the process engine: $replacement"
+                } else {
+                    "$construct was removed in grammar $since — use $replacement"
+                }
     }
 
     /**
@@ -108,8 +130,15 @@ object RemovedConstructs {
             "role" to mapOf("delivery" to Cut.ROLE_DELIVERY),
             // the connectors (`connectors: { deliver, ask, start }`) as a block or one key each
             "deployment" to
-                mapOf("process" to Cut.DEPLOYMENT_PROCESS, "trigger" to Cut.TRIGGER) +
+                mapOf(
+                    "process" to Cut.DEPLOYMENT_PROCESS,
+                    "trigger" to Cut.TRIGGER,
+                    "program" to Cut.DEPLOYMENT_PROGRAM,
+                    "startable_by" to Cut.STARTABLE_BY,
+                    "debug" to Cut.DEBUG,
+                ) +
                 listOf("connectors", "deliver", "ask", "start").associateWith { Cut.CONNECTORS },
+            "grant" to mapOf("program" to Cut.GRANT_PROGRAM),
         )
 
     /**
@@ -151,6 +180,14 @@ object RemovedConstructs {
         key: String,
     ): Boolean = KEYS[kind]?.containsKey(key) == true
 
+    /** The construct a whole object of [kind] is (`def service`, `def program`), or null when the kind stays. */
+    fun ofKind(kind: String): Cut? =
+        when (kind) {
+            "service" -> Cut.SERVICE
+            "program" -> Cut.PROGRAM
+            else -> null
+        }
+
     /**
      * The construct a world-side record names: a world member [keyword] (`process`, `deployment`) and, for a
      * deployment, the removed [key] as written (`target` for `target: native`). Null when it names none.
@@ -162,6 +199,7 @@ object RemovedConstructs {
         when (keyword) {
             "process" -> Cut.PROCESS
             "deployment" -> if (key == "target") Cut.NATIVE_TARGET else KEYS.getValue("deployment")[key]
+            "grant" -> KEYS.getValue("grant")[key]
             else -> null
         }
 
