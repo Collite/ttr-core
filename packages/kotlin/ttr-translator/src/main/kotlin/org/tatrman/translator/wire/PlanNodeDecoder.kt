@@ -142,6 +142,9 @@ object PlanNodeDecoder {
             PlanNode.NodeCase.STORE, PlanNode.NodeCase.ROW_WRITES -> throw UnsupportedOperationException(
                 "Write plans have no RelNode form; use their SQL DML unparser",
             )
+            PlanNode.NodeCase.PROCEDURE_CALL -> throw UnsupportedOperationException(
+                "A procedure call has no RelNode form; it passes the translator as it came",
+            )
             else -> throw UnsupportedOperationException(
                 "PlanNode case '${plan.nodeCase}' is not in the v1 wire format",
             )

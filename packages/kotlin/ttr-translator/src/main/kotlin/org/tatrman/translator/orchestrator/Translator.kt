@@ -187,6 +187,9 @@ class Translator(
         // UnparseFromRelNode RPC). Idempotent; see CalciteCharset.
         org.tatrman.translator.framework.CalciteCharset
             .ensureUtf8()
+        if (ProcedureCalls.nestedIn(plan)) {
+            return UnparseResult.Failure(ProcedureCalls.NESTED, ProcedureCalls.NESTED_MESSAGE)
+        }
         // F-2 invariant: pre-physical plans (still containing `Scan(ER, ...)`) cannot reach the
         // unparser — the two-half pipeline expects MAP_TO_PHYSICAL to have run. REL_NODE target
         // is exempt because the proto bytes round-trip losslessly (callers using REL_NODE for
@@ -196,6 +199,13 @@ class Translator(
                 code = "unparse_rejects_pre_physical",
                 message = "Plan contains `Scan(ER, ...)` nodes; run MAP_TO_PHYSICAL before unparsing",
             )
+        }
+        val textTarget =
+            targetLanguage == Language.SQL ||
+                targetLanguage == Language.TRANSFORMATION_DSL ||
+                targetLanguage == Language.DATAFRAME_DSL
+        if (textTarget && plan.hasProcedureCall()) {
+            return UnparseResult.Failure(ProcedureCalls.NO_TEXT, ProcedureCalls.noTextMessage(plan))
         }
         return when (targetLanguage) {
             Language.SQL -> unparseSql(plan, targetDialect, optimize, parameters)
@@ -940,7 +950,11 @@ class Translator(
         queryRefs: Map<String, PlanNode>?,
     ): ParseResult =
         try {
-            ParseResult.Success(plan = TransDslCodec.parseJson(source, queryRefs))
+            if (queryRefs.orEmpty().values.any { it.hasProcedureCall() || ProcedureCalls.nestedIn(it) }) {
+                ParseResult.Failure(ProcedureCalls.NESTED, ProcedureCalls.NESTED_MESSAGE)
+            } else {
+                ParseResult.Success(plan = TransDslCodec.parseJson(source, queryRefs))
+            }
         } catch (ex: TransDslParseException) {
             ParseResult.Failure(code = ex.code, message = ex.message ?: "TransDSL parse failed")
         } catch (ex: Exception) {
@@ -1006,6 +1020,11 @@ class Translator(
                     message = ex.message ?: "could not decode REL_NODE source",
                 )
             }
+        // A procedure call reads no model: it is returned as it came, whatever the target schema.
+        if (plan.nodeCase == PlanNode.NodeCase.PROCEDURE_CALL) return ParseResult.Success(plan = plan)
+        if (ProcedureCalls.nestedIn(plan)) {
+            return ParseResult.Failure(ProcedureCalls.NESTED, ProcedureCalls.NESTED_MESSAGE)
+        }
         // Ordered DML has no relational result set: preserve its wire form through both halves.
         if (plan.nodeCase == PlanNode.NodeCase.ROW_WRITES) {
             return if (targetSchema == SchemaCode.DB || targetSchema == SchemaCode.SCHEMA_CODE_UNSPECIFIED) {

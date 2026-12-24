@@ -479,6 +479,11 @@ object DfDslCodec {
                     "operation_not_supported_in_target_language",
                     "DataFrame DSL cannot express row writes",
                 )
+            PlanNode.NodeCase.PROCEDURE_CALL ->
+                throw DfDslUnparseException(
+                    "operation_not_supported_in_target_language",
+                    "DataFrame DSL cannot express a procedure call",
+                )
             else ->
                 throw DfDslUnparseException(
                     "operation_not_supported_in_target_language",

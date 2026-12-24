@@ -196,7 +196,10 @@ object Unfold {
                 plan.union.inputsList
                     .firstOrNull()
                     ?.let(::countOutputColumns) ?: 0
-            PlanNode.NodeCase.STORE, PlanNode.NodeCase.ROW_WRITES -> 0 // No relational result set.
+            PlanNode.NodeCase.STORE,
+            PlanNode.NodeCase.ROW_WRITES,
+            PlanNode.NodeCase.PROCEDURE_CALL,
+            -> 0 // No relational result set.
             else -> 0
         }
 
@@ -222,7 +225,10 @@ object Unfold {
                 plan.union.inputsList
                     .firstOrNull()
                     ?.let(::collectOutputNames) ?: emptyList()
-            PlanNode.NodeCase.STORE, PlanNode.NodeCase.ROW_WRITES -> emptyList() // Fingerprints have no read columns.
+            PlanNode.NodeCase.STORE,
+            PlanNode.NodeCase.ROW_WRITES,
+            PlanNode.NodeCase.PROCEDURE_CALL,
+            -> emptyList() // Fingerprints have no read columns.
             else -> emptyList()
         }
 

@@ -501,6 +501,11 @@ object TransDslCodec {
                     "operation_not_supported_in_target_language",
                     "TransDSL cannot express a write plan; only SQL DML unparse is supported.",
                 )
+            PlanNode.NodeCase.PROCEDURE_CALL ->
+                throw TransDslUnparseException(
+                    "operation_not_supported_in_target_language",
+                    "TransDSL cannot express a procedure call",
+                )
             PlanNode.NodeCase.NODE_NOT_SET ->
                 throw TransDslUnparseException("empty_plan", "Cannot unparse an empty PlanNode")
         }

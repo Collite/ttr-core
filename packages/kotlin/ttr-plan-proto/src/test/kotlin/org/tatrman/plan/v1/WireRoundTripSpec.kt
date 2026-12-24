@@ -7,6 +7,7 @@ import org.tatrman.dfdsl.v1.FromOp
 import org.tatrman.dfdsl.v1.LimitOp
 import org.tatrman.dfdsl.v1.Operation
 import org.tatrman.dfdsl.v1.Pipeline
+import java.util.HexFormat
 
 /**
  * Wire round-trip + FQCN-stability guard for the transferred proto formats
@@ -121,6 +122,55 @@ class WireRoundTripSpec :
             PlanNode.getDescriptor().findFieldByName("row_writes").number shouldBe 18
             RowWrite.getDescriptor().fields.map { it.number } shouldBe (1..7).toList()
             ColumnValue.getDescriptor().fields.map { it.number } shouldBe listOf(1, 2)
+        }
+
+        // The same bytes are pinned in the Python package's test_roundtrip.py.
+        test("ProcedureCall round-trips byte for byte, with and without code_out") {
+            val call =
+                ProcedureCall
+                    .newBuilder()
+                    .setConnection("erp")
+                    .setProcedure("sales.release_order")
+                    .addArgs(
+                        ProcedureArg
+                            .newBuilder()
+                            .setName("p_order")
+                            .setValue(Literal.newBuilder().setIntValue(42).setType("int")),
+                    ).addArgs(
+                        ProcedureArg
+                            .newBuilder()
+                            .setName("p_note")
+                            .setValue(Literal.newBuilder().setStringValue("O'Brien; ok").setType("text")),
+                    ).addOuts(ProcedureOut.newBuilder().setName("released_at").setType("datetime"))
+                    .addOuts(ProcedureOut.newBuilder().setName("remark").setType("text"))
+            val withoutCode =
+                "9a01760a03657270121373616c65732e72656c656173655f6f726465721a120a07705f6f72646572" +
+                    "1207102a3a03696e741a1d0a06705f6e6f746512130a0b4f27427269656e3b206f6b3a0474657874" +
+                    "22170a0b72656c65617365645f617412086461746574696d65220e0a0672656d61726b1204746578" +
+                    "74"
+            val withCode =
+                "9a0183010a03657270121373616c65732e72656c656173655f6f726465721a120a07705f6f726465" +
+                    "721207102a3a03696e741a1d0a06705f6e6f746512130a0b4f27427269656e3b206f6b3a04746578" +
+                    "7422170a0b72656c65617365645f617412086461746574696d65220e0a0672656d61726b12047465" +
+                    "78742a0b726573756c745f636f6465"
+            for ((codeOut, wire) in listOf("" to withoutCode, "result_code" to withCode)) {
+                val root = PlanNode.newBuilder().setProcedureCall(call.setCodeOut(codeOut)).build()
+                HexFormat.of().formatHex(root.toByteArray()) shouldBe wire
+                PlanNode.parseFrom(root.toByteArray()) shouldBe root
+            }
+            PlanNode.getDescriptor().findFieldByName("procedure_call").number shouldBe 19
+        }
+
+        test("the bytes of a scan and of a row write written before ProcedureCall existed are unchanged") {
+            val scan = "0a190a110801120364626f1a08637573746f6d6572120412026964"
+            val rowWrite =
+                "9201380a360a140801120364626f1a0b73616c65735f6f7264657210011a1c0a08736f5f73746174" +
+                    "6512100a0e0a06706c616365643a0474657874"
+            for ((wire, case) in listOf(scan to PlanNode.NodeCase.SCAN, rowWrite to PlanNode.NodeCase.ROW_WRITES)) {
+                val plan = PlanNode.parseFrom(HexFormat.of().parseHex(wire))
+                plan.nodeCase shouldBe case
+                HexFormat.of().formatHex(plan.toByteArray()) shouldBe wire
+            }
         }
 
         test("PipelineContext with a parameter round-trips") {
