@@ -31,9 +31,11 @@ import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.explain.NormalizedGraphJson
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.EdgeKind
+import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortRef
+import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.emit.sql.EmitColumn
 import org.tatrman.ttrp.emit.sql.SqlTextPlanner
 import org.tatrman.ttrp.emit.sql.SqlTier
@@ -446,6 +448,7 @@ object ForeignRecipeCompiler {
                 "mode" to str(model.mode.spelling),
                 "asOf" to str(model.asOf),
                 "protocol" to str(model.protocol),
+                "objectsRead" to array(directReads(requireNotNull(plan.graph))),
                 "execution" to execution,
             )
         val evidence = evidence(inner, execution)
@@ -474,6 +477,15 @@ object ForeignRecipeCompiler {
         )
     }
 
+    /** Every load of the recipe, an entity as `er.entity.<name>`, a table by its qname. */
+    fun directReads(graph: TtrpGraph): List<String> =
+        graph.nodes.values
+            .filterIsInstance<Load>()
+            .mapNotNull { graph.loadSources[it.id]?.objectQname }
+            .map { if (it.startsWith("er.")) "er.entity.${it.substringAfterLast('.')}" else it }
+            .distinct()
+            .sorted()
+
     /** Executable manifest semantics; excludes separate values/labels, presentation and live-world copies. */
     fun semanticProjection(manifest: RunManifest): JsonObject {
         val root = RunManifest.JSON.encodeToJsonElement(RunManifest.serializer(), manifest).jsonObject
@@ -492,6 +504,8 @@ object ForeignRecipeCompiler {
                     it !in
                         setOf(
                             "fingerprints",
+                            // the loads are in the evidence; what a query of the model reads is approved with the query
+                            "objectsRead",
                             "foreignEvidence",
                             "tests",
                             "document",

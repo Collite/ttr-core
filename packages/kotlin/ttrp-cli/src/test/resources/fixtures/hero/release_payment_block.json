@@ -28,7 +28,7 @@
   "files": [
     {
       "path": "README.md",
-      "sha256": "sha256:92d4c0ee279e9e9412c5bc859e7f8bd8079ec7f66e54ae4fd1fc383e172f5b2a"
+      "sha256": "sha256:7e8ea0338c6a4d993cbe1b53bb88be1a11ca34b53a2af998960553bd50a7fb6d"
     },
     {
       "path": "catalog/release_payment_block.ttrm",
@@ -331,6 +331,7 @@
     },
     "objectsRead": [
       "er.entity.customer_order",
+      "er.entity.invoice",
       "er.entity.open_invoice",
       "er.entity.order_block"
     ],

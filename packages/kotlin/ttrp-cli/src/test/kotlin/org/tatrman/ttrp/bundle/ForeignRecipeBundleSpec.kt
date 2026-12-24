@@ -326,6 +326,24 @@ class ForeignRecipeBundleSpec :
             Files.writeString(dir.resolve("manifest.json"), change(m).toString())
             shouldThrow<IllegalArgumentException> { ForeignRecipeVerifier.verify(dir, approved) }
         }
+        test("a head that differs from its recipe is refused") {
+            mutateBundle { m ->
+                val fingerprints = m.getValue("fingerprints").jsonObject
+                val zeros = JsonPrimitive("sha256:" + "0".repeat(64))
+                JsonObject(m + ("fingerprints" to JsonObject(fingerprints + ("text" to zeros))))
+            }
+        }
+        test("a list of reads without one the recipe loads is refused") {
+            mutateBundle { m ->
+                JsonObject(
+                    m +
+                        (
+                            "recipe" to
+                                JsonObject(m.getValue("recipe").jsonObject + ("objectsRead" to JsonArray(emptyList())))
+                        ),
+                )
+            }
+        }
         for (mutation in listOf("ports", "files", "extra", "columns")) {
             test("B1 old approval refuses SQL output $mutation mutation") {
                 mutateBundle { m ->

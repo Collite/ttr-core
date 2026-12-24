@@ -129,9 +129,10 @@ data class RunManifest(
             val root = JSON.parseToJsonElement(text).jsonObject
             val listed = root["files"] as? JsonArray ?: return JSON.decodeFromString(text)
             val files =
-                listed.map { JSON.decodeFromJsonElement<BundleFile>(it) }.associate {
-                    it.path to
-                        JsonPrimitive(it.sha256)
+                buildMap {
+                    for (file in listed.map { JSON.decodeFromJsonElement<BundleFile>(it) }) {
+                        require(put(file.path, JsonPrimitive(file.sha256)) == null) { "`${file.path}` is listed twice" }
+                    }
                 }
             return JSON.decodeFromJsonElement(JsonObject(root + ("files" to JsonObject(files))))
         }

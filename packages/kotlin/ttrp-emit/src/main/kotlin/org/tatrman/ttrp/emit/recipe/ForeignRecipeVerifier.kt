@@ -22,6 +22,11 @@ object ForeignRecipeVerifier {
         val manifest = RunManifest.fromJson(Files.readString(root.resolve("manifest.json")))
         require(manifest.schemaVersion == 5) { "expected a manifest of version 5" }
         val recipe = requireNotNull(manifest.recipe)
+        require(
+            manifest.name == recipe.name &&
+                manifest.fingerprints == recipe.fingerprints &&
+                manifest.tests.orEmpty() == recipe.tests.orEmpty(),
+        ) { "the head of the manifest differs from its recipe" }
         val evidence = requireNotNull(recipe.foreignEvidence)
         require(evidence.getValue("version").jsonPrimitive.int == ForeignRecipeCompiler.EVIDENCE_VERSION) {
             "unknown foreign evidence version"
@@ -37,6 +42,9 @@ object ForeignRecipeVerifier {
         require(inner.getValue("manifestSemantics") == ForeignRecipeCompiler.semanticProjection(manifest)) {
             "actual manifest semantics differ from the approved projection"
         }
+        require(
+            recipe.objectsRead.containsAll(inner.getValue("objectsRead").jsonArray.map { it.jsonPrimitive.content }),
+        ) { "the manifest leaves out an object that the recipe reads" }
         val base = ForeignRecipeCompiler.base(inner)
         require(evidence.getValue("innerBase").jsonPrimitive.content == base) { "inner digest mismatch" }
         val text = ForeignRecipeCompiler.text(evidence)

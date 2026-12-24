@@ -128,6 +128,21 @@ class SharedContextSpec :
             refused(TtrpDiagnosticId.REC_105, shared.replace("per customer", "per channel"), "`customer`", "`channel`")
         }
 
+        "an attribute named as the recipe's key" {
+            val byStatus = "query keyed_as_the_recipe per"
+            refused(TtrpDiagnosticId.REC_105, shared.replace("query overdue_invoices per", byStatus), "`order_number`")
+            refused(
+                TtrpDiagnosticId.REC_105,
+                shared.replace("query overdue_invoices per customer", "query per_order per (order_number: customer)"),
+                "`order_number`",
+            )
+            RecipeFixtures.findings(
+                plan(shared.replace("overdue_invoices per customer", "per_order per order_number")) {
+                    it.replace("rules overdue_invoice()", "rules overdue_invoice(tolerance: :tolerance)")
+                },
+            ) shouldBe emptyList()
+        }
+
         "it reads the candidates and nothing else" {
             refused(TtrpDiagnosticId.REC_105, shared.replace("in orders", "in others"), "`orders`")
         }

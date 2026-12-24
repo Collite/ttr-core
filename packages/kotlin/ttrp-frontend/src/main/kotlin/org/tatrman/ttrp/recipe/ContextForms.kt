@@ -126,6 +126,17 @@ object ContextForms {
             val entity = entity() ?: return null
             val name = entity.qname.name.substringAfterLast('.')
             val per = per(entity) ?: return null
+            // Its rows carry the recipe's key, so another column of that name would be there twice.
+            val key = recipe.key.map { it.parts.last() }
+            entity.attributes
+                .map { it.qname.name.substringAfterLast('.') }
+                .firstOrNull { a ->
+                    key.any { it.equals(a, ignoreCase = true) } && per.none { (k, column) -> k == a && k == column }
+                }?.let {
+                    return fail(
+                        "`$it` of `$name` has the name of the recipe's key, which its rows carry too; name it otherwise",
+                    )
+                }
             return role.copy(
                 ports = listOf(PortDecl(PortKind.IN, candidates, at), PortDecl(PortKind.OUT, out, at)),
                 form = IslandForm.Target(engine.copy(location = at), at),
@@ -191,18 +202,15 @@ object ContextForms {
             out: String,
         ): FlowBody {
             val key = recipe.key.map { it.parts.last() }
-            // The candidates' side takes the name of the entity's key, so that the join has it once. Where that name is a
-            // key column of the recipe, bound to another column, it keeps both.
-            val bound =
-                per.mapIndexed { i, (k, column) -> Triple(if (k in key && k != column) "_per$i" else k, k, column) }
+            // The candidates' side takes the name of the entity's key, so that the join has it once.
             val left = "_shared_${role.name}_c"
             val right = "_shared_${role.name}_q"
             val attributes = entity.attributes.map { it.qname.name.substringAfterLast('.') }.filter { it !in key }
             val on =
-                bound
-                    .map { (l, k, _) -> call("op.eq", column("left", l), column("right", k)) }
+                per
+                    .map { (k, _) -> call("op.eq", column("left", k), column("right", k)) }
                     .reduce { a, b -> call("op.and", a, b) }
-            val renamed = bound.filter { (l, _, c) -> l != c }.map { (l, _, c) -> AssignEntry(l, column(null, c), at) }
+            val renamed = per.filter { (k, c) -> k != c }.map { (k, c) -> AssignEntry(k, column(null, c), at) }
             val calc = renamed.takeIf { it.isNotEmpty() }?.let { OpCall("calc", emptyList(), ConfigBlock(it, at), at) }
             return FlowBody(
                 listOf(
@@ -211,7 +219,7 @@ object ContextForms {
                         *listOfNotNull(
                             DottedRef(listOf(candidates), at),
                             calc,
-                            select(key + bound.map { it.first }),
+                            select(key + per.map { it.first }),
                         ).toTypedArray(),
                     ),
                     assign(

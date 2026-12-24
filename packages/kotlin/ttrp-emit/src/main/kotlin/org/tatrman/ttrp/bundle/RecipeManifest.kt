@@ -37,11 +37,8 @@ data class RecipeManifest(
     val windows: List<RecipeWindow> = emptyList(),
     val verdictSchema: VerdictSchema,
     /**
-     * The model objects the recipe reads (D-94's out-of-scope-read check): every statement's load
-     * (an entity as `er.entity.<name>`, a table by its qname), plus `er.entity.obligation` when a
-     * directly wired action [org.tatrman.ttrp.resolve.AutomationScope.needsObligationLookup], plus the model
-     * calendar for time counts in direct action arguments, wiring conditions or writer-default expressions.
-     * These implicit reads add no island JOIN and remain subject to runtime model/storage/read guards.
+     * The model objects the recipe reads: every statement's load (an entity as `er.entity.<name>`, a table by its qname),
+     * and the entities that the query behind such an entity reads. Up to version 4 also what an action needed.
      */
     val objectsRead: List<String>,
     val fingerprints: RecipeFingerprints,

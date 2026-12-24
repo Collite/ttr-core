@@ -104,9 +104,11 @@ internal object ExportTypes {
         }
 }
 
-private class SnapshotQueryHandle(
+internal class SnapshotQueryHandle(
     private val model: Model,
     private val lane: SchemaCode,
+    /** A type the export knows no family for is text: enough to see what a query reads, not to type its rows. */
+    private val anyType: Boolean = false,
 ) : ModelHandle {
     private val db = model.schemas.values.filterIsInstance<DbSchema>()
     private val er = model.schemas.values.filterIsInstance<ErSchema>()
@@ -326,7 +328,7 @@ private class SnapshotQueryHandle(
             .build()
 
     private fun surface(type: String): SurfaceType =
-        when (ExportTypes.family(type)) {
+        when (runCatching { ExportTypes.family(type) }.getOrElse { if (anyType) "string" else throw it }) {
             "number" ->
                 if (type.lowercase() in
                     setOf("int", "integer", "bigint", "smallint")

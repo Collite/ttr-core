@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
 import java.nio.file.Path
@@ -180,6 +181,50 @@ class HeroRecipeBundleSpec :
         }
 
         val payment = "hartland/recipes/release_payment_block.ttrp"
+        val entities = "hartland/model/er.ttrm"
+
+        fun JsonObject.reads() = o("recipe").getValue("objectsRead").jsonArray.map { it.jsonPrimitive.content }
+
+        "what a shared query reads itself is in the list of what the recipe reads, through a query on a query too" {
+            val name = "release_payment_block"
+            json(build(name)).reads() shouldContainExactly
+                listOf("customer_order", "invoice", "open_invoice", "order_block").map { "er.entity.$it" }
+            val stacked =
+                Triple(
+                    entities,
+                    "FROM er.entity.invoice i\nWHERE i.status = 'open'\n\"\"\" }",
+                    "FROM er.entity.not_paid i\nWHERE i.customer IN " +
+                        "(SELECT o.customer FROM er.entity.customer_order o)\n\"\"\" }\n" +
+                        "def query unpaid { description: \"x\", sourceText: \"\"\"sql\n" +
+                        "SELECT i.customer, i.invoice_id, i.amount, i.paid FROM er.entity.invoice i " +
+                        "JOIN er.entity.order_line l " +
+                        "ON l.line_id = i.invoice_id\n\"\"\" }\n" +
+                        "def entity not_paid { binding: { target: { query: er.query.unpaid } }, attributes: [ " +
+                        "def attribute customer { type: int }, def attribute invoice_id { type: int, isKey: true }, " +
+                        "def attribute amount { type: { type: decimal, length: 12, precision: 2 } }, " +
+                        "def attribute paid { type: { type: decimal, length: 12, precision: 2 } } ] }",
+                )
+            // nor does it move what a recipe with a foreign island is approved on
+            ForeignRecipeCompiler.semanticProjection(build(name, stacked).manifest) shouldBe
+                ForeignRecipeCompiler.semanticProjection(build(name).manifest)
+            json(build(name, stacked)).reads() shouldContainExactly
+                listOf("customer_order", "invoice", "not_paid", "open_invoice", "order_block", "order_line")
+                    .map { "er.entity.$it" }
+        }
+
+        "a shared query nobody could run is refused, naming it" {
+            val change = Triple(entities, "FROM er.entity.invoice i", "FROM er.entity.nowhere i")
+            shouldThrow<IllegalStateException> { build("release_payment_block", change) }.message!! shouldContain
+                "`open_invoices`"
+        }
+
+        "a manifest that lists a file twice is refused" {
+            val text = build("still_blocked").manifest.toJson()
+            val file = "\"path\": \"islands/blocks.blocks.sql\""
+            shouldThrow<IllegalArgumentException> {
+                RunManifest.fromJson(text.replace("\"path\": \"README.md\"", file))
+            }.message!! shouldContain "twice"
+        }
 
         "a given context: a schema and no query, with its columns in the manifest" {
             val b =
