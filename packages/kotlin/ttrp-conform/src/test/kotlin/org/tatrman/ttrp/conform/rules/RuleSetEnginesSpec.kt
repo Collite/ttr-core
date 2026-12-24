@@ -4,6 +4,7 @@ package org.tatrman.ttrp.conform.rules
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.conform.DuckDbRecipeEngine
 import org.tatrman.ttrp.conform.JdbcStatements
@@ -89,7 +90,7 @@ class RuleSetEnginesSpec :
             RecipePlanted.pgEngine("ttrp_rule_contexts").use { decidesARecipesCandidates(it) }
         }
 
-        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 28)) {
+        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 44)) {
             test("the golden cases of $directory pass on Postgres").config(enabled = RecipePlanted.pgEnabled) {
                 val lines = mutableListOf<String>()
                 RecipePlanted.pgEngine("ttrp_rule_golden", emptyList()).use { engine ->
@@ -134,6 +135,26 @@ class RuleSetEnginesSpec :
                 }
             }
         }
+
+        test("a chain of named values, each used twice, keeps its plan small on Postgres")
+            .config(enabled = RecipePlanted.pgEnabled) {
+                fun plan(links: Int): Int {
+                    val chain = (1..links).joinToString("\n") { "  v$it := v${it - 1} + v${it - 1} - x" }
+                    val text = "rules chain(x: int) {\n  v0 := x + 1\n$chain\n  if v$links > 0 then p else n\n}"
+                    val sql =
+                        RuleSetSql.lower(
+                            ruleSet(text, "chain"),
+                            RuleCandidates("cand", listOf("id")),
+                            mapOf("x" to RuleInputBinding.Rows("given", listOf("id"), mapOf("x" to "x"))),
+                        )
+                    val script = "CREATE TABLE cand (id INTEGER);\nCREATE TABLE given (id INTEGER, x INTEGER);\n"
+                    return RecipePlanted.pgEngine("ttrp_rule_chain", listOf(script)).use { e ->
+                        rows(e, "EXPLAIN (VERBOSE) $sql").sumOf { it.single().orEmpty().length }
+                    }
+                }
+                // Copied into each use, eight links would make the plan 64 times that of two.
+                plan(8) shouldBeLessThan plan(2) * 8
+            }
 
         test("several rows for an input declared as one value refuse the candidate") {
             val set = ruleSet("rules one(state: text) { if state = \"a\" then yes else no }", "one")

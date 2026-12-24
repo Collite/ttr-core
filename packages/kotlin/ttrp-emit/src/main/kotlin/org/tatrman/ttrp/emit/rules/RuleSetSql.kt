@@ -57,7 +57,9 @@ object RuleRefusal {
  * would do with a missing value is spelled out where a rule set is stricter: a sum over a missing member is missing.
  *
  * It is a chain of CTEs. Each adds the columns that need only the ones before it, so an expression never names a column
- * of its own SELECT list, and no value is computed twice. Generated names are short, so PostgreSQL never cuts one.
+ * of its own SELECT list. `MATERIALIZED` is what keeps a value from being computed twice: without it PostgreSQL copies
+ * an expression to each place that reads it, and a chain of named values doubles the plan at every link. Generated names
+ * are short, so PostgreSQL never cuts one.
  */
 object RuleSetSql {
     fun lower(
@@ -116,7 +118,8 @@ private class Stages(
     private fun close() {
         val source = if (done.isEmpty()) "$from p" else "s${done.size - 1} p"
         val star = if (done.isEmpty()) emptyList() else listOf("p.*")
-        done += "s${done.size} AS (\n  SELECT ${(star + open).joinToString(",\n         ")}\n  FROM $source\n)"
+        done +=
+            "s${done.size} AS MATERIALIZED (\n  SELECT ${(star + open).joinToString(",\n         ")}\n  FROM $source\n)"
         open = mutableListOf()
         openNames.clear()
     }
@@ -426,7 +429,11 @@ private class Island(
                 is CheckedCellTest.Range ->
                     "($column ${if (t.fromIncluded) ">=" else ">"} ${expr(t.from, scope)} AND " +
                         "$column ${if (t.toIncluded) "<=" else "<"} ${expr(t.to, scope)})"
-                is CheckedCellTest.Not -> "NOT (${any(t.any, column, scope)})"
+                is CheckedCellTest.Not -> {
+                    // Under two nots a missing value would come out as a match, so it is kept out by name.
+                    val present = if (t.any.any { it is CheckedCellTest.Not }) "$column IS NOT NULL AND " else ""
+                    "(${present}NOT (${any(t.any, column, scope)}))"
+                }
             }
         }
 
@@ -471,7 +478,7 @@ private class Island(
         val sql = expr(e, scope)
         return when (e.type?.column?.kind) {
             ColumnType.Kind.TEXT -> sql
-            ColumnType.Kind.FLOAT -> "CAST(CAST($sql AS DECIMAL(38,$FLOAT_PLACES)) AS TEXT)"
+            ColumnType.Kind.FLOAT -> "CAST(${toDecimal(sql, "DECIMAL(38,$FLOAT_PLACES)")} AS TEXT)"
             else -> "CAST($sql AS TEXT)"
         }
     }
@@ -510,9 +517,12 @@ private class Island(
             is RuleExpr.Op -> operator(e, scope)
             is RuleExpr.Call -> call(e, scope)
             is RuleExpr.Case ->
-                "CASE " +
-                    e.branches.joinToString(" ") { (w, t) -> "WHEN ${expr(w, scope)} THEN ${expr(t, scope)}" } +
-                    (e.otherwise?.let { " ELSE ${expr(it, scope)}" } ?: "") + " END"
+                shared(
+                    e.type,
+                    "CASE " +
+                        e.branches.joinToString(" ") { (w, t) -> "WHEN ${expr(w, scope)} THEN ${expr(t, scope)}" } +
+                        (e.otherwise?.let { " ELSE ${expr(it, scope)}" } ?: "") + " END",
+                )
             is RuleExpr.In ->
                 "(${expr(
                     e.value,
@@ -521,6 +531,27 @@ private class Island(
             is RuleExpr.IsNull -> "(${expr(e.value, scope)} IS ${if (e.negated) "NOT " else ""}NULL)"
             is RuleExpr.Summary -> summary(e, scope)
         }
+
+    /** Branches of several scales in the one type they share, so that a reason shows the same places on both engines. */
+    private fun shared(
+        type: RuleType?,
+        sql: String,
+    ): String = if (type == null) sql else "CAST($sql AS ${RuleSetSql.sqlType(type)})"
+
+    /** A double as a decimal, through its shortest text: cast directly, PostgreSQL keeps 15 digits and DuckDB all. */
+    private fun toDecimal(
+        sql: String,
+        type: String,
+    ) = "CAST(CAST($sql AS TEXT) AS $type)"
+
+    /** A decimal operand in full width: DuckDB computes up to 18 digits in 64 bits, and an overflow ends the statement. */
+    private fun wide(
+        e: RuleExpr,
+        sql: String,
+    ): String {
+        val column = e.type?.column
+        return if (column?.kind == ColumnType.Kind.DECIMAL) "CAST($sql AS DECIMAL(38,${column.scale ?: 0}))" else sql
+    }
 
     private fun constant(e: RuleExpr.Const): String {
         val value = e.text ?: return "NULL"
@@ -543,11 +574,15 @@ private class Island(
             "not" -> "(NOT ${args[0]})"
             "neg" -> "(- ${args[0]})"
             "and", "or" -> "(${args[0]} ${e.op.uppercase()} ${args[1]})"
-            "+", "-", "*" -> "CAST(${args[0]} ${e.op} ${args[1]} AS ${RuleSetSql.sqlType(e.type)})"
+            "+", "-", "*" -> {
+                val (a, b) = e.args.zip(args) { x, sql -> wide(x, sql) }
+                "CAST($a ${e.op} $b AS ${RuleSetSql.sqlType(e.type)})"
+            }
             // Division is where the two engines part (whole numbers, decimals, zero): one spelling for all of it.
             "/" ->
-                "CAST(CAST(${args[0]} AS DOUBLE PRECISION) / NULLIF(CAST(${args[1]} AS DOUBLE PRECISION), 0) " +
-                    "AS ${RuleSetSql.sqlType(e.type)})"
+                "CAST(${args[0]} AS DOUBLE PRECISION) / NULLIF(CAST(${args[1]} AS DOUBLE PRECISION), 0)".let {
+                    if (e.type == RuleType.FLOAT) "($it)" else toDecimal(it, RuleSetSql.sqlType(e.type))
+                }
             else -> "(${args[0]} ${e.op} ${args[1]})"
         }
     }
@@ -559,17 +594,38 @@ private class Island(
         val args = e.args.map { expr(it, scope) }
         return when (e.function) {
             "concat" -> "(${args.joinToString(" || ")})" // a missing part makes the text missing, as any operation does
-            "coalesce" -> "COALESCE(${args.joinToString(", ")})"
+            "coalesce" -> shared(e.type, "COALESCE(${args.joinToString(", ")})")
             "ceil" -> "CAST(CEIL(${args[0]}) AS BIGINT)"
             "round" -> {
                 val type = requireNotNull(e.type)
-                "CAST(${args[0]} AS ${RuleSetSql.sqlType(type)})"
+                if (e.args[0].type == RuleType.FLOAT) {
+                    toDecimal(args[0], RuleSetSql.sqlType(type))
+                } else {
+                    "CAST(${args[0]} AS ${RuleSetSql.sqlType(type)})"
+                }
             }
             "length" -> "CAST(LENGTH(${args[0]}) AS BIGINT)"
-            "substring" -> "SUBSTRING(${args[0]}, ${args.drop(1).joinToString(", ") { "CAST($it AS INTEGER)" }})"
+            // DuckDB counts a start below 1 from the end and PostgreSQL from before the text; a length below 0 fails there.
+            "substring" -> {
+                val from = atLeast(1, e.args[1], args[1])
+                val length = e.args.getOrNull(2)?.let { ", " + atLeast(0, it, args[2]) } ?: ""
+                "SUBSTRING(${args[0]}, $from$length)"
+            }
             else -> "${e.function.uppercase()}(${args.joinToString(", ")})"
         }
     }
+
+    /** The checker has refused a constant below [least]; a computed value is raised to it, and a missing one stays so. */
+    private fun atLeast(
+        least: Int,
+        e: RuleExpr,
+        sql: String,
+    ): String =
+        if (e is RuleExpr.Const) {
+            "CAST($sql AS INTEGER)"
+        } else {
+            "CAST(CASE WHEN $sql < $least THEN $least ELSE $sql END AS INTEGER)"
+        }
 
     // ---- sets ----
 

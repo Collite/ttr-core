@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: large_amounts
+cases:
+  - name: a product beyond eighteen digits
+    inputs: { a: 100000000, b: 1000 }
+    expect: { route: positive, values: { product: 100000000000, sum_of: 100001000, difference: -100001000 } }
+  - name: a sum and a difference beyond eighteen digits
+    inputs: { a: 90000000000000, b: 90000000000000 }
+    expect: { route: positive, values: { sum_of: 180000000000000, difference: -180000000000000 } }

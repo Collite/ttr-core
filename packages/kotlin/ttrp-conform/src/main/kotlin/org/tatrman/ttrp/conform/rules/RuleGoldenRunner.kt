@@ -236,8 +236,9 @@ class RuleGoldenRunner(
                 val out = mutableListOf<String>()
                 if (e.checksBecause && e.because != a.because) out += differs("because", e.because, a.because)
                 for ((name, text) in e.values) {
-                    val expected = text?.let { RuleValues.read(it, ruleSet.values.getValue(name)) }
-                    if (!RuleValues.same(expected, a.values[name])) out += differs(name, expected, a.values[name])
+                    val type = ruleSet.values.getValue(name)
+                    val expected = text?.let { RuleValues.read(it, type) }
+                    if (!RuleValues.same(expected, a.values[name], type)) out += differs(name, expected, a.values[name])
                 }
                 out
             }
@@ -335,17 +336,18 @@ internal object RuleValues {
     fun same(
         expected: Any?,
         actual: Any?,
+        type: RuleType,
     ): Boolean =
-        if (expected is BigDecimal && actual is BigDecimal) {
-            (expected - actual).abs() <= CLOSE * expected.abs().max(BigDecimal.ONE)
-        } else {
-            expected == actual
+        when {
+            expected !is BigDecimal || actual !is BigDecimal -> expected == actual
+            type == RuleType.FLOAT -> (expected - actual).abs() <= CLOSE * expected.abs().max(BigDecimal.ONE)
+            else -> expected.compareTo(actual) == 0
         }
 
     private fun RuleType.article() = (if (toString().first() in "aeiou") "an " else "a ") + this
 
     private const val DATE_LENGTH = 10
 
-    /** Computed floats differ in their last digits; the decimals, whose places are declared, are far coarser than this. */
+    /** Computed floats differ in their last digits; whole numbers and decimals are exact, and compared so. */
     private val CLOSE = BigDecimal("1e-12")
 }

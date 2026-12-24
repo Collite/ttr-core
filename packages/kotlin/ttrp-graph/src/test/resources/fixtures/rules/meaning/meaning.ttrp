@@ -96,3 +96,61 @@ rules arithmetic(a: int, b: int, day: date) {
         else                                 : other_year
     }
 }
+
+// One candidate's large amounts never fail the statement for the others.
+rules large_amounts(a: decimal(18,4), b: decimal(18,4)) {
+    product    := a * b
+    sum_of     := a + b
+    difference := 0 - a - b
+    if product > 0 then positive set product := product, sum_of := sum_of, difference := difference
+    else other
+}
+
+// A value has the places of its type, whichever branch it came from.
+rules mixed_scales(x: int) {
+    chosen := if x = 3 then 1 else 2.25
+    filled := coalesce(x, 0.5)
+    if chosen > 0 then done because "{chosen} {filled}" else never
+}
+
+rules long_numbers(a: decimal(18,2), f: float) {
+    third   := a / 3
+    rounded := round(f, 2)
+    if a > 0 then done because "{third} {rounded}" else never
+}
+
+rules null_under_two_nots(a: int) {
+    switch a {
+        mode: first
+        case not(not(null)) : missing_passed
+        case not(not(5))    : five
+        case -              : anything
+    }
+}
+
+rules part_of_a_text(t: text, start: int) {
+    part := substring(t, start, 2)
+    if part is null then none else some because "[{part}]"
+}
+
+// A condition on a missing value does not hold, in an if and over a set.
+rules missing_in_a_condition(a: int, items: set of item) {
+    some_big := exists(items, amount > 10)
+    if some_big then big
+    else if a > 0 then positive
+    else not_shown
+}
+
+rules ends_of_a_range(a: int) {
+    switch a {
+        mode: first
+        case (1..5]  : open_start
+        case [0..1]  : closed_end
+        case -       : outside
+    }
+}
+
+rules two_reasons(items: set of item, tolerance: int) {
+    amount := the(items.amount)
+    if amount > tolerance then keep else release
+}

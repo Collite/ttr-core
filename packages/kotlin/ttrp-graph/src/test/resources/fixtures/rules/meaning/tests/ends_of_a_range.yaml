@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: ends_of_a_range
+cases:
+  - name: a closed end takes the end
+    inputs: { a: 5 }
+    expect: { route: open_start }
+  - name: an open start leaves the start out
+    inputs: { a: 1 }
+    expect: { route: closed_end }
+  - name: beyond the closed end
+    inputs: { a: 6 }
+    expect: { route: outside }

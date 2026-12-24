@@ -59,7 +59,7 @@ class TtrpTestCliSpec :
         "what a rule set means at its edges" {
             val (code, out) = run(fixtures.resolve("rules/meaning"))
             withClue(out) { code shouldBe 0 }
-            out shouldBe "28 cases: 28 passed, 0 failed"
+            out shouldBe "44 cases: 44 passed, 0 failed"
         }
 
         "a document runs the cases of its own rule sets, a golden file only its own" {
@@ -94,6 +94,31 @@ class TtrpTestCliSpec :
                     code shouldBe 1
                     out shouldContain message
                 }
+            }
+        }
+
+        for (
+        (type, value, other) in listOf(
+            Triple("decimal(18,2)", "12345678901234.57", "12345678901234.56"),
+            Triple("decimal(18,2)", "10000000000.01", "10000000000.00"),
+            Triple("int", "5000000000001", "5000000000000"),
+        )
+        ) {
+            "a large $type is compared to its last digit" {
+                val rules = "rules r(a: $type) { if a > 0 then yes set same := a else no }"
+                project(case("{ a: $value }", "{ route: yes, values: { same: $value } }"), rules) { dir ->
+                    run(dir).first shouldBe 0
+                }
+                project(case("{ a: $value }", "{ route: yes, values: { same: $other } }"), rules) { dir ->
+                    run(dir).first shouldBe 1
+                }
+            }
+        }
+
+        "a computed float is compared without its last digits" {
+            val rules = "rules r(a: float) { if a > 0 then yes set sum := a + 0.2 else no }"
+            project(case("{ a: 0.1 }", "{ route: yes, values: { sum: 0.3 } }"), rules) { dir ->
+                run(dir).first shouldBe 0
             }
         }
 

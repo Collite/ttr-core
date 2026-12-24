@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: two_reasons
+cases:
+  - name: a missing input is said before a second member
+    inputs: { items: [{ amount: 1 }, { amount: 2 }] }
+    expect: { refused: missing_input, names: tolerance }

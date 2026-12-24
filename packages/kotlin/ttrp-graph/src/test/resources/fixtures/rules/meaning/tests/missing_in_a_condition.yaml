@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: missing_in_a_condition
+cases:
+  - name: a missing value does not hold in an if, nor a missing member in exists
+    inputs: { a: null, items: [{ amount: null }] }
+    expect: { route: not_shown }
+  - name: a member that meets the condition beside one that is missing
+    inputs: { a: null, items: [{ amount: null }, { amount: 11 }] }
+    expect: { route: big }

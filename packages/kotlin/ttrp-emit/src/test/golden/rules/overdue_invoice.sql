@@ -1,20 +1,20 @@
-WITH s0 AS (
+WITH s0 AS MATERIALIZED (
   SELECT p."order_number" AS k0
   FROM orders p
 ),
-s1 AS (
+s1 AS MATERIALIZED (
   SELECT p.*,
          CAST(:tolerance AS DECIMAL(12,2)) AS c0
   FROM s0 p
 ),
-s2 AS (
+s2 AS MATERIALIZED (
   SELECT p.*,
          (p.c0 IS NULL) AS c1,
          (SELECT count(*) FROM overdue_rows r WHERE r."order_number" = p.k0) AS c2,
          (SELECT CASE WHEN count(*) FILTER (WHERE CAST(r."open_amount" AS DECIMAL(12,2)) IS NULL) > 0 THEN NULL ELSE CAST(COALESCE(sum(CAST(r."open_amount" AS DECIMAL(12,2))), 0) AS DECIMAL(38,2)) END FROM overdue_rows r WHERE r."order_number" = p.k0) AS c3
   FROM s1 p
 ),
-s3 AS (
+s3 AS MATERIALIZED (
   SELECT p.*,
          ((p.c2 = CAST(0 AS BIGINT)) IS TRUE) AS c4,
          ((p.c2 > CAST(0 AS BIGINT)) IS TRUE) AND ((p.c3 IS NULL) IS TRUE) AS c5,
@@ -23,7 +23,7 @@ s3 AS (
          CASE WHEN p.c1 THEN concat_ws(', ', CASE WHEN p.c1 THEN 'tolerance' END) END AS c8
   FROM s2 p
 ),
-s4 AS (
+s4 AS MATERIALIZED (
   SELECT p.*,
          CASE WHEN p.c7 IS NULL THEN CASE WHEN p.c4 THEN 1 WHEN p.c5 THEN 2 WHEN p.c6 THEN 3 ELSE 4 END END AS c9
   FROM s3 p

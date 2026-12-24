@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: null_under_two_nots
+cases:
+  - name: a missing value passes no negated test, however deep
+    inputs: { a: null }
+    expect: { route: anything }
+  - name: a value passes a test negated twice
+    inputs: { a: 5 }
+    expect: { route: five }
