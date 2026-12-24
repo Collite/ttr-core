@@ -49,7 +49,7 @@ object RecipeGraphProjector {
         val type = RegistryGrid.executorType(world, deployment)
         val executor = world.executors.singleOrNull { it.qname.name == deployment.target }
         val wired =
-            recipe.wiring.map { it.action }.distinct().sorted().associateWith { name ->
+            recipe.wiring.orEmpty().map { it.action }.distinct().sorted().associateWith { name ->
                 val a =
                     requireNotNull(
                         actions.singleOrNull { it.qname.name == name },
@@ -135,7 +135,14 @@ object RecipeGraphProjector {
                 } else {
                     emptyList()
                 },
-            recipe.wiring.map { WiringMeta(it.routes, it.action, it.columns.toSortedMap(), it.whenCondition) },
+            recipe.wiring.orEmpty().map {
+                WiringMeta(
+                    it.routes,
+                    it.action,
+                    it.columns.toSortedMap(),
+                    it.whenCondition,
+                )
+            },
             wired,
             RunApiMeta(
                 "/automation",

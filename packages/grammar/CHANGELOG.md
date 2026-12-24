@@ -12,6 +12,21 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## TTR-P 0.9 — 2026-12-24
+
+The recipe ends with its decision. `TTRP.g4` only; `TTR.g4` stays 0.23.
+
+- A decision may be one call of a rule set: `decision d(…) { rules <name>(<input>: <port> | <port>.<column> | :<parameter>, …) }`.
+- Three forms of a context: `query <name> per <column>` (a shared context), `given schema <schema>`, and
+  `llm <llm_call> per candidate (<parameter>: <port>.<column>, …)`.
+- A new header, `write_may_follow_typing: true`.
+- New tokens: `query`, `given`, `llm` and `write_may_follow_typing`, all still usable as names. Every 0.8 document parses to
+  the same tree.
+- An `actions` block and a `turn` island still parse, and the recipe checker refuses each (`TTRP-CUT-024`, `-025`).
+- The compiler writes one manifest version, 5 (`kind: recipe`). Versions 3 and 4 stay readable.
+
+The forms and the diagnostics `TTRP-REC-100…109` are in `docs/manual/en/18-recipes.md`.
+
 ## TTR-P 0.8 — 2026-12-24
 
 Rule sets: `rules <name>(<inputs>) { … }`, a function from typed inputs to a route. `TTRP.g4` only; `TTR.g4` stays 0.23.

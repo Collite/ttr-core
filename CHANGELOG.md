@@ -16,6 +16,29 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   workflow yet. Stay on the 0.22 toolchain for exports.
 - Canonical YAML documents need `ttr: "0.23"` (`migrate-yaml --from 0.22 --to 0.23`).
 
+### Changed — a recipe ends with its decision (TTR-P 0.9, breaking)
+
+- **A recipe with an `actions` block or a `turn` island no longer checks.** Each is refused once, with `TTRP-CUT-024` or
+  `-025`. The diagnostics that only actions could raise are gone: `TTRP-REC-001`, `002`, `003`, `006`, `007`, `030`, `040`.
+- **The compiler writes one bundle manifest, `schemaVersion: 5` with `kind: recipe`** (`bundle-manifest-v5.schema.json`), with a
+  foreign island too. Its head has `name`, `fingerprints`, `uses`, `tests` and `files` as a list; `recipe.wiring`,
+  `recipe.actions` and `recipe.approvalDependencies` are gone, and so is the writer inside `recipe.foreignEvidence`.
+  `RunManifest.fromJson` reads versions 3 and 4 as before, and `ttrp emit --bundle` takes version 3 only. A reader of
+  bundles needs an update before it loads a new one.
+- **The text fingerprint of every recipe moves once** (byte recipes `ttrp-recipe-text/4`, and `/5` with a foreign island).
+- `RecipeModel` has no `wirings`, `dryRuns` or `actionObjectsRead`; `RecipeManifest.wiring` may be null.
+
+### Added — rule sets, shared contexts and LLM calls in a recipe (TTR-P 0.9)
+
+- A decision may be one call of a rule set: `rules overdue_invoice(overdue: overdue, tolerance: :tolerance)`. It is lowered to
+  DuckDB, and the verdict carries the rule set's values and explanation. Diagnostics `TTRP-REC-100…104`.
+- A context may be a query of the model read per key of the entity that describes it (`query open_invoices per customer`), a set
+  the caller hands over (`given schema …`), or the answers of a `def llm_call` (`llm … per candidate (…)`). Diagnostics
+  `TTRP-REC-105…109`.
+- The manifest names every piece a recipe uses with that piece's own fingerprint, and the JSON schema an LLM answer must fit.
+  See `docs/manual/en/18-recipes.md`.
+- `IslandForm` (`ttrp-frontend`) has the new subclasses `SharedQuery`, `Given` and `Llm`: a `when` over it needs their branches.
+
 ### Added — rule sets (TTR-P 0.8)
 
 - A `.ttrp` document may hold `rules <name>(…) { … }`: typed inputs, named values and one decision table or `if`

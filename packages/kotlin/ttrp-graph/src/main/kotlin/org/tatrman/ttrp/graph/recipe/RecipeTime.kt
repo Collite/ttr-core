@@ -201,7 +201,6 @@ class RecipeTime(
         rg.switch?.let { sw ->
             val routeRow = rows.input(sw)
             val origin = rows.inputOrigin(sw)
-            for (w in rg.recipe.wirings) w.whenCondition?.let { type(it, routeRow, origin) }
         }
         return diags.toList()
     }

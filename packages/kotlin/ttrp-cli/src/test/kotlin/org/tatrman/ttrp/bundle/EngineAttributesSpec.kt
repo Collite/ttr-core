@@ -205,7 +205,6 @@ class EngineAttributesSpec :
                         .automationAll()
                         .filterIsInstance<org.tatrman.ttr.metadata.model.AutomationProgram>()
                         .associateBy { it.qname.name }
-                val actions = RecipeActionDependenciesForTest.actions(checked)
                 for (deployment in worldModel.deployments.filter {
                     it.target == "engine" &&
                         programs[it.program]?.recipe == name
@@ -217,16 +216,12 @@ class EngineAttributesSpec :
                             deployment,
                             RegistryRecipe(
                                 checked.recipe!!.kinds,
-                                actions.mapValues { (_, a) ->
-                                    a.sinks["process_engine"]
-                                        ?: a.sinks["native"]
-                                        ?: "no"
-                                },
+                                emptyMap(),
                             ),
                         ).shouldBeEmpty()
                 }
                 val bundled = build(dir, name)
-                bundled.manifest.schemaVersion shouldBe 3
+                bundled.manifest.schemaVersion shouldBe 5
                 RunManifest.fromJson(bundled.manifest.toJson()) shouldBe bundled.manifest
             }
         }
@@ -294,11 +289,11 @@ class EngineAttributesSpec :
                     model,
                     program,
                     deployment,
-                    RecipeActionDependenciesForTest.actions(checked).values.toList(),
+                    emptyList(),
                 )
             graph.deployment.egressUrl shouldBe url
         }
-        "by due startable_by and egress_url survive catalog and manifest round-trips".config(
+        "startable_by and egress_url survive catalog and manifest round-trips".config(
             enabledOrReasonIf = needsWorkflowExport,
         ) {
             val dir = programProject()
@@ -310,23 +305,6 @@ class EngineAttributesSpec :
                     .jsonObject
                     .getValue("recipe")
                     .jsonObject
-            val action =
-                recipe
-                    .getValue("actions")
-                    .jsonObject
-                    .getValue("release_confirmed")
-                    .jsonObject
-            action.getValue("by").jsonPrimitive.content shouldBe "role.sales_manager"
-            action
-                .getValue("due")
-                .jsonObject
-                .getValue("amount")
-                .jsonPrimitive.content shouldBe "2"
-            action
-                .getValue("due")
-                .jsonObject
-                .getValue("unit")
-                .jsonPrimitive.content shouldBe "working_days"
             recipe
                 .getValue("deployments")
                 .jsonObject
@@ -346,15 +324,13 @@ class EngineAttributesSpec :
                 "http://process-engine-egress/automation"
             com.networknt.schema.JsonSchemaFactory
                 .getInstance(com.networknt.schema.SpecVersion.VersionFlag.V202012)
-                .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v3.schema.json")!!)
+                .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!)
                 .validate(
                     com.fasterxml.jackson.databind
                         .ObjectMapper()
                         .readTree(bundled.manifest.toJson()),
                 ).shouldBeEmpty()
             val catalog = Files.readString(bundled.dir.resolve("catalog/release_order.ttrm"))
-            catalog shouldContain "by: role.sales_manager"
-            catalog shouldContain "due: 2 working_days"
             catalog shouldContain "startable_by: [role.sales_manager, role.ops]"
             catalog shouldContain "egress_url: \"http://process-engine-egress/automation\""
             org.tatrman.ttr.parser.loader.TtrLoader
@@ -363,11 +339,3 @@ class EngineAttributesSpec :
                 .shouldBeEmpty()
         }
     })
-
-private object RecipeActionDependenciesForTest {
-    fun actions(plan: TtrpPipeline.PlanResult) =
-        requireNotNull(
-            org.tatrman.ttrp.emit.recipe.RecipeActionDependencies
-                .wiredActions(plan, requireNotNull(plan.recipe)),
-        )
-}

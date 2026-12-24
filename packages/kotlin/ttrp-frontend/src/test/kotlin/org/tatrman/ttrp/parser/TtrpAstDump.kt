@@ -283,6 +283,31 @@ object TtrpAstDump {
                     put("ask", f.ask)
                     put("answer", f.answerSchema)
                 }
+            is org.tatrman.ttrp.ast.IslandForm.SharedQuery ->
+                obj("SharedQuery", f.location) {
+                    put("query", f.query)
+                    put("per", jsonStrings(f.per.map { p -> listOfNotNull(p.key, p.column).joinToString(": ") }))
+                }
+            is org.tatrman.ttrp.ast.IslandForm.Given ->
+                obj("Given", f.location) { put("schema", f.schema) }
+            is org.tatrman.ttrp.ast.IslandForm.Llm ->
+                obj("Llm", f.location) {
+                    put("call", f.call)
+                    put("grain", f.grain.name)
+                    put(
+                        "args",
+                        buildJsonArray {
+                            f.args.forEach { a ->
+                                add(
+                                    obj("Arg", a.location) {
+                                        put("name", a.name)
+                                        put("value", expr(a.value))
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
         }
 
     private fun decision(d: org.tatrman.ttrp.ast.DecisionDecl) =

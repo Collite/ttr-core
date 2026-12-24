@@ -1,9 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.recipe
 
-import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttrp.bundle.RecipeFingerprints
-import org.tatrman.ttrp.bundle.RecipeApprovalDependencies
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.graph.TtrpPipeline
@@ -12,122 +10,117 @@ import org.tatrman.ttrp.graph.model.Calc
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.recipe.RecipeModel
+import org.tatrman.ttrp.graph.recipe.RecipeRuleInput
 import org.tatrman.ttrp.graph.recipe.SwitchLowering
 import java.security.MessageDigest
 
 /**
- * A recipe's three fingerprints (AU-core-P2 · S2.3 T3; D-13, D-60, contracts §5.1) — the byte recipe is a cross-repo
- * contract (the Server compares them to the approved ones), so it is spelled out here and in §5.1:
+ * A recipe's three fingerprints. The byte recipe is a contract (the service compares them to the approved ones):
  *
- * - **text** — `sha256` over, each followed by `\n`: the line `ttrp-recipe-text/1`; the recipe's lowered graph as
+ * - **text** — `sha256` over, each followed by `\n`: the line `ttrp-recipe-text/4`; the recipe's lowered graph as
  *   [NormalizedGraphJson] writes it (canonical: no node ids, no source locations — whitespace and comments never
- *   reach it); one line per wiring, `routes|action|column=value,…|when`, columns sorted; one line per windowed
- *   context, sorted, `window=<context>|by=a,b|over=<over>`; the lines `key=…`, `as_of=…`, `mode=…`, `protocol=…`;
- *   then every SQL artifact (direct output, part, combine), sorted by path, as `path` + `\n` + its text. The `verdict_reason` the
- *   switch lowering wrote ([RecipeModel.reasonNodes] — those nodes only, never a column of that name elsewhere) is the
- *   placeholder `{}` in the graph the json and the statements are taken from — a `because:` is explanation, not
- *   logic. Parameter values never reach it (statements bind them).
+ *   reach it); one line per windowed context, sorted, `window=<context>|by=a,b|over=<over>`; one line per piece the
+ *   recipe names, sorted ([pieces]); the lines `key=…`, `as_of=…`, `mode=…`, `protocol=…`, and
+ *   `write_may_follow_typing` when the text says so; then every SQL artifact (direct output, part, combine) but the
+ *   lowered rule set, sorted by path, as `path` + `\n` + its text. The `verdict_reason` the switch lowering wrote
+ *   ([RecipeModel.reasonNodes] — those nodes only, never a column of that name elsewhere) is the placeholder `{}` in the
+ *   graph the json and the statements are taken from — a `because:` is explanation, not logic. Parameter values never
+ *   reach it (statements bind them), nor does the content of a rule set, a shared context or an LLM call: each is
+ *   approved on its own fingerprint, and the manifest's `uses` names it.
  * - **values** — `sha256` over `ttrp-recipe-values/1` + `\n`, then per parameter, sorted by name, `name\ttype\tvalue\n`.
- * - **labels** — `sha256` over `ttrp-recipe-labels/1` + `\n`, then per route, sorted by name, `route\tbecause\n`, then
- *   per wired action with a `dry_run:` text, sorted by name, `action\tlang=text,…\n` (languages sorted; D-125).
+ * - **labels** — `sha256` over `ttrp-recipe-labels/1` + `\n`, then per route, sorted by name, `route\tbecause\n`.
  *
- * Every field is escaped (review-119 m7): `\` → `\\`, and tab, newline, `|`, `,`, `=` as `\t`, `\n`, `\|`, `\,`,
- * `\=` — no two different recipes write the same bytes. Each is spelled `sha256:<64 hex>`.
- * Recipes with directly wired writer defaults use [RecipeActionDependencies]' versioned text/2 binding
- * over this unchanged text/1 base. Values and labels retain their existing byte recipes.
+ * Every field is escaped: `\` → `\\`, and tab, newline, `|`, `,`, `=` as `\t`, `\n`, `\|`, `\,`, `\=` — no two
+ * different recipes write the same bytes. Each is spelled `sha256:<64 hex>`. A recipe with a foreign island has the text
+ * of its evidence instead ([ForeignRecipeCompiler]).
  */
 object RecipeFingerprints {
-    data class Result(
-        val fingerprints: RecipeFingerprints,
-        val approvalDependencies: RecipeApprovalDependencies?,
-    )
-
     fun of(
         plan: TtrpPipeline.PlanResult,
         model: RecipeModel,
         protocol: String,
         asOf: String,
-    ): RecipeFingerprints = capture(plan, model, protocol, asOf).fingerprints
-
-    /** Compute the digest and the exact evidence serialized beside it once, from the same metadata snapshot. */
-    fun capture(
-        plan: TtrpPipeline.PlanResult,
-        model: RecipeModel,
-        protocol: String,
-        asOf: String,
-    ): Result = capture(plan, model, protocol, asOf, RecipeActionDependencies.wiredActions(plan, model))
-
-    /** Reuse [RecipeActionDependencies.wiredActions] when the assembler also derives implicit reads. */
-    fun capture(
-        plan: TtrpPipeline.PlanResult,
-        model: RecipeModel,
-        protocol: String,
-        asOf: String,
-        actions: Map<String, AutomationAction>?,
-    ): Result {
-        val base = legacyText(plan, model, protocol, asOf)
+    ): RecipeFingerprints {
         val values = StringBuilder("ttrp-recipe-values/1\n")
         model.parameterDecls.sortedBy { it.name }.forEach { p ->
             values.append("${esc(p.name)}\t${esc(p.type ?: "")}\t${esc(p.value ?: "")}\n")
         }
         val labels = StringBuilder("ttrp-recipe-labels/1\n")
         model.routes.sortedBy { it.name }.forEach { r -> labels.append("${esc(r.name)}\t${esc(r.because ?: "")}\n") }
-        model.dryRuns.toSortedMap().forEach { (action, texts) ->
-            val byLang = texts.toSortedMap().entries.joinToString(",") { "${esc(it.key)}=${esc(it.value)}" }
-            labels.append("${esc(action)}\t$byLang\n")
-        }
-        val dependencies = RecipeActionDependencies.of(plan, base, actions)
-        return Result(
-            RecipeFingerprints(
-                dependencies?.let(RecipeActionDependencies::text) ?: base,
-                sha256(values),
-                sha256(labels),
-            ),
-            dependencies,
-        )
+        return RecipeFingerprints(text(plan, model, protocol, asOf), sha256(values), sha256(labels))
     }
 
-    /** Frozen text/1 digest; do not change these bytes when adding approval dependencies. */
-    fun legacyText(
+    private fun text(
         plan: TtrpPipeline.PlanResult,
         model: RecipeModel,
         protocol: String,
         asOf: String,
     ): String {
         val masked = masked(requireNotNull(plan.graph), model.reasonNodes)
-        val text = StringBuilder("ttrp-recipe-text/1\n")
+        val text = StringBuilder("ttrp-recipe-text/4\n")
         text.append(NormalizedGraphJson.write(masked)).append('\n')
-        for (w in model.wirings) {
-            val cols =
-                w.columns
-                    .toSortedMap()
-                    .entries
-                    .joinToString(",") { "${esc(it.key)}=${esc(it.value)}" }
-            text.append("${w.routes.joinToString(",") { esc(it) }}|${esc(w.action)}|$cols|${esc(w.whenText ?: "")}\n")
-        }
-        // a window scopes a set-level context (06 A-5) — logic, though no statement spells it (review-119 B3)
+        // a window scopes a set-level context — logic, though no statement spells it
         model.contexts
             .mapNotNull { c ->
                 c.window?.let {
-                    "window=${esc(
-                        c.name,
-                    )}|by=${it.by.joinToString(",") { b -> esc(b.text) }}|over=${esc(over(it))}"
+                    "window=${esc(c.name)}|by=${it.by.joinToString(",") { b -> esc(b.text) }}|over=${esc(over(it))}"
                 }
             }.sorted()
             .forEach { text.append(it).append('\n') }
+        pieces(plan, model).sorted().forEach { text.append(it).append('\n') }
         text.append("key=${model.keyAttributes.joinToString(",") { esc(it) }}\n")
         text.append("as_of=${esc(asOf)}\n")
         text.append("mode=${model.mode.spelling}\n")
         text.append("protocol=${esc(protocol)}\n")
-        val statements = RecipeStatements.plan(plan.copy(graph = masked))
+        if (model.writeMayFollowTyping) text.append("write_may_follow_typing\n")
         val sqlFiles = linkedMapOf<String, String>()
-        statements.forEach { s ->
-            sqlFiles[s.file] = s.sql
-            s.parts.forEach { p -> sqlFiles[p.file] = p.sql }
-        }
+        RecipeStatements
+            .plan(plan.copy(graph = masked))
+            .filterNot { model.rules != null && it.island == model.decision }
+            .forEach { s ->
+                sqlFiles[s.file] = s.sql
+                s.parts.forEach { p -> sqlFiles[p.file] = p.sql }
+            }
         sqlFiles.toSortedMap().forEach { (file, sql) -> text.append("$file\n$sql\n") }
-
         return sha256(text)
+    }
+
+    /**
+     * What the recipe says of the pieces it names, one line each and never their content:
+     * `rules=<rule set>|<input>=<context or empty>,<column of the input>,<column read>,…` with `<input>=:<parameter>` for
+     * a parameter; `shared=<context>|<query>|<key>=<column>,…`; `given=<context>|<column>=<type>,…`;
+     * `llm=<context>|<llm_call>|<rows>|<parameter>=<column>,…`.
+     */
+    private fun pieces(
+        plan: TtrpPipeline.PlanResult,
+        model: RecipeModel,
+    ): List<String> {
+        val given = RecipePieces.of(plan, model).given
+        val pairs = { m: Iterable<Pair<String, String>> -> m.joinToString(",") { (a, b) -> "${esc(a)}=${esc(b)}" } }
+        return listOfNotNull(
+            model.rules?.let { r ->
+                "rules=${esc(r.ruleSet.name)}" +
+                    r.inputs.toSortedMap().entries.joinToString("") { (name, input) ->
+                        when (input) {
+                            is RecipeRuleInput.Parameter -> "|${esc(name)}=:${esc(input.name)}"
+                            is RecipeRuleInput.Rows ->
+                                "|${esc(name)}=${esc(input.context ?: "")}" +
+                                    input.columns.toSortedMap().entries.joinToString(
+                                        "",
+                                    ) { ",${esc(it.key)},${esc(it.value)}" }
+                        }
+                    }
+            },
+        ) +
+            model.contexts.mapNotNull { c ->
+                c.shared?.let { "shared=${esc(c.name)}|${esc(it.query)}|${pairs(it.per)}" }
+            } +
+            given.map { g -> "given=${esc(g.name)}|${pairs(g.columns.map { it.name to it.type })}" } +
+            model.llmCalls.map { c ->
+                "llm=${esc(
+                    c.island,
+                )}|${esc(c.call.qname.name)}|${esc(c.source ?: "")}|${pairs(c.params.toSortedMap().toList())}"
+            }
     }
 
     /** A byte-recipe field: `\\`, tab, newline and the separators `|`, `,`, `=` escaped. */

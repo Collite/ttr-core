@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.recipe
 
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
@@ -17,15 +16,16 @@ object ForeignRecipeVerifier {
     fun verify(
         directory: Path,
         approvedText: String,
-        verifyWriterMetadata: ((JsonObject) -> Boolean)? = null,
     ) {
         val root = directory.toAbsolutePath().normalize()
         require(!Files.isSymbolicLink(root)) { "symlink bundle root" }
         val manifest = RunManifest.fromJson(Files.readString(root.resolve("manifest.json")))
-        require(manifest.schemaVersion == 4) { "expected foreign v4" }
+        require(manifest.schemaVersion == 5) { "expected a manifest of version 5" }
         val recipe = requireNotNull(manifest.recipe)
         val evidence = requireNotNull(recipe.foreignEvidence)
-        require(evidence.getValue("version").jsonPrimitive.int == 1) { "unknown foreign evidence version" }
+        require(evidence.getValue("version").jsonPrimitive.int == ForeignRecipeCompiler.EVIDENCE_VERSION) {
+            "unknown foreign evidence version"
+        }
         val execution = requireNotNull(manifest.execution)
         require(
             execution.getValue("version").jsonPrimitive.int == 1 &&
@@ -37,35 +37,9 @@ object ForeignRecipeVerifier {
         require(inner.getValue("manifestSemantics") == ForeignRecipeCompiler.semanticProjection(manifest)) {
             "actual manifest semantics differ from the approved projection"
         }
-        val base =
-            ForeignRecipeCompiler.hash(
-                "ttrp-recipe-foreign-base/1\n" + ForeignRecipeCompiler.canonical(inner) + "\n",
-            )
+        val base = ForeignRecipeCompiler.base(inner)
         require(evidence.getValue("innerBase").jsonPrimitive.content == base) { "inner digest mismatch" }
-        val writer = evidence.getValue("writer")
-        val covered =
-            if (writer is JsonNull) {
-                base
-            } else {
-                require(
-                    writer.jsonObject
-                        .getValue("version")
-                        .jsonPrimitive.int == 2,
-                ) { "unknown writer evidence version" }
-                require(
-                    writer.jsonObject
-                        .getValue("textBase")
-                        .jsonPrimitive.content == base,
-                ) { "writer base mismatch" }
-                require(
-                    verifyWriterMetadata?.invoke(writer.jsonObject) == true,
-                ) { "writer metadata must be independently verified" }
-                ForeignRecipeCompiler.hash(
-                    "ttrp-recipe-foreign-writer/1\n" + ForeignRecipeCompiler.canonical(writer) + "\n",
-                )
-            }
-        require(evidence.getValue("coveredInner").jsonPrimitive.content == covered) { "writer digest mismatch" }
-        val text = ForeignRecipeCompiler.hash("ttrp-recipe-text/3\n" + ForeignRecipeCompiler.canonical(evidence) + "\n")
+        val text = ForeignRecipeCompiler.text(evidence)
         require(text == recipe.fingerprints.text && text == approvedText) { "foreign text approval mismatch" }
 
         fun read(path: String): String {

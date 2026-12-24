@@ -29,7 +29,10 @@ A recipe lists the parameters it uses (`parameters: [tolerance]`) and reads them
 
 ## Actions
 
-An action is what a route can trigger — its columns (the wiring fills them), how it changes the model, and how each
+No recipe can name an action since TTR-P 0.9 (`TTRP-CUT-024`): declare an [operation](#operations) and call it from a
+workflow. The definition still loads, for the bundles that older toolchains wrote.
+
+An action is what a route could trigger — its columns (the wiring fills them), how it changes the model, and how each
 target performs it:
 
 ```ttrm
@@ -204,6 +207,8 @@ them, and both checkers refuse them:
 | `TTRP-CUT-021` | a deployment's `startable_by:` | a grant |
 | `TTRP-CUT-022` | a deployment's `debug:` | a dry run (`dry_run: true`) |
 | `TTRP-CUT-023` | a grant's `program:` | `workflow:` or `recipe:` |
+| `TTRP-CUT-024` | a recipe's `actions { … }` (TTR-P 0.9) | nothing: a recipe ends with its decision, and a workflow calls an operation on the route |
+| `TTRP-CUT-025` | a recipe's `turn` island (TTR-P 0.9) | a workflow's `call` of a `def operation` that asks the golem |
 
 **Nothing can be exported with this grammar yet.** `ttrp emit` exports the deployment of a program, which is refused
 now, and does not export a workflow. The sections on exports below describe it as it was with grammar 0.22.
@@ -570,7 +575,7 @@ its sinks include `user: "user task"` and `call: "call activity"` and exclude th
 removed `task`, `ask`, `start` and `wait` sinks. Rendering and deployment belong
 to the exporters' adoption stage.
 
-Manifest v3 adds optional `recipe.actions` (`by`, `due: { amount, unit }`),
+Manifest v3 (written up to TTR-P 0.8; version 5 has no `recipe.actions`) adds optional `recipe.actions` (`by`, `due: { amount, unit }`),
 `recipe.deployments` (`startableBy`) and `recipe.executors` (`egressUrl`) maps.
 Role references retain their `role.` prefix. The generated recipe catalog carries
 the same data with TTR-M property spelling. Empty additions are omitted.

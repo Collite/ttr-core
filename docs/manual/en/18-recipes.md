@@ -1,9 +1,8 @@
 # Recipes
 
-A **recipe** is a TTR-P document that decides something about a set of business objects and says what to do about each
-decision: *release this order*, *hold it for Sales*, *ask the sales manager first*. It is the unit the automation
-service runs — on a schedule, on an event, or for one object on request — and every run leaves a verdict per object
-that people and agents can read back.
+A **recipe** is a TTR-P document that decides something about a set of business objects: *release this order*, *keep it
+blocked*, *hand it to a person*. It reads, it decides, and it ends there. What happens after the decision is a workflow's
+business. Every run leaves a verdict per object that people and agents can read back.
 
 A recipe is an ordinary `.ttrp` program with one extra block, `recipe { … }`. Inside it the islands play named
 **roles**:
@@ -12,59 +11,37 @@ A recipe is an ordinary `.ttrp` program with one extra block, `recipe { … }`. 
 |---|---|
 | `candidates` | the objects to decide about — one row per object, keyed by the recipe's `key` |
 | `context` | facts about each candidate (or lookups shared by all of them) |
-| `decision` | joins candidates and context, and routes each candidate with a `switch` |
-| `actions` | the wiring: which route triggers which action, with which arguments |
+| `decision` | gives each candidate a route: with a rule set, or with a `switch` over joined rows |
 
-> **Status.** The recipe block parses (grammar TTR-P 0.4) and is checked against the world and the model — `ttrp check`
-> runs the checker, `ttrp explain` prints the skeleton and what the checker learned (see [What the checker
-> checks](#what-the-checker-checks)). The compile to a recipe bundle follows; until then `ttrp build` refuses a recipe
-> (`TTRP-REC-099`). The actions a recipe wires are defined in TTR-M — see [Automation](19-automation.md).
+`ttrp check` runs the checker, `ttrp explain` prints the skeleton and what the checker learned (see [What the checker
+checks](#what-the-checker-checks)), and `ttrp build` writes the recipe's [bundle](#the-bundle).
 
 ## A whole recipe
 
-The order-release recipe of the Hartland demo — candidates, three contexts, one decision, the wiring:
+Unpaid invoices hold an order. The recipe finds the blocked orders, reads each customer's open invoices and lets a rule
+set decide:
 
 ```ttrp
-uses world "hartland.worlds.demo"
+uses world "hartland.worlds.hero"
 import hartland.*
 import hartland.automation.*
+import hartland.model.*
 
 recipe {
-    key:        order.order_number
-    as of:      now
-    parameters: [tolerance, confirmation_threshold]
-    document:   "releasing-a-placed-order.md"
+    key:        order_block.block_id
+    parameters: [invoice_tolerance]
 
-    // the state filter, never the key filter: the program's port picks single orders
-    candidates placed_orders(out orders) target erp """sql
-        SELECT o.order_number, o.customer, o.channel, o.fulfilling_warehouse, o.value, o.placed_date, o.state
-        FROM   er.entity.order o
-        WHERE  o.state IN ('placed', 'held')
+    // the state filter, never the key filter: whoever runs the recipe picks single blocks
+    candidates blocks(out blocks) target erp """sql
+        SELECT b.block_id, b.order_number, b.state, o.customer
+        FROM   er.entity.order_block b JOIN er.entity.customer_order o ON o.order_number = b.order_number
+        WHERE  b.block_type = 'payment'
     """
 
-    context overdue(in orders, out rows) target erp """sql
-        SELECT o.order_number, i.invoice_id, i.due, i.amount - i.paid AS open_amount
-        FROM   orders o JOIN er.entity.invoice i ON i.customer = o.customer
-        WHERE  i.status = 'open' AND i.due < :as_of
-    """
+    context overdue(in blocks, out rows) query open_invoices per customer
 
-    // … the shortfall and price_differences contexts …
-
-    decision verdict(in orders, in shortfall, in price_differences, in overdue) {
-        n_due = overdue -> aggregate { group_by: order_number  n_due = count(invoice_id) }
-        v = orders -> join(right: n_due, kind: left, on: left.order_number = right.order_number)
-                   -> calc(n_due = coalesce(n_due, 0))
-        v -> switch {
-            mode: overlapping
-            hold_ar:  n_due > 0                                     because: "overdue invoices"   detail: overdue
-            release:  n_due = 0 and value <= :confirmation_threshold because: "all checks passed"
-        }
-    }
-
-    actions {
-        verdict.release -> release { order: order_number }
-        verdict.hold_ar -> hold    { order: order_number, department: "AR" }
-        verdict.hold_ar -> notify  { who: role.ar, detail: overdue }
+    decision verdict(in blocks, in overdue) {
+        rules overdue_invoice(overdue: overdue, tolerance: :invoice_tolerance)
     }
 }
 ```
@@ -77,6 +54,7 @@ recipe {
 | `as of: now` | the instant the run reads the world at — `now`, or a literal instant (`"2026-10-01T06:00:00+02:00"`) for replays; it is bound to `:as_of` |
 | `parameters: [tolerance, …]` | the `def parameter`s the recipe uses (values live in TTR-M, so a change is reviewed) |
 | `document: "…"` | the literate document the recipe is written in |
+| `write_may_follow_typing: true` | a workflow may write on this verdict although an LLM call typed its input; only when every answer the decision reads is an item of a closed list (`TTRP-REC-109`) |
 | `protocol: always \| on_route` | write the run protocol for every candidate, or only for the routed ones |
 
 A document holds **one** recipe block.
@@ -88,62 +66,81 @@ A role container is a container header with a role word in front and an **island
 | form | runs |
 |---|---|
 | `target erp` + a body | SQL, canonical TTR-P or a fragment, like any island |
+| `query open_invoices per customer` | a [shared context](#shared-contexts): a query of the model, read for these candidates |
+| `given schema handed_invoices` | rows that the caller hands to the recipe; nothing is read |
+| `llm order_remark_type per candidate (remark: remarks.remark)` | an [LLM call](#an-llm-call-as-a-context), one per row |
 | `builtin geo.distance { … }` | a capability of the automation service |
 | `foreign python per candidate schema s` + a body | foreign code, once per candidate or once for the set, its rows checked against `def schema s` |
 | `call pricing.quote [per candidate \| set]` | removed in grammar 0.23 (`TTRP-CUT-018`): a workflow calls a `def operation` |
-| `turn agents.care ask "…" answer s` | an agent's answer — never alone behind an action that needs no approval |
+| `turn agents.care ask "…" answer s` | removed in TTR-P 0.9 (`TTRP-CUT-025`): a workflow asks an agent through a `def operation` |
 
 A context may declare a **window** — `window { by: item over: day }` (also `over: rows: 5`, `over: gap: 30 minutes`) —
 for facts that are computed over a span of candidates rather than one.
 
+### Shared contexts
+
+A shared context is a `def query` of the model that several recipes read. One entity must be bound to the query. That
+entity says what the rows are: its key is what the context is read *per*, its attributes are the columns.
+
+```ttrm
+def query open_invoices { sourceText: """sql
+SELECT i.customer, i.invoice_id, i.amount - i.paid AS open_amount FROM er.entity.invoice i WHERE i.status = 'open'
+""" }
+def entity open_invoice {
+    binding: { target: { query: er.query.open_invoices } },
+    attributes: [ def attribute customer { type: int, isKey: true }, def attribute invoice_id { type: int },
+                  def attribute open_amount { type: { type: decimal, length: 12, precision: 2 } } ]
+}
+```
+
+`per customer` binds the entity's key to the column `customer` of the candidates. With a key of several columns, or
+another column name, name each: `per (customer: buyer, channel: sales_channel)`. The read is bounded: only the
+candidates' rows come back, each with the recipe's key. The query is approved on its own. When it changes, its
+fingerprint moves and the recipe's does not.
+
+### An LLM call as a context
+
+`context typing(in remarks, out rows) llm order_remark_type per candidate (remark: remarks.remark)` sends one call per
+row of its input and gives back the key with the call's answer. The call itself is a
+[`def llm_call`](19-automation.md#llm-calls-and-their-lists) of the model. Every parameter of the call takes a column.
+
+- A rule set may read a field that is an item of a closed list, or a template's name. It may not read `free_text`
+  (`TTRP-REC-108`).
+- An answer that is no item of its list is `unknown`. Give `unknown` a row of its own in the rule set.
+
+Rows of a given or an LLM context are read by a rule set, not by a `switch` or a SQL island.
+
 ## The decision
 
-A `decision` ends in a `switch` statement. Each route is a name, **one** condition and optional attributes:
+A decision that names a [rule set](21-rule-sets.md) is one call: `rules overdue_invoice(overdue: overdue, tolerance:
+:invoice_tolerance)`.
+
+| input of the rule set | takes |
+|---|---|
+| `set of <schema>` | a context; its rows belong to the candidate by the recipe's key |
+| a value | a column of the candidates or of a context with one row per key (`blocks.state`), or a `:parameter` |
+
+An input that is left out takes the port of its own name. The verdict carries the route, the reason, the values the rule
+set sets and an explanation: which row of the table matched and what every named value was.
+
+A decision may also end in a `switch` statement over rows it joins itself. Each route is a name, **one** condition and
+optional attributes. Such a decision has no explanation beside its `because:`.
 
 - `mode: exclusive` — first matching route wins; `mode: overlapping` — every matching route fires.
 - `because: "…"` — the explanation stored with the verdict; `{column}` is filled from the row.
 - `detail: shortfall, price_differences` — context rows attached to the verdict.
 - `else: <route>` — the route of an unmatched candidate; `else: none` — no verdict row for it.
 
-## The wiring
+## Removed: actions
 
-`<decision>.<route>, … -> <action> { arg: value, … } when: <condition>`. A value is an expression (`order_number`,
-`role.sales`, `"AR"`), a duration (`2 working_days`, `days(:inbound_reminder)`), a bare list (`detail: shortfall,
-price_differences`) or another action (`on_due: hold { order: order_number }`). `verdict.all` wires every routed row.
-
-A directly wired action whose native sink is `obligation` and which declares a transition needs to look up an
-existing obligation. The bundle includes `er.entity.obligation` in `objectsRead` and its README even when no
-island loads it. An insert-only obligation action adds no such lookup. Do not add a JOIN to the candidates just
-to authorize fulfilment: that can change which candidates are selected. The declared read authorizes scope;
-the runtime still checks its pinned model, storage route and read guards.
-
-Direct action argument expressions, wiring `when:` conditions and directly wired actions' `writer_defaults`
-expressions also declare the model calendar in `objectsRead` and the README when they use `working_days`,
-`age`, or a bound date minus a row column (`:as_of - placed`). The calendar is the single entity with an
-attribute carrying `semantics { role: event_date }`; a missing or ambiguous calendar is TTRP-FN-002 at the
-wiring. String literals and ordinary numeric subtraction add no read. This adds no island, JOIN or candidate
-filter and leaves the recipe's existing fingerprint algorithms unchanged. Defaults are inspected even when
-an explicit argument overrides them. Nested action callees and their defaults are outside this direct-action
-contract. The runtime still resolves and guards the auxiliary read in the pinned world.
-
-An obligation action's `due` in working days declares the calendar too, because the Server counts the due date over
-it. An obligation action is one with `sinks: { native: obligation }`, such as `expect`. Both sources count, and one
-never cancels the other:
-
-- the wiring's `due:` when it types as working days: `3 working_days`, `working_days(:settlement)`, a working-days
-  parameter, or a `case` of those;
-- the action's own `due: 2 working_days`, even when the wiring sets a `due` of its own.
-
-Such a recipe needs a unique calendar; without one, `TTRP-FN-002` names the `due`. An approval action's `due` is the
-process engine's user-task date and declares nothing, and a `due` in `days` or `weeks` adds no read. As with the
-other action-time reads, a `due` inside a nested action call is outside this direct-action contract.
+Up to TTR-P 0.8 a recipe could wire its routes to actions in an `actions { … }` block. The block is still read, and the
+checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a workflow calls an operation on the route.
 
 ## Expressions in recipes
 
 - `:name` binds a parameter (`:tolerance`) or a value of the run (`:as_of`), in canonical bodies and in SQL alike —
   one word, no space after the colon.
-- A duration is written `2 working_days`, `30 days`, `4 weeks`, `15 minutes` as a **wiring value** (`due: 2
-  working_days`) or a window's `gap:`. **Inside an expression** it is a call: `:as_of - days(30)`, or `days(:p)` when
+- A duration is written `30 days`, `4 weeks`, `15 minutes` as a window's `gap:`. **Inside an expression** it is a call: `:as_of - days(30)`, or `days(:p)` when
   the amount is a parameter. (Two juxtaposed words would be ambiguous in a config block: `lead = 30` followed by
   `days = amount`.)
 - The recipe's time functions take named arguments: `age(since: obligation.created_at)`,
@@ -163,8 +160,7 @@ key`. Durations and dates combine as you would expect: `date ± days(…) | week
 `timestamp ± a duration` a timestamp, `date − date` a number of days; a duration compares with a number of its unit
 (`days_open > :inbound_close`). Two rules keep the arithmetic honest:
 
-- **Working days need the calendar.** `working_days(between: due, and: :as_of)` counts them, and a wiring's `due: 2
-  working_days` sets a due date; a working-days duration in arithmetic is `TTRP-TYP-001`.
+- **Working days need the calendar.** `working_days(between: due, and: :as_of)` counts them; a working-days duration in arithmetic is `TTRP-TYP-001`.
 - **An integer next to a date is read as days**, with a warning — write `:as_of - days(365)`, not `:as_of - 365`.
 
 Two ops read time from the model (they are lowered to plain ops by the compile):
@@ -205,16 +201,6 @@ A recipe whose contexts are all lookups or per-candidate is **per-candidate** �
 for all. A set-level context with a `window` makes it **set-level, windowed**; without one, **set-level, batch-only**.
 `ttrp explain` prints the verdict, each context's class and the routes.
 
-**The wiring.** Each wiring names an action of the imports, gives its required columns and no other, and gives each
-a value of the column's kind: `role.<name>` for a role, a context's name for rows, an action (or an action call) for an
-action, the column's attribute type otherwise — a text column takes any value; a bare name the rows do not carry is a
-symbol (`to: rejected`). Every route is wired. An action's `transition` must reach a state the attribute's `states:`
-lists, along its `transitions:`. A bare name the route's rows do not carry is read as a text (`to: rejected`); it is
-checked against the attribute's `states:` or value labels where the action writes one — elsewhere, quote texts. A
-column typed by an attribute (`order: order.order_number`) takes that attribute, or one the model's relations equate to
-it. A route decided on an agent's answer (a `turn` context, followed through every island) — or a wiring whose `when:`
-reads one — may only fire an action with `approval: required`, and no unapproved `on_due:`.
-
 ## Words that stay names
 
 Every recipe word — `key`, `mode`, `detail`, `context`, `set`, `call`, `days`, … — is a *soft* keyword: outside its
@@ -227,22 +213,36 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-006` | a header or switch value outside the listed ones (`mode: sometimes`) |
 | `TTRP-PRS-007` | a nested recipe, a `target` role without a body, `because:`/`reason:` mistakes, a header written twice, a switch without routes, a route named `all`/`none`, an `out` port on a decision |
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
-| `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, two decisions, no `actions`, an `in` port nothing feeds |
-| `TTRP-REC-001` | a wiring names an action the imports lack, a column the action does not have, or leaves out a required one |
-| `TTRP-REC-002` | a wiring's value does not fit its column |
-| `TTRP-REC-003` | a route nothing wires, or a wiring naming no route |
+| `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
 | `TTRP-REC-004` | the candidates do not project the key |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |
-| `TTRP-REC-006` | a default-covered action target is unresolved or ambiguous; import its package or correct/qualify the entity and attribute ref |
-| `TTRP-REC-007` | more than one visible action has the wired name (also without defaults); rename one action, or narrow the imports so only one is visible |
 | `TTRP-REC-010` | a set-level context without a `window` (a warning; an error under an on-event program), a `window` grouping by a column its rows lack, a decision whose switch reads rows not keyed |
 | `TTRP-REC-011` | a batch program's schedule does not cover whole windows |
 | `TTRP-REC-012` | a program with `port: key` runs a set-level recipe |
 | `TTRP-REC-020` | a `:name` that is neither a parameter nor a value the run binds |
 | `TTRP-REC-021` | `parameters:` names a `def parameter` the imports lack, or one no island uses (a warning) |
-| `TTRP-REC-030` | an action moves an attribute to a state its `states:` lacks, or along a transition its `transitions:` does not allow |
-| `TTRP-REC-040` | a route decided on an agent's answer fires an action that needs no approval |
 | `TTRP-REC-050` | a snapshot measure summed across its snapshot dates without `latest` (a warning) |
-| `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — actions write |
+| `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |
-| `TTRP-REC-099` | `ttrp build` on a recipe — the recipe compile is not available yet |
+| `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
+| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound |
+| `TTRP-REC-106` | a given context with a body, without the key, or read by something other than a rule set |
+| `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type |
+| `TTRP-REC-108` | a free-text answer read by a rule set |
+| `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
+| `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
+
+## The bundle
+
+`ttrp build` writes a folder: the SQL of every island, the generated catalog, a README and `manifest.json` of
+`schemaVersion: 5`, `kind: recipe`. The schema is `schemas/bundle-manifest-v5.schema.json` in `org.tatrman:ttrp-emit`.
+
+- `fingerprints` — the recipe's `text`, `values` (its parameters) and `labels` (its reasons).
+- `uses` — every rule set, shared context, LLM call and list the recipe names, each with its own fingerprint. None of
+  them is part of the recipe's.
+- `files` — every file of the folder with its `sha256`.
+- `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table.
+- `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
+  its answer must fit.
+
+Versions 3 and 4 are what older toolchains wrote. `ttrp emit --bundle` still reads version 3.

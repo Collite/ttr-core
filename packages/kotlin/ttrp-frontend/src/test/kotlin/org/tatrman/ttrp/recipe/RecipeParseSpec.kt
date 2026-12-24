@@ -349,7 +349,12 @@ class RecipeParseSpec :
             val example = Regex("```ttrp\n(.*?)```", RegexOption.DOT_MATCHES_ALL).find(page)!!.groupValues[1]
             val r = TtrpParser.parseString(example, "18-recipes.md")
             r.diagnostics.map { "${it.id.id} ${it.location.line}:${it.location.column} ${it.message}" }.shouldBeEmpty()
-            recipeOf(r).wirings shouldHaveSize 3
+            recipeOf(r).wirings shouldHaveSize 0
+            recipeOf(r)
+                .decisions
+                .single()
+                .rules!!
+                .name shouldBe "overdue_invoice"
         }
 
         // ---- the structural negatives ------------------------------------------------------------

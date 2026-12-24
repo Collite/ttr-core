@@ -48,13 +48,22 @@ class SharedContextSpec :
         "its ports need not be written" {
             val c = plan("context overdue query overdue_invoices per customer")
             RecipeFixtures.findings(c).map { it.message }.shouldBeEmpty()
-            c.recipe!!.contexts.single().row shouldBe plan(shared).recipe!!.contexts.single().row
+            c.recipe!!
+                .contexts
+                .single()
+                .row shouldBe
+                plan(shared)
+                    .recipe!!
+                    .contexts
+                    .single()
+                    .row
         }
 
         "with a key of several columns each is bound by its name" {
             val c =
-                plan("context overdue(in orders, out rows) query by_customer_and_channel per (channel: channel, customer: customer)")
-                    .also { RecipeFixtures.findings(it).map { d -> d.message }.shouldBeEmpty() }
+                plan(
+                    "context overdue(in orders, out rows) query by_customer_and_channel per (channel: channel, customer: customer)",
+                ).also { RecipeFixtures.findings(it).map { d -> d.message }.shouldBeEmpty() }
                     .recipe!!
                     .contexts
                     .single()
@@ -137,8 +146,16 @@ class SharedContextSpec :
         }
 
         "a given context read as if it had a query" {
-            refused(TtrpDiagnosticId.REC_106, "context overdue(in orders, out rows) given schema given_invoices", "`orders`")
-            refused(TtrpDiagnosticId.REC_106, "context overdue given schema given_invoices { load(er.entity.invoice) -> rows }", "text")
+            refused(
+                TtrpDiagnosticId.REC_106,
+                "context overdue(in orders, out rows) given schema given_invoices",
+                "`orders`",
+            )
+            refused(
+                TtrpDiagnosticId.REC_106,
+                "context overdue given schema given_invoices { load(er.entity.invoice) -> rows }",
+                "text",
+            )
         }
 
         "a given context whose rows do not say whose they are" {

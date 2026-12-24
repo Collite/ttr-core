@@ -63,4 +63,6 @@ def closed_list order_remark_types {
 }
 
 def role order_desk    { resolve: keycloak_group "hartland-order-desk" }
+// Under this amount an order goes out although an invoice is overdue.
+def parameter invoice_tolerance { type: { type: decimal, length: 12, precision: 2 }, value: 50.00 }
 def parameter released_sample { type: decimal, value: 0.05 }

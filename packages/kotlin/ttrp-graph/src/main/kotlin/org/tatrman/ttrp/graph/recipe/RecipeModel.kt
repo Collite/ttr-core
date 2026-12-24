@@ -20,7 +20,6 @@ data class RecipeModel(
     val decision: String?,
     val routes: List<RouteInfo>,
     val switchMode: String?,
-    val wirings: List<WiringInfo>,
     val parameters: List<String>,
     val mode: RecipeMode,
     /** The `def program`s of the imports that run this recipe. */
@@ -53,8 +52,6 @@ data class RecipeModel(
      * `because:` text, masked out of the `text` fingerprint (review-119 B3: never by the column's name).
      */
     val reasonNodes: Set<String> = emptySet(),
-    /** AU-core-P2: each wired action's `dry_run:` text, language → text (the `labels` fingerprint, D-125). */
-    val dryRuns: Map<String, Map<String, String>> = emptyMap(),
     /**
      * AU-core-P2: the island kinds the recipe uses — the candidates' and every context's — in the exporters' five
      * (`sql`, `builtin`, `foreign`, `call`, `turn`; a canonical body is `sql`), sorted (06 A-9, contracts §5.1;
@@ -75,8 +72,6 @@ data class RecipeModel(
     val elseNone: Boolean = false,
     /** AU-core-P2: every `+`/`-` with a date operand, by location — [RecipeTime.dateArithmetic]. */
     val dateArithmetic: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
-    /** Checked implicit calendar reads for directly wired argument, when and writer-default expressions. */
-    val actionObjectsRead: List<String> = emptyList(),
 )
 
 /**
@@ -142,14 +137,4 @@ data class RouteInfo(
     /** The route's condition reads a column a `turn` island produced (the turn rule, REC-040). */
     val turnFed: Boolean,
     val isElse: Boolean = false,
-)
-
-data class WiringInfo(
-    val routes: List<String>,
-    val action: String,
-    /** The action's columns → the values wired to them, in TTR-P's spelling (a call with its arguments). */
-    val columns: Map<String, String>,
-    val whenCondition: Boolean,
-    /** AU-core-P2: the `when:` condition, in TTR-P's spelling (manifest v3 `wiring[].when`). */
-    val whenText: String? = null,
 )

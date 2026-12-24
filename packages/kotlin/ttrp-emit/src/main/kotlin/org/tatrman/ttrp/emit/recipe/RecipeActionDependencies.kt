@@ -11,9 +11,6 @@ import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttr.metadata.model.QualifiedName
 import org.tatrman.ttr.parser.model.AutoValue
 import org.tatrman.ttrp.bundle.RecipeApprovalDependencies
-import org.tatrman.ttrp.graph.TtrpPipeline
-import org.tatrman.ttrp.graph.recipe.RecipeModel
-import org.tatrman.ttrp.resolve.ActionResolution
 import org.tatrman.ttrp.resolve.AutomationScope
 import org.tatrman.ttrp.resolve.TargetResolution
 import org.tatrman.ttr.metadata.world.AutomationFingerprints
@@ -22,53 +19,12 @@ import org.tatrman.ttr.metadata.world.AutomationFingerprints
  * Native preview approval dependencies v1 (AU contracts §2.3). Activated by a directly wired
  * `writer_defaults` declaration; all directly wired actions and their logical ER targets are then covered.
  * This is not coverage for physical writes, connector configuration or deferred action dispatch.
- * [matches] is the consumer seam: a version/toolchain claim alone never authorizes pinned metadata.
+ * The compiler writes it no longer: a recipe ends with its decision. What stays reads the bundles of version 3 for the
+ * exporters. [matches] is the consumer seam: a version/toolchain claim alone never authorizes pinned metadata.
  * Changing coverage or executable default semantics requires a new dependency version, never silent v1 drift.
  */
 object RecipeActionDependencies {
     private val hash = Regex("sha256:[0-9a-f]{64}")
-
-    /** The frozen v1 recipe text digest remains the base; default-free recipes keep their old bytes. */
-    fun of(
-        plan: TtrpPipeline.PlanResult,
-        model: RecipeModel,
-        textBase: String,
-    ): RecipeApprovalDependencies? = of(plan, textBase, wiredActions(plan, model))
-
-    /**
-     * Checked, sorted wiring names resolved once for approval evidence and implicit read scope.
-     * Returns null without a checked automation scope; every name is validated before returning a map.
-     */
-    fun wiredActions(
-        plan: TtrpPipeline.PlanResult,
-        model: RecipeModel,
-    ): Map<String, AutomationAction>? {
-        val scope = plan.frontendReport?.automationScope ?: return null
-        return model.wirings.map { it.action }.distinct().sorted().associateWith { name ->
-            checkNotNull((scope.action(name) as? ActionResolution.Resolved)?.action) {
-                "recipe `${model.name}`: checker accepted unresolved or ambiguous wired action `$name`"
-            }
-        }
-    }
-
-    internal fun of(
-        plan: TtrpPipeline.PlanResult,
-        textBase: String,
-        actions: Map<String, AutomationAction>?,
-    ): RecipeApprovalDependencies? {
-        val scope = plan.frontendReport?.automationScope ?: return null
-        if (actions == null || actions.values.none(AutomationScope::hasDefaults)) return null
-        return RecipeApprovalDependencies(
-            version = 1,
-            imports =
-                scope.imports
-                    .map { it.raw }
-                    .distinct()
-                    .sorted(),
-            textBase = textBase,
-            actions = fingerprints(actions, scope::target),
-        )
-    }
 
     sealed interface Verification {
         data object Ok : Verification

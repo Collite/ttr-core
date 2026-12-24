@@ -111,25 +111,11 @@ enum class TtrpDiagnosticId(
     ACT_003("TTRP-ACT-003", "use a whole, non-negative duration, for example `2 working_days`"),
     ACT_004("TTRP-ACT-004", "write `egress_url:` as a string"),
     REC_000("TTRP-REC-000", "one recipe per file, and no `program` beside it"),
-    REC_001(
-        "TTRP-REC-001",
-        "wire an action the imports define, with the columns its `def action` lists — every required one, no other",
-    ),
-    REC_002(
-        "TTRP-REC-002",
-        "give the column a value of the action column's type — cast it, or pick the key attribute the action names",
-    ),
-    REC_003("TTRP-REC-003", "wire every route of the switch to an action, or route its rows to `else: none`"),
     REC_004("TTRP-REC-004", "project the recipe's `key` from the candidates island"),
     REC_005(
         "TTRP-REC-005",
         "filter the candidates by state, never by key — the program's `port:` selects single candidates (A-2)",
     ),
-    REC_006(
-        "TTRP-REC-006",
-        "resolve every default-covered action target in the recipe imports or stdlib; qualify ambiguous refs",
-    ),
-    REC_007("TTRP-REC-007", "rename one of the actions, or narrow the imports so only one is visible"),
     REC_010(
         "TTRP-REC-010",
         "declare a `window { by: … over: … }` on the context, or restate it per candidate (keep the key, read " +
@@ -149,14 +135,6 @@ enum class TtrpDiagnosticId(
             "port or event supplies it",
     ),
     REC_021("TTRP-REC-021", "import the package that defines the parameter, or drop it from `parameters:`"),
-    REC_030(
-        "TTRP-REC-030",
-        "move to a state the attribute's `states:` lists, along a transition its `transitions:` allows",
-    ),
-    REC_040(
-        "TTRP-REC-040",
-        "an agent's answer never acts alone — wire the route to an action with `approval: required`",
-    ),
     REC_050(
         "TTRP-REC-050",
         "a snapshot measure does not add up across its snapshot dates — take `latest(by: …, per: …)` first, or " +
@@ -195,11 +173,13 @@ enum class TtrpDiagnosticId(
     ),
     REC_106(
         "TTRP-REC-106",
-        "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, and a rule set reads them",
+        "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, " +
+            "and a rule set reads them",
     ),
     REC_107(
         "TTRP-REC-107",
-        "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate (<parameter>: <rows>.<column>, …)`; " +
+        "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate " +
+            "(<parameter>: <rows>.<column>, …)`; " +
             "a rule set reads its answers",
     ),
     REC_108("TTRP-REC-108", "give the rule set a field that is an item of a closed list"),

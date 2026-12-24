@@ -22,11 +22,9 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
-import org.tatrman.ttrp.expr.DurationUnit
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
-import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.build.GraphBuilder
@@ -51,12 +49,9 @@ import org.tatrman.ttrp.resolve.TargetResolution
  * The recipe checker (AU-core-P1; AU contracts §4): a pass over the built graph and the resolved model, run after
  * `StructureValidator`. It checks:
  * - the role shape and wiring (REC-000);
- * - the action wiring, typed against `def action` (REC-001…003);
  * - the candidates (REC-004 / 005);
  * - key lineage and the mode verdict (REC-010…012);
  * - parameters (REC-020 / 021);
- * - transitions against `states:` (REC-030);
- * - the turn rule (REC-040);
  * - time typing ([RecipeTime], REC-050);
  * - the orchestration constructs the grammar cut removed (D-142, TTRP-CUT-001…016): every one in the model the
  *   recipe is checked against (the whole model, as the 0.22 metadata load refuses it), once per recipe check.
@@ -199,8 +194,6 @@ class RecipeChecker(
         checkParameters(recipe, rg, programs, keyColumns, rules)
         diags += time.check(rows)
 
-        val actionObjectsRead =
-            ActionCalendarReads(report, time, routeRow, diags).collect(recipe)
         val sw = recipe.decisions.firstOrNull()?.switch
         val recipeModel =
             RecipeModel(
@@ -212,9 +205,13 @@ class RecipeChecker(
                 contexts = contexts,
                 decision = recipe.decisions.firstOrNull()?.name,
                 routes =
-                    sw?.routes.orEmpty().map {
-                        RouteInfo(it.name, it.because, it.detail.map { d -> d.text }, it.name in turnFed)
-                    } +
+                    rules
+                        ?.let { r ->
+                            DecisionRules.routes(r.ruleSet).map { RouteInfo(it, null, emptyList(), false) }
+                        }.orEmpty() +
+                        sw?.routes.orEmpty().map {
+                            RouteInfo(it.name, it.because, it.detail.map { d -> d.text }, it.name in turnFed)
+                        } +
                         listOfNotNull(
                             sw?.elseRoute?.let { e ->
                                 e.name?.let { n ->
@@ -234,19 +231,6 @@ class RecipeChecker(
                 rules = rules,
                 llmCalls = asked,
                 writeMayFollowTyping = recipe.writeMayFollowTyping,
-                wirings =
-                    recipe.wirings.map { w ->
-                        WiringInfo(
-                            w.routes.map { "${it.decision}.${it.route}" },
-                            w.action,
-                            w.args.associate { it.name to render(it.value) },
-                            w.whenCondition != null,
-                            w.whenCondition?.let {
-                                org.tatrman.ttrp.expr.ExprText
-                                    .render(it)
-                            },
-                        )
-                    },
                 parameters = recipe.parameters.map { it.text },
                 mode = mode,
                 programs = programs.map { it.qname.name },
@@ -255,7 +239,6 @@ class RecipeChecker(
                 implicitLatestDates = time.implicitLatestDates.toMap(),
                 latestDateEntries = time.latestDateEntries.toMap(),
                 dateArithmetic = time.dateArithmetic.toMap(),
-                actionObjectsRead = actionObjectsRead,
                 elseNone = sw?.elseRoute?.let { it.name == null } ?: false,
                 kinds =
                     recipe.roleContainers
@@ -290,13 +273,6 @@ class RecipeChecker(
                         val decl = automation<AutomationParameter>().firstOrNull { it.qname.name == p.text }
                         ParameterInfo(p.text, decl?.type, decl?.value?.let { autoValueText(it) })
                     },
-                dryRuns =
-                    recipe.wirings
-                        .map { it.action }
-                        .distinct()
-                        .mapNotNull { a -> action(a)?.let { a to it.dryRun.byLanguage } }
-                        .filter { it.second.isNotEmpty() }
-                        .toMap(),
             )
         return Result(recipeModel, diags.toList())
     }
@@ -1003,7 +979,7 @@ class RecipeChecker(
         }
     }
 
-    /** Every `:name` the recipe's islands, routes and wirings read (a `days(:p)` duration included). */
+    /** Every `:name` the recipe's islands and routes read (a `days(:p)` duration included). */
     private fun paramRefs(
         recipe: RecipeDecl,
         rg: RecipeGraph,
@@ -1011,10 +987,6 @@ class RecipeChecker(
         val exprs = mutableListOf<Expression>()
         val ids = (rg.roles.values + listOfNotNull(rg.decision)).flatMap { container(it)?.memberIds.orEmpty() }
         for (id in ids) exprs += nodeExpressions(graph.nodes[id])
-        for (w in recipe.wirings) {
-            w.whenCondition?.let { exprs += it }
-            w.args.forEach { exprs += wiringExprs(it.value) }
-        }
         return exprs.flatMap { walk(it) }.mapNotNull { e ->
             when (e) {
                 is ParamRef -> e
@@ -1023,13 +995,6 @@ class RecipeChecker(
             }
         }
     }
-
-    private fun wiringExprs(v: WiringValue): List<Expression> =
-        when (v) {
-            is WiringValue.Expr -> listOf(v.expression)
-            is WiringValue.Values -> v.items
-            is WiringValue.Call -> v.args.flatMap { wiringExprs(it.value) }
-        }
 
     /** `because: "… {return_window} …"` names a parameter (or a column) by its `{fill}`. */
     private fun becauseFills(recipe: RecipeDecl): Set<String> {
@@ -1076,52 +1041,6 @@ class RecipeChecker(
     /** `order.state` → the attribute of the entity the recipe sees by that name (imports, then the stdlib). */
     private fun attribute(path: String): Attribute? =
         (actionScope?.target(path) as? TargetResolution.Resolved)?.attribute
-
-    /** A `def column`'s type spelling as a type: a scalar, or an `<entity>.<attr>` reference's type. */
-    private fun columnType(spelling: String): TtrpType? =
-        if ('.' in spelling) {
-            attribute(spelling)?.type?.let { TtrpType.parse(it) }
-        } else {
-            TtrpType.parse(spelling).takeUnless { it is TtrpType.Named }
-        }
-
-    /**
-     * True when the attribute [src] is [want], or names the same thing: `on:` pairs of the model's relations connect
-     * them, directly (an FK and its key: `return_request.customer` → `customer.sk`) or through a shared key
-     * (`sales_line.item` → `item.sk` ← `reorder_proposal.item`).
-     */
-    private fun sameAttribute(
-        src: String,
-        want: String,
-    ): Boolean {
-        fun canonical(path: String): String =
-            (actionScope?.target(path) as? TargetResolution.Resolved)?.let {
-                "${it.entity.qname.name}.${it.attribute.qname.name.substringAfterLast('.')}"
-            } ?: path
-        val from = canonical(src)
-        val to = canonical(want)
-        if (from == to) return true
-        val links = attributeLinks
-        val seen = mutableSetOf(from)
-        var frontier = setOf(from)
-        repeat(3) {
-            frontier = frontier.flatMap { links[it].orEmpty() }.filter { seen.add(it) }.toSet()
-            if (to in frontier) return true
-        }
-        return false
-    }
-
-    /** The model's `on:` pairs as an undirected graph of attributes (`entity.attribute`). */
-    private val attributeLinks: Map<String, Set<String>> by lazy {
-        val out = HashMap<String, MutableSet<String>>()
-        model?.allRelations().orEmpty().forEach { rel ->
-            rel.joinPairs.forEach { p ->
-                out.getOrPut(p.fromAttr.name) { mutableSetOf() } += p.toAttr.name
-                out.getOrPut(p.toAttr.name) { mutableSetOf() } += p.fromAttr.name
-            }
-        }
-        out
-    }
 
     private fun rowSchema(name: String): Row? =
         model
@@ -1215,24 +1134,6 @@ class RecipeChecker(
             is WiringValue.Call -> "${v.action} { ${v.args.joinToString(", ") { "${it.name}: ${render(it.value)}" }} }"
         }
 
-    private fun literalType(v: LiteralValue): TtrpType? =
-        when (v) {
-            is LiteralValue.Str -> TtrpType.Str
-            is LiteralValue.Num -> if ('.' in v.raw) TtrpType.Decimal() else TtrpType.Integer
-            is LiteralValue.Bool -> TtrpType.Bool
-            LiteralValue.Null -> null
-        }
-
-    /** A text column takes any scalar (an action renders it — `about: order_number`); otherwise kinds must agree. */
-    private fun compatible(
-        want: TtrpType,
-        got: TtrpType,
-    ): Boolean =
-        want.kind == got.kind ||
-            want.kind == TtrpType.Kind.STRING ||
-            want.kind == TtrpType.Kind.OTHER ||
-            got.kind == TtrpType.Kind.OTHER
-
     private fun err(
         id: TtrpDiagnosticId,
         message: String,
@@ -1249,16 +1150,8 @@ class RecipeChecker(
         /** The run's instant — always bound (D-29); never a parameter. */
         const val AS_OF = "as_of"
 
-        /** The route of a decision-less recipe: every candidate (06 §1.2's identity verdict). */
-        private const val IDENTITY = "all"
-
-        /** Wiring arguments that set an action's properties rather than a column (D-98, the `ask` grouping). */
-        val WIRING_PROPERTIES = setOf("due", "group_by")
-
         /** The wiring argument D-142 removed (`on_due:` — a timer boundary on the engine's user task now). */
         private const val REMOVED_WIRING = "on_due"
-
-        val DURATION_FUNCTIONS = DurationUnit.entries.map { it.spelling }.toSet()
 
         /** A `because:` fill — `{column}` or `{parameter}` (D-108); shared with the switch lowering (AU-core-P2). */
         internal val FILL = Regex("\\{([A-Za-z_][A-Za-z0-9_]*)}")
@@ -1300,23 +1193,5 @@ class RecipeChecker(
                     else -> Unit
                 }
             }
-
-        /** Levenshtein distance — a misspelt column's tell. */
-        fun editDistance(
-            a: String,
-            b: String,
-        ): Int {
-            val d = IntArray(b.length + 1) { it }
-            for (i in 1..a.length) {
-                var prev = d[0]
-                d[0] = i
-                for (j in 1..b.length) {
-                    val t = d[j]
-                    d[j] = minOf(d[j] + 1, d[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
-                    prev = t
-                }
-            }
-            return d[b.length]
-        }
     }
 }

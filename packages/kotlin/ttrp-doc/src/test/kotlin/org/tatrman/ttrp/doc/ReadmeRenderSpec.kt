@@ -22,7 +22,7 @@ class ReadmeRenderSpec :
                 .fromJson(
                     java.nio.file.Files.readString(
                         root.resolve(
-                            "packages/kotlin/ttrp-cli/src/test/resources/fixtures/release-order-before-golden-field.json",
+                            "packages/kotlin/ttrp-cli/src/test/resources/fixtures/bundle-v3/release_order.json",
                         ),
                     ),
                 ).recipe!!
@@ -34,7 +34,6 @@ class ReadmeRenderSpec :
                     "tolerance" to mapOf("en" to "Tolerance", "cs" to "Tolerance ceny"),
                     "release" to mapOf("en" to "Release order", "cs" to "Uvolnit objednávku"),
                 ),
-                mapOf("release" to mapOf("en" to "Would release this order.", "cs" to "Objednávka by byla uvolněna.")),
             )
         test("catalogue labels come from the published metadata snapshot in the imported package") {
             val index =
@@ -57,7 +56,7 @@ class ReadmeRenderSpec :
                 )
             actual.labels.getValue("tolerance").getValue("cs") shouldBe "Tolerance ceny"
             actual.labels.getValue("release_order").getValue("cs") shouldBe "Uvolnění objednávky"
-            ReadmeRenderer.render(recipe, actual, lang = "cs") shouldContain "Uvolnit objednávku"
+            ReadmeRenderer.render(recipe, actual, lang = "cs") shouldContain "Uvolnění objednávky"
         }
         test("tier imports retain entity labels in what the recipe reads") {
             val index =
@@ -93,7 +92,7 @@ class ReadmeRenderSpec :
             report.errors.any { it.id == org.tatrman.ttrp.diagnostics.TtrpDiagnosticId.RES_006 } shouldBe true
         }
         for (lang in listOf("en", "cs")) {
-            test("H-1 README $lang: routes, reasons, labeled reads, actions, parameter values and mode") {
+            test("H-1 README $lang: routes, reasons, labeled reads, parameter values and mode") {
                 val text = ReadmeRenderer.render(recipe, labels, lang = lang)
                 text shouldBe ReadmeRenderer.render(recipe, labels, lang = lang)
                 text shouldContain "stock shortfall or price difference"

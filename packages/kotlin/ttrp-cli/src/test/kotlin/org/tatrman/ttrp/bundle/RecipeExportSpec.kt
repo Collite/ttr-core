@@ -74,21 +74,26 @@ class RecipeExportSpec :
         val program = programs.getValue("morning_release")
         val deployment = world.deployment("release_morning")!!
 
-        fun build(recipeName: String): BundleAssembler.BundleResult {
-            val source = locate("packages/kotlin/ttrp-frontend/src/test/resources/recipes/$recipeName.ttrp")
-            return BundleAssembler("test").build(
-                source = Files.readString(source),
-                fileName = source.toString(),
-                recipeDir = source.parent,
-                pipelineManifest =
-                    org.tatrman.ttrp.project.TtrpManifest(
-                        world = "hartland.worlds.demo",
-                        manifestDir = root.parent,
-                    ),
-                modelsRoot = root,
-                outDir = temporaryDirectory("recipe-export-spec"),
-            )
+        /** An export reads the bundles of version 3, which no recipe is built into any more: stored ones. */
+        class Stored(
+            val manifest: RunManifest,
+        ) {
+            /** A folder with the manifest alone, for the exports that wait for a workflow's deployment. */
+            val dir: Path by lazy {
+                temporaryDirectory(
+                    "stored-bundle",
+                ).also { Files.writeString(it.resolve("manifest.json"), manifest.toJson()) }
+            }
         }
+
+        fun build(recipeName: String) =
+            Stored(
+                RunManifest.fromJson(
+                    Files.readString(
+                        locate("packages/kotlin/ttrp-cli/src/test/resources/fixtures/bundle-v3/$recipeName.json"),
+                    ),
+                ),
+            )
         val model =
             org.tatrman.ttr.metadata.reconcile
                 .ModelReconciler(
@@ -242,7 +247,7 @@ class RecipeExportSpec :
                     RegistryRecipe(
                         recipe.kinds,
                         emptyMap(),
-                        recipe.wiring.map { it.action }.distinct().associateWith { action ->
+                        recipe.wiring.orEmpty().map { it.action }.distinct().associateWith { action ->
                             actions.single { it.qname.name == action }.sinks
                         },
                     )

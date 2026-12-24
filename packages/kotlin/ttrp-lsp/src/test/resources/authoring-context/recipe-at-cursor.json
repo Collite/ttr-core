@@ -3111,32 +3111,12 @@
         "suggestedAlternative": "one recipe per file, and no `program` beside it"
       },
       {
-        "id": "TTRP-REC-001",
-        "suggestedAlternative": "wire an action the imports define, with the columns its `def action` lists — every required one, no other"
-      },
-      {
-        "id": "TTRP-REC-002",
-        "suggestedAlternative": "give the column a value of the action column's type — cast it, or pick the key attribute the action names"
-      },
-      {
-        "id": "TTRP-REC-003",
-        "suggestedAlternative": "wire every route of the switch to an action, or route its rows to `else: none`"
-      },
-      {
         "id": "TTRP-REC-004",
         "suggestedAlternative": "project the recipe's `key` from the candidates island"
       },
       {
         "id": "TTRP-REC-005",
         "suggestedAlternative": "filter the candidates by state, never by key — the program's `port:` selects single candidates (A-2)"
-      },
-      {
-        "id": "TTRP-REC-006",
-        "suggestedAlternative": "resolve every default-covered action target in the recipe imports or stdlib; qualify ambiguous refs"
-      },
-      {
-        "id": "TTRP-REC-007",
-        "suggestedAlternative": "rename one of the actions, or narrow the imports so only one is visible"
       },
       {
         "id": "TTRP-REC-010",
@@ -3157,14 +3137,6 @@
       {
         "id": "TTRP-REC-021",
         "suggestedAlternative": "import the package that defines the parameter, or drop it from `parameters:`"
-      },
-      {
-        "id": "TTRP-REC-030",
-        "suggestedAlternative": "move to a state the attribute's `states:` lists, along a transition its `transitions:` allows"
-      },
-      {
-        "id": "TTRP-REC-040",
-        "suggestedAlternative": "an agent's answer never acts alone — wire the route to an action with `approval: required`"
       },
       {
         "id": "TTRP-REC-050",
@@ -3201,6 +3173,26 @@
       {
         "id": "TTRP-REC-104",
         "suggestedAlternative": "give the value of the rule set another name than a key column of the recipe"
+      },
+      {
+        "id": "TTRP-REC-105",
+        "suggestedAlternative": "write `query <name> per <column>`: a query that one entity of the model is bound to, with each key column of that entity bound to a column of the candidates"
+      },
+      {
+        "id": "TTRP-REC-106",
+        "suggestedAlternative": "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, and a rule set reads them"
+      },
+      {
+        "id": "TTRP-REC-107",
+        "suggestedAlternative": "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate (<parameter>: <rows>.<column>, …)`; a rule set reads its answers"
+      },
+      {
+        "id": "TTRP-REC-108",
+        "suggestedAlternative": "give the rule set a field that is an item of a closed list"
+      },
+      {
+        "id": "TTRP-REC-109",
+        "suggestedAlternative": "decide on items of closed lists only, or leave `write_may_follow_typing` out"
       },
       {
         "id": "TTRP-REC-090",
@@ -3364,21 +3356,6 @@
       "suggestedAlternative": "one recipe per file, and no `program` beside it"
     },
     {
-      "id": "TTRP-REC-001",
-      "area": "REC",
-      "suggestedAlternative": "wire an action the imports define, with the columns its `def action` lists — every required one, no other"
-    },
-    {
-      "id": "TTRP-REC-002",
-      "area": "REC",
-      "suggestedAlternative": "give the column a value of the action column's type — cast it, or pick the key attribute the action names"
-    },
-    {
-      "id": "TTRP-REC-003",
-      "area": "REC",
-      "suggestedAlternative": "wire every route of the switch to an action, or route its rows to `else: none`"
-    },
-    {
       "id": "TTRP-REC-004",
       "area": "REC",
       "suggestedAlternative": "project the recipe's `key` from the candidates island"
@@ -3387,16 +3364,6 @@
       "id": "TTRP-REC-005",
       "area": "REC",
       "suggestedAlternative": "filter the candidates by state, never by key — the program's `port:` selects single candidates (A-2)"
-    },
-    {
-      "id": "TTRP-REC-006",
-      "area": "REC",
-      "suggestedAlternative": "resolve every default-covered action target in the recipe imports or stdlib; qualify ambiguous refs"
-    },
-    {
-      "id": "TTRP-REC-007",
-      "area": "REC",
-      "suggestedAlternative": "rename one of the actions, or narrow the imports so only one is visible"
     },
     {
       "id": "TTRP-REC-010",
@@ -3422,16 +3389,6 @@
       "id": "TTRP-REC-021",
       "area": "REC",
       "suggestedAlternative": "import the package that defines the parameter, or drop it from `parameters:`"
-    },
-    {
-      "id": "TTRP-REC-030",
-      "area": "REC",
-      "suggestedAlternative": "move to a state the attribute's `states:` lists, along a transition its `transitions:` allows"
-    },
-    {
-      "id": "TTRP-REC-040",
-      "area": "REC",
-      "suggestedAlternative": "an agent's answer never acts alone — wire the route to an action with `approval: required`"
     },
     {
       "id": "TTRP-REC-050",
@@ -3477,6 +3434,31 @@
       "id": "TTRP-REC-104",
       "area": "REC",
       "suggestedAlternative": "give the value of the rule set another name than a key column of the recipe"
+    },
+    {
+      "id": "TTRP-REC-105",
+      "area": "REC",
+      "suggestedAlternative": "write `query <name> per <column>`: a query that one entity of the model is bound to, with each key column of that entity bound to a column of the candidates"
+    },
+    {
+      "id": "TTRP-REC-106",
+      "area": "REC",
+      "suggestedAlternative": "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, and a rule set reads them"
+    },
+    {
+      "id": "TTRP-REC-107",
+      "area": "REC",
+      "suggestedAlternative": "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate (<parameter>: <rows>.<column>, …)`; a rule set reads its answers"
+    },
+    {
+      "id": "TTRP-REC-108",
+      "area": "REC",
+      "suggestedAlternative": "give the rule set a field that is an item of a closed list"
+    },
+    {
+      "id": "TTRP-REC-109",
+      "area": "REC",
+      "suggestedAlternative": "decide on items of closed lists only, or leave `write_may_follow_typing` out"
     },
     {
       "id": "TTRP-REC-090",

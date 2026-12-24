@@ -216,6 +216,17 @@ defs:
         value: "hartland-order-desk"
   -
     kind: "parameter"
+    id: "invoice_tolerance"
+    properties:
+      -
+        type:
+          length: 12
+          precision: 2
+          type: "decimal"
+      -
+        value: 50.00
+  -
+    kind: "parameter"
     id: "released_sample"
     properties:
       -

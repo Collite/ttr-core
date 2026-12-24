@@ -247,7 +247,7 @@ class EmitCommand(
                         error("recorded import `$missing.*` resolves to no loader package in the export model")
                     }
                     val wiredActions =
-                        recipe.wiring.map { it.action }.distinct().associateWith { name ->
+                        recipe.wiring.orEmpty().map { it.action }.distinct().associateWith { name ->
                             val resolution =
                                 scope?.action(name) ?: AutomationScope.resolveAction(name, actionGroups[name].orEmpty())
                             val location =

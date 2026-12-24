@@ -44,7 +44,7 @@ SELECT o.order_number FROM er.entity.order o WHERE o.state = 'placed'
 
 Fence tags are `ttrp`, `sql`, `ttrb`, `ttrb-cs`, and `python`. A fence's info string supplies the complete
 container header; without one, its first body line supplies the header. A `ttrp` fence may instead contain a
-complete canonical decision, container, or actions block. The canonical parser validates headers. Fragment
+complete canonical decision or container block. The canonical parser validates headers. Fragment
 interiors remain verbatim; the Markdown walker and formatter never rewrite them.
 
 Each container belongs to the preceding skeleton and implements the nearest preceding paragraph. The derived
@@ -56,7 +56,7 @@ For several recipes, give **each** skeleton a `recipe: <name>` line. Outputs are
 `<name>/<name>.ttrd` beside the document, plus `<name>/README.md` and `<name>.bundle/README.md`. A single unnamed
 skeleton derives `<document-basename>.ttrp` and `.ttrd`. Its recipe identifier drops an `.en`/`.cs` language suffix, normalizes punctuation to underscores, and prefixes a leading digit with `_`. `--out` changes the output root. Plain `.ttrp` recipes also
 receive the explanation README inside their bundle. READMEs list every route's reason and detail contexts, reads
-with catalogue labels, action wiring and dry-run descriptions, parameter values and labels, and the mode verdict.
+with catalogue labels, the pieces the recipe names, parameter values and labels, and the mode verdict.
 `--lang en|cs` changes presentation; identifiers and canonical recipe bytes remain unchanged.
 
 Annotations are immutable per document SHA. Readers ignore unknown fields and types; unknown types are skipped with a warning. The producer JSON schema remains strict. The optional `<recipe>.annotations.json` lives beside the source

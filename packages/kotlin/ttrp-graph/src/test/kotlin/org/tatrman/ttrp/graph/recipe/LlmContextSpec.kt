@@ -13,7 +13,9 @@ import java.nio.file.Files
 class LlmContextSpec :
     StringSpec({
         val base = Files.readString(RecipeFixtures.root.resolve("typed-order.ttrp"))
-        val typing = "context typing(in orders, out rows) llm remark_type per candidate (remark: orders.state, value: orders.value)"
+        val typing =
+            "context typing(in orders, out rows) llm remark_type per candidate " +
+                "(remark: orders.state, value: orders.value)"
         val parts = "context typing(in orders, out rows) llm remark_parts per candidate (remark: orders.state)"
 
         fun plan(
@@ -67,7 +69,10 @@ class LlmContextSpec :
                     "context typing(in remarks) llm remark_parts per candidate (remark: remarks.remark)"
             val r = plan(given)
             RecipeFixtures.findings(r).map { it.message }.shouldBeEmpty()
-            r.recipe!!.llmCalls.single().source shouldBe "remarks"
+            r.recipe!!
+                .llmCalls
+                .single()
+                .source shouldBe "remarks"
         }
 
         "a call nobody wrote" {
@@ -103,8 +108,16 @@ class LlmContextSpec :
         }
 
         "a parameter bound to a column that is not there, and to something that is no column" {
-            refused(TtrpDiagnosticId.REC_107, parts.replace("orders.state", "orders.nothing"), says = arrayOf("orders.nothing"))
-            refused(TtrpDiagnosticId.REC_107, parts.replace("orders.state", "upper(orders.state)"), says = arrayOf("column"))
+            refused(
+                TtrpDiagnosticId.REC_107,
+                parts.replace("orders.state", "orders.nothing"),
+                says = arrayOf("orders.nothing"),
+            )
+            refused(
+                TtrpDiagnosticId.REC_107,
+                parts.replace("orders.state", "upper(orders.state)"),
+                says = arrayOf("column"),
+            )
         }
 
         "it reads one set of rows" {

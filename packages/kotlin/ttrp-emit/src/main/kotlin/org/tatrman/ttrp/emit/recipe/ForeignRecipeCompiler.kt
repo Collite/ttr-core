@@ -3,7 +3,6 @@ package org.tatrman.ttrp.emit.recipe
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.translate.v1.SqlDialect
@@ -89,18 +88,23 @@ object ForeignRecipeCompiler {
                 .filterIsInstance<RecipeDecl>()
                 .single()
         val foreign = declaration.contexts.filter { it.form is IslandForm.Foreign }
-        require(foreign.size == 1) { "foreign v4 requires exactly one Python context" }
+        require(foreign.size == 1) { "a recipe has at most one foreign island" }
+        require(model.rules == null) { "a recipe with a foreign island decides with a `switch`, not with a rule set" }
         val role = foreign.single()
         val form = role.form as IslandForm.Foreign
         require(form.language == "python" && form.grain == Grain.PER_CANDIDATE) {
-            "foreign v4 supports Python per candidate only"
+            "a foreign island supports Python per candidate only"
         }
         require(
             model.contexts.all {
                 it.kind in setOf("sql", "canonical", "foreign:python")
             },
-        ) { "foreign v4 has an unsupported island kind" }
-        require(model.contexts.none { it.window != null }) { "foreign v4 does not support windowed contexts" }
+        ) { "a recipe with a foreign island has an unsupported island kind" }
+        require(
+            model.contexts.none {
+                it.window != null
+            },
+        ) { "a recipe with a foreign island does not support windowed contexts" }
         val body = (role.body as? FragmentBody)?.sourceText ?: error("foreign Python body is required")
         require('\u0000' !in body && Charsets.UTF_8.newEncoder().canEncode(body)) {
             "foreign Python body is not valid UTF-8 text"
@@ -123,7 +127,7 @@ object ForeignRecipeCompiler {
             }
         require(
             inputPorts.size == 1 && outputPorts.size == 1,
-        ) { "foreign v4 requires one named input and one named output" }
+        ) { "a recipe with a foreign island requires one named input and one named output" }
         val imported = report.modelIndex?.findRowSchemas(form.schema, report.imports).orEmpty()
         require(imported.size == 1) { "foreign output schema must resolve uniquely in imports" }
         val index = requireNotNull(report.modelIndex)
@@ -214,11 +218,11 @@ object ForeignRecipeCompiler {
                         it.diagnostics.none { d -> d.severity == org.tatrman.ttrp.diagnostics.Severity.ERROR }
                 },
             ) {
-                "foreign v4 numeric predicate operand type cannot be proven"
+                "a recipe with a foreign island numeric predicate operand type cannot be proven"
             }
             val kinds = operands.mapNotNull { it.type?.kind }
             require(!(TtrpType.Kind.STRING in kinds && TtrpType.Kind.NUMERIC in kinds)) {
-                "foreign v4 numeric predicate compares text with numeric"
+                "a recipe with a foreign island numeric predicate compares text with numeric"
             }
         }
         val artifacts = sortedMapOf<String, String>()
@@ -277,7 +281,7 @@ object ForeignRecipeCompiler {
                     container.memberIds.none {
                         it in graph.loadSources
                     },
-                ) { "foreign v4 materialized SQL cannot read additional model objects" }
+                ) { "a recipe with a foreign island materialized SQL cannot read additional model objects" }
             }
             val inputs =
                 feeds.sortedBy { it.to.port }.map { edge ->
@@ -442,40 +446,9 @@ object ForeignRecipeCompiler {
                 "mode" to str(model.mode.spelling),
                 "asOf" to str(model.asOf),
                 "protocol" to str(model.protocol),
-                "wiring" to
-                    JsonArray(
-                        model.wirings.map { w ->
-                            obj(
-                                "routes" to array(w.routes),
-                                "action" to str(w.action),
-                                "columns" to JsonObject(w.columns.toSortedMap().mapValues { str(it.value) }),
-                                "when" to (w.whenText?.let(::str) ?: JsonNull),
-                            )
-                        },
-                    ),
                 "execution" to execution,
             )
-        val base = hash("ttrp-recipe-foreign-base/1\n" + canonical(inner) + "\n")
-        val actionEvidence = RecipeActionDependencies.of(plan, model, base)
-        val writer =
-            actionEvidence?.let { e ->
-                obj(
-                    "version" to JsonPrimitive(2),
-                    "imports" to array(e.imports),
-                    "textBase" to str(base),
-                    "actions" to JsonObject(e.actions.mapValues { str(it.value) }),
-                )
-            }
-        val covered = writer?.let { hash("ttrp-recipe-foreign-writer/1\n" + canonical(it) + "\n") } ?: base
-        val evidence =
-            obj(
-                "version" to JsonPrimitive(1),
-                "innerLogic" to inner,
-                "innerBase" to str(base),
-                "writer" to (writer ?: JsonNull),
-                "coveredInner" to str(covered),
-                "execution" to execution,
-            )
+        val evidence = evidence(inner, execution)
         val values =
             "ttrp-recipe-values/1\n" +
                 model.parameterDecls.sortedBy { it.name }.joinToString("") {
@@ -487,25 +460,14 @@ object ForeignRecipeCompiler {
             "ttrp-recipe-labels/1\n" +
                 model.routes.sortedBy { it.name }.joinToString(
                     "",
-                ) { "${escape(it.name)}\t${escape(it.because ?: "")}\n" } +
-                model.dryRuns.toSortedMap().entries.joinToString(
-                    "",
-                ) { (a, texts) ->
-                    val translated =
-                        texts.toSortedMap().entries.joinToString(
-                            ",",
-                        ) { "${escape(it.key)}=${escape(it.value)}" }
-                    "${escape(a)}\t$translated\n"
-                }
+                ) { "${escape(it.name)}\t${escape(it.because ?: "")}\n" }
         return Compilation(
             statements,
             artifacts,
             execution,
             evidence,
             BundleFingerprints(
-                hash(
-                    "ttrp-recipe-text/3\n" + canonical(evidence) + "\n",
-                ),
+                text(evidence),
                 hash(values),
                 hash(labels),
             ),
@@ -518,21 +480,36 @@ object ForeignRecipeCompiler {
         val recipe = root.getValue("recipe").jsonObject
         val roles = recipe.getValue("roles").jsonObject
         val routes = roles.getValue("routes").jsonArray.map { JsonObject(it.jsonObject - "because") }
+        // a shared context is approved on its own fingerprint, as a rule set is
+        val contexts =
+            roles.getValue("contexts").jsonArray.map { c ->
+                val shared = c.jsonObject["shared"]?.jsonObject ?: return@map c
+                JsonObject(c.jsonObject + ("shared" to JsonObject(shared - "fingerprint")))
+            }
         val projectedRecipe =
             JsonObject(
                 recipe.filterKeys {
                     it !in
-                        setOf("fingerprints", "foreignEvidence", "tests", "document", "deployments", "executors")
+                        setOf(
+                            "fingerprints",
+                            "foreignEvidence",
+                            "tests",
+                            "document",
+                            "deployments",
+                            "executors",
+                            "decision",
+                        )
                 } +
                     mapOf(
                         "parameters" to
                             JsonArray(
                                 recipe.getValue("parameters").jsonArray.map { JsonObject(it.jsonObject - "value") },
                             ),
-                        "roles" to JsonObject(roles + ("routes" to JsonArray(routes))),
+                        "roles" to
+                            JsonObject(roles + ("routes" to JsonArray(routes)) + ("contexts" to JsonArray(contexts))),
                     ),
             )
-        return JsonObject((root - "files") + ("recipe" to projectedRecipe))
+        return JsonObject((root - PIECES - "files") + ("recipe" to projectedRecipe))
     }
 
     /** Seal after assembly so the approved preimage covers the actual ports, types, key and action bindings. */
@@ -543,37 +520,34 @@ object ForeignRecipeCompiler {
             JsonObject(
                 original.getValue("innerLogic").jsonObject + ("manifestSemantics" to semanticProjection(manifest)),
             )
-        val base = hash("ttrp-recipe-foreign-base/1\n" + canonical(inner) + "\n")
-        val originalWriter = original.getValue("writer")
-        val writer =
-            if (originalWriter ==
-                JsonNull
-            ) {
-                JsonNull
-            } else {
-                JsonObject(originalWriter.jsonObject + ("textBase" to str(base)))
-            }
-        val covered =
-            if (writer ==
-                JsonNull
-            ) {
-                base
-            } else {
-                hash("ttrp-recipe-foreign-writer/1\n" + canonical(writer) + "\n")
-            }
-        val evidence =
-            JsonObject(
-                original +
-                    mapOf(
-                        "innerLogic" to inner,
-                        "innerBase" to str(base),
-                        "writer" to writer,
-                        "coveredInner" to str(covered),
-                    ),
-            )
-        val fingerprints = recipe.fingerprints.copy(text = hash("ttrp-recipe-text/3\n" + canonical(evidence) + "\n"))
-        return manifest.copy(recipe = recipe.copy(fingerprints = fingerprints, foreignEvidence = evidence))
+        val evidence = evidence(inner, original.getValue("execution"))
+        val fingerprints = recipe.fingerprints.copy(text = text(evidence))
+        return manifest.copy(
+            recipe = recipe.copy(fingerprints = fingerprints, foreignEvidence = evidence),
+            fingerprints = fingerprints,
+        )
     }
+
+    /** Version 2 of the evidence: the logic and its digest. Version 1 also had the wiring and a writer. */
+    fun evidence(
+        inner: JsonObject,
+        execution: JsonElement,
+    ): JsonObject =
+        obj(
+            "version" to JsonPrimitive(EVIDENCE_VERSION),
+            "innerLogic" to inner,
+            "innerBase" to str(base(inner)),
+            "execution" to execution,
+        )
+
+    fun base(inner: JsonObject): String = hash("ttrp-recipe-foreign-base/2\n" + canonical(inner) + "\n")
+
+    fun text(evidence: JsonObject): String = hash("ttrp-recipe-text/5\n" + canonical(evidence) + "\n")
+
+    const val EVIDENCE_VERSION = 2
+
+    /** Of the common head: what is approved apart from the logic, or is the approval. */
+    private val PIECES = setOf("fingerprints", "uses", "tests")
 
     private fun escape(s: String): String =
         buildString {

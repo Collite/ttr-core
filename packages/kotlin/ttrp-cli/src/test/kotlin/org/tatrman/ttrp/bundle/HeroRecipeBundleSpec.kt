@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.bundle
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.networknt.schema.JsonSchemaFactory
+import com.networknt.schema.SpecVersion
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldMatch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.tatrman.ttrp.project.TtrpManifest
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The four recipes that release a blocked order, compiled to bundles of the manifest's version 5: every field of the
+ * head and of the recipe is read from the written file, and a change of a piece they name moves that piece alone.
+ */
+class HeroRecipeBundleSpec :
+    StringSpec({
+        fun locate(rel: String): Path =
+            generateSequence(Path.of("").toAbsolutePath()) { it.parent }.map { it.resolve(rel) }.first(Files::exists)
+        val hero = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/hero")
+        val names = listOf("release_comment_block", "release_payment_block", "release_stock_block", "still_blocked")
+
+        /** The project as a folder of its own, with the changes a test makes to its files. */
+        fun build(
+            name: String,
+            vararg changes: Triple<String, String, String>,
+        ): BundleAssembler.BundleResult {
+            val dir = Files.createTempDirectory("hero")
+            hero.toFile().copyRecursively(dir.toFile(), overwrite = true)
+            Files.writeString(dir.resolve("modeler.toml"), "")
+            for ((file, before, after) in changes) {
+                val text = Files.readString(dir.resolve(file))
+                check(text.split(before).size == 2) { "$before is not once in $file" }
+                Files.writeString(dir.resolve(file), text.replace(before, after))
+            }
+            val source = dir.resolve("hartland/recipes/$name.ttrp")
+            return try {
+                BundleAssembler("1.0.0").build(
+                    source = Files.readString(source),
+                    fileName = source.toString(),
+                    recipeDir = source.parent,
+                    pipelineManifest = TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir),
+                    modelsRoot = dir,
+                    outDir = Files.createTempDirectory("hero-bundle"),
+                )
+            } catch (e: BundleAssembler.BundleRefused) {
+                error("$name: " + e.diagnostics.joinToString("\n") { "${it.id.id} ${it.location.line}: ${it.message}" })
+            }
+        }
+
+        fun json(b: BundleAssembler.BundleResult): JsonObject =
+            Json.parseToJsonElement(Files.readString(b.dir.resolve("manifest.json"))).jsonObject
+
+        fun JsonObject.o(vararg path: String) = path.fold(this) { o, k -> o.getValue(k).jsonObject }
+
+        fun JsonObject.s(key: String) = getValue(key).jsonPrimitive.content
+
+        fun JsonObject.uses() =
+            getValue("uses").jsonArray.map { it.jsonObject.s("kind") + " " + it.jsonObject.s("name") }
+
+        for (name in names) {
+            "$name: its manifest is the reviewed one, and its schema's" {
+                val b = build(name)
+                val text = Files.readString(b.dir.resolve("manifest.json"))
+                val golden = locate("packages/kotlin/ttrp-cli/src/test/resources/fixtures").resolve("hero/$name.json")
+                if (System.getProperty("updateGolden") == "true") {
+                    Files.createDirectories(golden.parent)
+                    Files.writeString(golden, text)
+                }
+                text shouldBe Files.readString(golden)
+                RunManifest.fromJson(text) shouldBe b.manifest
+                JsonSchemaFactory
+                    .getInstance(SpecVersion.VersionFlag.V202012)
+                    .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!)
+                    .validate(ObjectMapper().readTree(text))
+                    .map { it.message }
+                    .shouldBeEmpty()
+            }
+            "$name: the head, the files, and nothing that served an action" {
+                val b = build(name)
+                val m = json(b)
+                m.s("schemaVersion") shouldBe "5"
+                m.s("kind") shouldBe "recipe"
+                m.s("name") shouldBe name
+                m.o("fingerprints") shouldBe m.o("recipe", "fingerprints")
+                m.o("fingerprints").keys shouldContainExactly setOf("text", "values", "labels")
+                val files = m.getValue("files").jsonArray.map { it.jsonObject }
+                val written =
+                    Files.walk(b.dir).use { all ->
+                        all.filter(Files::isRegularFile).map { b.dir.relativize(it).toString() }.toList()
+                    }
+                files.map { it.s("path") }.sorted() shouldBe (written - "manifest.json").sorted()
+                files.forEach { it.s("sha256") shouldMatch Regex("sha256:[0-9a-f]{64}") }
+                for (gone in listOf("wiring", "actions", "approvalDependencies")) (gone in m.o("recipe")) shouldBe false
+            }
+            "$name: the parameters of every statement are the names its text binds, quoted text left out" {
+                val b = build(name)
+                for (output in b.manifest.islands.flatMap { it.outputs.orEmpty() }) {
+                    val file = output.file ?: continue
+                    withClue(file) {
+                        if (file.endsWith("verdict.verdict.duckdb.sql")) {
+                            // the explanation spells its truth values as JSON, inside quoted text
+                            (":true" in Files.readString(b.dir.resolve(file))) shouldBe true
+                        }
+                        val bare = Files.readString(b.dir.resolve(file)).replace(Regex("'(?:[^']|'')*'|\"[^\"]*\""), "")
+                        val bound = Regex("(?<![:\\w]):([A-Za-z_]\\w*)").findAll(bare).map { it.groupValues[1] }.toSet()
+                        output.params.orEmpty().toSet() shouldBe bound
+                    }
+                }
+            }
+        }
+
+        "the decision: its rule sets with their fingerprints, the engine, the explain columns, the mode of each table" {
+            val d = json(build("release_comment_block")).o("recipe", "decision")
+            d.getValue("ruleSets").jsonArray.map { it.jsonObject.s("name") } shouldContainExactly
+                listOf("comment_block", "block_state")
+            d.s("engine") shouldBe "duckdb"
+            d.s("explain") shouldBe "true"
+            d.o("mode").mapValues { it.value.jsonPrimitive.content } shouldBe
+                mapOf("block_state" to "exclusive", "comment_block" to "first")
+        }
+
+        "the LLM call: what it reads, what it answers, and a schema whose list has every item and unknown" {
+            val r = json(build("release_comment_block")).o("recipe")
+            val call =
+                r
+                    .getValue("llmCalls")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            call.s("island") shouldBe "typing"
+            call.o("llmCall").s("name") shouldBe "order_remark_type"
+            call.o("in").s("island") shouldBe "remarks"
+            val field = call.o("schema", "properties", "remark_type")
+            field
+                .getValue("enum")
+                .jsonArray
+                .map { it.jsonPrimitive.content }
+                .toSet() shouldBe
+                setOf("release_now", "hold", "change_order", "no_request", "unknown")
+            call
+                .o(
+                    "out",
+                ).getValue("columns")
+                .jsonArray
+                .map { it.jsonObject.s("name") to it.jsonObject.s("class") } shouldBe
+                listOf("block_id" to "key", "remark_type" to "closed")
+            ("writeMayFollowTyping" in r) shouldBe false
+            ("given" in r) shouldBe false
+        }
+
+        "the shared context: its query, entity and per" {
+            val m = json(build("release_payment_block"))
+            val c =
+                m
+                    .o("recipe", "roles")
+                    .getValue("contexts")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            val shared = c.o("shared")
+            shared.s("query") shouldBe "open_invoices"
+            shared.s("entity") shouldBe "open_invoice"
+            shared.getValue("per").jsonArray.map { it.jsonObject.s("key") to it.jsonObject.s("candidate") } shouldBe
+                listOf("customer" to "customer")
+            m.uses() shouldContainExactly listOf("context open_invoices", "rule_set overdue_invoice")
+        }
+
+        val payment = "hartland/recipes/release_payment_block.ttrp"
+
+        "a given context: a schema and no query, with its columns in the manifest" {
+            val b =
+                build(
+                    "release_payment_block",
+                    Triple(
+                        payment,
+                        "context overdue(in blocks, out rows) query open_invoices per customer",
+                        "context overdue given schema handed_invoices",
+                    ),
+                    Triple(
+                        "hartland/automation/operations.ttrm",
+                        "def schema remark_in ",
+                        "def schema handed_invoices { columns: [def column block_id { type: int }, " +
+                            "def column open_amount { type: { type: decimal, length: 12, precision: 2 } }] }\ndef schema remark_in ",
+                    ),
+                )
+            val given =
+                json(b)
+                    .o("recipe")
+                    .getValue("given")
+                    .jsonArray
+                    .single()
+                    .jsonObject
+            given.s("name") shouldBe "overdue"
+            given.s("schema") shouldBe "handed_invoices"
+            given.getValue("columns").jsonArray.map { it.jsonObject.s("name") } shouldContainExactly
+                listOf("block_id", "open_amount")
+            json(b).o("recipe").getValue("kinds").toString() shouldBe "[\"given\",\"sql\"]"
+            b.manifest.islands.map { it.name } shouldContainExactly listOf("blocks", "verdict")
+        }
+
+        "a rule set cannot set a value named as a column the verdict writer owns" {
+            val change =
+                Triple("hartland/rules/overdue_invoice.ttrp", "set amount_owed := owed", "set run_as := owed")
+            shouldThrow<IllegalStateException> { build("release_payment_block", change) }.message!! shouldContain
+                "run_as"
+        }
+
+        "a changed piece moves its own fingerprint, and the recipe's not at all" {
+            val rules = "hartland/rules"
+            for ((name, kind, change) in listOf(
+                Triple(
+                    "release_payment_block",
+                    "context",
+                    Triple("hartland/model/er.ttrm", "i.status = 'open'", "i.status <> 'paid'"),
+                ),
+                Triple(
+                    "release_payment_block",
+                    "rule_set",
+                    Triple("$rules/overdue_invoice.ttrp", "case > 0; < tolerance :", "case > 0; <= tolerance :"),
+                ),
+                Triple(
+                    "release_comment_block",
+                    "rule_set",
+                    Triple("$rules/block_state.ttrp", "\"removed\", \"expired\"", "\"removed\""),
+                ),
+                Triple(
+                    "release_comment_block",
+                    "llm_call",
+                    Triple(
+                        "hartland/automation/operations.ttrm",
+                        "Say what the customer asks for.",
+                        "Say what they ask for.",
+                    ),
+                ),
+                Triple(
+                    "release_comment_block",
+                    "closed_list",
+                    Triple("hartland/automation/operations.ttrm", "asks for nothing", "asks for nothing at all"),
+                ),
+            )) {
+                withClue("$name: $kind") {
+                    val before = json(build(name))
+                    val after = json(build(name, change))
+                    after.o("fingerprints") shouldBe before.o("fingerprints")
+
+                    fun of(m: JsonObject) =
+                        m.getValue("uses").jsonArray.map { it.jsonObject }.filter {
+                            it.s("kind") ==
+                                kind
+                        }
+                    of(after) shouldNotBe of(before)
+                    after.uses() shouldBe before.uses()
+                }
+            }
+        }
+
+        "a changed text of the recipe moves its text" {
+            val change =
+                Triple(
+                    "hartland/recipes/release_stock_block.ttrp",
+                    "s.quantity < l.quantity",
+                    "s.quantity <= l.quantity",
+                )
+            val before = build("release_stock_block").manifest.fingerprints!!
+            val after = build("release_stock_block", change).manifest.fingerprints!!
+            after.text shouldNotBe before.text
+            after.values shouldBe before.values
+        }
+    })

@@ -74,6 +74,11 @@ object KeywordTable {
             "because",
             "detail",
             "group_by",
+            // 0.9 — the forms of a context and the recipe's typing header
+            "query",
+            "given",
+            "llm",
+            "write_may_follow_typing",
         )
 
     /**
