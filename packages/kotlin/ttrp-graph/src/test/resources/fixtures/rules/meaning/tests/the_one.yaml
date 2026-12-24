@@ -9,4 +9,4 @@ cases:
     expect: { route: found, because: "7.00" }
   - name: more than one member
     inputs: { items: [{ amount: 7 }, { amount: 7 }] }
-    expect: { refused: many_members, names: amount }
+    expect: { refused: two_rows, names: amount }

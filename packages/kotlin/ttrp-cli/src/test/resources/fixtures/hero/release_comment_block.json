@@ -58,7 +58,7 @@
     },
     {
       "path": "islands/verdict.verdict.duckdb.sql",
-      "sha256": "sha256:045a4d2be0b03e27156cf99ccac3edf773e09e3446192ab707a0b1cd4a9dcf48"
+      "sha256": "sha256:16b0c3728cbf40e043d34021cd795e043de135ea7fe4c582c8c51722b641302c"
     },
     {
       "path": "parts/p_1897a3c3.sql",
@@ -140,7 +140,7 @@
       "executor": "native",
       "invocation": "duckdb",
       "file": "islands/verdict.verdict.duckdb.sql",
-      "sha256": "sha256:045a4d2be0b03e27156cf99ccac3edf773e09e3446192ab707a0b1cd4a9dcf48",
+      "sha256": "sha256:16b0c3728cbf40e043d34021cd795e043de135ea7fe4c582c8c51722b641302c",
       "connections": [
         "TTR_CONN_ERP"
       ],
@@ -148,7 +148,7 @@
         {
           "port": "verdict",
           "file": "islands/verdict.verdict.duckdb.sql",
-          "sha256": "sha256:045a4d2be0b03e27156cf99ccac3edf773e09e3446192ab707a0b1cd4a9dcf48",
+          "sha256": "sha256:16b0c3728cbf40e043d34021cd795e043de135ea7fe4c582c8c51722b641302c",
           "columns": [
             {
               "name": "block_id",
@@ -182,7 +182,7 @@
           "keyed": true,
           "combine": {
             "file": "islands/verdict.verdict.duckdb.sql",
-            "sha256": "sha256:045a4d2be0b03e27156cf99ccac3edf773e09e3446192ab707a0b1cd4a9dcf48",
+            "sha256": "sha256:16b0c3728cbf40e043d34021cd795e043de135ea7fe4c582c8c51722b641302c",
             "parts": [
               "p_1897a3c3"
             ],

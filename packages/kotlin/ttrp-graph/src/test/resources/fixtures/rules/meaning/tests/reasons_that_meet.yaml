@@ -3,10 +3,13 @@ rules: reasons_that_meet
 cases:
   - name: several members before a table without a row
     inputs: { items: [{ amount: 1 }, { amount: 2 }], a: 5, b: 0, low: 2, high: 8 }
-    expect: { refused: many_members, names: only }
+    expect: { refused: two_rows, names: only }
   - name: a table without a row before a table with two
     inputs: { items: [], a: 5, b: 70, low: 2, high: 8 }
     expect: { refused: no_row, names: [left, reasons_that_meet] }
   - name: two rows in one table alone
     inputs: { items: [], a: 1, b: 70, low: 2, high: 8 }
     expect: { refused: two_rows, names: right }
+  - name: several members beside a table with two rows, and only the members are named
+    inputs: { items: [{ amount: 1 }, { amount: 2 }], a: 1, b: 70, low: 2, high: 8 }
+    expect: { refused: two_rows, names: only }

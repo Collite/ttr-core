@@ -6,4 +6,4 @@ cases:
     expect: { route: ok, because: "7.00" }
   - name: the inner refusal refuses the outer candidate
     inputs: { items: [{ amount: 7 }, { amount: 8 }] }
-    expect: { refused: many_members, names: inner.amount }
+    expect: { refused: two_rows, names: inner.amount }
