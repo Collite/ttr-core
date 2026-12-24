@@ -4439,6 +4439,31 @@
       "suggestedAlternative": "repair the rule set it uses first; its own document says what is wrong"
     },
     {
+      "id": "TTRP-RUL-020",
+      "area": "RUL",
+      "suggestedAlternative": "add a row that takes this case, or an `else`"
+    },
+    {
+      "id": "TTRP-RUL-021",
+      "area": "RUL",
+      "suggestedAlternative": "change one of the two rows so that a case fits only one, or write `mode: first`"
+    },
+    {
+      "id": "TTRP-RUL-022",
+      "area": "RUL",
+      "suggestedAlternative": "move the row up, change its cells or remove it"
+    },
+    {
+      "id": "TTRP-RUL-023",
+      "area": "RUL",
+      "suggestedAlternative": "write the smaller end first: `[1..5]`; a round bracket leaves the end out"
+    },
+    {
+      "id": "TTRP-RUL-024",
+      "area": "RUL",
+      "suggestedAlternative": "add an `else`, or make sure the data keeps to one row: another case is refused at run time"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"

@@ -165,7 +165,7 @@ internal class ContractServer(
 
     @Volatile var asyncOnce = true
     private val server =
-        embeddedServer(CIO, port = 0) {
+        embeddedServer(CIO, port = 0, host = "127.0.0.1") {
             routing { route("/{path...}") { handle { reply(call) } } }
         }.start(wait = false)
     val url =

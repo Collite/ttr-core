@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: two_limits
+cases:
+  - name: one row
+    inputs: { a: 1, low: 2, high: 8 }
+    expect: { route: small, because: "1 is under 2" }
+  - name: no row
+    inputs: { a: 5, low: 2, high: 8 }
+    expect: { refused: no_row, names: two_limits }
+  - name: two rows
+    inputs: { a: 5, low: 8, high: 2 }
+    expect:
+      refused: two_rows
+      names: two_limits
+      explain: { tables: [{ rows: [{ row: 1, fired: true }, { row: 2, fired: true }] }] }
+  - name: a missing input is said before the table
+    inputs: { a: 5, low: 2 }
+    expect: { refused: missing_input, names: high }

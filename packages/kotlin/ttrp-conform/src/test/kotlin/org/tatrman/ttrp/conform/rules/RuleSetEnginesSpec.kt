@@ -37,8 +37,11 @@ class RuleSetEnginesSpec :
             text: String,
             name: String,
         ): CheckedRuleSet {
-            val library = RuleSetChecker().check(listOf(TtrpParser.parseString(text, "$name.ttrp").document))
-            return withClue(library.diagnostics.joinToString("\n") { it.render() }) { library.ruleSets.getValue(name) }
+            val parsed = TtrpParser.parseString(text, "$name.ttrp")
+            val library = RuleSetChecker().check(listOf(parsed.document))
+            return withClue((parsed.diagnostics + library.diagnostics).joinToString("\n") { it.render() }) {
+                library.ruleSets.getValue(name)
+            }
         }
 
         fun rows(
@@ -79,7 +82,8 @@ class RuleSetEnginesSpec :
             decided.map { it[4] }.toSet() shouldBe setOf(null)
 
             val unset = rows(engine, sql, mapOf("as_of" to asOf, "tolerance" to null))
-            unset.map { it.drop(1) }.toSet() shouldBe setOf(listOf(null, null, null, "missing_input", "tolerance"))
+            unset.map { it.drop(1).take(5) }.toSet() shouldBe
+                setOf(listOf(null, null, null, "missing_input", "tolerance"))
         }
 
         test("a recipe's contexts and a parameter decide its candidates, on DuckDB") {
@@ -90,7 +94,7 @@ class RuleSetEnginesSpec :
             RecipePlanted.pgEngine("ttrp_rule_contexts").use { decidesARecipesCandidates(it) }
         }
 
-        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 52)) {
+        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 64)) {
             test("the golden cases of $directory pass on Postgres").config(enabled = RecipePlanted.pgEnabled) {
                 val lines = mutableListOf<String>()
                 RecipePlanted.pgEngine("ttrp_rule_golden", emptyList()).use { engine ->
@@ -156,6 +160,92 @@ class RuleSetEnginesSpec :
                 plan(8) shouldBeLessThan plan(2) * 8
             }
 
+        test("the explanation is the same text on both engines, whatever the values are") {
+            val text =
+                """
+                rules size(a: int, low: int, high: int) {
+                    twice := a * 2
+                    switch a {
+                        case < low  : small
+                        case > high : large
+                    }
+                }
+                rules kinds(
+                    a: int, price: decimal(12,2), f: float, big: float,
+                    day: date, seen: datetime, t: text, b: bool
+                ) {
+                    total  := price * a
+                    half   := f / 2
+                    far    := big * 10
+                    on     := day
+                    when_  := seen
+                    words  := t
+                    off    := not b
+                    part   := a / 3
+                    inner  := size(a: a, low: 3, high: 9)
+                    switch t; total {
+                        mode: all
+                        case "a\b"; -   : quoted
+                        case -; [1..9.5) : near
+                        else             : other
+                    }
+                }
+                """.trimIndent()
+            val given =
+                listOf("a", "price", "f", "big", "day", "seen", "t", "b").associateWith { column ->
+                    RuleInputBinding.Rows("given", listOf("id"), mapOf(column to column))
+                }
+            val script =
+                "CREATE TABLE given (id INTEGER, a INTEGER, price DECIMAL(12,2), f DOUBLE PRECISION, " +
+                    "big DOUBLE PRECISION, day DATE, seen TIMESTAMP, t TEXT, b BOOLEAN);\n" +
+                    "INSERT INTO given VALUES (1, 2, 1.50, 0.5, 1e30, DATE '2026-01-31', " +
+                    "TIMESTAMP '2026-01-31 08:00:00', 'q\"\\'" +
+                    " || chr(10) || chr(9) || chr(13) || chr(1) || chr(31) || 'ž/', true);\n" +
+                    "INSERT INTO given VALUES (2, 5, NULL, NULL, 1, NULL, NULL, NULL, NULL);\n"
+            val sql = RuleSetSql.lower(ruleSet(text, "kinds"), RuleCandidates("given", listOf("id")), given)
+            val expected =
+                listOf(
+                    """
+                    {"bindings":[{"name":"total","value":3.00},
+                    {"name":"half","value":0.2500},
+                    {"name":"far","value":"out of range"},
+                    {"name":"on","value":"2026-01-31"},
+                    {"name":"when_","value":"2026-01-31 08:00:00"},
+                    {"name":"words","value":"q\"\\\n\t\r  ž/"},
+                    {"name":"off","value":false},
+                    {"name":"part","value":0.666667},
+                    {"name":"inner.twice","value":4},
+                    {"name":"inner","value":"small"}],
+                    "tables":[{"table":"inner","mode":"exclusive","rows":[{"row":1,"fired":true},
+                    {"row":2,"fired":false,"failed":{"column":"a","test":"> high","actual":2}}]},
+                    {"table":"kinds","mode":"all","rows":[{"row":1,"fired":false,"failed":{"column":"t","test":"\"a\\\\b\"","actual":"q\"\\\n\t\r  ž/"}},
+                    {"row":2,"fired":true}]}]}
+                    """,
+                    """
+                    {"bindings":[{"name":"total","value":null},
+                    {"name":"half","value":null},
+                    {"name":"far","value":10.0000},
+                    {"name":"on","value":null},
+                    {"name":"when_","value":null},
+                    {"name":"words","value":null},
+                    {"name":"off","value":null},
+                    {"name":"part","value":1.666667},
+                    {"name":"inner.twice","value":10},
+                    {"name":"inner","value":null}],
+                    "tables":[{"table":"inner","mode":"exclusive","rows":[{"row":1,"fired":false,"failed":{"column":"a","test":"< low","actual":5}},
+                    {"row":2,"fired":false,"failed":{"column":"a","test":"> high","actual":5}}]},
+                    {"table":"kinds","mode":"all","rows":[{"row":1,"fired":false,"failed":{"column":"t","test":"\"a\\\\b\"","actual":null}},
+                    {"row":2,"fired":false,"failed":{"column":"total","test":"[1..9.5)","actual":null}}]}]}
+                    """,
+                ).map { json -> json.lines().joinToString("") { it.trim() } }
+            DuckDbRecipeEngine(listOf(script)).use { e -> rows(e, sql).map { it.last() } shouldBe expected }
+            if (RecipePlanted.pgEnabled) {
+                RecipePlanted.pgEngine("ttrp_rule_explained", listOf(script)).use { e ->
+                    rows(e, sql).map { it.last() } shouldBe expected
+                }
+            }
+        }
+
         test("several rows for an input declared as one value refuse the candidate") {
             val set = ruleSet("rules one(state: text) { if state = \"a\" then yes else no }", "one")
             val sql =
@@ -173,9 +263,11 @@ class RuleSetEnginesSpec :
                 )
             val expected =
                 listOf(listOf("1", null, null, "many_members", "state"), listOf("2", "yes", null, null, null))
-            DuckDbRecipeEngine(emptyList()).use { e -> rows(e, sql) shouldBe expected }
+            DuckDbRecipeEngine(emptyList()).use { e -> rows(e, sql).map { it.take(5) } shouldBe expected }
             if (RecipePlanted.pgEnabled) {
-                RecipePlanted.pgEngine("ttrp_rule_rows", emptyList()).use { e -> rows(e, sql) shouldBe expected }
+                RecipePlanted.pgEngine("ttrp_rule_rows", emptyList()).use { e ->
+                    rows(e, sql).map { it.take(5) } shouldBe expected
+                }
             }
         }
     })

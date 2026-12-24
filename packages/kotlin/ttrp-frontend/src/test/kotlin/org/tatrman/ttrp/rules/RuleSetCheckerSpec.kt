@@ -68,13 +68,14 @@ class RuleSetCheckerSpec :
         for (file in fixtures) {
             "refused: ${file.fileName}" {
                 val text = Files.readString(file)
-                val expected = requireNotNull(Regex("// refused: (\\S+)").find(text)).groupValues[1]
+                val expected = requireNotNull(Regex("// (?:refused|reported): (\\S+)").find(text)).groupValues[1]
                 val parsed = TtrpParser.parseString(text, file.toString())
                 val lib = RuleSetChecker().check(listOf(parsed.document))
                 val found = parsed.diagnostics + lib.diagnostics
                 withClue(found.joinToString("\n") { it.render() }) {
                     found.map { it.id.id }.toSet() shouldBe setOf(expected)
-                    found.all { it.severity == Severity.ERROR && it.suggestedAlternative != null } shouldBe true
+                    val severity = if ("// reported: " in text) Severity.WARNING else Severity.ERROR
+                    found.all { it.severity == severity && it.suggestedAlternative != null } shouldBe true
                 }
             }
         }
@@ -331,6 +332,23 @@ class RuleSetCheckerSpec :
                 ids("line", "remark_types").shouldBeEmpty()
                 ids("lines", "remark_types") shouldContainExactly listOf(TtrpDiagnosticId.RUL_003)
                 ids("line", "remark_kinds") shouldContainExactly listOf(TtrpDiagnosticId.RUL_004)
+
+                // A closed list has its items and `unknown`, so a table over it can be complete without an `else`.
+                fun table(vararg cells: String) =
+                    TtrpChecker(TtrpManifest(manifestDir = dir), dir.resolve("models"))
+                        .check(
+                            cells.withIndex().joinToString(
+                                "\n",
+                                "rules r(kind: closed_list.remark_types) {\n switch kind {\n",
+                                "\n }\n}\n",
+                            ) { (i, cell) -> "case $cell : r$i" },
+                            dir.resolve("list.ttrp").toString(),
+                        ).diagnostics
+                        .map { it.message }
+                table("\"hold\"", "\"unknown\"").shouldBeEmpty()
+                table("\"hold\"") shouldContainExactly listOf("no row of `r` takes kind = \"unknown\"")
+                table("not(\"holds\")", "\"holds\"") shouldContainExactly
+                    listOf("row 2 of `r` can never fire: no value passes its cells")
                 ids("line", "remark_types", import = "") shouldContainExactly listOf(TtrpDiagnosticId.RUL_004)
             } finally {
                 dir.toFile().deleteRecursively()

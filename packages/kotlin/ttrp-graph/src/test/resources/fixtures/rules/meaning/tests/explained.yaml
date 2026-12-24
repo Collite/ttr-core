@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: explained
+cases:
+  - name: a row that fired, and the first cell that failed in the others
+    inputs: { a: 6, name: q, price: 1.50 }
+    expect:
+      route: other_name
+      explain:
+        bindings: [{ name: doubled, value: 12 }, { name: total, value: 18.00 }]
+        tables:
+          - table: explained
+            mode: first
+            rows:
+              - { row: 1, fired: false, failed: { column: name, test: '"x"', actual: q } }
+              - { row: 2, fired: true }
+              - { row: 3, fired: false, failed: { column: name, test: '"z"', actual: q } }
+              - { row: 4, fired: false, failed: { column: doubled, test: "< 0", actual: 12 } }
+  - name: a row that matches below the one that fired did not fire
+    inputs: { a: 6, name: z, price: 1 }
+    expect: { route: other_name, explain: { tables: [{ rows: [{ row: 2, fired: true }, { row: 3, fired: false }] }] } }
+  - name: a missing value is the value it met
+    inputs: { a: -1, name: null, price: null }
+    expect:
+      route: rest
+      explain:
+        bindings: [{ name: total, value: null }]
+        tables: [{ rows: [{ row: 4, fired: false, failed: { column: name, test: 'not("y", null)', actual: null } }] }]
+  - name: quotes, a backslash and a line break in a value
+    inputs: { a: 6, name: "a \"b\" \\ c\nd", price: 1 }
+    expect:
+      route: other_name
+      explain: { tables: [{ rows: [{ row: 1, failed: { actual: "a \"b\" \\ c\nd" } }] }] }

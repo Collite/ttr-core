@@ -53,18 +53,39 @@ data class RuleGoldenFile(
         ) : Value
     }
 
+    /** A part of the explanation: what is written has to be there, whatever else is. */
+    sealed interface Part {
+        data class One(
+            val text: String?,
+        ) : Part
+
+        /** Each item is somewhere in the list. */
+        data class Items(
+            val items: List<Part>,
+        ) : Part
+
+        data class Fields(
+            val fields: Map<String, Part>,
+        ) : Part
+    }
+
     sealed interface Expect {
+        /** Null = not written, so not checked. */
+        val explain: Part?
+
         data class Verdict(
             val route: String?,
             /** Null = not written, so not checked. */
             val because: String?,
             val checksBecause: Boolean,
             val values: Map<String, String?>,
+            override val explain: Part? = null,
         ) : Expect
 
         data class Refused(
             val reason: String,
             val names: String?,
+            override val explain: Part? = null,
         ) : Expect
     }
 
@@ -95,27 +116,35 @@ data class RuleGoldenFile(
             return Case(
                 name = c["name"]?.let { scalar(it) } ?: fail(n, "a case has a `name:`"),
                 line = line(n),
-                inputs = fields(inputs, "`inputs:`", null).mapValues { (_, v) -> value(v) },
+                inputs = fields(inputs, "`inputs:`", null).mapValues { (name, v) -> value(name, v) },
                 expect = if (expect is SequenceNode) expect.value.map { expected(it) } else listOf(expected(expect)),
             )
         }
 
-        private fun value(n: Node): Value =
+        private fun value(
+            input: String,
+            n: Node,
+        ): Value =
             when (n) {
                 is SequenceNode ->
                     Value.Rows(
                         n.value.map { row ->
-                            fields(row, "a row of a set", null).mapValues { (_, v) -> scalar(v) }
+                            fields(row, "a row of `$input`", null).mapValues { (column, v) ->
+                                if (v !is ScalarNode) fail(v, "`$input.$column` is one value")
+                                scalar(v)
+                            }
                         },
                     )
-                else -> Value.One(scalar(n))
+                is ScalarNode -> Value.One(scalar(n))
+                else -> fail(n, "the input `$input` is one value or a list of rows, not a mapping")
             }
 
         private fun expected(n: Node): Expect {
-            val e = fields(n, "`expect:`", setOf("route", "because", "values", "refused", "names"))
+            val e = fields(n, "`expect:`", setOf("route", "because", "values", "refused", "names", "explain"))
+            val explain = e["explain"]?.let { part(it) }
             val refused = e["refused"]
             if (refused != null) {
-                if (e.keys.any { it != "refused" && it != "names" }) {
+                if (e.keys.any { it !in setOf("refused", "names", "explain") }) {
                     fail(
                         n,
                         "a refused candidate has no verdict beside it",
@@ -131,7 +160,7 @@ data class RuleGoldenFile(
                             scalar(names)
                         }
                     }
-                return Expect.Refused(scalar(refused) ?: fail(n, "`refused:` gives a reason"), names)
+                return Expect.Refused(scalar(refused) ?: fail(n, "`refused:` gives a reason"), names, explain)
             }
             if ("names" in e) fail(n, "`names:` goes with `refused:`")
             val route = e["route"] ?: fail(n, "`expect:` has a `route:` or a `refused:`")
@@ -144,8 +173,16 @@ data class RuleGoldenFile(
                         ?.let { v ->
                             fields(v, "`values:`", null).mapValues { scalar(it.value) }
                         }.orEmpty(),
+                explain = explain,
             )
         }
+
+        private fun part(n: Node): Part =
+            when (n) {
+                is MappingNode -> Part.Fields(fields(n, "`explain:`", null).mapValues { part(it.value) })
+                is SequenceNode -> Part.Items(n.value.map { part(it) })
+                else -> Part.One(scalar(n))
+            }
 
         private fun fields(
             n: Node,

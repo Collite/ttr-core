@@ -733,6 +733,14 @@ enum class TtrpDiagnosticId(
     RUL_017("TTRP-RUL-017", "choose another name"),
     RUL_018("TTRP-RUL-018", "use a rule set as the whole of a named value: `risk := customer_risk(…)`"),
     RUL_019("TTRP-RUL-019", "repair the rule set it uses first; its own document says what is wrong"),
+    RUL_020("TTRP-RUL-020", "add a row that takes this case, or an `else`"),
+    RUL_021("TTRP-RUL-021", "change one of the two rows so that a case fits only one, or write `mode: first`"),
+    RUL_022("TTRP-RUL-022", "move the row up, change its cells or remove it"),
+    RUL_023("TTRP-RUL-023", "write the smaller end first: `[1..5]`; a round bracket leaves the end out"),
+    RUL_024(
+        "TTRP-RUL-024",
+        "add an `else`, or make sure the data keeps to one row: another case is refused at run time",
+    ),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

@@ -15,10 +15,13 @@ import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.ExprText
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
+import org.tatrman.ttr.metadata.model.AutomationClosedList
+import java.math.BigDecimal
 
 /** The rule sets of a project by name — only those every check passed — and what the checks found. */
 data class RuleLibrary(
@@ -145,18 +148,50 @@ class RuleSetChecker(
                 is RuleTable -> {
                     mode = mode(decision)
                     val columns = decision.columns.map { typer.name(it.parts, it.location) }
+                    val names = decision.columns.map { it.parts.joinToString(".") }
+                    columns.forEachIndexed { i, c ->
+                        if (c != null && columns.indexOf(c) < i) {
+                            fail(
+                                TtrpDiagnosticId.RUL_002,
+                                "the `switch` has the column `${names[i]}` twice",
+                                decision.columns[i].location,
+                            )
+                        }
+                    }
+                    if (decision.rows.isEmpty()) {
+                        fail(TtrpDiagnosticId.RUL_013, "the `switch` of `${decl.name}` has no row", decision.location)
+                    }
                     for (row in decision.rows) {
                         val tests =
                             row.cells.mapIndexedNotNull { i, c ->
-                                columns[i]?.let { cell(c, it, mode) }
+                                columns[i]?.let { cell(c, it, names[i], mode) }
                             }
                         rows += CheckedRow(tests, outcomes.check(row.outcome), row.location)
                     }
                     otherwise = decision.otherwise?.let { outcomes.check(it) }
+                    if (sound) {
+                        val seen = columns.mapIndexed { i, c -> RuleCoverage.Column(names[i], c!!) }
+                        for (f in RuleCoverage(
+                            decl.name,
+                            seen,
+                            rows,
+                            mode,
+                            otherwise != null,
+                            decision.location,
+                            ::domain,
+                        ).findings()) {
+                            if (f.severity == Severity.ERROR) sound = false
+                            diagnostics += TtrpDiagnostic(f.id, f.severity, f.message, f.at)
+                        }
+                    }
                 }
                 is RuleIf -> {
                     for ((condition, outcome) in decision.branches) {
-                        val test = typer.condition(condition)?.let { listOf(CheckedTest.Condition(it)) }
+                        val test =
+                            typer
+                                .condition(
+                                    condition,
+                                )?.let { listOf(CheckedTest.Condition(it, ExprText.render(condition))) }
                         rows += CheckedRow(test.orEmpty(), outcomes.check(outcome), outcome.location)
                     }
                     otherwise = outcomes.check(decision.otherwise)
@@ -195,7 +230,7 @@ class RuleSetChecker(
                 if (isReserved(name)) {
                     fail(TtrpDiagnosticId.RUL_017, "`$name` cannot name an input or a value", at)
                 }
-                seen.put(name, what)?.let { before ->
+                seen.put(name.lowercase(), what)?.let { before ->
                     fail(TtrpDiagnosticId.RUL_002, "`$name` is already the name of an $before".fixArticle(), at)
                 }
             }
@@ -228,7 +263,14 @@ class RuleSetChecker(
             schemas[i.type]?.let { return it }
             val own = doc.statements.filterIsInstance<SchemaDecl>().filter { it.name == i.type }
             val columns: List<Pair<String, RuleType?>> =
-                if (own.isNotEmpty()) {
+                if (own.size > 1) {
+                    fail(
+                        TtrpDiagnosticId.RUL_004,
+                        "the schema `${i.type}` is written twice in this document",
+                        i.location,
+                    )
+                    return null
+                } else if (own.isNotEmpty()) {
                     own.first().columns.map { it.name to type(it.type) }
                 } else {
                     val found = modelIndex?.findRowSchemas(i.type, ModelIndex.importsOf(doc)).orEmpty()
@@ -254,6 +296,10 @@ class RuleSetChecker(
                     "the column `$name` of `${i.type}` has a type a rule set does not take",
                     i.location,
                 )
+            }
+            columns.groupBy { it.first.lowercase() }.values.firstOrNull { it.size > 1 }?.let {
+                fail(TtrpDiagnosticId.RUL_004, "`${i.type}` has the column `${it.last().first}` twice", i.location)
+                return null
             }
             val typed = columns.mapNotNull { (name, type) -> type?.let { name to it } }.toMap()
             return typed.also { schemas[i.type] = it }
@@ -283,7 +329,14 @@ class RuleSetChecker(
                 if (value != null) {
                     use(name, value)
                 } else {
-                    typer.value(b.value, inBinding = true)?.let { CheckedBinding.Value(name, it) }
+                    typer.value(b.value, inBinding = true)?.let {
+                        if (it.type == null) {
+                            fail(TtrpDiagnosticId.RUL_009, "`$name` is only `null`, so it has no kind", b.location)
+                            null
+                        } else {
+                            CheckedBinding.Value(name, it)
+                        }
+                    }
                 }
             path -= name
             if (name !in bound) bound[name] = result
@@ -453,9 +506,52 @@ class RuleSetChecker(
         private fun cell(
             c: RuleCell,
             column: RuleExpr,
+            name: String,
             mode: RuleMode,
         ): CheckedTest? =
-            if (c.tests.isEmpty()) null else CheckedTest.Cell(column, c.tests.mapNotNull { test(it, column, mode) })
+            if (c.tests.isEmpty()) {
+                null
+            } else {
+                CheckedTest.Cell(column, c.tests.mapNotNull { test(it, column, mode) }, name, RuleText.cell(c))
+            }
+
+        /** What the checks know of a column's values beyond its type. */
+        private fun domain(e: RuleExpr): RuleDomain =
+            when (e) {
+                is RuleExpr.Binding -> (bound[e.name] as? CheckedBinding.Value)?.let { domain(it.expr) } ?: RuleDomain()
+                is RuleExpr.Used -> {
+                    val used = (bound[e.binding] as? CheckedBinding.Use)?.ruleSet
+                    if (used == null || e.output != "route") {
+                        RuleDomain()
+                    } else {
+                        val outcomes = used.rows.map { it.outcome } + listOfNotNull(used.otherwise)
+                        RuleDomain(
+                            members = outcomes.map { it.route }.toSet(),
+                            canBeMissing = used.otherwise == null && used.mode != RuleMode.EXCLUSIVE,
+                        )
+                    }
+                }
+                is RuleExpr.Summary ->
+                    when (e.kind) {
+                        SummaryKind.COUNT -> RuleDomain(least = BigDecimal.ZERO, canBeMissing = false)
+                        SummaryKind.EXISTS -> RuleDomain(canBeMissing = e.condition != null)
+                        else -> RuleDomain()
+                    }
+                is RuleExpr.IsNull -> RuleDomain(canBeMissing = false)
+                // A closed list's missing value is its member `unknown`.
+                is RuleExpr.Input ->
+                    e.type.closedList?.let { RuleDomain(members(it), canBeMissing = false) } ?: RuleDomain()
+                else -> RuleDomain()
+            }
+
+        /** The members of a closed list; null when the model is not at hand or has two of that name. */
+        private fun members(list: String): Set<String>? =
+            modelIndex
+                ?.automationAll()
+                ?.filterIsInstance<AutomationClosedList>()
+                ?.filter { it.qname.name == list }
+                ?.singleOrNull()
+                ?.let { found -> found.items.map { it.name }.toSet() + "unknown" }
 
         private fun test(
             t: CellTest,
@@ -475,10 +571,28 @@ class RuleSetChecker(
                     if (from == null || to == null) {
                         null
                     } else {
+                        if (empty(from, to, t)) {
+                            fail(
+                                TtrpDiagnosticId.RUL_023,
+                                "no value is in the range `${RuleText.test(t)}`",
+                                t.location,
+                            )
+                        }
                         CheckedCellTest.Range(from, t.fromIncluded, to, t.toIncluded)
                     }
                 }
             }
+
+        private fun empty(
+            from: RuleExpr,
+            to: RuleExpr,
+            t: CellTest.Range,
+        ): Boolean {
+            if (from !is RuleExpr.Const || to !is RuleExpr.Const) return false
+            val a = RuleCoverage.value(from) as? BigDecimal ?: return false
+            val b = RuleCoverage.value(to) as? BigDecimal ?: return false
+            return a > b || (a.compareTo(b) == 0 && !(t.fromIncluded && t.toIncluded))
+        }
 
         /** What a cell compares its column with. */
         private fun against(
@@ -500,7 +614,7 @@ class RuleSetChecker(
             if (mode == RuleMode.EXCLUSIVE && value !is RuleExpr.Const && value !is RuleExpr.Input) {
                 fail(
                     TtrpDiagnosticId.RUL_016,
-                    "`${org.tatrman.ttrp.expr.ExprText.render(e)}` is computed, and a cell of an `exclusive` table " +
+                    "`${ExprText.render(e)}` is computed, and a cell of an `exclusive` table " +
                         "tests against a constant or an input",
                     at,
                 )
@@ -519,8 +633,17 @@ class RuleSetChecker(
                     if (isReserved(v.name)) {
                         fail(TtrpDiagnosticId.RUL_017, "`${v.name}` cannot name a value of a verdict", v.location)
                     }
-                    if (v.name in set) {
+                    if (set.keys.any { it.equals(v.name, ignoreCase = true) }) {
                         fail(TtrpDiagnosticId.RUL_002, "the row sets `${v.name}` twice", v.location)
+                    }
+                    (values.keys + untyped).firstOrNull { it != v.name && it.equals(v.name, ignoreCase = true) }?.let {
+                        if (it !in set) {
+                            fail(
+                                TtrpDiagnosticId.RUL_002,
+                                "`${v.name}` and `$it` of another row differ only in capitals",
+                                v.location,
+                            )
+                        }
                     }
                     val value = typer.value(v.value) ?: continue
                     set[v.name] = value
@@ -573,7 +696,8 @@ class RuleSetChecker(
         private val RESERVED_RULE_SETS = RuleTyper.FUNCTIONS + SummaryKind.entries.map { it.spelling }
 
         /** The island's own columns: a value or an input of such a name would hide one. */
-        internal fun isReserved(name: String) = name == "route" || name == "because" || name.startsWith("ttr_")
+        internal fun isReserved(name: String) =
+            name.lowercase().let { it == "route" || it == "because" || it.startsWith("ttr_") }
     }
 }
 

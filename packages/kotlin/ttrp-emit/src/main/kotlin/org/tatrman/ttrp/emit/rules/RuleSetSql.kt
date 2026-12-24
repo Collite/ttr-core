@@ -39,18 +39,27 @@ sealed interface RuleInputBinding {
     ) : RuleInputBinding
 }
 
-/** Why a candidate has no verdict (`ttr_refused`); `ttr_refused_names` says which input or named value. */
+/** Why a candidate has no verdict (`ttr_refused`); `ttr_refused_names` says which input, named value or table. */
 object RuleRefusal {
     /** No value for an input declared as one value. */
     const val MISSING_INPUT = "missing_input"
 
     /** `the` over more than one member, or several rows for an input declared as one value. */
     const val MANY_MEMBERS = "many_members"
+
+    /** No row of an `exclusive` table takes the candidate, and the table has no `else`. */
+    const val NO_ROW = "no_row"
+
+    /** Two rows or more of an `exclusive` table take the candidate. */
+    const val TWO_ROWS = "two_rows"
+
+    /** A candidate gives the first of these that it has, with every name it has it for. */
+    internal val ORDER = listOf(MISSING_INPUT, MANY_MEMBERS, NO_ROW, TWO_ROWS)
 }
 
 /**
  * Lowers a rule set to one SELECT over its candidates: the key columns, `route`, `because`, the values its rows set,
- * `ttr_refused` and `ttr_refused_names`. One row per candidate; a `mode: all` table gives one per matching row.
+ * `ttr_refused`, `ttr_refused_names` and `ttr_explain`. One row per candidate; a `mode: all` table gives one per matching row.
  *
  * The text is the same for DuckDB and PostgreSQL, so it keeps to what both read alike: every declared column is cast to
  * its type, a whole number to `BIGINT`, computed decimals to a stated scale, and a quotient to six places. What SQL
@@ -88,6 +97,32 @@ object RuleSetSql {
     internal fun quote(name: String) = "\"" + name.replace("\"", "\"\"") + "\""
 
     internal fun text(value: String) = "'" + value.replace("'", "''") + "'"
+}
+
+/** JSON text, written here and by the engines after one rule: the short forms, and a space for any other control. */
+internal object RuleJson {
+    val CONTROL = (1..31) - listOf(9, 10, 13)
+
+    fun text(value: String): String =
+        value
+            .map { if (it.code in CONTROL) ' ' else it }
+            .joinToString("")
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t")
+            .let { "\"$it\"" }
+
+    /** SQL of the same for the text [sql], without the quotes; [control] is SQL of the [CONTROL] characters. */
+    fun escaped(
+        sql: String,
+        control: String,
+    ): String =
+        listOf("'\\'" to "'\\\\'", "'\"'" to "'\\\"'", "chr(10)" to "'\\n'", "chr(13)" to "'\\r'", "chr(9)" to "'\\t'")
+            .fold(
+                "translate($sql, $control, repeat(' ', ${CONTROL.size}))",
+            ) { x, (from, to) -> "replace($x, $from, $to)" }
 }
 
 /** The chain of CTEs, built a column at a time. */
@@ -147,6 +182,10 @@ private class Island(
     /** (the column that says so, the reason, the name) for each way a candidate can be refused. */
     private val refusals = mutableListOf<Triple<String, String, String>>()
 
+    /** The named values and the tables of the explanation so far, each as SQL of its JSON text. */
+    private val named = mutableListOf<String>()
+    private val tables = mutableListOf<String>()
+
     /** A set input as an inner rule set or this one sees it: the rows behind it. */
     private inner class Scope(
         val ruleSet: CheckedRuleSet,
@@ -179,38 +218,35 @@ private class Island(
         ruleSet.inputs.filterNot { it.isSet }.forEach { scope.columns[it.name] = value(it) }
         bind(scope)
         val fired = matches(scope)
-        val many = refusals.filter { it.second == RuleRefusal.MANY_MEMBERS }
-        val missing = refusals.filter { it.second == RuleRefusal.MISSING_INPUT }
-        val refused =
-            if (refusals.isEmpty()) {
+        guard(scope, fired)
+        tables += table(scope, fired)
+        val groups =
+            RuleRefusal.ORDER
+                .map { reason ->
+                    refusals.filter { it.second == reason }
+                }.filter { it.isNotEmpty() }
+
+        fun refusal(then: (List<Triple<String, String, String>>) -> String) =
+            if (groups.isEmpty()) {
                 "CAST(NULL AS TEXT)"
             } else {
-                "CASE " +
-                    listOf(missing, many).filter { it.isNotEmpty() }.joinToString(" ") { group ->
-                        "WHEN ${group.joinToString(
-                            " OR ",
-                        ) { "p.${it.first}" }} THEN ${RuleSetSql.text(group.first().second)}"
-                    } + " END"
+                groups.joinToString(" ", "CASE ", " END") { group ->
+                    "WHEN ${group.joinToString(" OR ") { "p.${it.first}" }} THEN ${then(group)}"
+                }
             }
+        val refused = refusal { RuleSetSql.text(it.first().second) }
         val names =
-            if (refusals.isEmpty()) {
-                "CAST(NULL AS TEXT)"
-            } else {
-                "CASE " +
-                    listOf(missing, many).filter { it.isNotEmpty() }.joinToString(" ") { group ->
-                        val list =
-                            group.joinToString(
-                                ", ",
-                            ) { "CASE WHEN p.${it.first} THEN ${RuleSetSql.text(it.third)} END" }
-                        "WHEN ${group.joinToString(" OR ") { "p.${it.first}" }} THEN concat_ws(', ', $list)"
-                    } + " END"
+            refusal { group ->
+                val each = group.joinToString(", ") { "CASE WHEN p.${it.first} THEN ${RuleSetSql.text(it.third)} END" }
+                "concat_ws(', ', $each)"
             }
         val refusedColumn = stages.add(refused)
         val namesColumn = stages.add(names)
+        val explained = stages.add(explanation())
         return if (ruleSet.mode == RuleMode.ALL) {
-            every(scope, fired, refusedColumn, namesColumn)
+            every(scope, fired, refusedColumn, namesColumn, explained)
         } else {
-            one(scope, fired, refusedColumn, namesColumn)
+            one(scope, fired, refusedColumn, namesColumn, explained)
         }
     }
 
@@ -219,6 +255,7 @@ private class Island(
         fired: List<String>,
         refused: String,
         names: String,
+        explained: String,
     ): String {
         val row = stages.add("CASE WHEN p.$refused IS NULL THEN ${firstOf(fired)} END")
         val (with, last) = stages.finish()
@@ -227,6 +264,7 @@ private class Island(
             "p.$row",
             refused,
             names,
+            explained,
         )}\nFROM $last p\nORDER BY ${order()}"
     }
 
@@ -236,6 +274,7 @@ private class Island(
         fired: List<String>,
         refused: String,
         names: String,
+        explained: String,
     ): String {
         val any = if (fired.isEmpty()) "FALSE" else fired.joinToString(" OR ") { "p.$it" }
         val (with, last) = stages.finish()
@@ -244,7 +283,7 @@ private class Island(
         val otherwise = "WHEN 0 THEN NOT ($any)"
         val on = "CASE WHEN p.$refused IS NOT NULL THEN r.n = 0 ELSE CASE r.n $otherwise $matching END END"
         val row = "CASE WHEN p.$refused IS NOT NULL THEN NULL WHEN r.n = 0 THEN ${fired.size + 1} ELSE r.n END"
-        return "WITH $with\nSELECT ${verdictColumns(scope, row, refused, names)}\n" +
+        return "WITH $with\nSELECT ${verdictColumns(scope, row, refused, names, explained)}\n" +
             "FROM $last p JOIN (VALUES $numbers) AS r(n) ON $on\nORDER BY ${order()}, r.n"
     }
 
@@ -255,6 +294,7 @@ private class Island(
         row: String,
         refused: String,
         names: String,
+        explained: String,
     ): String {
         val columns = mutableListOf<String>()
         candidates.key.forEachIndexed { i, k -> columns += "p.k$i AS ${RuleSetSql.quote(k)}" }
@@ -270,6 +310,7 @@ private class Island(
         }
         columns += "p.$refused AS ttr_refused"
         columns += "p.$names AS ttr_refused_names"
+        columns += "p.$explained AS ttr_explain"
         return columns.joinToString(",\n       ")
     }
 
@@ -340,7 +381,9 @@ private class Island(
             when (b) {
                 is CheckedBinding.Value -> {
                     onlyOne(b.expr, scope, b.name)
-                    scope.columns[b.name] = stages.add(expr(b.expr, scope))
+                    val column = stages.add(expr(b.expr, scope))
+                    scope.columns[b.name] = column
+                    explain(scope.prefix + b.name, "p.$column", b.expr.type)
                 }
                 is CheckedBinding.Use -> {
                     val inner =
@@ -354,7 +397,9 @@ private class Island(
                         inner.columns[name] = stages.add(declared(type, expr(value, scope)))
                     }
                     bind(inner)
-                    scope.used[b.name] = verdict(inner)
+                    val verdict = verdict(inner)
+                    scope.used[b.name] = verdict
+                    explain(scope.prefix + b.name, "p.${verdict.route}", RuleType.TEXT)
                 }
             }
         }
@@ -391,7 +436,10 @@ private class Island(
         }
 
     private fun verdict(scope: Scope): Verdict {
-        val row = "p." + stages.add(firstOf(matches(scope)))
+        val fired = matches(scope)
+        guard(scope, fired)
+        tables += table(scope, fired)
+        val row = "p." + stages.add(firstOf(fired))
         return Verdict(
             route = stages.add(pick(scope, row, RuleType.TEXT) { RuleSetSql.text(it.route) }),
             because = stages.add(pick(scope, row, RuleType.TEXT) { because(it, scope) }),
@@ -407,15 +455,118 @@ private class Island(
     /** One column per row: whether the row matches. Never null. */
     private fun matches(scope: Scope): List<String> =
         scope.ruleSet.rows.map { row ->
-            val tests =
-                row.tests.map { t ->
-                    when (t) {
-                        is CheckedTest.Condition -> "(${expr(t.expr, scope)}) IS TRUE"
-                        is CheckedTest.Cell -> "(${any(t.any, expr(t.column, scope), scope)}) IS TRUE"
-                    }
-                }
+            val tests = row.tests.map { holds(it, scope) }
             stages.add(if (tests.isEmpty()) "TRUE" else tests.joinToString(" AND ") { "($it)" })
         }
+
+    private fun holds(
+        t: CheckedTest,
+        scope: Scope,
+    ): String =
+        when (t) {
+            is CheckedTest.Condition -> "(${expr(t.expr, scope)}) IS TRUE"
+            is CheckedTest.Cell -> "(${any(t.any, expr(t.column, scope), scope)}) IS TRUE"
+        }
+
+    /** How a refusal and the explanation name the table of [scope]: a used rule set's by the named value. */
+    private fun nameOf(scope: Scope) = scope.prefix.removeSuffix(".").ifEmpty { scope.ruleSet.name }
+
+    /**
+     * An `exclusive` table decides only when exactly one row matches; every table that has not is named, one that uses
+     * another as well as the one it uses.
+     */
+    private fun guard(
+        scope: Scope,
+        fired: List<String>,
+    ) {
+        if (scope.ruleSet.mode != RuleMode.EXCLUSIVE) return
+        val count = stages.add("(${fired.joinToString(" + ") { "CASE WHEN p.$it THEN 1 ELSE 0 END" }})")
+        if (scope.ruleSet.otherwise == null) {
+            refuse("p.$count = 0", RuleRefusal.NO_ROW, nameOf(scope))
+        }
+        refuse("p.$count > 1", RuleRefusal.TWO_ROWS, nameOf(scope))
+    }
+
+    // ---- the explanation ----
+
+    private fun explain(
+        name: String,
+        sql: String,
+        type: RuleType?,
+    ) {
+        named += "${RuleSetSql.text("{\"name\":${RuleJson.text(name)},\"value\":")} || ${json(sql, type)} || '}'"
+    }
+
+    private fun explanation(): String {
+        fun list(items: List<String>) = items.joinToString(" || ',' || ").ifEmpty { "''" }
+        return "'{\"bindings\":[' || ${list(named)} || '],\"tables\":[' || ${list(tables)} || ']}'"
+    }
+
+    /** Every row of a table: whether it fired and, when it did not match, its first cell that failed and the value met. */
+    private fun table(
+        scope: Scope,
+        fired: List<String>,
+    ): String {
+        val rows =
+            scope.ruleSet.rows.mapIndexed { i, row ->
+                fun said(rest: String) = "{\"row\":${i + 1},\"fired\":$rest"
+                val no = RuleSetSql.text(said("false}"))
+                val above = if (scope.ruleSet.mode == RuleMode.FIRST) fired.take(i) else emptyList()
+                val arms = mutableListOf<String>()
+                // A row that matches below the one that fired has no cell to show.
+                if (above.isNotEmpty()) {
+                    arms +=
+                        "WHEN p.${fired[i]} AND (${above.joinToString(" OR ") { "p.$it" }}) THEN $no"
+                }
+                arms += "WHEN p.${fired[i]} THEN ${RuleSetSql.text(said("true}"))}"
+                val cells =
+                    row.tests.map { t ->
+                        val (name, text) =
+                            when (t) {
+                                is CheckedTest.Condition -> t.text to "true"
+                                is CheckedTest.Cell -> t.name to t.text
+                            }
+                        val value = if (t is CheckedTest.Cell) t.column else (t as CheckedTest.Condition).expr
+                        val failed = ",\"failed\":{\"column\":${RuleJson.text(
+                            name,
+                        )},\"test\":${RuleJson.text(text)},\"actual\":"
+                        "${RuleSetSql.text(said("false$failed"))} || ${json(expr(value, scope), value.type)} || '}}'"
+                    }
+                row.tests.dropLast(1).forEachIndexed {
+                    c,
+                    t,
+                    ->
+                    arms += "WHEN NOT (${holds(t, scope)}) THEN ${cells[c]}"
+                }
+                "CASE ${arms.joinToString(" ")} ELSE ${cells.lastOrNull() ?: no} END"
+            }
+        val head =
+            "{\"table\":${RuleJson.text(
+                nameOf(scope),
+            )},\"mode\":${RuleJson.text(scope.ruleSet.mode.spelling)},\"rows\":["
+        return "${RuleSetSql.text(head)} || ${rows.joinToString(" || ',' || ")} || ']}'"
+    }
+
+    /** A value as JSON text, the same on both engines: numbers as a reason prints them, dates and texts in quotes. */
+    private fun json(
+        sql: String,
+        type: RuleType?,
+    ): String {
+        val text = shown(sql, type)
+        return when (type?.column?.kind) {
+            ColumnType.Kind.TEXT -> "COALESCE('\"' || ${RuleJson.escaped(text, control)} || '\"', 'null')"
+            ColumnType.Kind.DATE, ColumnType.Kind.TIMESTAMP -> "COALESCE('\"' || $text || '\"', 'null')"
+            // A reason with such a number ends the statement; an explanation must not.
+            ColumnType.Kind.FLOAT ->
+                "CASE WHEN $sql IS NULL THEN 'null' WHEN abs($sql) < 1e25 THEN $text ELSE '\"out of range\"' END"
+            else -> "COALESCE($text, 'null')"
+        }
+    }
+
+    /** The control characters that JSON has no short form for. */
+    private val control by lazy {
+        "p." + stages.add("(${RuleJson.CONTROL.joinToString(" || ") { "chr($it)" }})")
+    }
 
     private fun any(
         tests: List<CheckedCellTest>,
@@ -466,22 +617,20 @@ private class Island(
         o.because.takeIf { it.isNotEmpty() }?.joinToString(" || ") { part ->
             when (part) {
                 is BecausePart.Text -> RuleSetSql.text(part.text)
-                is BecausePart.Fill -> "COALESCE(${shown(part.value, scope)}, '')"
+                is BecausePart.Fill -> "COALESCE(${shown(expr(part.value, scope), part.value.type)}, '')"
             }
         }
 
     /** A value inside a reason: a decimal with its declared places, a float with four, a missing value as nothing. */
     private fun shown(
-        e: RuleExpr,
-        scope: Scope,
-    ): String {
-        val sql = expr(e, scope)
-        return when (e.type?.column?.kind) {
+        sql: String,
+        type: RuleType?,
+    ): String =
+        when (type?.column?.kind) {
             ColumnType.Kind.TEXT -> sql
             ColumnType.Kind.FLOAT -> "CAST(${toDecimal(sql, "DECIMAL(38,$FLOAT_PLACES)")} AS TEXT)"
             else -> "CAST($sql AS TEXT)"
         }
-    }
 
     // ---- expressions ----
 
