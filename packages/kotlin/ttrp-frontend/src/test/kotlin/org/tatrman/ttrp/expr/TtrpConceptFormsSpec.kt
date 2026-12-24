@@ -291,7 +291,7 @@ class TtrpConceptFormsSpec :
         fun recipeErrors(source: String) =
             TtrpParser.parseString(source, "cn.ttrp").diagnostics.filter { it.severity == Severity.ERROR }
 
-        "in a recipe each form is refused where it sits: a route, a decision statement, a wiring `when:`" {
+        "in a recipe each form is refused where it sits: a route, a decision statement" {
             listOf(
                 recipe("release_order.ttrp", "hold_ar:           n_due > 0", "hold_ar: exists Order involving this")
                     to "`exists`",
@@ -302,7 +302,6 @@ class TtrpConceptFormsSpec :
                     "`before`",
                 recipe("release_order.ttrp", "n_due   = count(invoice_id)", "n_due = count(Invoice involving this)") to
                     "`count(<concept> involving …)`",
-                recipe("monitor_inbound.ttrp", "when: way = \"exchange\"", "when: way overlaps window") to "`overlaps`",
             ).forEach { (source, named) ->
                 val errs = recipeErrors(source)
                 errs.map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.CN_001)
@@ -330,7 +329,7 @@ class TtrpConceptFormsSpec :
                     .members
                     .filterIsInstance<DecisionDecl>()
                     .single()
-            return decision.switch.routes.map { it.name }
+            return decision.switch!!.routes.map { it.name }
         }
 
         "a route named like a temporal word after a condition with no comparison stays a route" {

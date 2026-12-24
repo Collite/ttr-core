@@ -20,7 +20,6 @@ data class RecipeModel(
     val decision: String?,
     val routes: List<RouteInfo>,
     val switchMode: String?,
-    val wirings: List<WiringInfo>,
     val parameters: List<String>,
     val mode: RecipeMode,
     /** The `def program`s of the imports that run this recipe. */
@@ -53,15 +52,19 @@ data class RecipeModel(
      * `because:` text, masked out of the `text` fingerprint (review-119 B3: never by the column's name).
      */
     val reasonNodes: Set<String> = emptySet(),
-    /** AU-core-P2: each wired action's `dry_run:` text, language → text (the `labels` fingerprint, D-125). */
-    val dryRuns: Map<String, Map<String, String>> = emptyMap(),
     /**
      * AU-core-P2: the island kinds the recipe uses — the candidates' and every context's — in the exporters' five
      * (`sql`, `builtin`, `foreign`, `call`, `turn`; a canonical body is `sql`), sorted (06 A-9, contracts §5.1;
      * review-119 M4). The manifest and the generated catalog print this one list.
      */
     val kinds: List<String> = emptyList(),
+    /** The rule set the decision names and how its inputs are connected; null when the decision is a `switch`. */
+    val rules: RecipeRules? = null,
     val candidateKind: String? = null,
+    /** The contexts that ask an LLM. */
+    val llmCalls: List<LlmContext> = emptyList(),
+    /** The text says that a write may follow what an LLM answered. */
+    val writeMayFollowTyping: Boolean = false,
     val implicitLatestDates: Map<String, String> = emptyMap(),
     /** S2.4e (⚑R352-A): per `latest` with a bare `by:`, the join its date entered at — [RecipeTime.latestDateEntries]. */
     val latestDateEntries: Map<String, String> = emptyMap(),
@@ -69,8 +72,6 @@ data class RecipeModel(
     val elseNone: Boolean = false,
     /** AU-core-P2: every `+`/`-` with a date operand, by location — [RecipeTime.dateArithmetic]. */
     val dateArithmetic: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
-    /** Checked implicit calendar reads for directly wired argument, when and writer-default expressions. */
-    val actionObjectsRead: List<String> = emptyList(),
 )
 
 /**
@@ -125,6 +126,8 @@ data class ContextInfo(
     val lostKeyLocation: SourceLocation? = null,
     /** AU-core-P2: the context's out row (name → type) — a `detail:` island's columns. Null when not known. */
     val row: Map<String, TtrpType?>? = null,
+    /** The query and the entity a shared context reads. */
+    val shared: org.tatrman.ttrp.ast.SharedContext? = null,
 )
 
 data class RouteInfo(
@@ -134,14 +137,4 @@ data class RouteInfo(
     /** The route's condition reads a column a `turn` island produced (the turn rule, REC-040). */
     val turnFed: Boolean,
     val isElse: Boolean = false,
-)
-
-data class WiringInfo(
-    val routes: List<String>,
-    val action: String,
-    /** The action's columns → the values wired to them, in TTR-P's spelling (a call with its arguments). */
-    val columns: Map<String, String>,
-    val whenCondition: Boolean,
-    /** AU-core-P2: the `when:` condition, in TTR-P's spelling (manifest v3 `wiring[].when`). */
-    val whenText: String? = null,
 )

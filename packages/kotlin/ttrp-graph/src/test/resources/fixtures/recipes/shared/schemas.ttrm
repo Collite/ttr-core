@@ -1,0 +1,19 @@
+package hartland.shared
+model automation
+
+// Rows that another step hands to a recipe; the first schema says which order each row belongs to.
+def schema given_invoices {
+    columns: [
+        def column order_number { type: int },
+        def column open_amount  { type: { type: decimal, length: 12, precision: 2 } }
+    ]
+}
+def schema invoice_amount { columns: [def column open_amount { type: { type: decimal, length: 12, precision: 2 } }] }
+def schema given_remarks { columns: [def column order_number { type: int }, def column remark { type: text }] }
+def schema bare_remarks { columns: [def column remark { type: text }] }
+def schema invoices_by_day {
+    columns: [
+        def column order_number { type: date },
+        def column open_amount  { type: { type: decimal, length: 12, precision: 2 } }
+    ]
+}

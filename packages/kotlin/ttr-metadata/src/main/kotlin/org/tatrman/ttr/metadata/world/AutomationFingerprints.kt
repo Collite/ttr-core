@@ -93,6 +93,9 @@ object AutomationFingerprints {
         return sha256((listOf<AutomationObject>(c) + lists).joinToString("\n") { properties(it) })
     }
 
+    /** A closed or a template list's: every item, with its description and its parameters. */
+    fun list(l: AutomationObject): String = sha256(properties(l))
+
     private fun properties(o: AutomationObject): String =
         "${o.kind} ${o.qname.name} {" +
             entries(

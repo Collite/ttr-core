@@ -3,7 +3,6 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.AutomationAction
-import org.tatrman.ttr.metadata.model.AutomationColumn
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationProgram
 import org.tatrman.ttr.metadata.model.AutomationRole
@@ -12,26 +11,20 @@ import org.tatrman.ttr.metadata.model.Relation
 import org.tatrman.ttr.metadata.model.World
 import org.tatrman.ttr.semantics.RemovedConstructs
 import org.tatrman.ttr.semantics.RemovedConstructs.Cut
+import org.tatrman.ttrp.ast.ActionsBlock
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
-import org.tatrman.ttrp.ast.RouteRef
 import org.tatrman.ttrp.ast.SourceLocation
-import org.tatrman.ttrp.ast.Wiring
-import org.tatrman.ttrp.ast.WiringArg
 import org.tatrman.ttrp.ast.WiringValue
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
-import org.tatrman.ttrp.expr.DurationExpr
-import org.tatrman.ttrp.expr.DurationUnit
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
-import org.tatrman.ttrp.expr.Literal
-import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.build.GraphBuilder
@@ -50,19 +43,15 @@ import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.TtrpChecker
 import org.tatrman.ttrp.resolve.ActionResolution
-import org.tatrman.ttrp.resolve.AutomationScope
 import org.tatrman.ttrp.resolve.TargetResolution
 
 /**
  * The recipe checker (AU-core-P1; AU contracts §4): a pass over the built graph and the resolved model, run after
  * `StructureValidator`. It checks:
  * - the role shape and wiring (REC-000);
- * - the action wiring, typed against `def action` (REC-001…003);
  * - the candidates (REC-004 / 005);
  * - key lineage and the mode verdict (REC-010…012);
  * - parameters (REC-020 / 021);
- * - transitions against `states:` (REC-030);
- * - the turn rule (REC-040);
  * - time typing ([RecipeTime], REC-050);
  * - the orchestration constructs the grammar cut removed (D-142, TTRP-CUT-001…016): every one in the model the
  *   recipe is checked against (the whole model, as the 0.22 metadata load refuses it), once per recipe check.
@@ -108,7 +97,23 @@ class RecipeChecker(
             rg.roles
                 .mapNotNull { (n, id) -> recipe.roleContainers.firstOrNull { it.name == n }?.let { id to it.form } }
                 .toMap()
-        val opaqueOut: (Container) -> Row? = { c -> forms[c.id]?.let { declaredRow(it) } }
+        val opaqueOut: (Container) -> Row? = { c ->
+            when (val form = forms[c.id]) {
+                null -> null
+                // the key of the row it was asked for, and the answer's fields
+                is IslandForm.Llm ->
+                    llmCalls().firstOrNull { it.qname.name == form.call }?.let { call ->
+                        keyColumns.zip(recipe.key).associate { (k, path) ->
+                            k to attribute(path.text)?.type?.let { TtrpType.parse(it) }
+                        } +
+                            call.returns
+                                ?.fields
+                                .orEmpty()
+                                .mapValues { TtrpType.Str }
+                    }
+                else -> declaredRow(form)
+            }
+        }
         val time = RecipeTime(report, build, rg, imports, programs)
         val rows = RecipeRows(graph, report.loadSchemas, opaqueOut) { e, row -> time.scalarType(e, row) }
         val candidatesId = recipe.candidates.firstOrNull()?.let { rg.roles[it.name] }
@@ -129,6 +134,7 @@ class RecipeChecker(
         checkRemoved(recipe)
         model?.let { diags += EngineAttributes.check(it) }
         checkIslandSchemas(recipe)
+        checkContextForms(recipe, candidatesId?.let { id -> container(id)?.let { outRow(rows, it) } })
         checkRoleWiring(rg)
         val candidatesRow = candidatesId?.let { id -> container(id)?.let { outRow(rows, it) } }
         checkCandidates(recipe, rg, candidatesRow, keyColumns)
@@ -156,13 +162,30 @@ class RecipeChecker(
                 .toSet()
         val taint = TurnTaint(graph, rows, turns, keyColumns)
         val turnFed = turnFedRoutes(recipe, rg, taint)
-        checkWiring(recipe, routeRow, routeOrigin, turnFed, rg.switch?.let { taint.input(it) }.orEmpty(), taint)
         checkRouteAttributes(recipe, routeRow)
-        checkParameters(recipe, rg, programs, keyColumns)
+        val rules =
+            recipe.decisions.firstOrNull()?.rules?.let { call ->
+                val connected =
+                    DecisionRules(
+                        recipe,
+                        report.ruleLibrary,
+                        candidatesRow,
+                        contexts,
+                        keyColumns,
+                        { context, column -> closedListOf(recipe, context, column) },
+                    ) { p ->
+                        automation<AutomationParameter>().firstOrNull { it.qname.name == p }?.type
+                    }
+                connected.check(call).also { diags += connected.diagnostics }
+            }
+        val llm =
+            LlmCalls(recipe, llmCalls(), keyColumns, candidatesRow, contexts)
+        val asked = llm.check()
+        rules?.let { llm.decided(asked, it) }
+        diags += llm.diagnostics
+        checkParameters(recipe, rg, programs, keyColumns, rules)
         diags += time.check(rows)
 
-        val actionObjectsRead =
-            ActionCalendarReads(report, time, routeRow, diags).collect(recipe)
         val sw = recipe.decisions.firstOrNull()?.switch
         val recipeModel =
             RecipeModel(
@@ -174,9 +197,13 @@ class RecipeChecker(
                 contexts = contexts,
                 decision = recipe.decisions.firstOrNull()?.name,
                 routes =
-                    sw?.routes.orEmpty().map {
-                        RouteInfo(it.name, it.because, it.detail.map { d -> d.text }, it.name in turnFed)
-                    } +
+                    rules
+                        ?.let { r ->
+                            DecisionRules.routes(r.ruleSet).map { RouteInfo(it, null, emptyList(), false) }
+                        }.orEmpty() +
+                        sw?.routes.orEmpty().map {
+                            RouteInfo(it.name, it.because, it.detail.map { d -> d.text }, it.name in turnFed)
+                        } +
                         listOfNotNull(
                             sw?.elseRoute?.let { e ->
                                 e.name?.let { n ->
@@ -193,19 +220,9 @@ class RecipeChecker(
                             },
                         ),
                 switchMode = sw?.mode?.spelling,
-                wirings =
-                    recipe.wirings.map { w ->
-                        WiringInfo(
-                            w.routes.map { "${it.decision}.${it.route}" },
-                            w.action,
-                            w.args.associate { it.name to render(it.value) },
-                            w.whenCondition != null,
-                            w.whenCondition?.let {
-                                org.tatrman.ttrp.expr.ExprText
-                                    .render(it)
-                            },
-                        )
-                    },
+                rules = rules,
+                llmCalls = asked,
+                writeMayFollowTyping = recipe.writeMayFollowTyping,
                 parameters = recipe.parameters.map { it.text },
                 mode = mode,
                 programs = programs.map { it.qname.name },
@@ -214,7 +231,6 @@ class RecipeChecker(
                 implicitLatestDates = time.implicitLatestDates.toMap(),
                 latestDateEntries = time.latestDateEntries.toMap(),
                 dateArithmetic = time.dateArithmetic.toMap(),
-                actionObjectsRead = actionObjectsRead,
                 elseNone = sw?.elseRoute?.let { it.name == null } ?: false,
                 kinds =
                     recipe.roleContainers
@@ -225,6 +241,9 @@ class RecipeChecker(
                                 is IslandForm.Foreign -> "foreign"
                                 is IslandForm.Call -> "call"
                                 is IslandForm.Turn -> "turn"
+                                is IslandForm.SharedQuery -> "query"
+                                is IslandForm.Given -> "given"
+                                is IslandForm.Llm -> "llm"
                             }
                         }.distinct()
                         .sorted(),
@@ -246,13 +265,6 @@ class RecipeChecker(
                         val decl = automation<AutomationParameter>().firstOrNull { it.qname.name == p.text }
                         ParameterInfo(p.text, decl?.type, decl?.value?.let { autoValueText(it) })
                     },
-                dryRuns =
-                    recipe.wirings
-                        .map { it.action }
-                        .distinct()
-                        .mapNotNull { a -> action(a)?.let { a to it.dryRun.byLanguage } }
-                        .filter { it.second.isNotEmpty() }
-                        .toMap(),
             )
         return Result(recipeModel, diags.toList())
     }
@@ -294,6 +306,12 @@ class RecipeChecker(
             if (role.form is IslandForm.Call) {
                 diags += cut(Cut.CALL_ISLAND, "`${role.name}`", role.form.location)
             }
+            if (role.form is IslandForm.Turn) {
+                diags += cut(Cut.TURN_ISLAND, "`${role.name}`", role.form.location)
+            }
+        }
+        for (block in recipe.members.filterIsInstance<ActionsBlock>()) {
+            diags += cut(Cut.ACTIONS, "the recipe", block.location)
         }
         for (w in recipe.wirings) {
             for (a in w.args.filter { it.name == REMOVED_WIRING }) {
@@ -328,7 +346,6 @@ class RecipeChecker(
      * 06 §1.2's shape:
      * - exactly one `candidates`, with no `in` port and one `out` (the one that carries the key);
      * - at most one `decision`;
-     * - an `actions` block;
      * - every role named once, and one out port per context.
      */
     private fun checkShape(recipe: RecipeDecl) {
@@ -395,14 +412,6 @@ class RecipeChecker(
         recipe.decisions.drop(1).forEach {
             diags += err(TtrpDiagnosticId.REC_000, "a second `decision` — a recipe decides once", it.location)
         }
-        if (recipe.members.none { it is org.tatrman.ttrp.ast.ActionsBlock }) {
-            diags +=
-                err(
-                    TtrpDiagnosticId.REC_000,
-                    "the recipe wires no actions — add an `actions { }` block",
-                    recipe.location,
-                )
-        }
     }
 
     /** A `foreign … schema s`, `turn … answer s` or `call` service must resolve — an island's declared rows. */
@@ -411,6 +420,13 @@ class RecipeChecker(
             val f = role.form
             val missing =
                 when (f) {
+                    is IslandForm.Given ->
+                        f.schema
+                            .takeIf {
+                                rowSchema(
+                                    it,
+                                ) == null
+                            }?.let { "no `def schema $it` in the imports" }
                     is IslandForm.Foreign ->
                         f.schema
                             .takeIf {
@@ -429,6 +445,73 @@ class RecipeChecker(
                     else -> null
                 }
             missing?.let { diags += err(TtrpDiagnosticId.RES_001, "`${role.name}`: $it", f.location) }
+        }
+    }
+
+    /** What a shared context is bound to, and that a given context is read by a rule set only. */
+    private fun checkContextForms(
+        recipe: RecipeDecl,
+        candidatesRow: Row?,
+    ) {
+        for (role in recipe.contexts) {
+            role.shared?.let { checkPer(it, candidatesRow) }
+            val form = role.form as? IslandForm.Given ?: continue
+            val row = declaredRow(form).orEmpty()
+            for (key in recipe.key.map { it.parts.last() }) {
+                val given = row[key] ?: continue
+                val wanted = candidatesRow?.get(key) ?: continue
+                if (given.kind == wanted.kind) continue
+                diags +=
+                    given(
+                        "the key `$key` is $wanted in the candidates and $given in the given context `${role.name}`",
+                        role,
+                    )
+            }
+            val readers =
+                recipe.contexts
+                    .filter { c ->
+                        c.form !is IslandForm.Llm && c.ports.any { it.name == role.name }
+                    }.map { it.name } +
+                    recipe.decisions
+                        .filter { d -> d.rules == null && d.ports.any { it.name == role.name } }
+                        .map { it.name }
+            readers.forEach {
+                diags +=
+                    given(
+                        "`$it` reads the given context `${role.name}`; only a decision that names a rule set, or an LLM call, does",
+                        role,
+                    )
+            }
+        }
+    }
+
+    private fun given(
+        message: String,
+        role: RoleContainer,
+    ) = err(TtrpDiagnosticId.REC_106, message, role.location)
+
+    private fun checkPer(
+        shared: org.tatrman.ttrp.ast.SharedContext,
+        candidatesRow: Row?,
+    ) {
+        if (candidatesRow == null) return
+        val entity = model?.entitiesNamed(shared.entity)?.firstOrNull() ?: return
+        for ((key, column) in shared.per) {
+            val wanted =
+                entity.attributes
+                    .firstOrNull { it.qname.name.substringAfterLast('.') == key }
+                    ?.type
+                    ?.let { TtrpType.parse(it) }
+            val given = candidatesRow[column]
+            val message =
+                when {
+                    column !in candidatesRow ->
+                        "`${shared.query}` is bound to `$column`, which the candidates' rows do not have"
+                    given == null || wanted == null || given.kind != wanted.kind ->
+                        "`${shared.query}` is per `$key`, a $wanted, and it is bound to `$column`, a ${given ?: "column of no known type"}"
+                    else -> continue
+                }
+            diags += err(TtrpDiagnosticId.REC_105, message, shared.location)
         }
     }
 
@@ -596,6 +679,9 @@ class RecipeChecker(
             is IslandForm.Foreign -> "foreign:${f.language}"
             is IslandForm.Call -> "call"
             is IslandForm.Turn -> "turn"
+            is IslandForm.SharedQuery -> "query"
+            is IslandForm.Given -> "given"
+            is IslandForm.Llm -> "llm"
         }
 
     private fun classify(
@@ -614,7 +700,18 @@ class RecipeChecker(
                 else -> ContextClass.LOOKUP
             }
         val lost = out.lostAt.takeIf { cls == ContextClass.SET_LEVEL }
-        return ContextInfo(role.name, kind, cls, role.window, lost?.what, lost?.location, c?.let { outRow(rows, it) })
+        return ContextInfo(
+            role.name,
+            kind,
+            cls,
+            role.window,
+            lost?.what,
+            lost?.location,
+            c?.let {
+                outRow(rows, it)
+            },
+            role.shared,
+        )
     }
 
     private fun modeOf(contexts: List<ContextInfo>): RecipeMode {
@@ -778,370 +875,6 @@ class RecipeChecker(
             null
         }
 
-    private fun checkWiring(
-        recipe: RecipeDecl,
-        routeRow: Row?,
-        routeOrigin: Map<String, String>,
-        turnFed: Set<String>,
-        switchTaint: Set<String>,
-        taint: TurnTaint,
-    ) {
-        val decision = recipe.decisions.firstOrNull()
-        val sw = decision?.switch
-        val routeNames = if (decision == null) listOf(IDENTITY) else sw?.routeNames.orEmpty()
-        val consumed = mutableSetOf<String>()
-        val covered = recipe.wirings.any { action(it.action)?.let(AutomationScope::hasDefaults) == true }
-        for (w in recipe.wirings) {
-            for (r in w.routes) {
-                if (!knownRoute(r, decision?.name, routeNames, recipe)) {
-                    diags +=
-                        err(
-                            TtrpDiagnosticId.REC_003,
-                            "`${r.decision}.${r.route}` is no route of " +
-                                (
-                                    decision?.let { "decision `${it.name}` (${routeNames.joinToString(", ")})" }
-                                        ?: "this recipe"
-                                ),
-                            r.location,
-                        )
-                }
-                if (r.isAll) consumed += routeNames else consumed += r.route
-            }
-            val action = resolveAction(w.action, w.actionLocation)
-            if (action == null) {
-                continue
-            }
-            if (covered) checkActionTargets(action, w.actionLocation)
-            val ctx = WiringContext(routeRow, routeOrigin)
-            checkArgs(action, w.args, ctx, w.actionLocation)
-            checkTransition(action, w.args, routeRow, w.actionLocation)
-            checkTurnRule(w, action, turnFed, switchTaint, taint)
-        }
-        for (r in routeNames - consumed) {
-            val loc =
-                sw?.routes?.firstOrNull { it.name == r }?.nameLocation ?: sw?.elseRoute?.location ?: recipe.location
-            val what = if (r == IDENTITY) "the recipe's identity verdict (`<candidates>.all`)" else "route `$r`"
-            diags += err(TtrpDiagnosticId.REC_003, "$what is wired to no action", loc)
-        }
-    }
-
-    private fun resolveAction(
-        name: String,
-        at: SourceLocation,
-    ): AutomationAction? =
-        when (val resolved = actionScope?.action(name)) {
-            is ActionResolution.Resolved -> resolved.action
-            is ActionResolution.Ambiguous -> {
-                diags += err(TtrpDiagnosticId.REC_007, "ambiguous action `$name` in the imported packages", at)
-                null
-            }
-            else -> {
-                diags += err(TtrpDiagnosticId.REC_001, "no action `$name` in the imported packages", at)
-                null
-            }
-        }
-
-    private fun checkActionTargets(
-        action: AutomationAction,
-        at: SourceLocation,
-    ) {
-        for ((ref, result) in AutomationScope.targetsOf(action) {
-            actionScope?.target(it)
-                ?: TargetResolution.Unresolved(it)
-        }) {
-            val reason =
-                when (result) {
-                    is TargetResolution.Resolved -> null
-                    is TargetResolution.Ambiguous -> "ambiguous"
-                    is TargetResolution.Unresolved -> "unresolved"
-                }
-            if (reason != null) {
-                diags +=
-                    err(
-                        TtrpDiagnosticId.REC_006,
-                        "$reason default-covered action target `$ref` on `${action.qname.name}` in the recipe scope",
-                        at,
-                    )
-            }
-        }
-    }
-
-    /**
-     * REC-040 (D-32): a wiring decided on an agent's answer — its route's condition, the rows the route was chosen
-     * from, or its own `when:` — fires only actions that need approval.
-     */
-    private fun checkTurnRule(
-        w: Wiring,
-        action: AutomationAction,
-        turnFed: Set<String>,
-        switchTaint: Set<String>,
-        taint: TurnTaint,
-    ) {
-        val fedRoute = w.routes.firstOrNull { (it.isAll && turnFed.isNotEmpty()) || it.route in turnFed }
-        val fedWhen = w.whenCondition?.takeIf { taint.reads(it, switchTaint) }
-        if (fedRoute == null && fedWhen == null) return
-        val why =
-            fedRoute?.let { "route `${it.route}` decides on an agent's answer" }
-                ?: "its `when:` reads an agent's answer"
-        if (action.approval != "required") {
-            diags +=
-                err(TtrpDiagnosticId.REC_040, "$why and fires `${w.action}`, which needs no approval", w.actionLocation)
-        }
-    }
-
-    private fun knownRoute(
-        r: RouteRef,
-        decision: String?,
-        routeNames: List<String>,
-        recipe: RecipeDecl,
-    ): Boolean =
-        if (decision != null) {
-            r.decision == decision && (r.isAll || r.route in routeNames)
-        } else {
-            // A decision-less recipe has the identity verdict only: `<candidates>.all` (06 §1.2).
-            r.isAll && recipe.candidates.any { it.name == r.decision }
-        }
-
-    /** What a wiring's values are read against: the route's rows and their provenance. */
-    private data class WiringContext(
-        val row: Row?,
-        val origin: Map<String, String>,
-    )
-
-    private fun checkArgs(
-        action: AutomationAction,
-        args: List<WiringArg>,
-        ctx: WiringContext,
-        at: SourceLocation,
-        partial: Boolean = false,
-    ) {
-        val columns = action.columns.associateBy { it.name }
-        for (a in args) {
-            if (a.name == REMOVED_WIRING) continue // refused once by [checkRemoved] (TTRP-CUT-015)
-            val col = columns[a.name]
-            if (col == null) {
-                if (a.name in WIRING_PROPERTIES) {
-                    (a.value as? WiringValue.Call)?.let { call -> checkCall(call, ctx) }
-                    continue
-                }
-                diags +=
-                    err(
-                        TtrpDiagnosticId.REC_001,
-                        "action `${action.qname.name}` has no column `${a.name}` (columns: " +
-                            "${action.columns.joinToString(", ") { it.name }})",
-                        a.location,
-                    )
-                continue
-            }
-            checkType(action, col, a, ctx)
-        }
-        if (partial) return
-        for (c in action.columns.filter { !it.optional }) {
-            if (args.none { it.name == c.name }) {
-                diags += err(TtrpDiagnosticId.REC_001, "action `${action.qname.name}` needs its column `${c.name}`", at)
-            }
-        }
-    }
-
-    /** An action call nested in a wiring — an ask's `action: start { … }`. */
-    private fun checkCall(
-        call: WiringValue.Call,
-        ctx: WiringContext,
-        partial: Boolean = false,
-    ) {
-        val action = resolveAction(call.action, call.location)
-        if (action == null) {
-            return
-        }
-        checkArgs(action, call.args, ctx, call.location, partial)
-        checkTransition(action, call.args, ctx.row, call.location)
-    }
-
-    private fun checkType(
-        action: AutomationAction,
-        col: AutomationColumn,
-        arg: WiringArg,
-        ctx: WiringContext,
-    ) {
-        val v = arg.value
-        val expr = (v as? WiringValue.Expr)?.expression
-        val ref = expr as? ColumnRef
-        val row = ctx.row
-
-        fun mismatch(why: String) {
-            diags +=
-                err(TtrpDiagnosticId.REC_002, "`${action.qname.name}.${col.name}` (${col.type}) $why", arg.location)
-        }
-        when (col.type) {
-            "role" -> {
-                val role = ref?.takeIf { it.port == "role" }?.column
-                when {
-                    role == null -> mismatch("takes a role, written `role.<name>`")
-                    automation<AutomationRole>().none { it.qname.name == role } ->
-                        mismatch("names `role.$role`, which no `def role` defines")
-                }
-            }
-            "rows" -> {
-                val items =
-                    when (v) {
-                        is WiringValue.Values -> v.items
-                        is WiringValue.Expr -> listOf(v.expression)
-                        is WiringValue.Call -> emptyList()
-                    }
-                val bad =
-                    items.filterNot {
-                        (it as? ColumnRef)?.let { r -> r.port == null && r.column in roleNames } ==
-                            true
-                    }
-                if (items.isEmpty() ||
-                    bad.isNotEmpty()
-                ) {
-                    mismatch("takes rows — the name of a context or the candidates")
-                }
-            }
-            "action" ->
-                when {
-                    // `action: start { process: "purchasing" }` — the asked action, partly applied: the answer to
-                    // the ask completes it, so a column it leaves out is not missing (H-3's ask).
-                    v is WiringValue.Call -> checkCall(v, ctx, partial = true)
-                    ref == null || ref.port != null -> mismatch("takes an action the imports define")
-                    actionScope?.action(ref.column) is ActionResolution.Ambiguous -> {
-                        diags +=
-                            err(
-                                TtrpDiagnosticId.REC_007,
-                                "ambiguous action `${ref.column}` in the imported packages",
-                                arg.location,
-                            )
-                    }
-                    action(ref.column) == null -> mismatch("takes an action the imports define")
-                }
-            else -> {
-                if (v is WiringValue.Call || v is WiringValue.Values) {
-                    mismatch("takes one value")
-                    return
-                }
-                val want = columnType(col.type) ?: return
-                val got: TtrpType? =
-                    when {
-                        expr is Literal -> literalType(expr.value)
-                        expr is DurationExpr || (expr is FunctionCall && expr.function.name in DURATION_FUNCTIONS) ->
-                            if (want.kind == TtrpType.Kind.TEMPORAL) return else TtrpType.Named("duration")
-                        ref != null && ref.port == null && row != null && ref.column in row -> {
-                            // An attribute-typed column takes that attribute (or one an `on:` pair equates to it).
-                            if ('.' in col.type) {
-                                val src = ctx.origin[ref.column]
-                                if (src != null && !sameAttribute(src, col.type)) {
-                                    mismatch("takes `${col.type}`; `${ref.column}` is `$src`")
-                                    return
-                                }
-                            }
-                            row[ref.column]
-                        }
-                        ref != null && ref.port == null && row != null && ref.column !in row -> {
-                            symbol(action, col, ref, row, ::mismatch)
-                            return
-                        }
-                        else -> null
-                    }
-                if (got != null && !compatible(want, got)) mismatch("gets a ${got.canonical} value")
-            }
-        }
-    }
-
-    /**
-     * A bare name the route's rows do not carry is a **symbol** — 17 writes `to: rejected`, `kind: inbound`. A
-     * symbol is text only. It is checked against the vocabulary when the model has one:
-     * - a transition's target column → REC-030;
-     * - the column a `set:` writes → that attribute's `states:` / value labels.
-     * A symbol one edit away from a row column is more likely a misspelt column: a warning.
-     */
-    private fun symbol(
-        action: AutomationAction,
-        col: AutomationColumn,
-        ref: ColumnRef,
-        row: Row,
-        mismatch: (String) -> Unit,
-    ) {
-        val want = columnType(col.type)
-        if (want != null && want.kind != TtrpType.Kind.STRING) {
-            mismatch("reads `${ref.column}`, which the route's rows do not carry")
-            return
-        }
-        if (action.transition?.toColumn == col.name) return
-        val set = action.set?.takeIf { it.column == col.name }
-        val vocabulary =
-            set?.let { s -> attribute(s.attribute) }?.let { a -> a.states + a.valueLabels.keys }.orEmpty()
-        if (vocabulary.isNotEmpty()) {
-            if (ref.column !in vocabulary) {
-                mismatch(
-                    "is `${ref.column}`, which `${set!!.attribute}` does not list (${vocabulary.joinToString(", ")})",
-                )
-            }
-            return
-        }
-        row.keys.firstOrNull { editDistance(it, ref.column) <= 2 }?.let { near ->
-            diags +=
-                warn(
-                    TtrpDiagnosticId.REC_002,
-                    "`${action.qname.name}.${col.name}` reads `${ref.column}` as the text \"${ref.column}\" — " +
-                        "did you " +
-                        "mean the column `$near`? Quote a text: `\"${ref.column}\"`",
-                    ref.location,
-                )
-        }
-    }
-
-    /** REC-030: the action's transition target ∈ `states:`, its `from:` ⊆ `states:`, consistent with `transitions:`. */
-    private fun checkTransition(
-        action: AutomationAction,
-        args: List<WiringArg>,
-        row: Row?,
-        at: SourceLocation,
-    ) {
-        val t = action.transition ?: return
-        val attr = attribute(t.attribute) ?: return
-        if (attr.states.isEmpty()) return
-        val to =
-            t.to ?: t.toColumn?.let { c ->
-                when (val v = (args.firstOrNull { it.name == c }?.value as? WiringValue.Expr)?.expression) {
-                    is ColumnRef -> v.column.takeIf { v.port == null && (row == null || it !in row) }
-                    is Literal -> (v.value as? LiteralValue.Str)?.value
-                    else -> null
-                }
-            }
-        if (to != null && to !in attr.states) {
-            diags +=
-                err(
-                    TtrpDiagnosticId.REC_030,
-                    "`${action.qname.name}` moves `${t.attribute}` to `$to`, which is not one of its states " +
-                        "(${attr.states.joinToString(", ")})",
-                    at,
-                )
-            return
-        }
-        for (f in t.from) {
-            when {
-                f !in attr.states ->
-                    diags +=
-                        err(
-                            TtrpDiagnosticId.REC_030,
-                            "`${action.qname.name}` moves `${t.attribute}` from `$f`, which is not one of its states",
-                            at,
-                        )
-                to != null && f != to && attr.transitions.isNotEmpty() && to !in attr.transitions[f].orEmpty() ->
-                    diags +=
-                        err(
-                            TtrpDiagnosticId.REC_030,
-                            "`${t.attribute}` has no transition `$f → $to` (its transitions: " +
-                                "${attr.transitions.entries.joinToString(
-                                    "; ",
-                                ) { "${it.key} → ${it.value.joinToString("|")}" }})",
-                            at,
-                        )
-            }
-        }
-    }
-
     /** The routes decided on an agent's answer: the switch's rows are turn-chosen, or the condition reads an answer. */
     private fun turnFedRoutes(
         recipe: RecipeDecl,
@@ -1195,6 +928,7 @@ class RecipeChecker(
         rg: RecipeGraph,
         programs: List<AutomationProgram>,
         keyColumns: List<String>,
+        rules: RecipeRules?,
     ) {
         val declared = recipe.parameters.map { it.text }.toSet()
         val runtime = mutableSetOf(AS_OF)
@@ -1218,7 +952,15 @@ class RecipeChecker(
                     )
             }
         }
-        val used = refs.map { it.name }.toSet() + becauseFills(recipe)
+        val connected =
+            rules
+                ?.inputs
+                ?.values
+                .orEmpty()
+                .filterIsInstance<RecipeRuleInput.Parameter>()
+        val used = refs.map { it.name }.toSet() + becauseFills(recipe) + connected.map { it.name }
+        // Which parameters a rule set takes is not known while an input of it is wrong.
+        val known = rules != null || recipe.decisions.none { it.rules != null }
         val defined = automation<AutomationParameter>().map { it.qname.name }.toSet()
         for (p in recipe.parameters) {
             when {
@@ -1229,7 +971,7 @@ class RecipeChecker(
                             "parameter `${p.text}` is no `def parameter` of the imports",
                             p.location,
                         )
-                p.text !in used ->
+                known && p.text !in used ->
                     diags +=
                         warn(
                             TtrpDiagnosticId.REC_021,
@@ -1240,7 +982,7 @@ class RecipeChecker(
         }
     }
 
-    /** Every `:name` the recipe's islands, routes and wirings read (a `days(:p)` duration included). */
+    /** Every `:name` the recipe's islands and routes read (a `days(:p)` duration included). */
     private fun paramRefs(
         recipe: RecipeDecl,
         rg: RecipeGraph,
@@ -1248,10 +990,6 @@ class RecipeChecker(
         val exprs = mutableListOf<Expression>()
         val ids = (rg.roles.values + listOfNotNull(rg.decision)).flatMap { container(it)?.memberIds.orEmpty() }
         for (id in ids) exprs += nodeExpressions(graph.nodes[id])
-        for (w in recipe.wirings) {
-            w.whenCondition?.let { exprs += it }
-            w.args.forEach { exprs += wiringExprs(it.value) }
-        }
         return exprs.flatMap { walk(it) }.mapNotNull { e ->
             when (e) {
                 is ParamRef -> e
@@ -1260,13 +998,6 @@ class RecipeChecker(
             }
         }
     }
-
-    private fun wiringExprs(v: WiringValue): List<Expression> =
-        when (v) {
-            is WiringValue.Expr -> listOf(v.expression)
-            is WiringValue.Values -> v.items
-            is WiringValue.Call -> v.args.flatMap { wiringExprs(it.value) }
-        }
 
     /** `because: "… {return_window} …"` names a parameter (or a column) by its `{fill}`. */
     private fun becauseFills(recipe: RecipeDecl): Set<String> {
@@ -1286,6 +1017,24 @@ class RecipeChecker(
             .orEmpty()
     }
 
+    /** The closed list that [column] of the LLM call [context] answers from. */
+    private fun closedListOf(
+        recipe: RecipeDecl,
+        context: String,
+        column: String,
+    ): String? =
+        recipe.contexts
+            .firstOrNull { it.name == context }
+            ?.let { it.form as? IslandForm.Llm }
+            ?.let { form -> llmCalls().firstOrNull { it.qname.name == form.call } }
+            ?.returns
+            ?.fields
+            ?.get(column)
+            ?.let { it as? org.tatrman.ttr.metadata.model.LlmFieldClass.ClosedList }
+            ?.name
+
+    private fun llmCalls() = automation<org.tatrman.ttr.metadata.model.AutomationLlmCall>()
+
     private inline fun <reified T> automation(): List<T> =
         model?.automationInScope(imports)?.filterIsInstance<T>().orEmpty()
 
@@ -1295,52 +1044,6 @@ class RecipeChecker(
     /** `order.state` → the attribute of the entity the recipe sees by that name (imports, then the stdlib). */
     private fun attribute(path: String): Attribute? =
         (actionScope?.target(path) as? TargetResolution.Resolved)?.attribute
-
-    /** A `def column`'s type spelling as a type: a scalar, or an `<entity>.<attr>` reference's type. */
-    private fun columnType(spelling: String): TtrpType? =
-        if ('.' in spelling) {
-            attribute(spelling)?.type?.let { TtrpType.parse(it) }
-        } else {
-            TtrpType.parse(spelling).takeUnless { it is TtrpType.Named }
-        }
-
-    /**
-     * True when the attribute [src] is [want], or names the same thing: `on:` pairs of the model's relations connect
-     * them, directly (an FK and its key: `return_request.customer` → `customer.sk`) or through a shared key
-     * (`sales_line.item` → `item.sk` ← `reorder_proposal.item`).
-     */
-    private fun sameAttribute(
-        src: String,
-        want: String,
-    ): Boolean {
-        fun canonical(path: String): String =
-            (actionScope?.target(path) as? TargetResolution.Resolved)?.let {
-                "${it.entity.qname.name}.${it.attribute.qname.name.substringAfterLast('.')}"
-            } ?: path
-        val from = canonical(src)
-        val to = canonical(want)
-        if (from == to) return true
-        val links = attributeLinks
-        val seen = mutableSetOf(from)
-        var frontier = setOf(from)
-        repeat(3) {
-            frontier = frontier.flatMap { links[it].orEmpty() }.filter { seen.add(it) }.toSet()
-            if (to in frontier) return true
-        }
-        return false
-    }
-
-    /** The model's `on:` pairs as an undirected graph of attributes (`entity.attribute`). */
-    private val attributeLinks: Map<String, Set<String>> by lazy {
-        val out = HashMap<String, MutableSet<String>>()
-        model?.allRelations().orEmpty().forEach { rel ->
-            rel.joinPairs.forEach { p ->
-                out.getOrPut(p.fromAttr.name) { mutableSetOf() } += p.toAttr.name
-                out.getOrPut(p.toAttr.name) { mutableSetOf() } += p.fromAttr.name
-            }
-        }
-        out
-    }
 
     private fun rowSchema(name: String): Row? =
         model
@@ -1354,6 +1057,7 @@ class RecipeChecker(
         when (form) {
             is IslandForm.Foreign -> rowSchema(form.schema)
             is IslandForm.Turn -> rowSchema(form.answerSchema)
+            is IslandForm.Given -> rowSchema(form.schema)
             is IslandForm.Call ->
                 automation<AutomationService>()
                     .firstOrNull { it.qname.name == form.service.parts.last() }
@@ -1433,24 +1137,6 @@ class RecipeChecker(
             is WiringValue.Call -> "${v.action} { ${v.args.joinToString(", ") { "${it.name}: ${render(it.value)}" }} }"
         }
 
-    private fun literalType(v: LiteralValue): TtrpType? =
-        when (v) {
-            is LiteralValue.Str -> TtrpType.Str
-            is LiteralValue.Num -> if ('.' in v.raw) TtrpType.Decimal() else TtrpType.Integer
-            is LiteralValue.Bool -> TtrpType.Bool
-            LiteralValue.Null -> null
-        }
-
-    /** A text column takes any scalar (an action renders it — `about: order_number`); otherwise kinds must agree. */
-    private fun compatible(
-        want: TtrpType,
-        got: TtrpType,
-    ): Boolean =
-        want.kind == got.kind ||
-            want.kind == TtrpType.Kind.STRING ||
-            want.kind == TtrpType.Kind.OTHER ||
-            got.kind == TtrpType.Kind.OTHER
-
     private fun err(
         id: TtrpDiagnosticId,
         message: String,
@@ -1467,16 +1153,8 @@ class RecipeChecker(
         /** The run's instant — always bound (D-29); never a parameter. */
         const val AS_OF = "as_of"
 
-        /** The route of a decision-less recipe: every candidate (06 §1.2's identity verdict). */
-        private const val IDENTITY = "all"
-
-        /** Wiring arguments that set an action's properties rather than a column (D-98, the `ask` grouping). */
-        val WIRING_PROPERTIES = setOf("due", "group_by")
-
         /** The wiring argument D-142 removed (`on_due:` — a timer boundary on the engine's user task now). */
         private const val REMOVED_WIRING = "on_due"
-
-        val DURATION_FUNCTIONS = DurationUnit.entries.map { it.spelling }.toSet()
 
         /** A `because:` fill — `{column}` or `{parameter}` (D-108); shared with the switch lowering (AU-core-P2). */
         internal val FILL = Regex("\\{([A-Za-z_][A-Za-z0-9_]*)}")
@@ -1518,23 +1196,5 @@ class RecipeChecker(
                     else -> Unit
                 }
             }
-
-        /** Levenshtein distance — a misspelt column's tell. */
-        fun editDistance(
-            a: String,
-            b: String,
-        ): Int {
-            val d = IntArray(b.length + 1) { it }
-            for (i in 1..a.length) {
-                var prev = d[0]
-                d[0] = i
-                for (j in 1..b.length) {
-                    val t = d[j]
-                    d[j] = minOf(d[j] + 1, d[j - 1] + 1, prev + if (a[i - 1] == b[j - 1]) 0 else 1)
-                    prev = t
-                }
-            }
-            return d[b.length]
-        }
     }
 }

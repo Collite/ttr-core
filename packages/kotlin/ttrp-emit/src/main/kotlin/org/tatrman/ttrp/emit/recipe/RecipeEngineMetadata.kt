@@ -1,22 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.recipe
 
-import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttr.metadata.model.World
-import org.tatrman.ttrp.bundle.RecipeAction
 import org.tatrman.ttrp.bundle.RecipeDeployment
-import org.tatrman.ttrp.bundle.RecipeDuration
 import org.tatrman.ttrp.bundle.RecipeExecutor
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.recipe.RecipeModel
 
 /**
- * One projection shared by the catalog and manifest. A bundle keeps its bytes when its wired actions declare no
- * `by`/`due`, and its deployments and their executors declare no `startable_by`/`egress_url`. A `due:` written before
- * CG-2 now adds `recipe.actions.<a>.due` and the catalog's `actions:` line.
+ * One projection shared by the catalog and manifest: what the deployments of the recipe's programs and their executors
+ * declare; absent where they declare neither `startable_by` nor `egress_url`.
  */
 data class RecipeEngineMetadata(
-    val actions: Map<String, RecipeAction>? = null,
     val deployments: Map<String, RecipeDeployment>? = null,
     val executors: Map<String, RecipeExecutor>? = null,
 ) {
@@ -24,7 +19,6 @@ data class RecipeEngineMetadata(
         fun capture(
             plan: TtrpPipeline.PlanResult,
             model: RecipeModel,
-            actions: Map<String, AutomationAction>,
         ): RecipeEngineMetadata {
             val world =
                 plan.frontendReport
@@ -36,21 +30,6 @@ data class RecipeEngineMetadata(
             val deployments = world?.deployments.orEmpty().filter { it.program in model.programs }
             val targets = deployments.map { it.target }.toSet()
             return RecipeEngineMetadata(
-                actions =
-                    actions
-                        .toSortedMap()
-                        .mapNotNull { (name, action) ->
-                            if (action.byRole == null && action.due == null) {
-                                null
-                            } else {
-                                name to
-                                    RecipeAction(
-                                        by = action.byRole?.let { "role.$it" },
-                                        due = action.due?.let { RecipeDuration(it.amount.toLong(), it.unit) },
-                                    )
-                            }
-                        }.toMap()
-                        .ifEmpty { null },
                 deployments =
                     deployments
                         .sortedBy { it.qname.name }

@@ -51,7 +51,7 @@ class RecipeTtrbSpec :
                 """.trimIndent()
             val replacement =
                 "decision verdict(in orders, in shortfall, in price_differences, in overdue) " +
-                    "\"\"\"ttrb\n$prefix\n${TtrbRecipeRenderer.decision(decision.switch)}\"\"\""
+                    "\"\"\"ttrb\n$prefix\n${TtrbRecipeRenderer.decision(decision.switch!!)}\"\"\""
             val translated =
                 source.replaceRange(
                     decision.location.offsetStart,
@@ -89,7 +89,6 @@ class RecipeTtrbSpec :
                         SELECT o.order_number FROM er.entity.order o
                     ${"\"\"\""}
                     decision verdict(in orders) { orders -> switch { route_a: true route_b: true } }
-                    actions { verdict.route_a, verdict.route_b -> release { order: order_number } }
                 }
                 """.trimIndent()
             val original =
@@ -104,7 +103,7 @@ class RecipeTtrbSpec :
             val canonical = RecipePlanted.planSource(source)
             for ((language, tag) in listOf("en" to "ttrb", "cs" to "ttrb-cs")) {
                 val replacement = "decision verdict(in orders) \"\"\"$tag\n${TtrbRecipeRenderer.decision(
-                    original.switch,
+                    original.switch!!,
                     language,
                 )}\"\"\""
                 val translated =
@@ -145,7 +144,6 @@ class RecipeTtrbSpec :
                         Send that to output rows.
                     ${"\"\"\""}
                     decision verdict(in orders, in stock) { orders -> switch { release: true because: "ok" } }
-                    actions { verdict.release -> release { order: order_number } }
                 }
                 """.trimIndent()
             val plan = RecipePlanted.planSource(source)
@@ -180,7 +178,6 @@ class RecipeTtrbSpec :
                         Decide exclusively.
                         Otherwise, nothing.
                     ${"\"\"\""}
-                    actions { verdict.release -> release { order: order_number } }
                 }
                 """.trimIndent()
             RecipePlanted.planSource(source).ok shouldBe true

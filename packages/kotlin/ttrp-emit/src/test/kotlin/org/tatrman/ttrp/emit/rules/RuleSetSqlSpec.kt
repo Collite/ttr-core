@@ -52,6 +52,17 @@ class RuleSetSqlSpec :
             )
         }
 
+        "a context named as the statement's own names is not hidden by them" {
+            for (name in listOf("s1", "S0")) {
+                val from = RuleInputBinding.Rows(name, listOf("order_number"), mapOf("open_amount" to "open_amount"))
+                val inputs = mapOf("overdue" to from, "tolerance" to RuleInputBinding.Value(":tolerance"))
+                val sql = RuleSetSql.lower(ruleSet(overdue, "overdue_invoice"), candidates, inputs)
+                sql shouldContain "$name r WHERE"
+                sql shouldContain "s_1 AS MATERIALIZED"
+                sql.contains(Regex("\\bs\\d+ AS MATERIALIZED")) shouldBe false
+            }
+        }
+
         "a rule set that uses another, with every row that matches" {
             val text =
                 """

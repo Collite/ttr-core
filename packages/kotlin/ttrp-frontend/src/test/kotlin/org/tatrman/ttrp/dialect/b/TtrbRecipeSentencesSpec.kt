@@ -27,7 +27,7 @@ class TtrbRecipeSentencesSpec :
                     .single()
                     .decisions
                     .single()
-                    .switch
+                    .switch!!
             sw.input.parts shouldBe listOf("orders")
             sw.mode shouldBe SwitchMode.OVERLAPPING
             sw.routes
@@ -48,7 +48,8 @@ class TtrbRecipeSentencesSpec :
                 .single()
                 .decisions
                 .single()
-                .switch.mode shouldBe
+                .switch!!
+                .mode shouldBe
                 SwitchMode.EXCLUSIVE
         }
         test("recipe sugar sentences compile through the same canonical operators") {
@@ -93,12 +94,12 @@ class TtrbRecipeSentencesSpec :
                     .single()
                     .decisions
                     .single()
-                    .switch
+                    .switch!!
             val rendered = TtrbRecipeRenderer.decision(sw)
             val again =
                 decision(
                     rendered,
-                ).document.statements.filterIsInstance<RecipeDecl>().single().decisions.single().switch
+                ).document.statements.filterIsInstance<RecipeDecl>().single().decisions.single().switch!!
             again.routes.map { it.name to it.because } shouldBe sw.routes.map { it.name to it.because }
             again.mode shouldBe sw.mode
             again.elseRoute!!.name shouldBe sw.elseRoute!!.name
@@ -111,7 +112,7 @@ class TtrbRecipeSentencesSpec :
                     .single()
                     .decisions
                     .single()
-                    .switch
+                    .switch!!
             sw.mode shouldBe null
             for ((lang, tag) in listOf("en" to "ttrb", "cs" to "ttrb-cs")) {
                 val roundtrip = decision(TtrbRecipeRenderer.decision(sw, lang), tag)
@@ -121,7 +122,8 @@ class TtrbRecipeSentencesSpec :
                     .single()
                     .decisions
                     .single()
-                    .switch.mode shouldBe
+                    .switch!!
+                    .mode shouldBe
                     null
             }
         }
@@ -152,7 +154,7 @@ class TtrbRecipeSentencesSpec :
                     .single()
                     .decisions
                     .single()
-                    .switch
+                    .switch!!
             val result = decision(TtrbRecipeRenderer.decision(sw, "cs"), "ttrb-cs")
             result.diagnostics shouldBe emptyList()
             val again =
@@ -161,7 +163,7 @@ class TtrbRecipeSentencesSpec :
                     .single()
                     .decisions
                     .single()
-                    .switch
+                    .switch!!
             org.tatrman.ttrp.expr.ExprText
                 .render(again.routes.single().condition) shouldBe
                 org.tatrman.ttrp.expr.ExprText

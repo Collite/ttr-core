@@ -27,10 +27,4 @@ recipe {
             release: value <= :confirmation_threshold         because: "all checks passed"
         }
     }
-
-    actions {
-        verdict.hold_ar -> hold    { order: order_number, department: "AR" }
-        verdict.hold_ar -> notify  { who: role.ar, detail: overdue }
-        verdict.release -> release { order: order_number }
-    }
 }

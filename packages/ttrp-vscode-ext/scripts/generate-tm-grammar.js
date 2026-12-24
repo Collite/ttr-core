@@ -50,7 +50,7 @@ const CONSTANT_KEYWORDS = ['null', 'true', 'false'];
  * the ones that open a recipe member or a route attribute are coloured — `key`, `mode`, `set`, `call`,
  * `detail`, the duration units … are common column names and stay plain.
  */
-const RECIPE_KEYWORDS = ['recipe', 'rules', 'candidates', 'context', 'decision', 'actions', 'switch', 'because', 'window', 'builtin', 'foreign', 'turn'];
+const RECIPE_KEYWORDS = ['recipe', 'rules', 'candidates', 'context', 'decision', 'actions', 'switch', 'because', 'window', 'builtin', 'foreign', 'turn', 'given', 'llm', 'write_may_follow_typing'];
 function tokenToScope(name) {
     if (DECLARATION_KEYWORDS.includes(name.toLowerCase()))
         return 'keyword.control.declaration.ttrp';

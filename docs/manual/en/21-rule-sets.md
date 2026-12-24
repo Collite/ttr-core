@@ -39,7 +39,8 @@ document's imports bring into scope.
 
 **A missing input refuses.** When the data has no row for an input declared as one value, the candidate gets no route: it
 is refused with `missing_input` and the input's name. A row with an empty field is something else, a *missing value*, and
-the rules say what follows from it. Two or more rows for one value refuse the candidate with `many_members`.
+the rules say what follows from it. Two or more rows for one value refuse the candidate with `two_rows`
+and the input's name.
 
 ## Named values
 
@@ -69,7 +70,7 @@ SQL passes over a missing member when it sums; a rule set does not, because the 
 same way `not exists(invoices, amount > 1000)` is missing, not true, when an invoice has no amount: write a row for it.
 `exists(s)` without a condition and `count` look at the rows only.
 
-When `the` finds more than one row, the candidate is refused with `many_members` and the name of the named value. A
+When `the` finds more than one row, the candidate is refused with `two_rows` and the name of the named value. A
 candidate that also has a missing input is refused with `missing_input`.
 
 In a condition, a bare name is a column of the set. A name that is also an input or a named value must say which it is:
@@ -153,8 +154,8 @@ In a `first` table the check names a row that can never fire, because the rows a
 What the check cannot know, the run decides. When not exactly one row of an `exclusive` table matches a candidate, it gets
 no route: it is refused with `no_row` or `two_rows` and the name of the table, which is the rule set's name, or the named
 value that uses the rule set. A table that uses a refused one is named too when it has no row for it. The other
-candidates keep their routes. A candidate with several reasons gives the first of `missing_input`, `many_members`,
-`no_row`, `two_rows`, with every name it has that reason for.
+candidates keep their routes. A candidate with several reasons gives the first of these, with every name it has that reason for:
+`missing_input`; `two_rows` of an input or a named value; `no_row`; `two_rows` of a table.
 
 ### An `if`
 
@@ -233,7 +234,7 @@ cases:
 - An input declared as one value and left out is a missing input; `null` is a missing value.
 - `because` and `values` are optional, and only what you write is compared: whole numbers and decimals to the last digit,
   a `float` without its last digits.
-- `refused` is `missing_input`, `many_members`, `no_row` or `two_rows`; `names` says which input, named value or table.
+- `refused` is `missing_input`, `no_row` or `two_rows`; `names` says which input, named value or table.
 - `explain` holds any part of the explanation. What you write must be there; the rest is not compared:
   `explain: { tables: [{ rows: [{ row: 2, failed: { column: owed } }] }] }`.
 - For a `mode: all` table, `expect` is a list of verdicts in the order of the rows.

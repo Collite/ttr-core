@@ -8,6 +8,33 @@ defs:
     properties:
       members:
         -
+          kind: "engine"
+          id: "erp"
+          properties:
+            type: "postgres"
+        -
+          kind: "engine"
+          id: "automation"
+          properties:
+            type: "postgres"
+        -
+          kind: "storage"
+          id: "erp_db"
+          properties:
+            type: "postgres"
+            via: "erp"
+            hosts:
+              - "hartland"
+        -
+          kind: "storage"
+          id: "automation_db"
+          properties:
+            type: "postgres"
+            via: "automation"
+            writable:
+              - "*_verdict"
+              - "*_verdict_detail"
+        -
           kind: "identity"
           id: "automation_decider"
           properties:

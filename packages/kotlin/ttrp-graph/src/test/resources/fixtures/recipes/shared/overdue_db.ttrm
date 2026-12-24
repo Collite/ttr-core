@@ -1,0 +1,9 @@
+package hartland.shared
+model db schema dbo
+
+// The open invoices of every customer; whoever reads them says which customers.
+def query overdue_invoices { description: "Open invoices, several per customer.", sourceText: """sql
+SELECT inv_customer_sk AS customer, inv_invoice_id AS invoice_id, inv_amount - inv_paid AS open_amount
+FROM invoice
+WHERE inv_status = 'open'
+""" }

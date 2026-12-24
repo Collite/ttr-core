@@ -3,12 +3,9 @@ package org.tatrman.ttrp.lsp
 
 import org.eclipse.lsp4j.CodeLens
 import org.eclipse.lsp4j.Command
-import org.eclipse.lsp4j.CompletionItem
-import org.eclipse.lsp4j.CompletionItemKind
 import org.eclipse.lsp4j.Hover
 import org.eclipse.lsp4j.MarkupContent
 import org.eclipse.lsp4j.Position
-import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.parser.model.AutoValue
 import org.tatrman.ttrp.ast.ImportDecl
@@ -77,36 +74,6 @@ object RecipeEditorFeatures {
                 ),
             ),
         )
-    }
-
-    fun completions(
-        doc: OpenDocument,
-        analysis: Analysis,
-        pos: Position,
-    ): MutableList<CompletionItem> {
-        val prefix = doc.text.take(offset(doc, pos).coerceIn(0, doc.text.length))
-        val actions = Regex("\\bactions\\s*\\{").findAll(prefix).lastOrNull() ?: return mutableListOf()
-        // Nested action argument braces are allowed; only the enclosing actions block closes the scope.
-        var depth = 1
-        var quoted = false
-        prefix.substring(actions.range.last + 1).forEachIndexed { i, c ->
-            if (c == '"' && (i == 0 || prefix[actions.range.last + i] != '\\')) quoted = !quoted
-            if (!quoted) {
-                if (c == '{') depth++
-                if (c == '}') depth--
-            }
-        }
-        if (depth <= 0) return mutableListOf()
-        return objects(analysis)
-            .filterIsInstance<AutomationAction>()
-            .sortedBy { it.qname.name }
-            .map { a ->
-                CompletionItem(a.qname.name).apply {
-                    kind = CompletionItemKind.Function
-                    detail = a.columns.joinToString(", ") { "${it.name}: ${it.type}${if (it.optional) "?" else ""}" }
-                    insertText = a.qname.name
-                }
-            }.toMutableList()
     }
 
     fun lenses(

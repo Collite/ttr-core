@@ -2,6 +2,11 @@ package hartland.worlds
 model world
 
 def world hero {
+    def engine erp { type: postgres }
+    def engine automation { type: postgres }
+    def storage erp_db { type: postgres, via: erp, hosts: [hartland] }
+    def storage automation_db { type: postgres, via: automation, writable: ["*_verdict", "*_verdict_detail"] }
+
     def identity automation_decider { principal: "svc-hartland-automation", credential: TTR_CONN_AUTOMATION_DECIDER }
 
     // The process engine starts a workflow and is told its result as a message.

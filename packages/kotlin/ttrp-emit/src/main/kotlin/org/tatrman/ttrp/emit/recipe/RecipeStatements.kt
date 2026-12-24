@@ -40,8 +40,15 @@ data class RecipeStatement(
     val params: List<String>,
     val parts: List<RecipePart> = emptyList(),
     val storage: String? = null,
+    /** The engine [storage] is read through, when the statement reads one storage. */
+    val engine: String? = null,
+    /** The contexts it reads as tables of their own name, filled by the run: a given set, the answers of an LLM call. */
+    val contexts: List<String> = emptyList(),
 ) {
-    val file: String get() = "islands/$island.$port" + if (parts.isEmpty()) ".sql" else ".duckdb.sql"
+    /** It runs on DuckDB, over what the run has put there. */
+    val combined: Boolean get() = parts.isNotEmpty() || contexts.isNotEmpty()
+
+    val file: String get() = "islands/$island.$port" + if (combined) ".duckdb.sql" else ".sql"
 }
 
 /**
@@ -72,8 +79,32 @@ object RecipeStatements {
         val params = params(model, graph)
         val cache = HashMap<Pair<String, org.tatrman.plan.v1.PlanNode>, RecipePart>()
         return exec.islands.flatMap { island ->
-            islandStatements(island, graph, bound, params, tier, dialect, splitStorage, cache)
+            statements(island, plan, model, graph, bound, params, tier, dialect, splitStorage, cache)
         }
+    }
+
+    /** The statements of [island]; a decision that names a rule set has one, over the islands it reads. */
+    private fun statements(
+        island: Island,
+        plan: TtrpPipeline.PlanResult,
+        model: RecipeModel,
+        graph: TtrpGraph,
+        bound: org.tatrman.ttrp.graph.capability.BoundWorld,
+        params: Map<String, PlanParam>,
+        tier: SqlTier,
+        dialect: SqlDialect?,
+        splitStorage: Boolean,
+        cache: MutableMap<Pair<String, org.tatrman.plan.v1.PlanNode>, RecipePart>,
+    ): List<RecipeStatement> {
+        if (island.name in RuleDecision.filledByTheRun(model)) return emptyList()
+
+        fun of(i: Island) = islandStatements(i, graph, bound, params, tier, dialect, splitStorage, cache)
+        val rules = model.rules?.takeIf { island.name == model.decision } ?: return of(island)
+        return listOf(
+            RuleDecision.statement(island.name, model, rules, splitStorage) { role ->
+                of(requireNotNull(plan.exec).islands.single { it.name == role }).single()
+            },
+        )
     }
 
     private fun islandStatements(
@@ -113,6 +144,7 @@ object RecipeStatements {
                     out.params,
                     planner.parts.values.toList(),
                     planner.storage,
+                    planner.storage?.takeIf { splitStorage }?.let { planner.storageEngine(it) },
                 )
             }
     }
@@ -142,16 +174,17 @@ object RecipeStatements {
         val model = plan.recipe ?: return Compilation(emptyList(), emptyMap())
         val params = params(model, graph)
         val out = LinkedHashMap<String, org.tatrman.ttrp.emit.TtrpEmitException>()
-        val statements = mutableListOf<RecipeStatement>()
+        val compiled = mutableListOf<RecipeStatement>()
         val cache = HashMap<Pair<String, org.tatrman.plan.v1.PlanNode>, RecipePart>()
         for (island in exec.islands.filter { it.name !in skip }) {
             try {
-                statements += islandStatements(island, graph, bound, params, SqlTier.ER, null, cache = cache)
+                compiled +=
+                    statements(island, plan, model, graph, bound, params, SqlTier.ER, null, true, cache)
             } catch (e: org.tatrman.ttrp.emit.TtrpEmitException) {
                 out[island.name] = e
             }
         }
-        return Compilation(statements, out)
+        return Compilation(compiled, out)
     }
 
     /**

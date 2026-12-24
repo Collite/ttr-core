@@ -3068,7 +3068,7 @@
     }
   },
   "recipeGrammar": {
-    "statementSummary": "one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity attribute, or a list for a composite key), `as of: now`, `parameters: [ … ]` (each a `def parameter` of the imports), `document:`, `protocol: always | on_route`; then one `candidates` island, any `context` islands (`target <engine>` + a body, or `builtin` / `foreign` / `call` / `turn`, an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in `<row> -> switch { mode: exclusive | overlapping, <route>: <condition> because: \"…{column}…\" detail: <context>, …, else: <route> | none }`, and `actions { <decision>.<route>, … -> <action> { column: value, … } when: <condition> }`. `:as_of` is the run's instant; `:name` a parameter. A duration is `30 days` / `2 working_days` in a header or a wiring value, and `days(30)` / `days(:param)` in an expression (`:as_of - days(30)`); the door does no other date arithmetic — count days with `age(since: …)` / `working_days(between: …, and: …)` in a calc.",
+    "statementSummary": "one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity attribute, or a list for a composite key), `as of: now`, `parameters: [ … ]` (each a `def parameter` of the imports), `document:`, `protocol: always | on_route`; then one `candidates` island, any `context` islands (`target <engine>` + a body, or `builtin` / `foreign`, an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in `<row> -> switch { mode: exclusive | overlapping, <route>: <condition> because: \"…{column}…\" detail: <context>, …, else: <route> | none }`, or being `rules <rule set>(<input>: <port>, <input>: <port>.<column>, <input>: :<parameter>)` — a set input takes a port, a value input a column or a parameter, and an input that is left out takes what has its name. The recipe ends with its decision. `:as_of` is the run's instant; `:name` a parameter. A duration is `30 days` / `2 working_days` in a header, and `days(30)` / `days(:param)` in an expression (`:as_of - days(30)`); the door does no other date arithmetic — count days with `age(since: …)` / `working_days(between: …, and: …)` in a calc.",
     "roles": [
       "candidates",
       "context",
@@ -3077,9 +3077,7 @@
     "islandForms": [
       "target",
       "builtin",
-      "foreign",
-      "call",
-      "turn"
+      "foreign"
     ],
     "switchModes": [
       "exclusive",
@@ -3113,32 +3111,12 @@
         "suggestedAlternative": "one recipe per file, and no `program` beside it"
       },
       {
-        "id": "TTRP-REC-001",
-        "suggestedAlternative": "wire an action the imports define, with the columns its `def action` lists — every required one, no other"
-      },
-      {
-        "id": "TTRP-REC-002",
-        "suggestedAlternative": "give the column a value of the action column's type — cast it, or pick the key attribute the action names"
-      },
-      {
-        "id": "TTRP-REC-003",
-        "suggestedAlternative": "wire every route of the switch to an action, or route its rows to `else: none`"
-      },
-      {
         "id": "TTRP-REC-004",
         "suggestedAlternative": "project the recipe's `key` from the candidates island"
       },
       {
         "id": "TTRP-REC-005",
         "suggestedAlternative": "filter the candidates by state, never by key — the program's `port:` selects single candidates (A-2)"
-      },
-      {
-        "id": "TTRP-REC-006",
-        "suggestedAlternative": "resolve every default-covered action target in the recipe imports or stdlib; qualify ambiguous refs"
-      },
-      {
-        "id": "TTRP-REC-007",
-        "suggestedAlternative": "rename one of the actions, or narrow the imports so only one is visible"
       },
       {
         "id": "TTRP-REC-010",
@@ -3161,14 +3139,6 @@
         "suggestedAlternative": "import the package that defines the parameter, or drop it from `parameters:`"
       },
       {
-        "id": "TTRP-REC-030",
-        "suggestedAlternative": "move to a state the attribute's `states:` lists, along a transition its `transitions:` allows"
-      },
-      {
-        "id": "TTRP-REC-040",
-        "suggestedAlternative": "an agent's answer never acts alone — wire the route to an action with `approval: required`"
-      },
-      {
         "id": "TTRP-REC-050",
         "suggestedAlternative": "a snapshot measure does not add up across its snapshot dates — take `latest(by: …, per: …)` first, or group by the snapshot date"
       },
@@ -3183,6 +3153,46 @@
       {
         "id": "TTRP-REC-080",
         "suggestedAlternative": "the island's output does not compile to a statement the door runs — restate it with what the message names (a column the row carries, a whole-WHERE `IN`/`EXISTS`, a `target` island)"
+      },
+      {
+        "id": "TTRP-REC-100",
+        "suggestedAlternative": "name a rule set of this project that has no error of its own"
+      },
+      {
+        "id": "TTRP-REC-101",
+        "suggestedAlternative": "connect the input: `<input>: <port>` for a set, `<input>: <port>.<column>` or `<input>: :<parameter>` for a value"
+      },
+      {
+        "id": "TTRP-REC-102",
+        "suggestedAlternative": "give each input of the rule set one argument, under its own name"
+      },
+      {
+        "id": "TTRP-REC-103",
+        "suggestedAlternative": "give a set input a port whose rows have the columns of its schema, and a value input a column or a parameter of its type"
+      },
+      {
+        "id": "TTRP-REC-104",
+        "suggestedAlternative": "give the value of the rule set another name than a key column of the recipe"
+      },
+      {
+        "id": "TTRP-REC-105",
+        "suggestedAlternative": "write `query <name> per <column>`: a query that one entity of the model is bound to, with each key column of that entity bound to a column of the candidates"
+      },
+      {
+        "id": "TTRP-REC-106",
+        "suggestedAlternative": "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, and a rule set reads them"
+      },
+      {
+        "id": "TTRP-REC-107",
+        "suggestedAlternative": "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate (<parameter>: <rows>.<column>, …)`; a rule set reads its answers"
+      },
+      {
+        "id": "TTRP-REC-108",
+        "suggestedAlternative": "give the rule set a field that is an item of a closed list"
+      },
+      {
+        "id": "TTRP-REC-109",
+        "suggestedAlternative": "decide on items of closed lists only, or leave `write_may_follow_typing` out"
       },
       {
         "id": "TTRP-REC-090",
@@ -3346,21 +3356,6 @@
       "suggestedAlternative": "one recipe per file, and no `program` beside it"
     },
     {
-      "id": "TTRP-REC-001",
-      "area": "REC",
-      "suggestedAlternative": "wire an action the imports define, with the columns its `def action` lists — every required one, no other"
-    },
-    {
-      "id": "TTRP-REC-002",
-      "area": "REC",
-      "suggestedAlternative": "give the column a value of the action column's type — cast it, or pick the key attribute the action names"
-    },
-    {
-      "id": "TTRP-REC-003",
-      "area": "REC",
-      "suggestedAlternative": "wire every route of the switch to an action, or route its rows to `else: none`"
-    },
-    {
       "id": "TTRP-REC-004",
       "area": "REC",
       "suggestedAlternative": "project the recipe's `key` from the candidates island"
@@ -3369,16 +3364,6 @@
       "id": "TTRP-REC-005",
       "area": "REC",
       "suggestedAlternative": "filter the candidates by state, never by key — the program's `port:` selects single candidates (A-2)"
-    },
-    {
-      "id": "TTRP-REC-006",
-      "area": "REC",
-      "suggestedAlternative": "resolve every default-covered action target in the recipe imports or stdlib; qualify ambiguous refs"
-    },
-    {
-      "id": "TTRP-REC-007",
-      "area": "REC",
-      "suggestedAlternative": "rename one of the actions, or narrow the imports so only one is visible"
     },
     {
       "id": "TTRP-REC-010",
@@ -3406,16 +3391,6 @@
       "suggestedAlternative": "import the package that defines the parameter, or drop it from `parameters:`"
     },
     {
-      "id": "TTRP-REC-030",
-      "area": "REC",
-      "suggestedAlternative": "move to a state the attribute's `states:` lists, along a transition its `transitions:` allows"
-    },
-    {
-      "id": "TTRP-REC-040",
-      "area": "REC",
-      "suggestedAlternative": "an agent's answer never acts alone — wire the route to an action with `approval: required`"
-    },
-    {
       "id": "TTRP-REC-050",
       "area": "REC",
       "suggestedAlternative": "a snapshot measure does not add up across its snapshot dates — take `latest(by: …, per: …)` first, or group by the snapshot date"
@@ -3434,6 +3409,56 @@
       "id": "TTRP-REC-080",
       "area": "REC",
       "suggestedAlternative": "the island's output does not compile to a statement the door runs — restate it with what the message names (a column the row carries, a whole-WHERE `IN`/`EXISTS`, a `target` island)"
+    },
+    {
+      "id": "TTRP-REC-100",
+      "area": "REC",
+      "suggestedAlternative": "name a rule set of this project that has no error of its own"
+    },
+    {
+      "id": "TTRP-REC-101",
+      "area": "REC",
+      "suggestedAlternative": "connect the input: `<input>: <port>` for a set, `<input>: <port>.<column>` or `<input>: :<parameter>` for a value"
+    },
+    {
+      "id": "TTRP-REC-102",
+      "area": "REC",
+      "suggestedAlternative": "give each input of the rule set one argument, under its own name"
+    },
+    {
+      "id": "TTRP-REC-103",
+      "area": "REC",
+      "suggestedAlternative": "give a set input a port whose rows have the columns of its schema, and a value input a column or a parameter of its type"
+    },
+    {
+      "id": "TTRP-REC-104",
+      "area": "REC",
+      "suggestedAlternative": "give the value of the rule set another name than a key column of the recipe"
+    },
+    {
+      "id": "TTRP-REC-105",
+      "area": "REC",
+      "suggestedAlternative": "write `query <name> per <column>`: a query that one entity of the model is bound to, with each key column of that entity bound to a column of the candidates"
+    },
+    {
+      "id": "TTRP-REC-106",
+      "area": "REC",
+      "suggestedAlternative": "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, and a rule set reads them"
+    },
+    {
+      "id": "TTRP-REC-107",
+      "area": "REC",
+      "suggestedAlternative": "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate (<parameter>: <rows>.<column>, …)`; a rule set reads its answers"
+    },
+    {
+      "id": "TTRP-REC-108",
+      "area": "REC",
+      "suggestedAlternative": "give the rule set a field that is an item of a closed list"
+    },
+    {
+      "id": "TTRP-REC-109",
+      "area": "REC",
+      "suggestedAlternative": "decide on items of closed lists only, or leave `write_may_follow_typing` out"
     },
     {
       "id": "TTRP-REC-090",
@@ -4025,6 +4050,16 @@
       "id": "TTRP-CUT-023",
       "area": "CUT",
       "suggestedAlternative": "`workflow:` or `recipe:`"
+    },
+    {
+      "id": "TTRP-CUT-024",
+      "area": "CUT",
+      "suggestedAlternative": "a workflow, which calls a `def operation` on the decision's route"
+    },
+    {
+      "id": "TTRP-CUT-025",
+      "area": "CUT",
+      "suggestedAlternative": "`llm <def llm_call> per candidate`"
     },
     {
       "id": "TTRP-CAP-204",

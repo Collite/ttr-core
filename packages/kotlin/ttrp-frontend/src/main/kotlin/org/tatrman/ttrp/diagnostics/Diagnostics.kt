@@ -111,25 +111,11 @@ enum class TtrpDiagnosticId(
     ACT_003("TTRP-ACT-003", "use a whole, non-negative duration, for example `2 working_days`"),
     ACT_004("TTRP-ACT-004", "write `egress_url:` as a string"),
     REC_000("TTRP-REC-000", "one recipe per file, and no `program` beside it"),
-    REC_001(
-        "TTRP-REC-001",
-        "wire an action the imports define, with the columns its `def action` lists — every required one, no other",
-    ),
-    REC_002(
-        "TTRP-REC-002",
-        "give the column a value of the action column's type — cast it, or pick the key attribute the action names",
-    ),
-    REC_003("TTRP-REC-003", "wire every route of the switch to an action, or route its rows to `else: none`"),
     REC_004("TTRP-REC-004", "project the recipe's `key` from the candidates island"),
     REC_005(
         "TTRP-REC-005",
         "filter the candidates by state, never by key — the program's `port:` selects single candidates (A-2)",
     ),
-    REC_006(
-        "TTRP-REC-006",
-        "resolve every default-covered action target in the recipe imports or stdlib; qualify ambiguous refs",
-    ),
-    REC_007("TTRP-REC-007", "rename one of the actions, or narrow the imports so only one is visible"),
     REC_010(
         "TTRP-REC-010",
         "declare a `window { by: … over: … }` on the context, or restate it per candidate (keep the key, read " +
@@ -149,14 +135,6 @@ enum class TtrpDiagnosticId(
             "port or event supplies it",
     ),
     REC_021("TTRP-REC-021", "import the package that defines the parameter, or drop it from `parameters:`"),
-    REC_030(
-        "TTRP-REC-030",
-        "move to a state the attribute's `states:` lists, along a transition its `transitions:` allows",
-    ),
-    REC_040(
-        "TTRP-REC-040",
-        "an agent's answer never acts alone — wire the route to an action with `approval: required`",
-    ),
     REC_050(
         "TTRP-REC-050",
         "a snapshot measure does not add up across its snapshot dates — take `latest(by: …, per: …)` first, or " +
@@ -175,6 +153,37 @@ enum class TtrpDiagnosticId(
         "the island's output does not compile to a statement the door runs — restate it with what the message " +
             "names (a column the row carries, a whole-WHERE `IN`/`EXISTS`, a `target` island)",
     ),
+    REC_100("TTRP-REC-100", "name a rule set of this project that has no error of its own"),
+    REC_101(
+        "TTRP-REC-101",
+        "connect the input: `<input>: <port>` for a set, " +
+            "`<input>: <port>.<column>` or `<input>: :<parameter>` for a value",
+    ),
+    REC_102("TTRP-REC-102", "give each input of the rule set one argument, under its own name"),
+    REC_103(
+        "TTRP-REC-103",
+        "give a set input a port whose rows have the columns of its schema, " +
+            "and a value input a column or a parameter of its type",
+    ),
+    REC_104("TTRP-REC-104", "give the value of the rule set another name than a key column of the recipe"),
+    REC_105(
+        "TTRP-REC-105",
+        "write `query <name> per <column>`: a query that one entity of the model is bound to, " +
+            "with each key column of that entity bound to a column of the candidates",
+    ),
+    REC_106(
+        "TTRP-REC-106",
+        "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, " +
+            "and a rule set reads them",
+    ),
+    REC_107(
+        "TTRP-REC-107",
+        "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate " +
+            "(<parameter>: <rows>.<column>, …)`; " +
+            "a rule set reads its answers",
+    ),
+    REC_108("TTRP-REC-108", "give the rule set a field that is an item of a closed list"),
+    REC_109("TTRP-REC-109", "decide on items of closed lists only, or leave `write_may_follow_typing` out"),
     REC_090("TTRP-REC-090", "place the entity on exactly one storage: er2db/hosts, or writable for an unbound entity"),
     PRS_007(
         "TTRP-PRS-007",
@@ -468,6 +477,8 @@ enum class TtrpDiagnosticId(
     CUT_021("TTRP-CUT-021", Cut.STARTABLE_BY.replacement),
     CUT_022("TTRP-CUT-022", Cut.DEBUG.replacement),
     CUT_023("TTRP-CUT-023", Cut.GRANT_PROGRAM.replacement),
+    CUT_024("TTRP-CUT-024", Cut.ACTIONS.replacement),
+    CUT_025("TTRP-CUT-025", Cut.TURN_ISLAND.replacement),
 
     CAP_204(
         "TTRP-CAP-204",

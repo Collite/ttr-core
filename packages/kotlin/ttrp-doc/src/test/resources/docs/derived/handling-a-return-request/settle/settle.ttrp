@@ -10,7 +10,6 @@ import hartland.automation.*
 recipe {
 key:        return_request_line.line_id
     as of:      now
-    parameters: [settlement]
     document:   "handling-a-return-request.md"
 
 candidates settling(out lines) target erp """sql
@@ -56,15 +55,5 @@ decision settlement(in lines, in open_obligations, in documents, in overdue_days
                                  or (shipment_id is not null and way in ("replacement_no_return", "exchange"))
                                                                 because: "settled"
         }
-    }
-
-actions {
-        settlement.credit_note_issued -> fulfil    { line: line_id, kind: credit_note,  to: fulfilled }
-        settlement.credit_note_issued -> expect    { line: line_id, kind: payment,      due: working_days(:settlement) }
-        settlement.money_received     -> fulfil    { line: line_id, kind: payment,      to: fulfilled }
-        settlement.goods_shipped      -> fulfil    { line: line_id, kind: replacement,  to: fulfilled }
-        settlement.money_overdue      -> task      { who: role.finance,   about: line_id, detail: open_obligations }
-        settlement.goods_overdue      -> task      { who: role.logistics, about: line_id, detail: open_obligations }
-        settlement.closed             -> set_state { line: line_id, to: closed }
     }
 }

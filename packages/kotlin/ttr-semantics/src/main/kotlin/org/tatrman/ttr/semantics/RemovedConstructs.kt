@@ -11,7 +11,8 @@ import org.tatrman.ttr.parser.model.SourceLocation
  * D-144, D-147, D-148); the calculus keeps the decision layer.
  *
  * Grammar 0.23 adds the constructs a workflow replaces: `def service` with the `CALL` island, `def program` and what
- * named a program in a deployment and a grant.
+ * named a program in a deployment and a grant. TTR-P 0.9 removes a recipe's `actions` and its `turn` island: a recipe
+ * ends with its decision.
  *
  * For ONE release every removed construct still parses and is refused with its own number — the automation
  * validator reports `ttr/automation-removed` naming `CUT-nnn`, the recipe checker the TTR-P id built from it (ttrp-frontend
@@ -78,6 +79,13 @@ object RemovedConstructs {
         ),
         DEBUG(22, "a deployment's `debug:`", "a dry run (`dry_run: true`)", "0.23"),
         GRANT_PROGRAM(23, "a grant's `program:`", "`workflow:` or `recipe:`", "0.23"),
+        ACTIONS(
+            24,
+            "a recipe's `actions` block",
+            "a workflow, which calls a `def operation` on the decision's route",
+            "TTR-P 0.9",
+        ),
+        TURN_ISLAND(25, "the `turn` island", "`llm <def llm_call> per candidate`", "TTR-P 0.9"),
         ;
 
         /** `CUT-001` — the number the validator names and the recipe checker's id carries (locale-free digits). */
@@ -86,7 +94,9 @@ object RemovedConstructs {
         /** The finding's text, after `<what>: ` — what was removed, when, and what models it now. */
         val message: String
             get() =
-                if (since == "0.22") {
+                if (since.startsWith("TTR-P")) {
+                    "$construct was removed in $since — use $replacement"
+                } else if (since == "0.22") {
                     "$construct was removed in grammar 0.22 (D-142) — model it in the process engine: $replacement"
                 } else {
                     "$construct was removed in grammar $since — use $replacement"

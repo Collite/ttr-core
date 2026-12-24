@@ -4,7 +4,6 @@ package org.tatrman.ttrp.graph.recipe
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
-import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.diagnostics.Severity
@@ -50,7 +49,6 @@ class RecipeCheckerSpec :
                     candidates placed(out orders) target erp { load(er.entity.order) -> orders }
                     context c(in nowhere, out rows) target erp { nowhere -> rows }
                     decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions { v.go -> release { order: order_number } }
                     """,
                 )
             RecipeFixtures.findings(r).map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.REC_000)
@@ -65,58 +63,7 @@ class RecipeCheckerSpec :
                 )
             RecipeFixtures.findings(bare).map { it.message }.let { msgs ->
                 msgs.any { "no `candidates` island" in it } shouldBe true
-                msgs.any { "wires no actions" in it } shouldBe true
             }
-        }
-
-        "REC-001 — an unknown action, a missing required column" {
-            ids("rec-001-unknown-action.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_001)
-            message("rec-001-unknown-action.ttrp") shouldContain "no action `relase`"
-            ids("rec-001-missing-column.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_001)
-            message("rec-001-missing-column.ttrp") shouldContain "`hold` needs its column `department`"
-        }
-
-        "REC-002 — a column of the wrong type" {
-            ids("rec-002-type.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_002)
-            message("rec-002-type.ttrp") shouldContain
-                "`hold.order` (order.order_number) takes `order.order_number`; `state` is `order.state`"
-        }
-
-        "REC-002 — a role, rows and an action column read their own kinds of value" {
-            val r =
-                RecipeFixtures.inline(
-                    """
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions {
-                        v.go -> notify { who: sales, detail: placed }
-                        v.go -> ask    { who: role.nobody, about: order_number, action: nonesuch }
-                        v.go -> notify { who: role.sales, detail: nothere }
-                    }
-                    """,
-                )
-            val msgs = RecipeFixtures.findings(r).filter { it.id == TtrpDiagnosticId.REC_002 }.map { it.message }
-            msgs.any { "`notify.who` (role) takes a role" in it } shouldBe true
-            msgs.any { "names `role.nobody`" in it } shouldBe true
-            msgs.any { "`ask.action` (action) takes an action" in it } shouldBe true
-            msgs.any { "`notify.detail` (rows) takes rows" in it } shouldBe true
-            msgs.size shouldBe 4
-        }
-
-        "REC-003 — a route nothing consumes, and a wiring naming no route" {
-            ids("rec-003-unconsumed-route.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_003)
-            message("rec-003-unconsumed-route.ttrp") shouldContain "route `release` is wired to no action"
-            val r =
-                RecipeFixtures.inline(
-                    """
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    decision v(in orders) { orders -> switch { go: value > 0  because: "x"  else: none } }
-                    actions { v.go -> release { order: order_number }  v.og -> release { order: order_number } }
-                    """,
-                )
-            RecipeFixtures.findings(r).single().message shouldContain "`v.og` is no route"
         }
 
         "REC-004 — the candidates do not project the key" {
@@ -171,66 +118,10 @@ class RecipeCheckerSpec :
             unused.message shouldContain "`tolerance`"
         }
 
-        "REC-030 — a transition to a state the attribute does not have" {
-            ids("rec-030-bad-transition.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_030)
-            message("rec-030-bad-transition.ttrp") shouldContain "to `shipped`"
-        }
-
-        "REC-040 — an agent's answer fires an action that needs no approval" {
-            ids("rec-040-turn-release.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_040)
-            RecipeFixtures
-                .negative(
-                    "rec-040-turn-release.ttrp",
-                ).recipe!!
-                .routes
-                .single { it.name == "release" }
-                .turnFed shouldBe
-                true
-        }
-
         "REC-060 / REC-070 — parse-time: an island that writes, a decision with an island of its own" {
             RecipeFixtures.negative("rec-060-dml.ttrp").diagnostics.map { it.id } shouldContainExactly
                 listOf(TtrpDiagnosticId.SQL_001, TtrpDiagnosticId.REC_060)
             RecipeFixtures.negative("rec-070-fragment-decision.ttrp").diagnostics.map { it.id } shouldContainExactly
                 listOf(TtrpDiagnosticId.REC_070)
-        }
-
-        "an ask's `action:` call is partly applied — the answer completes it; its own columns are still checked" {
-            val r =
-                RecipeFixtures.inline(
-                    """
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions {
-                        v.go -> ask { who: role.sales_manager, about: order_number, action: start { process: "purchasing" } }
-                        v.go -> ask { who: role.sales_manager, about: order_number, action: start { proces: "purchasing" } }
-                    }
-                    """,
-                )
-            RecipeFixtures.findings(r).map { it.message } shouldContainExactly
-                listOf("action `start` has no column `proces` (columns: process, rows)")
-        }
-
-        "a call-valued `action:` is checked as the action it names; an `on_due:` is refused, not checked (D-142)" {
-            val r =
-                RecipeFixtures.inline(
-                    """
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions {
-                        v.go -> ask { who: role.sales_manager, about: order_number, action: release { order: order_number },
-                                      due: 2 working_days, on_due: hold { order: order_number } }
-                        v.go -> ask { who: role.sales_manager, about: order_number, action: release { ordr: order_number } }
-                    }
-                    """,
-                )
-            val said = RecipeFixtures.findings(r).map { "${it.id.id} ${it.message.substringBefore(" was removed")}" }
-            said shouldContainExactlyInAnyOrder
-                listOf(
-                    "TTRP-CUT-015 wiring `ask`: `on_due:`",
-                    "TTRP-REC-001 action `release` has no column `ordr` (columns: order)",
-                )
         }
     })

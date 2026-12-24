@@ -56,6 +56,21 @@ object RecipeFixtures {
         TtrpPipeline(TtrpManifest(world = "hartland.worlds.demo", manifestDir = dir), dir.resolve("model"))
     }
 
+    /** The model with the queries and schemas of `shared/` in it. */
+    private val sharedPipeline by lazy {
+        val dir = Files.createTempDirectory("recipes-with-shared-contexts")
+        root.resolve("model").toFile().copyRecursively(dir.resolve("model").toFile())
+        root.resolve("shared").toFile().copyRecursively(dir.resolve("model/hartland/shared").toFile())
+        Files.copy(root.resolve("rule_sets.ttrp"), dir.resolve("rule_sets.ttrp"))
+        Files.copy(root.resolve("shared/typing_rules.ttrp"), dir.resolve("typing_rules.ttrp"))
+        TtrpPipeline(TtrpManifest(world = "hartland.worlds.demo", manifestDir = dir), dir.resolve("model"))
+    }
+
+    fun planShared(
+        source: String,
+        fileName: String,
+    ): TtrpPipeline.PlanResult = sharedPipeline.plan(source, fileName)
+
     fun plan(
         source: String,
         fileName: String,

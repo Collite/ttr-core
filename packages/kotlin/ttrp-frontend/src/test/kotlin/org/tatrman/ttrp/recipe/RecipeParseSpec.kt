@@ -26,11 +26,7 @@ import org.tatrman.ttrp.ast.RecipeRole
 import org.tatrman.ttrp.ast.RelationArg
 import org.tatrman.ttrp.ast.SwitchMode
 import org.tatrman.ttrp.ast.WindowOver
-import org.tatrman.ttrp.ast.WiringValue
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
-import org.tatrman.ttrp.expr.ColumnRef
-import org.tatrman.ttrp.expr.DurationLiteral
-import org.tatrman.ttrp.expr.DurationParam
 import org.tatrman.ttrp.expr.DurationUnit
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
@@ -69,7 +65,7 @@ class RecipeParseSpec :
             }
         }
 
-        "H-1 release_order: header, roles, the overlapping switch, the wiring" {
+        "H-1 release_order: header, roles, the overlapping switch" {
             val recipe = recipeOf(parse("release_order.ttrp"))
             recipe.key.map { it.text } shouldContainExactly listOf("order.order_number")
             recipe.asOf shouldBe AsOf.Now
@@ -122,7 +118,7 @@ class RecipeParseSpec :
                 .keys shouldContainExactly
                 listOf("order_number")
 
-            val sw = decision.switch
+            val sw = decision.switch!!
             sw.input.parts shouldContainExactly listOf("v")
             sw.mode shouldBe SwitchMode.OVERLAPPING
             sw.routes.map { it.name } shouldContainExactly
@@ -148,46 +144,12 @@ class RecipeParseSpec :
                         .last()
                         .location,
                 )
-
-            val w = recipe.wirings
-            w shouldHaveSize 6
-            w[0].routes.map { "${it.decision}.${it.route}" } shouldContainExactly listOf("verdict.release")
-            w[0].action shouldBe "release"
-            w[0]
-                .arg(
-                    "order",
-                ).shouldBeInstanceOf<WiringValue.Expr>()
-                .expression
-                .shouldBeInstanceOf<ColumnRef>()
-                .column shouldBe
-                "order_number"
-            // the confirmation ask: a role and a duration (D-98; D-142 took its `on_due:`)
-            val ask = w[1]
-            ask.action shouldBe "ask"
-            ask.arg("who").shouldBeInstanceOf<WiringValue.Expr>().expression.shouldBeInstanceOf<ColumnRef>().let {
-                it.port shouldBe "role"
-                it.column shouldBe "sales_manager"
-            }
-            ask.arg("due").shouldBeInstanceOf<WiringValue.Expr>().expression.shouldBeInstanceOf<DurationLiteral>().let {
-                it.amount shouldBe 2L
-                it.unit shouldBe DurationUnit.WORKING_DAYS
-            }
-            ask.args.map { it.name } shouldContainExactly listOf("who", "about", "action", "due")
-            // `detail: shortfall, price_differences` — a bare list
-            w[3]
-                .arg(
-                    "detail",
-                ).shouldBeInstanceOf<WiringValue.Values>()
-                .items
-                .map { (it as ColumnRef).column } shouldContainExactly
-                listOf("shortfall", "price_differences")
-            w.forEach { it.whenCondition.shouldBeNull() }
         }
 
         "H-2 R2a decide_return: exclusive, an else route, the lookup context, durations from parameters" {
             val recipe = recipeOf(parse("decide_return.ttrp"))
             recipe.key.single().text shouldBe "return_request_line.line_id"
-            recipe.parameters shouldHaveSize 6
+            recipe.parameters shouldHaveSize 4
             recipe.contexts.map { it.name } shouldContainExactly
                 listOf("bought_here", "return_share", "request_value", "stock_at_center")
             // the lookup context reads no candidates port
@@ -197,7 +159,7 @@ class RecipeParseSpec :
                 .map { it.kind } shouldContainExactly
                 listOf(PortKind.OUT)
 
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode shouldBe SwitchMode.EXCLUSIVE
             sw.routes.map { it.name } shouldContainExactly
                 listOf(
@@ -222,36 +184,11 @@ class RecipeParseSpec :
                 .last()
                 .shouldBeInstanceOf<InList>()
                 .items shouldHaveSize 2
-
-            val w = recipe.wirings
-            w shouldHaveSize 11
-            w[0].routes.map { it.route } shouldContainExactly listOf("reject_not_ours", "reject_late", "reject_abuse")
-            w[0]
-                .arg(
-                    "to",
-                ).shouldBeInstanceOf<WiringValue.Expr>()
-                .expression
-                .shouldBeInstanceOf<ColumnRef>()
-                .column shouldBe
-                "rejected"
-            // `group_by:` on an ask (D-100) and a literal duration
-            w[2].arg("group_by").shouldNotBeNull()
-            w[2].arg("due").shouldBeInstanceOf<WiringValue.Expr>().expression shouldBe
-                DurationLiteral(3, DurationUnit.WORKING_DAYS, (w[2].arg("due") as WiringValue.Expr).expression.location)
-            // `working_days(:settlement)` / `days(:inbound_reminder)` — the amount is a parameter (17 §5)
-            w[4].arg("due").shouldBeInstanceOf<WiringValue.Expr>().expression.shouldBeInstanceOf<DurationParam>().let {
-                it.unit shouldBe DurationUnit.WORKING_DAYS
-                it.param shouldBe "settlement"
-            }
-            w[9].arg("due").shouldBeInstanceOf<WiringValue.Expr>().expression.shouldBeInstanceOf<DurationParam>().let {
-                it.unit shouldBe DurationUnit.DAYS
-                it.param shouldBe "inbound_reminder"
-            }
         }
 
         "H-2 R2b monitor_inbound: `else: none`, `age(since: …)`" {
             val recipe = recipeOf(parse("monitor_inbound.ttrp"))
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode shouldBe SwitchMode.EXCLUSIVE
             sw.routes.map { it.name } shouldContainExactly listOf("complete", "damaged", "expired", "remind")
             sw.elseRoute
@@ -278,7 +215,6 @@ class RecipeParseSpec :
             val ageCall = days.args.last().shouldBeInstanceOf<FunctionCall>()
             ageCall.function.name shouldBe "age"
             ageCall.argNames shouldContainExactly listOf("since")
-            recipe.wirings shouldHaveSize 8
         }
 
         "H-2 R2c settle: `working_days(between:, and: :as_of)`, comma-separated config entries, no else" {
@@ -318,11 +254,10 @@ class RecipeParseSpec :
             agg.entries.filterIsInstance<org.tatrman.ttrp.ast.AssignEntry>().map { it.name } shouldContainExactly
                 listOf("max_late", "kinds_open")
 
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode shouldBe SwitchMode.OVERLAPPING
             sw.routes shouldHaveSize 6
             sw.elseRoute.shouldBeNull()
-            recipe.wirings shouldHaveSize 7
         }
 
         "every header and island form of contracts §1" {
@@ -374,7 +309,7 @@ class RecipeParseSpec :
                 .duration
                 .unit shouldBe DurationUnit.MINUTES
 
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode.shouldBeNull()
             sw.elseRoute!!.name.shouldBeNull()
             val wirings =
@@ -414,7 +349,12 @@ class RecipeParseSpec :
             val example = Regex("```ttrp\n(.*?)```", RegexOption.DOT_MATCHES_ALL).find(page)!!.groupValues[1]
             val r = TtrpParser.parseString(example, "18-recipes.md")
             r.diagnostics.map { "${it.id.id} ${it.location.line}:${it.location.column} ${it.message}" }.shouldBeEmpty()
-            recipeOf(r).wirings shouldHaveSize 3
+            recipeOf(r).wirings shouldHaveSize 0
+            recipeOf(r)
+                .decisions
+                .single()
+                .rules!!
+                .name shouldBe "overdue_invoice"
         }
 
         // ---- the structural negatives ------------------------------------------------------------

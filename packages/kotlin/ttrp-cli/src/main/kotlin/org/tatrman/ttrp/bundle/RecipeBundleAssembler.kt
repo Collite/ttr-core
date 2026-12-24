@@ -1,13 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
-import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.emit.recipe.RecipeCatalogEmitter
-import org.tatrman.ttrp.emit.recipe.RecipeActionDependencies
+import org.tatrman.ttrp.emit.recipe.RecipePieces
 import org.tatrman.ttrp.emit.recipe.RecipeFingerprints
 import org.tatrman.ttrp.emit.recipe.RecipeStatement
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
@@ -17,12 +16,12 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.graph.capability.BoundWorld
-import org.tatrman.ttrp.graph.model.Load
+import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.graph.recipe.ContextClass
 import org.tatrman.ttrp.graph.recipe.RecipeModel
 import org.tatrman.ttrp.graph.recipe.SwitchLowering
-import org.tatrman.ttrp.resolve.AutomationScope
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.nio.file.Files
@@ -135,26 +134,27 @@ class RecipeBundleAssembler(
                             columns = s.columns.map { OutputColumn(it.name, it.type) },
                             params = s.params.ifEmpty { null },
                             keyed = keyed(model, s),
-                            storage = s.storage.takeIf { s.parts.isEmpty() },
+                            storage = s.storage.takeIf { !s.combined },
                             combine =
-                                s.parts.takeIf { it.isNotEmpty() }?.let { ps ->
+                                s.parts.takeIf { s.combined }?.let { ps ->
                                     RecipeCombine(
                                         s.file,
                                         files.getValue(s.file),
                                         ps.map { it.name }.distinct(),
                                         s.params,
+                                        contexts = s.contexts.ifEmpty { null },
                                     )
                                 },
                         )
                     }
                 IslandEntry(
                     name = island.name,
-                    engine = if (materializedSql || own.first().parts.isNotEmpty()) "duckdb" else island.engine,
+                    engine = if (materializedSql || own.first().combined) "duckdb" else island.engine,
                     executor = NATIVE,
                     invocation =
                         if (materializedSql) {
                             "materialized-sql"
-                        } else if (own.first().parts.isNotEmpty()) {
+                        } else if (own.first().combined) {
                             "duckdb"
                         } else {
                             SQL_TEXT
@@ -167,7 +167,7 @@ class RecipeBundleAssembler(
                         } else {
                             own
                                 .flatMap { s ->
-                                    if (s.parts.isEmpty()) {
+                                    if (!s.combined) {
                                         val engine =
                                             bound.storages.firstOrNull { it.qname.name == s.storage }?.via
                                                 ?: island.engine
@@ -180,7 +180,7 @@ class RecipeBundleAssembler(
                         },
                     params = outputs.flatMap { it.params.orEmpty() }.distinct().ifEmpty { null },
                     outputs = outputs,
-                    schema = if (materializedSql || own.first().parts.isNotEmpty()) "db" else ER,
+                    schema = if (materializedSql || own.first().combined) "db" else ER,
                 )
             }
 
@@ -218,19 +218,13 @@ class RecipeBundleAssembler(
         val islands = sqlIslands + foreignIslands
 
         // --- the recipe object: fingerprints, the verdict schema, the generated catalog ---
-        val actions =
-            checkNotNull(RecipeActionDependencies.wiredActions(plan, model)) {
-                "recipe `${model.name}` has no checked automation scope"
-            }
         val engine =
             org.tatrman.ttrp.emit.recipe.RecipeEngineMetadata
-                .capture(plan, model, actions)
-        val captured =
-            foreign?.let { RecipeFingerprints.Result(it.fingerprints, null) }
-                ?: RecipeFingerprints.capture(plan, model, model.protocol, model.asOf, actions)
-        val fingerprints = captured.fingerprints
+                .capture(plan, model)
+        val fingerprints = foreign?.fingerprints ?: RecipeFingerprints.of(plan, model, model.protocol, model.asOf)
+        val pieces = RecipePieces.of(plan, model)
         val keyTypes = keyTypes(model, statements)
-        val verdictColumns =
+        val ownColumns =
             listOf(OutputColumn("run", "text"), OutputColumn("as_of", "timestamp")) +
                 model.keyColumns.zip(keyTypes).map { (k, t) -> OutputColumn(k, t) } +
                 listOf(
@@ -240,6 +234,13 @@ class RecipeBundleAssembler(
                     OutputColumn("run_as", "text"),
                     OutputColumn("written_at", "timestamp"),
                 )
+        val ruleValues =
+            statements
+                .filter { model.rules != null && it.island == model.decision }
+                .flatMap { it.columns }
+                .filter { it.name in model.rules!!.ruleSet.values }
+                .map { OutputColumn(it.name, catalogType(it.type)) }
+        val verdictColumns = ownColumns + ruleValues
 
         fun refuseOwnedColumn(message: String): Nothing =
             throw BundleAssembler.BundleRefused(
@@ -254,6 +255,9 @@ class RecipeBundleAssembler(
             )
         model.keyColumns.firstOrNull { it in DETAIL_OWN }?.let {
             refuseOwnedColumn("key column `$it` is a name the verdict writer owns")
+        }
+        ruleValues.firstOrNull { v -> ownColumns.any { it.name == v.name } }?.let {
+            refuseOwnedColumn("the rule set sets a value `${it.name}`, a name the verdict writer owns")
         }
         val detailStatements =
             statements.filter { s ->
@@ -294,7 +298,7 @@ class RecipeBundleAssembler(
                 model.document,
                 fingerprints,
                 engine,
-                verdictOptional = setOf(SwitchLowering.VERDICT_REASON),
+                verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
                 detailOptional = detailExtra.toSet(),
             )
         write(bundleDir, catalog.recipeFile, catalog.recipeText, files)
@@ -367,13 +371,15 @@ class RecipeBundleAssembler(
                 roles =
                     RecipeRoles(
                         candidates = model.candidates,
-                        contexts = model.contexts.map { RecipeContext(it.name, it.contextClass.spelling, it.kind) },
+                        contexts =
+                            model.contexts.map {
+                                RecipeContext(it.name, it.contextClass.spelling, it.kind, pieces.shared[it.name])
+                            },
                         decision = model.decision,
                         routes = model.routes.map { RecipeRoute(it.name, it.because, it.detail, it.turnFed) },
                         switchMode = model.switchMode,
                         elseRoute = model.routes.firstOrNull { it.isElse }?.name ?: "none".takeIf { model.elseNone },
                     ),
-                wiring = model.wirings.map { RecipeWiring(it.routes, it.action, it.columns, it.whenText) },
                 kinds = model.kinds,
                 mode = model.mode.spelling,
                 windows =
@@ -387,16 +393,18 @@ class RecipeBundleAssembler(
                         detail = "${model.name}_verdict_detail",
                         current = "${model.name}_verdict_current",
                     ),
-                objectsRead = (objectsRead(graph, actions) + model.actionObjectsRead).distinct().sorted(),
+                objectsRead = objectsRead(graph, model, requireNotNull(plan.frontendReport?.modelIndex)),
                 fingerprints = fingerprints,
                 protocol = model.protocol,
                 parts = parts.ifEmpty { null },
                 tests = tests.ifEmpty { null },
-                approvalDependencies = captured.approvalDependencies,
-                actions = engine.actions,
                 deployments = engine.deployments,
                 executors = engine.executors,
                 foreignEvidence = foreign?.evidence,
+                decision = pieces.decision,
+                llmCalls = pieces.llmCalls.ifEmpty { null },
+                writeMayFollowTyping = true.takeIf { model.writeMayFollowTyping },
+                given = pieces.given.ifEmpty { null },
             )
 
         var readme =
@@ -405,7 +413,7 @@ class RecipeBundleAssembler(
         write(bundleDir, "README.md", readme, files)
         var manifest =
             RunManifest(
-                schemaVersion = if (foreign == null) 3 else 4,
+                schemaVersion = 5,
                 ttrpVersion = 2,
                 toolchain = "org.tatrman:ttrp:$toolchainVersion",
                 program = program.substringAfterLast('/'),
@@ -426,15 +434,21 @@ class RecipeBundleAssembler(
                             )
                         }
                     } else {
-                        exec.waves.map { wave ->
-                            wave.mapNotNull { id -> exec.islands.firstOrNull { it.id == id }?.name }
-                        }
+                        exec.waves
+                            .map { wave ->
+                                wave.mapNotNull { id -> exec.islands.firstOrNull { it.id == id }?.name }
+                            }.filter { it.isNotEmpty() }
                     },
                 connections = islands.flatMap { it.connections }.distinct().sorted(),
                 displays = emptyList(),
                 recipe = recipe,
                 files = files.toMap(),
                 execution = foreign?.execution,
+                kind = "recipe",
+                name = model.name,
+                fingerprints = fingerprints,
+                uses = pieces.uses,
+                tests = tests,
             )
         if (foreign != null) {
             manifest = ForeignRecipeCompiler.seal(manifest)
@@ -448,7 +462,7 @@ class RecipeBundleAssembler(
                     model.document,
                     sealedRecipe.fingerprints,
                     engine,
-                    verdictOptional = setOf(SwitchLowering.VERDICT_REASON),
+                    verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
                     detailOptional = detailExtra.toSet(),
                 )
             write(bundleDir, sealedCatalog.recipeFile, sealedCatalog.recipeText, files)
@@ -501,33 +515,47 @@ class RecipeBundleAssembler(
         }
 
     /**
-     * The model objects the recipe reads (D-94's out-of-scope-read check): every statement's load
-     * (an entity as `er.entity.<name>`, a table by its qname), plus `er.entity.obligation` when a
-     * directly wired action [AutomationScope.needsObligationLookup]. Checked action-time calendar reads
-     * from [RecipeModel.actionObjectsRead] are merged into this list at assembly.
+     * The model objects the recipe reads: every load, an entity as `er.entity.<name>`, a table by its qname, and what an
+     * entity over a query reads itself. A shared query that cannot be read for that is refused: nobody could run it.
      */
     private fun objectsRead(
         graph: TtrpGraph,
-        actions: Map<String, AutomationAction>,
+        model: RecipeModel,
+        index: ModelIndex,
     ): List<String> {
-        val statementReads =
-            graph.nodes.values
-                .filterIsInstance<Load>()
-                .mapNotNull { l ->
-                    val src = graph.loadSources[l.id] ?: return@mapNotNull null
-                    if (src.objectQname.startsWith(
-                            "er.",
-                        )
-                    ) {
-                        "er.entity.${src.objectQname.substringAfterLast('.')}"
-                    } else {
-                        src.objectQname
+        val direct = ForeignRecipeCompiler.directReads(graph)
+        val reads = RecipeReads(index)
+        val behind =
+            direct.filter { it.startsWith("er.entity.") }.flatMap { name ->
+                index.objectsByQname.values
+                    .filterIsInstance<Entity>()
+                    .filter { it.qname.name == name.substringAfterLast('.') }
+                    .flatMap { entity ->
+                        runCatching { reads.behind(entity) }.getOrElse { e ->
+                            val shared =
+                                model.contexts.firstNotNullOfOrNull { c ->
+                                    c.shared?.takeIf {
+                                        it.entity ==
+                                            entity.qname.name
+                                    }
+                                }
+                                    ?: return@getOrElse emptySet()
+                            throw unreadable(
+                                "the query `${shared.query}` cannot be read: ${e.message}",
+                                shared.location,
+                            )
+                        }
                     }
-                }
-        val needsObligationLookup = actions.values.any(AutomationScope::needsObligationLookup)
-        val actionReads = if (needsObligationLookup) listOf("er.entity.obligation") else emptyList()
-        return (statementReads + actionReads).distinct().sorted()
+            }
+        return (direct + behind).distinct().sorted()
     }
+
+    private fun unreadable(
+        message: String,
+        at: SourceLocation,
+    ) = BundleAssembler.BundleRefused(
+        listOf(TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)),
+    )
 
     private fun over(w: org.tatrman.ttrp.ast.Window): String =
         when (val o = w.over) {

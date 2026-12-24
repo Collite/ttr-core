@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.doc
 
-import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttr.metadata.model.AutomationObject
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.ModelObject
@@ -10,13 +9,11 @@ import org.tatrman.ttrp.bundle.RecipeManifest
 /** Labels are presentation only: identifiers and approval fingerprints remain in the canonical language. */
 data class ReadmeLabels(
     val labels: Map<String, Map<String, String>> = emptyMap(),
-    val dryRuns: Map<String, Map<String, String>> = emptyMap(),
 ) {
     companion object {
         fun from(inScope: Collection<ModelObject>): ReadmeLabels {
             val objects = inScope.sortedBy { it.qname.dotted() }
             val labels = linkedMapOf<String, Map<String, String>>()
-            val dryRuns = linkedMapOf<String, Map<String, String>>()
             objects.forEach { obj ->
                 val label =
                     when (obj) {
@@ -28,9 +25,8 @@ data class ReadmeLabels(
                     labels[obj.qname.dotted()] = it.byLanguage
                     labels.putIfAbsent(obj.qname.name, it.byLanguage)
                 }
-                if (obj is AutomationAction) dryRuns[obj.qname.name] = obj.dryRun.byLanguage
             }
-            return ReadmeLabels(labels, dryRuns)
+            return ReadmeLabels(labels)
         }
     }
 }
@@ -77,25 +73,7 @@ object ReadmeRenderer {
             }
             append("\n## ").append(translated("What it reads", "Co čte")).append("\n\n")
             recipe.objectsRead.sorted().forEach { append("- ").append(named(it)).append('\n') }
-            append("\n## ").append(translated("What it does", "Co dělá")).append("\n\n")
-            recipe.wiring.forEach { w ->
-                append("- ").append(w.routes.joinToString(", ") { "`$it`" }).append(" → ").append(named(w.action))
-                append(
-                    ": ",
-                ).append(
-                    w.columns.entries
-                        .sortedBy { it.key }
-                        .joinToString(", ") { (n, v) -> "`$n` = `$v`" },
-                )
-                w.whenCondition?.let {
-                    append(
-                        "; ",
-                    ).append(translated("when", "když")).append(" `").append(it).append('`')
-                }
-                val dry = labels.dryRuns[w.action]?.let { it[lang] ?: it["en"] }
-                dry?.let { append(". ").append(escape(it)) }
-                append('\n')
-            }
+            uses(this, recipe, ::translated)
             append("\n## ").append(translated("Parameters", "Parametry")).append("\n\n")
             recipe.parameters.forEach { p ->
                 append(
@@ -107,6 +85,36 @@ object ReadmeRenderer {
                 .append("\n\n`")
                 .append(recipe.mode)
                 .append("`\n")
+        }
+    }
+
+    /** The pieces it names, each approved on its own. */
+    private fun uses(
+        out: StringBuilder,
+        recipe: RecipeManifest,
+        translated: (String, String) -> String,
+    ) {
+        val rules = recipe.decision?.ruleSets.orEmpty()
+        val shared = recipe.roles.contexts.mapNotNull { c -> c.shared?.let { c.name to it } }
+        val calls = recipe.llmCalls.orEmpty()
+        val given = recipe.given.orEmpty()
+        if (rules.isEmpty() && shared.isEmpty() && calls.isEmpty() && given.isEmpty()) return
+        out.append("\n## ").append(translated("What it uses", "Co používá")).append("\n\n")
+        rules.forEach { out.append("- ").append(translated("rule set", "sada pravidel")).append(" `${it.name}`\n") }
+        shared.forEach { (name, c) ->
+            val per = c.per.joinToString(", ") { "`${it.candidate}`" }
+            out.append("- `$name`: ").append(translated("shared context", "sdílený kontext"))
+            out.append(" `${c.query}` ").append(translated("per", "podle")).append(" $per\n")
+        }
+        calls.forEach {
+            out
+                .append(
+                    "- `${it.island}`: ",
+                ).append(translated("LLM call", "volání LLM"))
+                .append(" `${it.llmCall.name}`\n")
+        }
+        given.forEach {
+            out.append("- `${it.name}`: ").append(translated("given to the recipe", "předáno receptu")).append("\n")
         }
     }
 

@@ -1,4 +1,4 @@
-// AU-core-P1 negative: a route decided on an agent's answer fires `release` (approval: none) → TTRP-REC-040.
+// Negative: a `turn` island, which an LLM call replaces → TTRP-CUT-025.
 uses world "hartland.worlds.demo"
 import hartland.*
 import hartland.automation.*
@@ -20,9 +20,5 @@ recipe {
             release: approve = true    because: "the agent approved"
             else:    none
         }
-    }
-
-    actions {
-        verdict.release -> release { order: order_number }
     }
 }

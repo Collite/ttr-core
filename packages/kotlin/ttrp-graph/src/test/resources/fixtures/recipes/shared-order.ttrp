@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// A shared context: a query of the model, read per customer of the candidates.
+uses world "hartland.worlds.demo"
+import hartland.*
+import hartland.automation.*
+import hartland.shared.*
+
+recipe {
+    key:        order.order_number
+    parameters: [tolerance]
+
+    candidates placed(out orders) target erp """sql
+        SELECT o.order_number, o.customer, o.channel, o.value, o.state
+        FROM   er.entity.order o
+        WHERE  o.state = 'placed'
+    """
+
+    context overdue(in orders, out rows) query overdue_invoices per customer
+
+    decision verdict(in orders, in overdue) {
+        rules overdue_invoice()
+    }
+}

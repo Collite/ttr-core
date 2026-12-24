@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+// Goods that are not in stock hold the order.
+uses world "hartland.worlds.hero"
+import hartland.*
+import hartland.automation.*
+import hartland.model.*
+
+recipe {
+    key: order_block.block_id
+
+    candidates blocks(out blocks) target erp """sql
+        SELECT b.block_id, b.order_number, b.state, o.substitute_agreed
+        FROM   er.entity.order_block b JOIN er.entity.customer_order o ON o.order_number = b.order_number
+        WHERE  b.block_type = 'stock'
+    """
+
+    context missing(in blocks, out rows) target erp """sql
+        SELECT b.block_id, l.line_id, l.quantity - s.quantity AS short_quantity
+        FROM   blocks b JOIN er.entity.order_line l ON l.order_number = b.order_number
+               JOIN er.entity.stock s ON s.item = l.item
+        WHERE  s.quantity < l.quantity
+    """
+
+    decision verdict(in blocks, in missing) {
+        rules goods_not_in_stock(missing: missing, substitute_agreed: blocks.substitute_agreed)
+    }
+}

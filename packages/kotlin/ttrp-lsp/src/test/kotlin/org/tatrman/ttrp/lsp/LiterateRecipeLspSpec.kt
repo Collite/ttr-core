@@ -77,9 +77,9 @@ class LiterateRecipeLspSpec :
             TtrpLspHarness(resolver).use { h ->
                 h.initialize()
                 val uri = "file:///release.md"
-                h.open(uri, md.replace("department: \"AR\"", "departmnt: \"AR\""), "markdown")
+                h.open(uri, md.replace("detail: overdue", "detail: overdu"), "markdown")
                 val errors = h.awaitDiagnostics(uri)
-                val rec = errors.first { it.code.left == "TTRP-REC-001" }
+                val rec = errors.first { it.code.left == "TTRP-REC-000" }
                 md.lines()[rec.range.start.line] shouldContain "```ttrp"
                 h.replace(uri, 2, md + "\n```js\n1\n```\n")
                 h
@@ -96,14 +96,14 @@ class LiterateRecipeLspSpec :
                         .substringAfter("```ttrp preamble")
                         .substringAfter("```\n")
                         .replace("recipe: release_order", "recipe: second")
-                        .substringBefore("```ttrp\n    actions")
+                        .replace("parameters: [", "parameters: [nobody, ")
             TtrpLspHarness(resolver).use { h ->
                 h.initialize()
                 val uri = "file:///multi.md"
                 h.open(uri, source, "markdown")
                 val errors = h.awaitDiagnostics(uri)
                 val secondLine = source.lines().indexOf("recipe: second") - 1
-                errors.filter { it.code.left == "TTRP-REC-000" }.map { it.range.start.line } shouldBe listOf(secondLine)
+                errors.filter { it.code.left == "TTRP-REC-021" }.map { it.range.start.line } shouldBe listOf(secondLine)
                 val lenses =
                     h.remote.textDocumentService
                         .codeLens(CodeLensParams(TextDocumentIdentifier(uri)))
@@ -112,7 +112,7 @@ class LiterateRecipeLspSpec :
                 lenses[1].range.start.line shouldBe secondLine
             }
         }
-        test("recipe lenses show mode and context classes; parameter hover and action completion use imports") {
+        test("recipe lenses show mode and context classes; parameter hover uses the imports") {
             TtrpLspHarness(resolver).use { h ->
                 h.initialize()
                 val uri = "file:///release.md"
@@ -124,7 +124,7 @@ class LiterateRecipeLspSpec :
                             org.tatrman.ttrp.lsp.protocol
                                 .GetGraphParams(uri, 1),
                         ).get()
-                graph.recipe!!.lanes.map { it.role } shouldBe listOf("candidates", "context", "decision", "actions")
+                graph.recipe!!.lanes.map { it.role } shouldBe listOf("candidates", "context", "decision")
                 graph.recipe!!
                     .lanes
                     .first()
@@ -144,12 +144,6 @@ class LiterateRecipeLspSpec :
                         ).get()
                 hover.contents.right.value shouldContain "0.01"
                 hover.contents.right.value shouldContain "Price tolerance"
-                val completed =
-                    h.remote.textDocumentService
-                        .completion(
-                            CompletionParams(TextDocumentIdentifier(uri), Fixtures.positionOf(md, "verdict.release ")),
-                        ).get()
-                completed.left.first { it.label == "release" }.detail shouldContain "order"
             }
         }
     })

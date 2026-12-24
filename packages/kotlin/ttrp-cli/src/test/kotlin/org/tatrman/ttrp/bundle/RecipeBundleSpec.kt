@@ -36,7 +36,7 @@ import java.util.Properties
 
 /**
  * AU-core-P2 · S2.3 T1–T7 — a recipe builds into `<recipe>.bundle/` (contracts §5.2): one statement file per output,
- * manifest v3 with the `recipe` object (§5.1), the generated catalog (§5.3) — and the fingerprint rules: a parameter
+ * a manifest of version 5 with the `recipe` object (§5.1), the generated catalog (§5.3) — and the fingerprint rules: a parameter
  * value moves `values` only, a `because:` moves `labels` only, reformatting moves nothing, logic moves `text`.
  */
 class RecipeBundleSpec :
@@ -73,12 +73,12 @@ class RecipeBundleSpec :
 
         fun plan(text: String) = TtrpPipeline(manifest, fixtures.resolve("model")).plan(text, "release_order.ttrp")
 
-        "release_order builds: a statement file per output, the catalog, manifest v3 with every file's sha256" {
+        "release_order builds: a statement file per output, the catalog, a manifest with every file's sha256" {
             val r = build("release_order.ttrp")
             r.dir.fileName.toString() shouldBe "release_order.bundle"
             r.emitRequest shouldBe null
             val m = r.manifest
-            m.schemaVersion shouldBe 3
+            m.schemaVersion shouldBe 5
             m.ttrpVersion shouldBe 2
             m.islands.map { it.name } shouldContainExactly
                 listOf("placed_orders", "shortfall", "price_differences", "overdue", "verdict")
@@ -108,13 +108,13 @@ class RecipeBundleSpec :
             m.transfers.shouldBeEmpty()
         }
 
-        "the manifest validates against bundle-manifest-v3.schema.json" {
+        "the manifest validates against bundle-manifest-v5.schema.json" {
             for (f in listOf("release_order.ttrp", "decide_return.ttrp", "monitor_inbound.ttrp", "settle.ttrp")) {
                 val json = Files.readString(build(f).dir.resolve("manifest.json"))
                 val schema =
                     JsonSchemaFactory
                         .getInstance(SpecVersion.VersionFlag.V202012)
-                        .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v3.schema.json")!!)
+                        .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!)
                 schema.validate(ObjectMapper().readTree(json)).map { it.message }.shouldBeEmpty()
             }
         }
@@ -220,7 +220,7 @@ class RecipeBundleSpec :
             a.fingerprints.labels shouldBe b.fingerprints.labels
         }
 
-        "the recipe object: roles, routes, wiring in TTR-P's spelling, mode, the verdict schema, what it reads" {
+        "the recipe object: roles, routes, mode, the verdict schema, what it reads" {
             val rec = build("release_order.ttrp").manifest.recipe!!
             rec.name shouldBe "release_order"
             rec.key shouldContainExactly listOf("order.order_number")
@@ -236,11 +236,7 @@ class RecipeBundleSpec :
                 .single { it.name == "hold_sales" }
                 .detail shouldContainExactly
                 listOf("shortfall", "price_differences")
-            rec.wiring
-                .single {
-                    it.action == "ask"
-                }.columns.keys shouldBe setOf("who", "about", "action", "due") // D-142: no on_due
-            rec.wiring.single { it.action == "ask" }.columns["due"] shouldBe "2 working_days"
+            rec.wiring shouldBe null
             rec.mode shouldBe "per-candidate"
             rec.verdictSchema.entity shouldBe "release_order_verdict"
             rec.verdictSchema.columns.map { it.name } shouldContainExactly
@@ -340,7 +336,7 @@ class RecipeBundleSpec :
                     "SELECT o.order_number, o.customer, o.channel, o.value FROM er.entity.order o\n\"\"\"\n"
             val tail =
                 "decision v(in orders, in c) { orders -> switch { go: value > 0  because: \"x\" } }\n" +
-                    "actions { v.go -> release { order: order_number } }\n}\n"
+                    "}\n"
 
             fun text(context: String): String {
                 // not `release_order.ttrp`: its `port: key` program would refuse a windowed recipe (REC-012)
@@ -460,21 +456,6 @@ class RecipeBundleSpec :
             }
         }
 
-        "a `dry_run:` text moves `labels` only (review-119 m7, D-125)" {
-            val base = plan(source("release_order.ttrp"))
-            val fp = RecipeFingerprints.of(base, base.recipe!!, "always", "now")
-            base.recipe!!.dryRuns.keys shouldContain "release"
-            val reworded =
-                base.recipe!!.copy(
-                    dryRuns = base.recipe!!.dryRuns.mapValues { (_, t) -> t.mapValues { "${it.value}!" } },
-                )
-            RecipeFingerprints.of(base, reworded, "always", "now").let {
-                it.text shouldBe fp.text
-                it.values shouldBe fp.values
-                it.labels shouldNotBe fp.labels
-            }
-        }
-
         "a build is deterministic: two builds write the same bytes" {
             for (f in listOf("release_order.ttrp", "decide_return.ttrp", "monitor_inbound.ttrp", "settle.ttrp")) {
                 val a = build(f)
@@ -532,7 +513,6 @@ class RecipeBundleSpec :
                                       cn = ceil(value), rn = round(value)) -> orders
                         }
                         decision v(in orders) { orders -> switch { go: true because: "probe" } }
-                        actions { v.go -> notify { who: role.ops, detail: placed } }
                     }
                     """.trimIndent(),
                 )
@@ -636,17 +616,9 @@ class RecipeBundleSpec :
             val json = Files.readString(r.dir.resolve("manifest.json"))
             ObjectMapper().readTree(json).path("recipe").has("tests") shouldBe false
             r.manifest.recipe!!.tests shouldBe null
-            // The no-tests baseline includes CG-2 action metadata; the optional tests field stays omitted.
-            val baseline = Path.of("src/test/resources/fixtures/release-order-before-golden-field.json")
-            // README is derived separately; retain the rest of this recipe's expected wire bytes.
-            val beforeReadme =
-                json
-                    .lineSequence()
-                    .filterNot {
-                        it.trimStart().startsWith(
-                            "\"README.md\":",
-                        )
-                    }.joinToString("\n")
+            val baseline = Path.of("src/test/resources/fixtures/release-order-manifest.json")
+            // README has goldens of its own; retain the rest of this recipe's expected wire bytes.
+            val beforeReadme = json.replace(Regex("(\"path\": \"README.md\",\\s+\"sha256\": \")[^\"]*"), "$1-")
             if (System.getProperty("updateGolden") == "true") Files.writeString(baseline, beforeReadme)
             beforeReadme shouldBe Files.readString(baseline)
         }

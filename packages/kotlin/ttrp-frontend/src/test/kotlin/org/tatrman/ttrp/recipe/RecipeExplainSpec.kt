@@ -10,7 +10,7 @@ import org.tatrman.ttrp.parser.TtrpParser
 /** AU-core-P0 · S0.1 T6 — `ttrp explain` prints the recipe skeleton; pinned on H-1 (AU design `17` §3). */
 class RecipeExplainSpec :
     StringSpec({
-        "H-1 explains as its skeleton: roles and forms, the overlapping routes, the wiring" {
+        "H-1 explains as its skeleton: roles and forms, the overlapping routes" {
             val r = TtrpParser.parseString(Fixtures.read("/recipes/release_order.ttrp"), "release_order.ttrp")
             RecipeExplain.render(
                 r.document.statements
@@ -29,13 +29,6 @@ class RecipeExplainSpec :
                   route hold_ar            because "overdue invoices"  detail overdue
                   route release_confirmed  because "all checks passed; above the confirmation threshold"
                   route release            because "all checks passed"
-                actions
-                  verdict.release           -> release { order }
-                  verdict.release_confirmed -> ask { who, about, action, due }
-                  verdict.hold_sales        -> hold { order, department }
-                  verdict.hold_sales        -> notify { who, detail }
-                  verdict.hold_ar           -> hold { order, department }
-                  verdict.hold_ar           -> notify { who, detail }
                 """.trimIndent()
         }
 
@@ -53,5 +46,35 @@ class RecipeExplainSpec :
             text.lines().count { it.contains("route else  -> none") } shouldBe 1
             text.lines().count { it.contains("foreign python per candidate schema line_score") } shouldBe 1
             text.lines().count { it.contains("window by item, order_number over rows 5") } shouldBe 1
+        }
+
+        "a decision that names a rule set explains as the rule set and what its inputs take" {
+            val r =
+                TtrpParser.parseString(
+                    """
+                    recipe {
+                        key: order.order_number
+                        candidates placed(out orders) target erp { load(er.entity.order) -> orders }
+                        decision verdict(in orders, in rules) {
+                            rules overdue_invoice(overdue: rules, state: orders.state, tolerance: :tolerance,)
+                        }
+                    }
+                    """.trimIndent(),
+                    "ruled.ttrp",
+                )
+            r.diagnostics.map { it.render() } shouldBe emptyList()
+            RecipeExplain
+                .render(
+                    r.document.statements
+                        .filterIsInstance<RecipeDecl>()
+                        .single(),
+                ).lines()
+                .takeLast(4) shouldBe
+                """
+                decision   verdict(in orders, in rules)  rules overdue_invoice
+                  input overdue    <- rules
+                  input state      <- orders.state
+                  input tolerance  <- :tolerance
+                """.trimIndent().lines()
         }
     })

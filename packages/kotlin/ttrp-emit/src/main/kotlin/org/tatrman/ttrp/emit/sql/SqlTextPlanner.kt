@@ -139,7 +139,9 @@ class SqlTextPlanner(
         val facade = TranslatorFacade(IslandModelHandle(model), target)
         val (raw, order) = facade.unparseNamed(built.plan, params.mapValues { it.value.typeTag }, label)
         val named = SqlTextRender.namePlaceholders(raw, order)
-        val inlined = SqlTextRender.inlineSources(named, INLINE_NS, inlineSql)
+        // DuckDB's rendering names a table without its schema.
+        val others = tables.keys.filter { it.first != INLINE_NS }.map { it.second }
+        val inlined = SqlTextRender.inlineSources(named, INLINE_NS, inlineSql, bare = inlineSql.keys - others.toSet())
         // The door dialect (F-AG-17): the host's SQL door parses the statement back with default quoting
         // and resolves DB-tier tables unqualified — so tables lose the schema, identifiers use "…".
         val sql =
@@ -349,7 +351,7 @@ class SqlTextPlanner(
         return Built(PlanNode.newBuilder().setProject(project).build(), m.columns, storage)
     }
 
-    private fun storageEngine(storage: String): String =
+    internal fun storageEngine(storage: String): String =
         world.storages.singleOrNull { it.qname.name == storage }?.via ?: throw TtrpEmitException(
             EmitDiagnosticId.UNSUPPORTED_NODE,
             detail = "storage `$storage` needs a via engine",
@@ -551,16 +553,7 @@ class SqlTextPlanner(
                     rendered.copy(
                         sql = "SELECT $names\nFROM (\n${rendered.sql.prependIndent("  ")}\n) AS \"_ttrp_part\"",
                     )
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                // Storage is part of identity: identical SQL on two databases is two different reads.
-                val hash =
-                    digest
-                        .digest(
-                            (storage + "\n" + statement.sql).toByteArray(),
-                        ).joinToString("") { "%02x".format(it) }
-                val name = "p_" + hash.take(8)
-                org.tatrman.ttrp.emit.recipe.RecipePart(
-                    name,
+                org.tatrman.ttrp.emit.recipe.RecipePart.of(
                     storage,
                     engine,
                     statement.sql,
@@ -761,20 +754,25 @@ object SqlTextRender {
 
     /**
      * Substitute each inline-source placeholder table `[<ns>].[<name>]` (with or without a following
-     * `AS [alias]`) by its SQL text as a derived table — `(<sql>) AS [alias-or-name]`.
+     * `AS [alias]`) by its SQL text as a derived table — `(<sql>) AS [alias-or-name]`. A name of [bare] is also
+     * substituted where it stands in double quotes without its schema, after `FROM` or `JOIN`.
      */
     fun inlineSources(
         sql: String,
         ns: String,
         sources: Map<String, String>,
+        bare: Set<String> = emptySet(),
     ): String {
         var out = sql
         for ((name, text) in sources) {
             val ref = Regex("\\[" + Regex.escape(ns) + "]\\.\\[" + Regex.escape(name) + "](\\s+AS\\s+(\\[[^\\]]+]))?")
+            val derived = "(\n" + text.trim().prependIndent("    ") + "\n) AS "
+            out = ref.replace(out) { m -> derived + (m.groups[2]?.value ?: "[$name]") }
+            if (name !in bare) continue
+            val quoted = Regex("\\b(FROM|JOIN)(\\s+)\"" + Regex.escape(name) + "\"(\\s+AS\\s+(\"[^\"]+\"))?")
             out =
-                ref.replace(out) { m ->
-                    val alias = m.groups[2]?.value ?: "[$name]"
-                    "(\n" + text.trim().prependIndent("    ") + "\n) AS " + alias
+                quoted.replace(out) { m ->
+                    m.groupValues[1] + m.groupValues[2] + derived + (m.groups[4]?.value ?: "\"$name\"")
                 }
         }
         return out

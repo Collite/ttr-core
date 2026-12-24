@@ -45,6 +45,13 @@ class RemovedConstructSpec :
             return root
         }
 
+        /** [recipe] with an `actions` block again, whose wiring has [extra] beside its arguments. */
+        fun withActions(
+            recipe: String,
+            extra: String,
+        ) = recipe.trimEnd().removeSuffix("}") +
+            "\n    actions {\n        verdict.release -> release { order: order_number$extra }\n    }\n}\n"
+
         val everyWorldCut =
             """
             |    def deployment cut_native  { program: morning_release, target: native, run_as: caller, trigger: schedule "06:00 Europe/Prague" }
@@ -86,15 +93,13 @@ class RemovedConstructSpec :
         "a model with removed constructs fails the recipe: one TTRP-CUT per occurrence, with the replacement" {
             val root = planted(everyWorldCut, everyAutomationCut)
             val source =
-                Files
-                    .readString(RecipeFixtures.shared.resolve("release_order.ttrp"))
-                    .replace(
-                        "due: 2 working_days }",
-                        "due: 2 working_days, on_due: hold { order: order_number, department: \"Sales\" } }",
-                    ).replace(
-                        "    context overdue(",
-                        "    context cut_call(in orders, out rows) call cut_service\n\n    context overdue(",
-                    )
+                withActions(
+                    Files.readString(RecipeFixtures.shared.resolve("release_order.ttrp")),
+                    ", on_due: hold { order: order_number, department: \"Sales\" }",
+                ).replace(
+                    "    context overdue(",
+                    "    context cut_call(in orders, out rows) call cut_service\n\n    context overdue(",
+                )
             val r = plan(root, source, "release_order.ttrp")
             r.ok shouldBe false
             cut(r).map { it.id.id } shouldContainExactlyInAnyOrder
@@ -125,11 +130,17 @@ class RemovedConstructSpec :
                     "TTRP-CUT-021", // cut_start { startable_by: … }
                     "TTRP-CUT-022", // cut_start { debug: … }
                     "TTRP-CUT-023", // the grant's `program:`
+                    "TTRP-CUT-024", // the recipe's `actions` block
                 )
             for (d in cut(r)) {
                 d.severity shouldBe Severity.ERROR
-                val grammar = if (d.id.id >= "TTRP-CUT-017") "0.23" else "0.22"
-                d.message shouldContain "removed in grammar $grammar"
+                val since =
+                    when {
+                        d.id.id >= "TTRP-CUT-024" -> "TTR-P 0.9"
+                        d.id.id >= "TTRP-CUT-017" -> "grammar 0.23"
+                        else -> "grammar 0.22"
+                    }
+                d.message shouldContain "removed in $since"
                 d.suggestedAlternative shouldBe
                     RemovedConstructs.Cut.entries
                         .single { "TTRP-${it.ref}" == d.id.id }
@@ -237,6 +248,25 @@ class RemovedConstructSpec :
             cut(quoted).map { it.id.id } shouldContainExactly listOf("TTRP-CUT-019")
             quoted.ok shouldBe false
             quoted.diagnostics.map { it.id } shouldContain TtrpDiagnosticId.REC_020
+        }
+
+        "a recipe's actions block is refused once, at the block, whatever it wires" {
+            val source = withActions(Files.readString(RecipeFixtures.root.resolve("base-order.ttrp")), "")
+            val d = cut(RecipeFixtures.plan(source, "base-order.ttrp")).single()
+            d.id.id shouldBe "TTRP-CUT-024"
+            d.severity shouldBe Severity.ERROR
+            d.message shouldContain "removed in TTR-P 0.9"
+            d.suggestedAlternative shouldBe "a workflow, which calls a `def operation` on the decision's route"
+            d.location.line shouldBe source.lines().indexOfFirst { it.trim() == "actions {" } + 1
+        }
+
+        "a recipe's `turn` island is refused at the island and names the LLM call" {
+            val r = RecipeFixtures.negative("cut-025-turn.ttrp")
+            r.ok shouldBe false
+            val d = cut(r).single { it.id.id == "TTRP-CUT-025" }
+            d.message shouldContain "`care`"
+            d.message shouldContain "removed in TTR-P 0.9"
+            d.suggestedAlternative shouldBe "`llm <def llm_call> per candidate`"
         }
 
         "the hero recipes over the model as cut say nothing of removed constructs" {

@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: Apache-2.0
+// A customer's comment holds the order: an LLM call types every remark, and the rule set decides on the types.
+uses world "hartland.worlds.hero"
+import hartland.*
+import hartland.automation.*
+import hartland.model.*
+
+recipe {
+    key: order_block.block_id
+
+    candidates blocks(out blocks) target erp """sql
+        SELECT b.block_id, b.order_number, b.state
+        FROM   er.entity.order_block b
+        WHERE  b.block_type = 'comment'
+    """
+
+    context remarks(in blocks, out rows) target erp """sql
+        SELECT b.block_id, r.remark
+        FROM   blocks b JOIN er.entity.order_remark r ON r.order_number = b.order_number
+    """
+
+    context typing(in remarks, out rows) llm order_remark_type per candidate (remark: remarks.remark)
+
+    decision verdict(in blocks, in typing) {
+        rules comment_block(state: blocks.state, remarks: typing)
+    }
+}

@@ -26,6 +26,8 @@ data class RecipeDecl(
     override val location: SourceLocation,
     override val leadingTrivia: List<Trivia> = emptyList(),
     override val trailingTrivia: List<Trivia> = emptyList(),
+    /** `write_may_follow_typing: true` — a write may depend on what an LLM call answered. */
+    val writeMayFollowTyping: Boolean = false,
 ) : Statement {
     val roleContainers: List<RoleContainer> get() = members.filterIsInstance<RoleContainer>()
     val candidates: List<RoleContainer> get() = roleContainers.filter { it.role == RecipeRole.CANDIDATES }
@@ -91,6 +93,8 @@ data class RoleContainer(
     val onFailureOf: String? = null,
     /** `on failure of x absorbs` — reserved, TTRP-FAIL-003 (the container precedent). */
     val onFailureAbsorbs: Boolean = false,
+    /** Set where [form] was a [IslandForm.SharedQuery] that is now an ordinary read of the query's entity. */
+    val shared: SharedContext? = null,
 ) : RecipeMember {
     /**
      * The plain container this role container is, for a `target` form with a body — so the
@@ -142,6 +146,27 @@ sealed interface IslandForm : TtrpNode {
         override val location: SourceLocation,
     ) : IslandForm
 
+    /** `query <name> per <column>` — a shared context; [per]: the key attribute (null = the only one) to the column. */
+    data class SharedQuery(
+        val query: String,
+        val per: List<PerColumn>,
+        override val location: SourceLocation,
+    ) : IslandForm
+
+    /** `given schema <s>` — a set handed to the recipe; nothing is read. */
+    data class Given(
+        val schema: String,
+        override val location: SourceLocation,
+    ) : IslandForm
+
+    /** `llm <def llm_call> per candidate (<parameter>: <port>.<column>, …)` — one call per row of the port. */
+    data class Llm(
+        val call: String,
+        val grain: Grain,
+        val args: List<RuleSetArg>,
+        override val location: SourceLocation,
+    ) : IslandForm
+
     /** `turn <agent> ask "<question>" answer <schema>` — nondeterministic (the turn rule, REC-040). */
     data class Turn(
         val agent: Qname,
@@ -152,6 +177,20 @@ sealed interface IslandForm : TtrpNode {
 }
 
 enum class Grain { PER_CANDIDATE, SET }
+
+data class PerColumn(
+    val key: String?,
+    val column: String,
+    override val location: SourceLocation,
+) : TtrpNode
+
+/** What a shared context reads, once its query's entity is found: `per` is the entity's key to the candidates' column. */
+data class SharedContext(
+    val query: String,
+    val entity: String,
+    val per: List<Pair<String, String>>,
+    val location: SourceLocation,
+)
 
 /** `window { by: k, … over: day | week | month | rows: N | gap: <duration> }` (D-28). */
 data class Window(
@@ -182,11 +221,27 @@ data class DecisionDecl(
     val name: String,
     val ports: List<PortDecl>,
     val statements: List<Statement>,
-    val switch: SwitchStmt,
+    /** Null when the decision names a rule set ([rules]). */
+    val switch: SwitchStmt?,
     override val location: SourceLocation,
     val nameLocation: SourceLocation = location,
     val sourceFragment: FragmentBody? = null,
+    val rules: RuleSetCall? = null,
 ) : RecipeMember
+
+/** `rules <name>(<input>: <value>, …)`: the decision is this rule set's; the arguments connect its inputs. */
+data class RuleSetCall(
+    val name: String,
+    val args: List<RuleSetArg>,
+    override val location: SourceLocation,
+    val nameLocation: SourceLocation = location,
+) : TtrpNode
+
+data class RuleSetArg(
+    val name: String,
+    val value: Expression,
+    override val location: SourceLocation,
+) : TtrpNode
 
 enum class SwitchMode(
     val spelling: String,

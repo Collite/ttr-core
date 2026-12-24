@@ -74,12 +74,12 @@ class ForeignRecipeBundleSpec :
             val dir = out.resolve("return_share.bundle")
             return dir to Json.parseToJsonElement(Files.readString(dir.resolve("manifest.json"))).jsonObject
         }
-        test("normal check and build emit a v4 typed materialized boundary") {
+        test("normal check and build emit a typed materialized boundary") {
             val messages = mutableListOf<String>()
             val status = TtrpCli.runCheck(source(), messages::add)
             check(status == 0) { messages.joinToString("\n") }
             val (dir, m) = build()
-            m.getValue("schemaVersion").jsonPrimitive.int shouldBe 4
+            m.getValue("schemaVersion").jsonPrimitive.int shouldBe 5
             m
                 .getValue("execution")
                 .jsonObject
@@ -94,7 +94,7 @@ class ForeignRecipeBundleSpec :
                 .jsonObject
                 .getValue("version")
                 .jsonPrimitive.int shouldBe
-                1
+                2
             val execution = m.getValue("execution").jsonObject
             execution.getValue("key").jsonArray.map { it.jsonPrimitive.content } shouldBe listOf("line_id")
             val input =
@@ -196,7 +196,7 @@ class ForeignRecipeBundleSpec :
                 Files.writeString(schema, before)
             }
         }
-        test("typed v4 slice refuses text versus numeric predicate") {
+        test("the typed slice refuses text versus numeric predicate") {
             val messages = mutableListOf<String>()
             val file = source(Files.readString(fixture).replace("return_share > 0.20", "return_share > \"bad\""))
             TtrpCli.runCheck(file, messages::add) shouldBe 1
@@ -239,67 +239,28 @@ class ForeignRecipeBundleSpec :
                 )
             shouldThrow<IllegalArgumentException> { ForeignRecipeVerifier.verify(changed, approved) }
         }
-        test("v4 manifest validates against its version-specific schema") {
+        test("the manifest validates against the schema of version 5") {
             val (dir, _) = build()
             val schema =
                 JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(
-                    ForeignRecipeCompiler::class.java.getResourceAsStream("/schemas/bundle-manifest-v4.schema.json")!!,
+                    ForeignRecipeCompiler::class.java.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!,
                 )
             schema.validate(ObjectMapper().readTree(Files.readString(dir.resolve("manifest.json")))).toList() shouldBe
                 emptyList()
         }
-        test("v4 writer evidence is nested and requires independent metadata verification") {
-            val file = models.resolve("hartland/automation/foreign.ttrm")
-            val before = Files.readString(file)
-            try {
-                Files.writeString(
-                    file,
-                    before +
-                        """
-
-                        def action stamp {
-                            columns: [def column line { type: return_request_line.line_id },
-                                      def column state { type: return_request_line.state, optional: true }]
-                            sinks: { native: writer }
-                            writer_defaults: { state: { expression: "'received'" } }
-                            approval: none
-                        }
-                        """.trimIndent(),
-                )
-                val source =
-                    Files
-                        .readString(fixture)
-                        .replace("set_state { line: line_id, to: rejected }", "stamp { line: line_id }")
-                        .replace("set_state { line: line_id, to: received }", "stamp { line: line_id }")
-                val (dir, m) = build(source)
-                val recipe = m.getValue("recipe").jsonObject
-                val writer =
+        test("the evidence has the logic and its digest, and nothing of an action") {
+            val recipe = build().second.getValue("recipe").jsonObject
+            recipe.getValue("foreignEvidence").jsonObject.keys shouldBe
+                setOf("version", "innerLogic", "innerBase", "execution")
+            ("wiring" in recipe) shouldBe false
+            (
+                "wiring" in
                     recipe
                         .getValue("foreignEvidence")
                         .jsonObject
-                        .getValue("writer")
+                        .getValue("innerLogic")
                         .jsonObject
-                writer.getValue("version").jsonPrimitive.int shouldBe 2
-                val approved =
-                    recipe
-                        .getValue("fingerprints")
-                        .jsonObject
-                        .getValue("text")
-                        .jsonPrimitive.content
-                shouldThrow<IllegalArgumentException> { ForeignRecipeVerifier.verify(dir, approved) }
-                var checked = false
-                ForeignRecipeVerifier.verify(dir, approved) { evidence ->
-                    checked = true
-                    evidence
-                        .getValue(
-                            "actions",
-                        ).jsonObject.values
-                        .all { it.jsonPrimitive.content.startsWith("sha256:") }
-                }
-                checked shouldBe true
-            } finally {
-                Files.writeString(file, before)
-            }
+            ) shouldBe false
         }
         test("numeric route predicate refuses a declared text parameter") {
             val file = models.resolve("hartland/automation/foreign.ttrm")
@@ -364,6 +325,24 @@ class ForeignRecipeBundleSpec :
                     .jsonPrimitive.content
             Files.writeString(dir.resolve("manifest.json"), change(m).toString())
             shouldThrow<IllegalArgumentException> { ForeignRecipeVerifier.verify(dir, approved) }
+        }
+        test("a head that differs from its recipe is refused") {
+            mutateBundle { m ->
+                val fingerprints = m.getValue("fingerprints").jsonObject
+                val zeros = JsonPrimitive("sha256:" + "0".repeat(64))
+                JsonObject(m + ("fingerprints" to JsonObject(fingerprints + ("text" to zeros))))
+            }
+        }
+        test("a list of reads without one the recipe loads is refused") {
+            mutateBundle { m ->
+                JsonObject(
+                    m +
+                        (
+                            "recipe" to
+                                JsonObject(m.getValue("recipe").jsonObject + ("objectsRead" to JsonArray(emptyList())))
+                        ),
+                )
+            }
         }
         for (mutation in listOf("ports", "files", "extra", "columns")) {
             test("B1 old approval refuses SQL output $mutation mutation") {
@@ -450,41 +429,11 @@ class ForeignRecipeBundleSpec :
                 }
             }
         }
-        for (mutation in listOf("key", "wiring")) {
-            test("B1 old approval refuses actual recipe $mutation mutation") {
-                mutateBundle { m ->
-                    val recipe = m.getValue("recipe").jsonObject
-                    val changed =
-                        if (mutation ==
-                            "key"
-                        ) {
-                            JsonObject(
-                                recipe +
-                                    ("key" to JsonArray(listOf(JsonPrimitive("return_request_line.request_number")))),
-                            )
-                        } else {
-                            val wiring =
-                                recipe.getValue("wiring").jsonArray.mapIndexed { i, e ->
-                                    if (i != 0) {
-                                        e
-                                    } else {
-                                        val w = e.jsonObject
-                                        JsonObject(
-                                            w +
-                                                (
-                                                    "columns" to
-                                                        JsonObject(
-                                                            w.getValue("columns").jsonObject +
-                                                                ("to" to JsonPrimitive("received")),
-                                                        )
-                                                ),
-                                        )
-                                    }
-                                }
-                            JsonObject(recipe + ("wiring" to JsonArray(wiring)))
-                        }
-                    JsonObject(m + ("recipe" to changed))
-                }
+        test("B1 old approval refuses actual recipe key mutation") {
+            mutateBundle { m ->
+                val recipe = m.getValue("recipe").jsonObject
+                val key = JsonArray(listOf(JsonPrimitive("return_request_line.request_number")))
+                JsonObject(m + ("recipe" to JsonObject(recipe + ("key" to key))))
             }
         }
         test("B2 output key must retain the input and recipe scalar type") {
@@ -562,7 +511,7 @@ class ForeignRecipeBundleSpec :
                 build(Files.readString(file))
                     .second
                     .getValue("schemaVersion")
-                    .jsonPrimitive.int shouldBe 4
+                    .jsonPrimitive.int shouldBe 5
             }
         }
         test("B1 sealed semantics keeps parameter defaults in values only") {

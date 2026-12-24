@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: Apache-2.0
+// An LLM call as a context: what the text of a row asks for, as an item of a closed list.
+uses world "hartland.worlds.demo"
+import hartland.*
+import hartland.automation.*
+import hartland.shared.*
+
+recipe {
+    key: order.order_number
+
+    candidates placed(out orders) target erp """sql
+        SELECT o.order_number, o.customer, o.channel, o.value, o.state
+        FROM   er.entity.order o
+        WHERE  o.state = 'placed'
+    """
+
+    context typing(in orders, out rows) llm remark_type per candidate (remark: orders.state, value: orders.value)
+
+    decision verdict(in orders, in typing) {
+        rules by_kind(kind: typing.kind)
+    }
+}

@@ -283,6 +283,31 @@ object TtrpAstDump {
                     put("ask", f.ask)
                     put("answer", f.answerSchema)
                 }
+            is org.tatrman.ttrp.ast.IslandForm.SharedQuery ->
+                obj("SharedQuery", f.location) {
+                    put("query", f.query)
+                    put("per", jsonStrings(f.per.map { p -> listOfNotNull(p.key, p.column).joinToString(": ") }))
+                }
+            is org.tatrman.ttrp.ast.IslandForm.Given ->
+                obj("Given", f.location) { put("schema", f.schema) }
+            is org.tatrman.ttrp.ast.IslandForm.Llm ->
+                obj("Llm", f.location) {
+                    put("call", f.call)
+                    put("grain", f.grain.name)
+                    put(
+                        "args",
+                        buildJsonArray {
+                            f.args.forEach { a ->
+                                add(
+                                    obj("Arg", a.location) {
+                                        put("name", a.name)
+                                        put("value", expr(a.value))
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
         }
 
     private fun decision(d: org.tatrman.ttrp.ast.DecisionDecl) =
@@ -290,38 +315,61 @@ object TtrpAstDump {
             put("name", d.name)
             put("ports", buildJsonArray { d.ports.forEach { add(portDecl(it)) } })
             put("statements", buildJsonArray { d.statements.forEach { add(statement(it)) } })
-            put(
-                "switch",
-                obj("Switch", d.switch.location) {
-                    put("input", jsonStrings(d.switch.input.parts))
-                    put("mode", d.switch.mode?.spelling ?: "")
-                    put(
-                        "routes",
-                        buildJsonArray {
-                            d.switch.routes.forEach { r ->
-                                add(
-                                    obj("Route", r.location) {
-                                        put("name", r.name)
-                                        put("condition", expr(r.condition))
-                                        put("because", r.because?.let { JsonPrimitive(it) } ?: JsonNull)
-                                        put("detail", jsonStrings(r.detail.map { it.text }))
-                                    },
-                                )
-                            }
-                        },
-                    )
-                    put(
-                        "else",
-                        d.switch.elseRoute?.let { e ->
-                            obj("Else", e.location) {
-                                put("name", e.name ?: "none")
-                                put("because", e.because?.let { JsonPrimitive(it) } ?: JsonNull)
-                                put("detail", jsonStrings(e.detail.map { it.text }))
-                            }
-                        } ?: JsonNull,
-                    )
-                },
-            )
+            d.switch?.let { sw ->
+                put(
+                    "switch",
+                    obj("Switch", sw.location) {
+                        put("input", jsonStrings(sw.input.parts))
+                        put("mode", sw.mode?.spelling ?: "")
+                        put(
+                            "routes",
+                            buildJsonArray {
+                                sw.routes.forEach { r ->
+                                    add(
+                                        obj("Route", r.location) {
+                                            put("name", r.name)
+                                            put("condition", expr(r.condition))
+                                            put("because", r.because?.let { JsonPrimitive(it) } ?: JsonNull)
+                                            put("detail", jsonStrings(r.detail.map { it.text }))
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                        put(
+                            "else",
+                            sw.elseRoute?.let { e ->
+                                obj("Else", e.location) {
+                                    put("name", e.name ?: "none")
+                                    put("because", e.because?.let { JsonPrimitive(it) } ?: JsonNull)
+                                    put("detail", jsonStrings(e.detail.map { it.text }))
+                                }
+                            } ?: JsonNull,
+                        )
+                    },
+                )
+            }
+            d.rules?.let { call ->
+                put(
+                    "rules",
+                    obj("RuleSetCall", call.location) {
+                        put("name", call.name)
+                        put(
+                            "args",
+                            buildJsonArray {
+                                call.args.forEach { a ->
+                                    add(
+                                        obj("RuleSetArg", a.location) {
+                                            put("name", a.name)
+                                            put("value", expr(a.value))
+                                        },
+                                    )
+                                }
+                            },
+                        )
+                    },
+                )
+            }
         }
 
     private fun wiring(w: org.tatrman.ttrp.ast.Wiring) =

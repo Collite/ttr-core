@@ -5,11 +5,12 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 /**
- * Manifest v3's `recipe` object (AU contracts §5.1): what the runtime (ttr-server's `/refresh`, the runner) and the
+ * The `recipe` object of a manifest (AU contracts §5.1): what the runtime (ttr-server's `/refresh`, the runner) and the
  * Studio read of a recipe bundle besides its statements — the recipe's key, parameters and the values the run binds,
  * its roles with their classes and kinds, the routes and the wiring, the mode verdict, the verdict schema, what it
- * reads and its three fingerprints. Present only in a recipe bundle (`schemaVersion: 3`); every other manifest omits
- * it and stays byte-identical.
+ * reads and its three fingerprints. Present only in a recipe bundle (`schemaVersion: 5`, 3 or 4 before it); every other manifest omits
+ * it and stays byte-identical. Version 5 is what the compiler writes; the fields only versions 3 and 4 have are read by the
+ * exporters.
  */
 @Serializable
 data class RecipeManifest(
@@ -27,19 +28,17 @@ data class RecipeManifest(
      */
     val bindings: List<RecipeBinding>,
     val roles: RecipeRoles,
-    val wiring: List<RecipeWiring>,
-    /** The island kinds the recipe uses (`sql`, `canonical`, `builtin`, `foreign:python`, `call`, `turn`). */
+    /** Versions 3 and 4 only: a recipe of version 5 ends with its decision. */
+    val wiring: List<RecipeWiring>? = null,
+    /** The island kinds the recipe uses (`sql`, `builtin`, `foreign`, `given`, `llm`; before version 5 also `call`, `turn`). */
     val kinds: List<String>,
     /** `per-candidate` · `set-level, windowed` · `set-level, batch-only`. */
     val mode: String,
     val windows: List<RecipeWindow> = emptyList(),
     val verdictSchema: VerdictSchema,
     /**
-     * The model objects the recipe reads (D-94's out-of-scope-read check): every statement's load
-     * (an entity as `er.entity.<name>`, a table by its qname), plus `er.entity.obligation` when a
-     * directly wired action [org.tatrman.ttrp.resolve.AutomationScope.needsObligationLookup], plus the model
-     * calendar for time counts in direct action arguments, wiring conditions or writer-default expressions.
-     * These implicit reads add no island JOIN and remain subject to runtime model/storage/read guards.
+     * The model objects the recipe reads: every statement's load (an entity as `er.entity.<name>`, a table by its qname),
+     * and the entities that the query behind such an entity reads. Up to version 4 also what an action needed.
      */
     val objectsRead: List<String>,
     val fingerprints: RecipeFingerprints,
@@ -63,8 +62,16 @@ data class RecipeManifest(
     val deployments: Map<String, RecipeDeployment>? = null,
     /** Egress endpoints of the executors those deployments target (D-158). */
     val executors: Map<String, RecipeExecutor>? = null,
-    /** D-316: versioned inner preimage and body/schema/edge commitments; v4 only. */
+    /** The versioned inner preimage and body/schema/edge commitments of a recipe with a foreign island. */
     val foreignEvidence: kotlinx.serialization.json.JsonObject? = null,
+    /** Version 5: how the decision decides. */
+    val decision: RecipeDecision? = null,
+    /** Version 5: the contexts whose rows are the answers of an LLM. */
+    val llmCalls: List<RecipeLlmCall>? = null,
+    /** Version 5: true when the text says that a write may follow what an LLM answered; else omitted. */
+    val writeMayFollowTyping: Boolean? = null,
+    /** Version 5: the contexts handed to the recipe. */
+    val given: List<RecipeGiven>? = null,
 )
 
 /** Explicit coverage evidence, bound into text/2. Consumers must verify it against pinned action/ER metadata. */
@@ -124,6 +131,8 @@ data class RecipeContext(
     /** `lookup` · `per-candidate` · `set-level` — the key lineage's verdict (06 A-3). */
     @SerialName("class") val contextClass: String,
     val kind: String,
+    /** Version 5: the shared context it is a read of. */
+    val shared: RecipeSharedContext? = null,
 )
 
 @Serializable

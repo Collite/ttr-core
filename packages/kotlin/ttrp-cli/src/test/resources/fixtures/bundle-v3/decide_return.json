@@ -1,0 +1,1473 @@
+{
+  "schemaVersion": 3,
+  "ttrpVersion": 2,
+  "toolchain": "org.tatrman:ttrp:1.0.0",
+  "program": "decide_return.ttrp",
+  "world": {
+    "qname": "hartland.worlds.demo",
+    "fingerprint": "sha256:eb63628541c85d774037e72b0fc94f1338db431637d5335360bd75088cec5974"
+  },
+  "islands": [
+    {
+      "name": "received",
+      "engine": "erp",
+      "executor": "native",
+      "invocation": "sql-text",
+      "file": "islands/received.lines.sql",
+      "sha256": "sha256:f87626417f643ba47e3c0d183a77eca8a864cb47241e3ecc768bf81c4adf9883",
+      "connections": [
+        "TTR_CONN_ERP"
+      ],
+      "outputs": [
+        {
+          "port": "lines",
+          "file": "islands/received.lines.sql",
+          "sha256": "sha256:f87626417f643ba47e3c0d183a77eca8a864cb47241e3ecc768bf81c4adf9883",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            }
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        }
+      ],
+      "schema": "er"
+    },
+    {
+      "name": "bought_here",
+      "engine": "erp",
+      "executor": "native",
+      "invocation": "sql-text",
+      "file": "islands/bought_here.rows.sql",
+      "sha256": "sha256:dac3064bf26438f5350f18627be813df644aca3cb71e8411f3a4157374a73831",
+      "connections": [
+        "TTR_CONN_ERP"
+      ],
+      "params": [
+        "as_of_minus_return_window_days"
+      ],
+      "outputs": [
+        {
+          "port": "rows",
+          "file": "islands/bought_here.rows.sql",
+          "sha256": "sha256:dac3064bf26438f5350f18627be813df644aca3cb71e8411f3a4157374a73831",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            }
+          ],
+          "params": [
+            "as_of_minus_return_window_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        }
+      ],
+      "schema": "er"
+    },
+    {
+      "name": "return_share",
+      "engine": "erp",
+      "executor": "native",
+      "invocation": "sql-text",
+      "file": "islands/return_share.rows.sql",
+      "sha256": "sha256:c1068102bd912643f62f2b84a6749343c934baa5dd4c7cce034c91375edc3afb",
+      "connections": [
+        "TTR_CONN_ERP"
+      ],
+      "params": [
+        "as_of_minus_365_days"
+      ],
+      "outputs": [
+        {
+          "port": "rows",
+          "file": "islands/return_share.rows.sql",
+          "sha256": "sha256:c1068102bd912643f62f2b84a6749343c934baa5dd4c7cce034c91375edc3afb",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            }
+          ],
+          "params": [
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        }
+      ],
+      "schema": "er"
+    },
+    {
+      "name": "request_value",
+      "engine": "erp",
+      "executor": "native",
+      "invocation": "sql-text",
+      "file": "islands/request_value.rows.sql",
+      "sha256": "sha256:94a265268fb165b1fbef959e7026c2693f26a20b4164427db4f121dbbcd00e9b",
+      "connections": [
+        "TTR_CONN_ERP"
+      ],
+      "outputs": [
+        {
+          "port": "rows",
+          "file": "islands/request_value.rows.sql",
+          "sha256": "sha256:94a265268fb165b1fbef959e7026c2693f26a20b4164427db4f121dbbcd00e9b",
+          "columns": [
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            }
+          ],
+          "keyed": false,
+          "storage": "erp_db"
+        }
+      ],
+      "schema": "er"
+    },
+    {
+      "name": "stock_at_center",
+      "engine": "erp",
+      "executor": "native",
+      "invocation": "sql-text",
+      "file": "islands/stock_at_center.rows.sql",
+      "sha256": "sha256:fe9ac5b0c431ee852e63158603265fef8883525427bb207442a4b319a3a934f8",
+      "connections": [
+        "TTR_CONN_ERP"
+      ],
+      "outputs": [
+        {
+          "port": "rows",
+          "file": "islands/stock_at_center.rows.sql",
+          "sha256": "sha256:fe9ac5b0c431ee852e63158603265fef8883525427bb207442a4b319a3a934f8",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            }
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        }
+      ],
+      "schema": "er"
+    },
+    {
+      "name": "way",
+      "engine": "erp",
+      "executor": "native",
+      "invocation": "sql-text",
+      "file": "islands/way.reject_not_ours.sql",
+      "sha256": "sha256:1305a26b2b1883e6f44c538af643f3c3f447c9ffd5e228b8538ba94fc0014d65",
+      "connections": [
+        "TTR_CONN_ERP"
+      ],
+      "params": [
+        "abuse_share",
+        "care_threshold",
+        "small_value",
+        "as_of_minus_return_window_days",
+        "as_of_minus_365_days",
+        "return_window"
+      ],
+      "outputs": [
+        {
+          "port": "reject_not_ours",
+          "file": "islands/way.reject_not_ours.sql",
+          "sha256": "sha256:1305a26b2b1883e6f44c538af643f3c3f447c9ffd5e228b8538ba94fc0014d65",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "reject_late",
+          "file": "islands/way.reject_late.sql",
+          "sha256": "sha256:91a06d7b478ecdf088f55771e8eff370f1b0c3c16ec6e2c6fad2bbbd87c59c80",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "return_window",
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "reject_abuse",
+          "file": "islands/way.reject_abuse.sql",
+          "sha256": "sha256:d32315fdc3d431d02054670a59396209bbc1b3185c961aee2bb901a408f78477",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "to_customer_care",
+          "file": "islands/way.to_customer_care.sql",
+          "sha256": "sha256:83b34e9487f4c1d254ff3ef8efa3e7ef94b43c77c57a33aab0e28d2f19cb1fad",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "refund_no_return",
+          "file": "islands/way.refund_no_return.sql",
+          "sha256": "sha256:ae481f4091991ba22f43387ebe844b805360c5519b1b4b5e71ff4effb8121a31",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "replacement_no_return",
+          "file": "islands/way.replacement_no_return.sql",
+          "sha256": "sha256:1c4c7cd82c783f90a7689bce67c3a2962c3e1decbe72a19175b875d50099d4aa",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "exchange",
+          "file": "islands/way.exchange.sql",
+          "sha256": "sha256:ddaa0e20b584aba4738fa0be7fbe334e48561bba39b03312bbaaf8a3b0a66889",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        },
+        {
+          "port": "refund_after_return",
+          "file": "islands/way.refund_after_return.sql",
+          "sha256": "sha256:93a2947322105ef2ea60e279b2b57e66b497b9a3ed92e4de07fe28d72b95b8a4",
+          "columns": [
+            {
+              "name": "line_id",
+              "type": "int"
+            },
+            {
+              "name": "request_number",
+              "type": "int"
+            },
+            {
+              "name": "item",
+              "type": "int"
+            },
+            {
+              "name": "quantity",
+              "type": "int"
+            },
+            {
+              "name": "unit_price",
+              "type": "decimal"
+            },
+            {
+              "name": "line_value",
+              "type": "decimal"
+            },
+            {
+              "name": "reason",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_resolution",
+              "type": "varchar"
+            },
+            {
+              "name": "requested_variant",
+              "type": "int"
+            },
+            {
+              "name": "customer",
+              "type": "int"
+            },
+            {
+              "name": "customer_email",
+              "type": "varchar"
+            },
+            {
+              "name": "order_number",
+              "type": "int"
+            },
+            {
+              "name": "requested_date",
+              "type": "date"
+            },
+            {
+              "name": "delivered_date",
+              "type": "date"
+            },
+            {
+              "name": "in_window",
+              "type": "int"
+            },
+            {
+              "name": "item_on_order",
+              "type": "int"
+            },
+            {
+              "name": "share",
+              "type": "float"
+            },
+            {
+              "name": "item_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "variant_on_hand",
+              "type": "int"
+            },
+            {
+              "name": "request_value",
+              "type": "float"
+            },
+            {
+              "name": "route",
+              "type": "text"
+            },
+            {
+              "name": "verdict_reason",
+              "type": "text"
+            }
+          ],
+          "params": [
+            "abuse_share",
+            "care_threshold",
+            "small_value",
+            "as_of_minus_return_window_days",
+            "as_of_minus_365_days"
+          ],
+          "keyed": true,
+          "storage": "erp_db"
+        }
+      ],
+      "schema": "er"
+    }
+  ],
+  "transfers": [],
+  "waves": [
+    [
+      "received",
+      "request_value"
+    ],
+    [
+      "return_share",
+      "stock_at_center",
+      "bought_here"
+    ],
+    [
+      "way"
+    ]
+  ],
+  "connections": [
+    "TTR_CONN_ERP"
+  ],
+  "displays": [],
+  "rejectSites": [],
+  "recipe": {
+    "name": "decide_return",
+    "key": [
+      "return_request_line.line_id"
+    ],
+    "asOf": "now",
+    "document": "handling-a-return-request.md",
+    "parameters": [
+      {
+        "name": "return_window",
+        "type": "days",
+        "value": "30"
+      },
+      {
+        "name": "abuse_share",
+        "type": "decimal",
+        "value": "0.40"
+      },
+      {
+        "name": "small_value",
+        "type": "decimal",
+        "value": "15"
+      },
+      {
+        "name": "care_threshold",
+        "type": "decimal",
+        "value": "500"
+      },
+      {
+        "name": "settlement",
+        "type": "working_days",
+        "value": "5"
+      },
+      {
+        "name": "inbound_reminder",
+        "type": "days",
+        "value": "14"
+      }
+    ],
+    "bindings": [
+      {
+        "name": "as_of",
+        "type": "datetime",
+        "source": "run"
+      },
+      {
+        "name": "as_of_minus_return_window_days",
+        "type": "datetime",
+        "source": "derived",
+        "derive": {
+          "base": "as_of",
+          "op": "minus",
+          "amount": "return_window",
+          "unit": "days"
+        }
+      },
+      {
+        "name": "as_of_minus_365_days",
+        "type": "datetime",
+        "source": "derived",
+        "derive": {
+          "base": "as_of",
+          "op": "minus",
+          "amount": "365",
+          "unit": "days"
+        }
+      }
+    ],
+    "roles": {
+      "candidates": "received",
+      "contexts": [
+        {
+          "name": "bought_here",
+          "class": "per-candidate",
+          "kind": "sql"
+        },
+        {
+          "name": "return_share",
+          "class": "per-candidate",
+          "kind": "sql"
+        },
+        {
+          "name": "request_value",
+          "class": "lookup",
+          "kind": "sql"
+        },
+        {
+          "name": "stock_at_center",
+          "class": "per-candidate",
+          "kind": "canonical"
+        }
+      ],
+      "decision": "way",
+      "routes": [
+        {
+          "name": "reject_not_ours",
+          "because": "not bought here",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "reject_late",
+          "because": "delivered more than {return_window} days ago",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "reject_abuse",
+          "because": "return share {share} above the limit",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "to_customer_care",
+          "because": "request above the care threshold",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "refund_no_return",
+          "because": "small value, {reason}",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "replacement_no_return",
+          "because": "{reason}, replacement on stock",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "exchange",
+          "because": "requested variant on stock",
+          "detail": [],
+          "turnFed": false
+        },
+        {
+          "name": "refund_after_return",
+          "because": "goods back, then the money",
+          "detail": [],
+          "turnFed": false
+        }
+      ],
+      "switchMode": "exclusive",
+      "elseRoute": "refund_after_return"
+    },
+    "wiring": [
+      {
+        "routes": [
+          "way.reject_not_ours",
+          "way.reject_late",
+          "way.reject_abuse"
+        ],
+        "action": "set_state",
+        "columns": {
+          "line": "line_id",
+          "to": "rejected"
+        }
+      },
+      {
+        "routes": [
+          "way.reject_not_ours",
+          "way.reject_late",
+          "way.reject_abuse"
+        ],
+        "action": "notify_customer",
+        "columns": {
+          "customer": "customer",
+          "to": "customer_email",
+          "template": "\"return-rejected\""
+        }
+      },
+      {
+        "routes": [
+          "way.to_customer_care"
+        ],
+        "action": "ask",
+        "columns": {
+          "who": "role.customer_care",
+          "about": "request_number",
+          "action": "set_state",
+          "group_by": "request_number",
+          "due": "3 working_days"
+        }
+      },
+      {
+        "routes": [
+          "way.refund_no_return"
+        ],
+        "action": "set_state",
+        "columns": {
+          "line": "line_id",
+          "to": "settling",
+          "way": "refund_no_return"
+        }
+      },
+      {
+        "routes": [
+          "way.refund_no_return"
+        ],
+        "action": "expect",
+        "columns": {
+          "line": "line_id",
+          "kind": "credit_note",
+          "due": "working_days(:settlement)"
+        }
+      },
+      {
+        "routes": [
+          "way.replacement_no_return"
+        ],
+        "action": "set_state",
+        "columns": {
+          "line": "line_id",
+          "to": "settling",
+          "way": "replacement_no_return"
+        }
+      },
+      {
+        "routes": [
+          "way.replacement_no_return"
+        ],
+        "action": "expect",
+        "columns": {
+          "line": "line_id",
+          "kind": "replacement",
+          "due": "working_days(:settlement)"
+        }
+      },
+      {
+        "routes": [
+          "way.exchange"
+        ],
+        "action": "set_state",
+        "columns": {
+          "line": "line_id",
+          "to": "awaiting_goods",
+          "way": "exchange"
+        }
+      },
+      {
+        "routes": [
+          "way.refund_after_return"
+        ],
+        "action": "set_state",
+        "columns": {
+          "line": "line_id",
+          "to": "awaiting_goods",
+          "way": "refund_after_return"
+        }
+      },
+      {
+        "routes": [
+          "way.exchange",
+          "way.refund_after_return"
+        ],
+        "action": "expect",
+        "columns": {
+          "line": "line_id",
+          "kind": "inbound",
+          "due": "days(:inbound_reminder)"
+        }
+      },
+      {
+        "routes": [
+          "way.exchange",
+          "way.refund_after_return"
+        ],
+        "action": "notify_customer",
+        "columns": {
+          "customer": "customer",
+          "to": "customer_email",
+          "template": "\"return-instructions\""
+        }
+      }
+    ],
+    "kinds": [
+      "sql"
+    ],
+    "mode": "per-candidate",
+    "windows": [],
+    "verdictSchema": {
+      "entity": "decide_return_verdict",
+      "columns": [
+        {
+          "name": "run",
+          "type": "text"
+        },
+        {
+          "name": "as_of",
+          "type": "timestamp"
+        },
+        {
+          "name": "line_id",
+          "type": "int"
+        },
+        {
+          "name": "route",
+          "type": "text"
+        },
+        {
+          "name": "verdict_reason",
+          "type": "text"
+        },
+        {
+          "name": "parameters_fp",
+          "type": "text"
+        },
+        {
+          "name": "run_as",
+          "type": "text"
+        },
+        {
+          "name": "written_at",
+          "type": "timestamp"
+        }
+      ],
+      "detail": "decide_return_verdict_detail",
+      "current": "decide_return_verdict_current"
+    },
+    "objectsRead": [
+      "er.entity.customer",
+      "er.entity.date_dim",
+      "er.entity.inventory",
+      "er.entity.order",
+      "er.entity.return_request",
+      "er.entity.return_request_line",
+      "er.entity.sales_line"
+    ],
+    "fingerprints": {
+      "text": "sha256:4ca5e0f5515373679c6e9e5546a0047e7328d4824c84e434d480e647916d3d57",
+      "values": "sha256:6c5da116527944c0c189fdfbd0c8bbdef9f549dd03079764e3f9c1c80bb1ec41",
+      "labels": "sha256:6c185bdc1cf02b6b5794516a646992039739cef8e462a97c3791c1517604f667"
+    },
+    "protocol": "always",
+    "actions": {
+      "ask": {
+        "by": "role.process_owner",
+        "due": {
+          "amount": 2,
+          "unit": "working_days"
+        }
+      }
+    }
+  },
+  "files": {
+    "README.md": "sha256:e7a8ebfecc135022b3e2597463031accaadaaa776ff7c47009b73e9e43cec747",
+    "catalog/decide_return.ttrm": "sha256:2c664ee2d7fecded9d669ce76c18650d29c998dd1b8a44350f096ce8f744329f",
+    "catalog/decide_return_verdict.ttrm": "sha256:22fcabecc8b25ea8523b67babb3d14fdd95994fcc83153aab467ad66584a6b82",
+    "islands/bought_here.rows.sql": "sha256:dac3064bf26438f5350f18627be813df644aca3cb71e8411f3a4157374a73831",
+    "islands/received.lines.sql": "sha256:f87626417f643ba47e3c0d183a77eca8a864cb47241e3ecc768bf81c4adf9883",
+    "islands/request_value.rows.sql": "sha256:94a265268fb165b1fbef959e7026c2693f26a20b4164427db4f121dbbcd00e9b",
+    "islands/return_share.rows.sql": "sha256:c1068102bd912643f62f2b84a6749343c934baa5dd4c7cce034c91375edc3afb",
+    "islands/stock_at_center.rows.sql": "sha256:fe9ac5b0c431ee852e63158603265fef8883525427bb207442a4b319a3a934f8",
+    "islands/way.exchange.sql": "sha256:ddaa0e20b584aba4738fa0be7fbe334e48561bba39b03312bbaaf8a3b0a66889",
+    "islands/way.refund_after_return.sql": "sha256:93a2947322105ef2ea60e279b2b57e66b497b9a3ed92e4de07fe28d72b95b8a4",
+    "islands/way.refund_no_return.sql": "sha256:ae481f4091991ba22f43387ebe844b805360c5519b1b4b5e71ff4effb8121a31",
+    "islands/way.reject_abuse.sql": "sha256:d32315fdc3d431d02054670a59396209bbc1b3185c961aee2bb901a408f78477",
+    "islands/way.reject_late.sql": "sha256:91a06d7b478ecdf088f55771e8eff370f1b0c3c16ec6e2c6fad2bbbd87c59c80",
+    "islands/way.reject_not_ours.sql": "sha256:1305a26b2b1883e6f44c538af643f3c3f447c9ffd5e228b8538ba94fc0014d65",
+    "islands/way.replacement_no_return.sql": "sha256:1c4c7cd82c783f90a7689bce67c3a2962c3e1decbe72a19175b875d50099d4aa",
+    "islands/way.to_customer_care.sql": "sha256:83b34e9487f4c1d254ff3ef8efa3e7ef94b43c77c57a33aab0e28d2f19cb1fad"
+  }
+}

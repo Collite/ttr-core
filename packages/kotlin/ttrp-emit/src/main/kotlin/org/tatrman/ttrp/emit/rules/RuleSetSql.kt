@@ -44,17 +44,27 @@ object RuleRefusal {
     /** No value for an input declared as one value. */
     const val MISSING_INPUT = "missing_input"
 
-    /** `the` over more than one member, or several rows for an input declared as one value. */
-    const val MANY_MEMBERS = "many_members"
-
     /** No row of an `exclusive` table takes the candidate, and the table has no `else`. */
     const val NO_ROW = "no_row"
 
-    /** Two rows or more of an `exclusive` table take the candidate. */
+    /**
+     * Several rows where one is meant: `the` over more than one member, several rows for an input declared as one value,
+     * or two rows or more of an `exclusive` table that take the candidate. The name says which.
+     */
     const val TWO_ROWS = "two_rows"
+}
 
-    /** A candidate gives the first of these that it has, with every name it has it for. */
-    internal val ORDER = listOf(MISSING_INPUT, MANY_MEMBERS, NO_ROW, TWO_ROWS)
+/**
+ * A candidate gives the first of these that it has, with every name it has it for. Several rows of an input or a named
+ * value come before the tables, which may only have failed because of it; the word is the same.
+ */
+private enum class Refusal(
+    val word: String,
+) {
+    MISSING_INPUT(RuleRefusal.MISSING_INPUT),
+    SEVERAL_GIVEN(RuleRefusal.TWO_ROWS),
+    NO_ROW(RuleRefusal.NO_ROW),
+    TWO_ROWS(RuleRefusal.TWO_ROWS),
 }
 
 /**
@@ -129,7 +139,14 @@ internal object RuleJson {
 private class Stages(
     first: List<String>,
     private val from: String,
+    others: List<String>,
 ) {
+    /** The start of the names of the chain; none of the names it reads from may be one of them. */
+    private val s =
+        generateSequence("s") { "${it}_" }.first { s ->
+            val own = Regex("\\b$s\\d+\\b", RegexOption.IGNORE_CASE)
+            (others + from).none { own.containsMatchIn(it) }
+        }
     private val done = mutableListOf<String>()
     private var open = first.toMutableList()
     private val openNames = mutableSetOf<String>()
@@ -151,10 +168,12 @@ private class Stages(
     }
 
     private fun close() {
-        val source = if (done.isEmpty()) "$from p" else "s${done.size - 1} p"
+        val source = if (done.isEmpty()) "$from p" else "$s${done.size - 1} p"
         val star = if (done.isEmpty()) emptyList() else listOf("p.*")
         done +=
-            "s${done.size} AS MATERIALIZED (\n  SELECT ${(star + open).joinToString(",\n         ")}\n  FROM $source\n)"
+            "$s${done.size} AS MATERIALIZED (\n  SELECT ${(star + open).joinToString(
+                ",\n         ",
+            )}\n  FROM $source\n)"
         open = mutableListOf()
         openNames.clear()
     }
@@ -162,7 +181,7 @@ private class Stages(
     /** The finished WITH list, and the name of its last member. */
     fun finish(): Pair<String, String> {
         if (open.isNotEmpty()) close()
-        return done.joinToString(",\n") to "s${done.size - 1}"
+        return done.joinToString(",\n") to "$s${done.size - 1}"
     }
 
     private companion object {
@@ -177,10 +196,14 @@ private class Island(
 ) {
     private val keys = candidates.key.indices.map { "k$it" }
     private val stages =
-        Stages(candidates.key.mapIndexed { i, k -> "p.${RuleSetSql.quote(k)} AS k$i" }, candidates.from)
+        Stages(
+            candidates.key.mapIndexed { i, k -> "p.${RuleSetSql.quote(k)} AS k$i" },
+            candidates.from,
+            bindings.values.filterIsInstance<RuleInputBinding.Rows>().map { it.from },
+        )
 
     /** (the column that says so, the reason, the name) for each way a candidate can be refused. */
-    private val refusals = mutableListOf<Triple<String, String, String>>()
+    private val refusals = mutableListOf<Triple<String, Refusal, String>>()
 
     /** The named values and the tables of the explanation so far, each as SQL of its JSON text. */
     private val named = mutableListOf<String>()
@@ -221,12 +244,12 @@ private class Island(
         guard(scope, fired)
         tables += table(scope, fired)
         val groups =
-            RuleRefusal.ORDER
+            Refusal.entries
                 .map { reason ->
                     refusals.filter { it.second == reason }
                 }.filter { it.isNotEmpty() }
 
-        fun refusal(then: (List<Triple<String, String, String>>) -> String) =
+        fun refusal(then: (List<Triple<String, Refusal, String>>) -> String) =
             if (groups.isEmpty()) {
                 "CAST(NULL AS TEXT)"
             } else {
@@ -234,7 +257,7 @@ private class Island(
                     "WHEN ${group.joinToString(" OR ") { "p.${it.first}" }} THEN ${then(group)}"
                 }
             }
-        val refused = refusal { RuleSetSql.text(it.first().second) }
+        val refused = refusal { RuleSetSql.text(it.first().second.word) }
         val names =
             refusal { group ->
                 val each = group.joinToString(", ") { "CASE WHEN p.${it.first} THEN ${RuleSetSql.text(it.third)} END" }
@@ -335,7 +358,7 @@ private class Island(
         return when (val b = bindings.getValue(input.name)) {
             is RuleInputBinding.Value -> {
                 val column = stages.add("CAST(${b.sql} AS $declared)")
-                refuse("p.$column IS NULL", RuleRefusal.MISSING_INPUT, input.name)
+                refuse("p.$column IS NULL", Refusal.MISSING_INPUT, input.name)
                 column
             }
             is RuleInputBinding.Rows -> {
@@ -347,8 +370,8 @@ private class Island(
                     )
                 val read = declared(type, "r.$column")
                 val value = stages.add("CASE WHEN p.$count = 1 THEN (SELECT $read FROM $source LIMIT 1) END")
-                refuse("p.$count = 0", RuleRefusal.MISSING_INPUT, input.name)
-                refuse("p.$count > 1", RuleRefusal.MANY_MEMBERS, input.name)
+                refuse("p.$count = 0", Refusal.MISSING_INPUT, input.name)
+                refuse("p.$count > 1", Refusal.SEVERAL_GIVEN, input.name)
                 value
             }
         }
@@ -356,7 +379,7 @@ private class Island(
 
     private fun refuse(
         sql: String,
-        reason: String,
+        reason: Refusal,
         name: String,
     ) {
         refusals += Triple(stages.add("($sql)"), reason, name)
@@ -418,7 +441,7 @@ private class Island(
                 val rows = scope.sets.getValue(set)
                 "(SELECT count(*) FROM ${rows.from} r WHERE ${keyed(rows)}) > 1"
             }
-        refuse(several, RuleRefusal.MANY_MEMBERS, scope.prefix + name)
+        refuse(several, Refusal.SEVERAL_GIVEN, scope.prefix + name)
     }
 
     private fun summaries(e: RuleExpr): List<RuleExpr.Summary> =
@@ -482,9 +505,9 @@ private class Island(
         if (scope.ruleSet.mode != RuleMode.EXCLUSIVE) return
         val count = stages.add("(${fired.joinToString(" + ") { "CASE WHEN p.$it THEN 1 ELSE 0 END" }})")
         if (scope.ruleSet.otherwise == null) {
-            refuse("p.$count = 0", RuleRefusal.NO_ROW, nameOf(scope))
+            refuse("p.$count = 0", Refusal.NO_ROW, nameOf(scope))
         }
-        refuse("p.$count > 1", RuleRefusal.TWO_ROWS, nameOf(scope))
+        refuse("p.$count > 1", Refusal.TWO_ROWS, nameOf(scope))
     }
 
     // ---- the explanation ----

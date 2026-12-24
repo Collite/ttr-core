@@ -63,19 +63,6 @@ object RecipeCatalogEmitter {
                 append("    kinds: ${list(model.kinds.map { str(it) })},\n")
                 append("    mode: ${str(model.mode.spelling)},\n")
                 document?.let { append("    document: ${str(it)},\n") }
-                engine.actions?.let { actions ->
-                    append("    actions: ")
-                    append(
-                        actions.entries.joinToString(", ", "{ ", " },\n") { (name, action) ->
-                            val entries =
-                                listOfNotNull(
-                                    action.by?.let { "by: $it" },
-                                    action.due?.let { "due: ${it.amount} ${it.unit}" },
-                                )
-                            "$name: ${entries.joinToString(", ", "{ ", " }") }"
-                        },
-                    )
-                }
                 engine.deployments?.let { deployments ->
                     append("    deployments: ")
                     append(

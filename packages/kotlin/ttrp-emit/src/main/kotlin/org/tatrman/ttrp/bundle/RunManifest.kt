@@ -2,7 +2,14 @@
 package org.tatrman.ttrp.bundle
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.decodeFromJsonElement
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.jsonObject
 
 /**
  * `manifest.json` — the bundle's machine record (contracts §5, F-f-i). Field order and names are
@@ -57,15 +64,32 @@ data class RunManifest(
      */
     val modelRoots: List<ModelRootRef>? = null,
     /**
-     * AU-core-P2 — a recipe bundle's `recipe` object (contracts §5.1; the manifest is then `schemaVersion: 3`,
+     * AU-core-P2 — a recipe bundle's `recipe` object (the manifest is then `schemaVersion: 5`,
      * `ttrpVersion: 2`). Null (omitted) for every program, so its manifest stays byte-identical.
      */
     val recipe: RecipeManifest? = null,
     val files: Map<String, String>,
-    /** D-316: required execution boundary for foreign-only v4, absent on frozen v3. */
+    /** The required execution boundary of a recipe with a foreign island. */
     val execution: kotlinx.serialization.json.JsonObject? = null,
+    /** Version 5: what the bundle holds, `recipe`. */
+    val kind: String? = null,
+    /** Version 5: the name of that piece. */
+    val name: String? = null,
+    /** Version 5: the fingerprints the piece is approved on, `text`, `values` and `labels`. */
+    val fingerprints: RecipeFingerprints? = null,
+    /** Version 5: every piece it names, by kind and name; none of their fingerprints is in its own. */
+    val uses: List<UsedPiece>? = null,
+    /** Version 5: the golden cases, in path order. */
+    val tests: List<String>? = null,
 ) {
-    fun toJson(): String = JSON.encodeToString(this)
+    /** The manifest as it is written. From version 5 on `files` is a list of `{ path, sha256 }`. */
+    fun toJson(): String {
+        if (schemaVersion < LISTED_FILES) return JSON.encodeToString(this)
+        val root = JSON.encodeToJsonElement(serializer(), this).jsonObject
+        val listed = JsonArray(files.map { (path, sha) -> JSON.encodeToJsonElement(BundleFile(path, sha)) })
+        val ordered = HEAD.filter { it in root }.associateWith { root.getValue(it) } + root
+        return JSON.encodeToString(JsonObject.serializer(), JsonObject(ordered + ("files" to listed)))
+    }
 
     companion object {
         /** Pretty, stable, strict — the manifest is a diffable contract. */
@@ -83,9 +107,44 @@ data class RunManifest(
                 ignoreUnknownKeys = false
             }
 
-        fun fromJson(text: String): RunManifest = JSON.decodeFromString(text)
+        /** The first version whose `files` is a list. */
+        private const val LISTED_FILES = 5
+
+        /** The common head of version 5, written first. */
+        private val HEAD =
+            listOf(
+                "schemaVersion",
+                "kind",
+                "ttrpVersion",
+                "toolchain",
+                "world",
+                "name",
+                "fingerprints",
+                "uses",
+                "files",
+                "tests",
+            )
+
+        fun fromJson(text: String): RunManifest {
+            val root = JSON.parseToJsonElement(text).jsonObject
+            val listed = root["files"] as? JsonArray ?: return JSON.decodeFromString(text)
+            val files =
+                buildMap {
+                    for (file in listed.map { JSON.decodeFromJsonElement<BundleFile>(it) }) {
+                        require(put(file.path, JsonPrimitive(file.sha256)) == null) { "`${file.path}` is listed twice" }
+                    }
+                }
+            return JSON.decodeFromJsonElement(JsonObject(root + ("files" to JsonObject(files))))
+        }
     }
 }
+
+/** A file of the bundle and its hash, as version 5 lists them. */
+@Serializable
+data class BundleFile(
+    val path: String,
+    val sha256: String,
+)
 
 /**
  * The MD compile parameters recorded in `manifest.json` for bind-time staleness (S4-B5, decision 13):

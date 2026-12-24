@@ -39,7 +39,6 @@ class TimeTypingSpec :
                 $body
                     }
                     decision v(in orders) { orders -> switch { go: true  because: "x" } }
-                    actions { v.go -> notify { who: role.ops, detail: c } }
                 }
                 """.trimIndent()
             if (programs) return RecipeFixtures.findingsWithPrograms(source, "time.ttrp")

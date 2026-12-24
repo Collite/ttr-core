@@ -23,8 +23,4 @@ outputs = {
             else: continue because: "continue"
         }
     }
-    actions {
-        way.reject_abuse -> set_state { line: line_id, to: rejected }
-        way.continue -> set_state { line: line_id, to: received }
-    }
 }
