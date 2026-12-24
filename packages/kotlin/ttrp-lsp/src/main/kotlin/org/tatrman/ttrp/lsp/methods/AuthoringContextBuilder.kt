@@ -334,7 +334,7 @@ object AuthoringContextBuilder {
                                 addProperty("role", "decision")
                                 add(
                                     "routes",
-                                    JsonArray().apply { d.switch.routeNames.forEach { add(JsonPrimitive(it)) } },
+                                    JsonArray().apply { d.switch?.routeNames.orEmpty().forEach { add(JsonPrimitive(it)) } },
                                 )
                             },
                         )

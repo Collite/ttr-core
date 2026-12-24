@@ -329,7 +329,7 @@ class TtrpConceptFormsSpec :
                     .members
                     .filterIsInstance<DecisionDecl>()
                     .single()
-            return decision.switch.routes.map { it.name }
+            return decision.switch!!.routes.map { it.name }
         }
 
         "a route named like a temporal word after a condition with no comparison stays a route" {

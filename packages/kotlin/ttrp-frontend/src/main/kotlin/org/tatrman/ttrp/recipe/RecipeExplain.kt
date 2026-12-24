@@ -78,7 +78,17 @@ object RecipeExplain {
     }
 
     private fun StringBuilder.decision(d: DecisionDecl) {
-        val sw = d.switch
+        d.rules?.let { call ->
+            appendLine("${"decision".padEnd(ROLE_WIDTH)} ${d.name}${ports(d.ports)}  rules ${call.name}")
+            val wide = call.args.maxOfOrNull { it.name.length } ?: 0
+            for (a in call.args) {
+                val value =
+                    org.tatrman.ttrp.expr.ExprText
+                        .render(a.value)
+                appendLine("  input ${a.name.padEnd(wide)}  <- $value")
+            }
+        }
+        val sw = d.switch ?: return
         appendLine(
             "${"decision".padEnd(ROLE_WIDTH)} ${d.name}${ports(d.ports)}  switch ${sw.input.parts.joinToString(".")}" +
                 (sw.mode?.let { "  ${it.spelling}" } ?: ""),

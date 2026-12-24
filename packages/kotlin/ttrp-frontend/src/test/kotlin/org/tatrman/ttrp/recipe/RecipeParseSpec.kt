@@ -118,7 +118,7 @@ class RecipeParseSpec :
                 .keys shouldContainExactly
                 listOf("order_number")
 
-            val sw = decision.switch
+            val sw = decision.switch!!
             sw.input.parts shouldContainExactly listOf("v")
             sw.mode shouldBe SwitchMode.OVERLAPPING
             sw.routes.map { it.name } shouldContainExactly
@@ -159,7 +159,7 @@ class RecipeParseSpec :
                 .map { it.kind } shouldContainExactly
                 listOf(PortKind.OUT)
 
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode shouldBe SwitchMode.EXCLUSIVE
             sw.routes.map { it.name } shouldContainExactly
                 listOf(
@@ -188,7 +188,7 @@ class RecipeParseSpec :
 
         "H-2 R2b monitor_inbound: `else: none`, `age(since: …)`" {
             val recipe = recipeOf(parse("monitor_inbound.ttrp"))
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode shouldBe SwitchMode.EXCLUSIVE
             sw.routes.map { it.name } shouldContainExactly listOf("complete", "damaged", "expired", "remind")
             sw.elseRoute
@@ -254,7 +254,7 @@ class RecipeParseSpec :
             agg.entries.filterIsInstance<org.tatrman.ttrp.ast.AssignEntry>().map { it.name } shouldContainExactly
                 listOf("max_late", "kinds_open")
 
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode shouldBe SwitchMode.OVERLAPPING
             sw.routes shouldHaveSize 6
             sw.elseRoute.shouldBeNull()
@@ -309,7 +309,7 @@ class RecipeParseSpec :
                 .duration
                 .unit shouldBe DurationUnit.MINUTES
 
-            val sw = recipe.decisions.single().switch
+            val sw = recipe.decisions.single().switch!!
             sw.mode.shouldBeNull()
             sw.elseRoute!!.name.shouldBeNull()
             val wirings =

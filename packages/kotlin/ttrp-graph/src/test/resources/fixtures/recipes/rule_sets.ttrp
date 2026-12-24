@@ -1,0 +1,38 @@
+// SPDX-License-Identifier: Apache-2.0
+// The rule sets that the recipes of this folder name.
+def schema invoice { open_amount: decimal(12,2) }
+
+rules overdue_invoice(overdue: set of invoice, tolerance: decimal(12,2)) {
+    n    := count(overdue)
+    owed := sum(overdue.open_amount)
+
+    switch n; owed {
+        mode: first
+        case 0                : release because "no overdue invoice"
+        case > 0; < tolerance : release because "owed {owed} is under the tolerance"
+        else                  : keep    because "{n} overdue invoices, {owed} owed" set amount_owed := owed
+    }
+}
+
+rules by_channel(channel: text) {
+    if channel = "web" then release because "a web order" else hand_over because "the channel is {channel}"
+}
+
+rules both(channel: text, overdue: set of invoice, tolerance: decimal(12,2)) {
+    money := overdue_invoice(overdue: overdue, tolerance: tolerance)
+    way   := by_channel(channel: channel)
+
+    switch money; way {
+        case "release"; "release"   : release   because "{money.because}; {way.because}"
+        case "release"; "hand_over" : hand_over because "{way.because}"
+        else                        : keep      because "{money.because}"
+    }
+}
+
+rules whole_number(lines: int) { if lines > 0 then release else keep }
+
+rules names_the_key(channel: text) {
+    if channel = "web" then release set order_number := 1 else keep
+}
+
+rules broken(channel: text) { if nothing = "web" then release else keep }

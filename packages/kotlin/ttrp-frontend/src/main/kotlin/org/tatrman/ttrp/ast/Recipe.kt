@@ -182,11 +182,27 @@ data class DecisionDecl(
     val name: String,
     val ports: List<PortDecl>,
     val statements: List<Statement>,
-    val switch: SwitchStmt,
+    /** Null when the decision names a rule set ([rules]). */
+    val switch: SwitchStmt?,
     override val location: SourceLocation,
     val nameLocation: SourceLocation = location,
     val sourceFragment: FragmentBody? = null,
+    val rules: RuleSetCall? = null,
 ) : RecipeMember
+
+/** `rules <name>(<input>: <value>, …)`: the decision is this rule set's; the arguments connect its inputs. */
+data class RuleSetCall(
+    val name: String,
+    val args: List<RuleSetArg>,
+    override val location: SourceLocation,
+    val nameLocation: SourceLocation = location,
+) : TtrpNode
+
+data class RuleSetArg(
+    val name: String,
+    val value: Expression,
+    override val location: SourceLocation,
+) : TtrpNode
 
 enum class SwitchMode(
     val spelling: String,

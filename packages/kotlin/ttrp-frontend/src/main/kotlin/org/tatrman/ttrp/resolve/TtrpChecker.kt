@@ -115,6 +115,8 @@ class TtrpChecker(
          * checker infers its rows from these.
          */
         val loadSchemas: Map<org.tatrman.ttrp.ast.SourceLocation, List<Column>> = emptyMap(),
+        /** The rule sets of the project, when the document writes one or its recipe's decision names one. */
+        val ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null,
     ) {
         val errors: List<TtrpDiagnostic> get() = diagnostics.filter { it.severity == Severity.ERROR }
         val imports: List<ImportScope> get() = ModelIndex.importsOf(document)
@@ -174,15 +176,21 @@ class TtrpChecker(
             )
 
         // ---- rule sets (RUL): checked with the project's others, reported where they are written ----
-        if (doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
+        val namesRules =
+            doc.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
+                r.decisions.any { it.rules != null }
+            }
+        var ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null
+        if (namesRules || doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
             val documents =
                 org.tatrman.ttrp.rules.RuleProject
                     .documents(manifest.manifestDir, doc, fileName)
-            diags +=
+            val library =
                 org.tatrman.ttrp.rules
                     .RuleSetChecker(modelIndex)
                     .check(documents)
-                    .diagnosticsOf(fileName)
+            ruleLibrary = library
+            diags += library.diagnosticsOf(fileName)
         }
 
         // ---- world selection + resolution (WLD) ----
@@ -310,6 +318,7 @@ class TtrpChecker(
             loadSources = ctx.loadSources.toMap(),
             displaySchemas = displaySchemas,
             loadSchemas = ctx.loadSchemas.toMap(),
+            ruleLibrary = ruleLibrary,
         )
     }
 

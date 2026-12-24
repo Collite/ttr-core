@@ -51,7 +51,7 @@ class RecipeTtrbSpec :
                 """.trimIndent()
             val replacement =
                 "decision verdict(in orders, in shortfall, in price_differences, in overdue) " +
-                    "\"\"\"ttrb\n$prefix\n${TtrbRecipeRenderer.decision(decision.switch)}\"\"\""
+                    "\"\"\"ttrb\n$prefix\n${TtrbRecipeRenderer.decision(decision.switch!!)}\"\"\""
             val translated =
                 source.replaceRange(
                     decision.location.offsetStart,
@@ -103,7 +103,7 @@ class RecipeTtrbSpec :
             val canonical = RecipePlanted.planSource(source)
             for ((language, tag) in listOf("en" to "ttrb", "cs" to "ttrb-cs")) {
                 val replacement = "decision verdict(in orders) \"\"\"$tag\n${TtrbRecipeRenderer.decision(
-                    original.switch,
+                    original.switch!!,
                     language,
                 )}\"\"\""
                 val translated =

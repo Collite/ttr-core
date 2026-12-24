@@ -27,6 +27,8 @@ import java.math.BigDecimal
 data class RuleLibrary(
     val ruleSets: Map<String, CheckedRuleSet>,
     val diagnostics: List<TtrpDiagnostic>,
+    /** Every rule set that is written, with the document it is in; one that is not in [ruleSets] has an error. */
+    val written: Map<String, String> = emptyMap(),
 ) {
     /** The findings inside [file]: a rule set of another document is that document's to report. */
     fun diagnosticsOf(file: String): List<TtrpDiagnostic> = diagnostics.filter { it.location.file == file }
@@ -73,7 +75,7 @@ class RuleSetChecker(
         }
         declared.keys.toList().forEach { ruleSet(it) }
         val sound = declared.keys.mapNotNull { name -> checked[name]?.let { name to it } }.toMap()
-        return RuleLibrary(sound, diagnostics.toList())
+        return RuleLibrary(sound, diagnostics.toList(), declared.mapValues { it.value.second.nameLocation.file })
     }
 
     private fun report(

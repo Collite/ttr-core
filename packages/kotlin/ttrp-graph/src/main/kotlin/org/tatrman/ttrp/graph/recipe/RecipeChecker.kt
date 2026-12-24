@@ -151,7 +151,15 @@ class RecipeChecker(
         val taint = TurnTaint(graph, rows, turns, keyColumns)
         val turnFed = turnFedRoutes(recipe, rg, taint)
         checkRouteAttributes(recipe, routeRow)
-        checkParameters(recipe, rg, programs, keyColumns)
+        val rules =
+            recipe.decisions.firstOrNull()?.rules?.let { call ->
+                val connected =
+                    DecisionRules(recipe, report.ruleLibrary, candidatesRow, contexts, keyColumns) { p ->
+                        automation<AutomationParameter>().firstOrNull { it.qname.name == p }?.type
+                    }
+                connected.check(call).also { diags += connected.diagnostics }
+            }
+        checkParameters(recipe, rg, programs, keyColumns, rules)
         diags += time.check(rows)
 
         val actionObjectsRead =
@@ -186,6 +194,7 @@ class RecipeChecker(
                             },
                         ),
                 switchMode = sw?.mode?.spelling,
+                rules = rules,
                 wirings =
                     recipe.wirings.map { w ->
                         WiringInfo(
@@ -821,6 +830,7 @@ class RecipeChecker(
         rg: RecipeGraph,
         programs: List<AutomationProgram>,
         keyColumns: List<String>,
+        rules: RecipeRules?,
     ) {
         val declared = recipe.parameters.map { it.text }.toSet()
         val runtime = mutableSetOf(AS_OF)
@@ -844,7 +854,15 @@ class RecipeChecker(
                     )
             }
         }
-        val used = refs.map { it.name }.toSet() + becauseFills(recipe)
+        val connected =
+            rules
+                ?.inputs
+                ?.values
+                .orEmpty()
+                .filterIsInstance<RecipeRuleInput.Parameter>()
+        val used = refs.map { it.name }.toSet() + becauseFills(recipe) + connected.map { it.name }
+        // Which parameters a rule set takes is not known while an input of it is wrong.
+        val known = rules != null || recipe.decisions.none { it.rules != null }
         val defined = automation<AutomationParameter>().map { it.qname.name }.toSet()
         for (p in recipe.parameters) {
             when {
@@ -855,7 +873,7 @@ class RecipeChecker(
                             "parameter `${p.text}` is no `def parameter` of the imports",
                             p.location,
                         )
-                p.text !in used ->
+                known && p.text !in used ->
                     diags +=
                         warn(
                             TtrpDiagnosticId.REC_021,

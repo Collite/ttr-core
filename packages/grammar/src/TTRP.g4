@@ -1,7 +1,8 @@
 // TTR-P canonical grammar — the C3-converged canonical surface (P1 Stage 1.1).
+// 0.9: a decision may name a rule set; see "0.8 → 0.9" below.
 // 0.8: rule sets — `rules <name>(<inputs>) { … }`; see "0.7 → 0.8" below.
 // 0.7 (CN-P8): qualified quality calls with named arguments (DC-13); no new tokens.
-// @grammar-version: 0.8  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
+// @grammar-version: 0.9  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
 //   0.1 → 0.2 (PL-P2.S1, additive minor): runtime params (F-4-i) + on-failure
 //   islands / retries (F-4-iv/F-4-ii).
 //   0.2 → 0.3 (AG B5, additive minor): a container body may live in a file —
@@ -63,6 +64,8 @@
 //     3. A schema field's type may name a closed list of the model: `remark_type: closed_list.remark_types`.
 //     4. New tokens: RULES and IF, both soft (also in `identifier`), and SEMI, which separates the cells of a row.
 //        Every 0.7 document parses to the same AST.
+//   0.8 → 0.9 (additive minor): a decision may be `rules <name>(<input>: <port> | <port>.<column> | :<parameter>, …)`.
+//     An `actions` block and a `turn` island are still read, and refused by the checker (TTRP-CUT-024, 025).
 //
 // This .g4 is read directly by the ANTLR Gradle plugin in ttrp-frontend (Kotlin/JVM only; there is no antlr-ng/TS
 // target). The TextMate grammar of ttrp-vscode-ext takes its keywords from the lexer rules below.
@@ -223,7 +226,10 @@ overSpec        : identifier (COLON (INT | durationLiteral))? ;    // day | week
 
 // The decision: ordinary statements, then exactly one `switch` statement (its routes are
 // the decision's outputs). `-> switch {` is a STATEMENT here, not the `switch` op of a chain.
-decisionBlock   : DECISION identifier portSig (LBRACE statement* switchStmt RBRACE | TAGGED_BLOCK) ;
+// 0.9: a decision may be one call of a rule set. The call comes first, because a statement could also begin with a name.
+decisionBlock   : DECISION identifier portSig (LBRACE (ruleSetCall | statement* switchStmt) RBRACE | TAGGED_BLOCK) ;
+ruleSetCall     : RULES identifier LPAREN (ruleArg (COMMA ruleArg)* COMMA?)? RPAREN ;
+ruleArg         : identifier COLON expr ;
 switchStmt      : dottedRef ARROW SWITCH LBRACE (MODE COLON identifier)? route* elseRoute? RBRACE ;
 route           : identifier COLON expr routeAttr* ;
 elseRoute       : ELSE COLON identifier routeAttr* ;             // a named default route, or `none` (no verdict row)

@@ -47,4 +47,34 @@ class RecipeExplainSpec :
             text.lines().count { it.contains("foreign python per candidate schema line_score") } shouldBe 1
             text.lines().count { it.contains("window by item, order_number over rows 5") } shouldBe 1
         }
+
+        "a decision that names a rule set explains as the rule set and what its inputs take" {
+            val r =
+                TtrpParser.parseString(
+                    """
+                    recipe {
+                        key: order.order_number
+                        candidates placed(out orders) target erp { load(er.entity.order) -> orders }
+                        decision verdict(in orders, in rules) {
+                            rules overdue_invoice(overdue: rules, state: orders.state, tolerance: :tolerance,)
+                        }
+                    }
+                    """.trimIndent(),
+                    "ruled.ttrp",
+                )
+            r.diagnostics.map { it.render() } shouldBe emptyList()
+            RecipeExplain
+                .render(
+                    r.document.statements
+                        .filterIsInstance<RecipeDecl>()
+                        .single(),
+                ).lines()
+                .takeLast(4) shouldBe
+                """
+                decision   verdict(in orders, in rules)  rules overdue_invoice
+                  input overdue    <- rules
+                  input state      <- orders.state
+                  input tolerance  <- :tolerance
+                """.trimIndent().lines()
+        }
     })

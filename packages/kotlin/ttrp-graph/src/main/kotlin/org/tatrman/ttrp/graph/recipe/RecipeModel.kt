@@ -61,6 +61,8 @@ data class RecipeModel(
      * review-119 M4). The manifest and the generated catalog print this one list.
      */
     val kinds: List<String> = emptyList(),
+    /** The rule set the decision names and how its inputs are connected; null when the decision is a `switch`. */
+    val rules: RecipeRules? = null,
     val candidateKind: String? = null,
     val implicitLatestDates: Map<String, String> = emptyMap(),
     /** S2.4e (⚑R352-A): per `latest` with a bare `by:`, the join its date entered at — [RecipeTime.latestDateEntries]. */

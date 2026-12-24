@@ -349,7 +349,7 @@ class SqlTextPlanner(
         return Built(PlanNode.newBuilder().setProject(project).build(), m.columns, storage)
     }
 
-    private fun storageEngine(storage: String): String =
+    internal fun storageEngine(storage: String): String =
         world.storages.singleOrNull { it.qname.name == storage }?.via ?: throw TtrpEmitException(
             EmitDiagnosticId.UNSUPPORTED_NODE,
             detail = "storage `$storage` needs a via engine",
@@ -551,16 +551,7 @@ class SqlTextPlanner(
                     rendered.copy(
                         sql = "SELECT $names\nFROM (\n${rendered.sql.prependIndent("  ")}\n) AS \"_ttrp_part\"",
                     )
-                val digest = java.security.MessageDigest.getInstance("SHA-256")
-                // Storage is part of identity: identical SQL on two databases is two different reads.
-                val hash =
-                    digest
-                        .digest(
-                            (storage + "\n" + statement.sql).toByteArray(),
-                        ).joinToString("") { "%02x".format(it) }
-                val name = "p_" + hash.take(8)
-                org.tatrman.ttrp.emit.recipe.RecipePart(
-                    name,
+                org.tatrman.ttrp.emit.recipe.RecipePart.of(
                     storage,
                     engine,
                     statement.sql,

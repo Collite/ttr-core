@@ -13,6 +13,8 @@ import org.tatrman.ttrp.ast.RuleOutcome
 import org.tatrman.ttrp.ast.RuleRow
 import org.tatrman.ttrp.ast.RuleTable
 import org.tatrman.ttrp.ast.RuleValue
+import org.tatrman.ttrp.ast.RuleSetArg
+import org.tatrman.ttrp.ast.RuleSetCall
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.AsOf
@@ -942,11 +944,15 @@ internal class TtrpWalker(
         when {
             ctx.roleContainer() != null -> roleContainer(ctx.roleContainer())
             ctx.decisionBlock() != null ->
-                ctx.decisionBlock().takeIf { it.switchStmt() != null || it.TAGGED_BLOCK() != null }?.let {
-                    decisionBlock(
-                        it,
-                    )
-                }
+                ctx
+                    .decisionBlock()
+                    .takeIf {
+                        it.switchStmt() != null || it.TAGGED_BLOCK() != null || it.ruleSetCall()?.identifier() != null
+                    }?.let {
+                        decisionBlock(
+                            it,
+                        )
+                    }
             ctx.actionsBlock() != null -> actionsBlock(ctx.actionsBlock())
             else -> null
         }
@@ -1125,11 +1131,23 @@ internal class TtrpWalker(
             name = ctx.identifier().text,
             ports = ports,
             statements = ctx.statement().mapNotNull { statement(it) },
-            switch = switchStmt(ctx.switchStmt()),
+            switch = ctx.switchStmt()?.let { switchStmt(it) },
+            location = loc(ctx),
+            nameLocation = loc(ctx.identifier()),
+            rules = ctx.ruleSetCall()?.let { ruleSetCall(it) },
+        )
+    }
+
+    private fun ruleSetCall(ctx: TTRPParser.RuleSetCallContext): RuleSetCall =
+        RuleSetCall(
+            name = ctx.identifier().text,
+            args =
+                ctx.ruleArg().mapNotNull { a ->
+                    a.expr()?.let { RuleSetArg(a.identifier().text, expr(it), loc(a)) }
+                },
             location = loc(ctx),
             nameLocation = loc(ctx.identifier()),
         )
-    }
 
     private fun switchStmt(ctx: TTRPParser.SwitchStmtContext): SwitchStmt {
         val mode =
