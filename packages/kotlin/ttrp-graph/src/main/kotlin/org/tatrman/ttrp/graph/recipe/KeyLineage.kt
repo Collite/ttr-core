@@ -536,7 +536,14 @@ class KeyLineage(
             node.declaredPorts
                 .filter { it.direction == PortDirection.IN && it.kind == PortKind.DATA }
                 .map { of(PortRef(node.id, it.name)) }
+        // A given set says which candidate a row belongs to by carrying the key; it reads nothing.
+        if (forms[node.id] is IslandForm.Given) {
+            val row = opaqueOut(node)
+            return if (row != null && keyColumns.all { it in row.keys }) keyedSeed() else Lineage.LOOKUP
+        }
         val reading = ins.filter { it.readsCandidates }
+        // An LLM call answers for the row it is asked for; how it is written is checked in [LlmCalls].
+        if (forms[node.id] is IslandForm.Llm && reading.all { it.keyed }) return keyedSeed()
         if (reading.isEmpty()) return Lineage.LOOKUP
         val form = forms[node.id]
         val grain =
@@ -568,6 +575,9 @@ class KeyLineage(
             is IslandForm.Foreign -> "foreign"
             is IslandForm.Call -> "call"
             is IslandForm.Turn -> "turn"
+            is IslandForm.Llm -> "llm"
+            is IslandForm.Given -> "given"
+            is IslandForm.SharedQuery -> "query"
             is IslandForm.Builtin -> "builtin"
             else -> "target"
         }

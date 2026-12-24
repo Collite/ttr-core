@@ -102,7 +102,23 @@ class RecipeChecker(
             rg.roles
                 .mapNotNull { (n, id) -> recipe.roleContainers.firstOrNull { it.name == n }?.let { id to it.form } }
                 .toMap()
-        val opaqueOut: (Container) -> Row? = { c -> forms[c.id]?.let { declaredRow(it) } }
+        val opaqueOut: (Container) -> Row? = { c ->
+            when (val form = forms[c.id]) {
+                null -> null
+                // the key of the row it was asked for, and the answer's fields
+                is IslandForm.Llm ->
+                    llmCalls().firstOrNull { it.qname.name == form.call }?.let { call ->
+                        keyColumns.zip(recipe.key).associate { (k, path) ->
+                            k to attribute(path.text)?.type?.let { TtrpType.parse(it) }
+                        } +
+                            call.returns
+                                ?.fields
+                                .orEmpty()
+                                .mapValues { TtrpType.Str }
+                    }
+                else -> declaredRow(form)
+            }
+        }
         val time = RecipeTime(report, build, rg, imports, programs)
         val rows = RecipeRows(graph, report.loadSchemas, opaqueOut) { e, row -> time.scalarType(e, row) }
         val candidatesId = recipe.candidates.firstOrNull()?.let { rg.roles[it.name] }
@@ -123,6 +139,7 @@ class RecipeChecker(
         checkRemoved(recipe)
         model?.let { diags += EngineAttributes.check(it) }
         checkIslandSchemas(recipe)
+        checkContextForms(recipe, candidatesId?.let { id -> container(id)?.let { outRow(rows, it) } })
         checkRoleWiring(rg)
         val candidatesRow = candidatesId?.let { id -> container(id)?.let { outRow(rows, it) } }
         checkCandidates(recipe, rg, candidatesRow, keyColumns)
@@ -154,11 +171,31 @@ class RecipeChecker(
         val rules =
             recipe.decisions.firstOrNull()?.rules?.let { call ->
                 val connected =
-                    DecisionRules(recipe, report.ruleLibrary, candidatesRow, contexts, keyColumns) { p ->
+                    DecisionRules(
+                        recipe,
+                        report.ruleLibrary,
+                        candidatesRow,
+                        contexts,
+                        keyColumns,
+                        { context, column -> closedListOf(recipe, context, column) },
+                    ) { p ->
                         automation<AutomationParameter>().firstOrNull { it.qname.name == p }?.type
                     }
                 connected.check(call).also { diags += connected.diagnostics }
             }
+        val llm =
+            LlmCalls(recipe, llmCalls()) { role ->
+                if (role ==
+                    recipe.candidates.firstOrNull()?.name
+                ) {
+                    candidatesRow
+                } else {
+                    contexts.firstOrNull { it.name == role }?.row
+                }
+            }
+        val asked = llm.check()
+        rules?.let { llm.decided(asked, it) }
+        diags += llm.diagnostics
         checkParameters(recipe, rg, programs, keyColumns, rules)
         diags += time.check(rows)
 
@@ -195,6 +232,8 @@ class RecipeChecker(
                         ),
                 switchMode = sw?.mode?.spelling,
                 rules = rules,
+                llmCalls = asked,
+                writeMayFollowTyping = recipe.writeMayFollowTyping,
                 wirings =
                     recipe.wirings.map { w ->
                         WiringInfo(
@@ -227,6 +266,9 @@ class RecipeChecker(
                                 is IslandForm.Foreign -> "foreign"
                                 is IslandForm.Call -> "call"
                                 is IslandForm.Turn -> "turn"
+                                is IslandForm.SharedQuery -> "query"
+                                is IslandForm.Given -> "given"
+                                is IslandForm.Llm -> "llm"
                             }
                         }.distinct()
                         .sorted(),
@@ -410,6 +452,13 @@ class RecipeChecker(
             val f = role.form
             val missing =
                 when (f) {
+                    is IslandForm.Given ->
+                        f.schema
+                            .takeIf {
+                                rowSchema(
+                                    it,
+                                ) == null
+                            }?.let { "no `def schema $it` in the imports" }
                     is IslandForm.Foreign ->
                         f.schema
                             .takeIf {
@@ -428,6 +477,62 @@ class RecipeChecker(
                     else -> null
                 }
             missing?.let { diags += err(TtrpDiagnosticId.RES_001, "`${role.name}`: $it", f.location) }
+        }
+    }
+
+    /** What a shared context is bound to, and that a given context is read by a rule set only. */
+    private fun checkContextForms(
+        recipe: RecipeDecl,
+        candidatesRow: Row?,
+    ) {
+        for (role in recipe.contexts) {
+            role.shared?.let { checkPer(it, candidatesRow) }
+            if (role.form !is IslandForm.Given) continue
+            val readers =
+                recipe.contexts
+                    .filter { c ->
+                        c.form !is IslandForm.Llm && c.ports.any { it.name == role.name }
+                    }.map { it.name } +
+                    recipe.decisions
+                        .filter { d -> d.rules == null && d.ports.any { it.name == role.name } }
+                        .map { it.name }
+            readers.forEach {
+                diags +=
+                    given(
+                        "`$it` reads the given context `${role.name}`; only a decision that names a rule set, or an LLM call, does",
+                        role,
+                    )
+            }
+        }
+    }
+
+    private fun given(
+        message: String,
+        role: RoleContainer,
+    ) = err(TtrpDiagnosticId.REC_106, message, role.location)
+
+    private fun checkPer(
+        shared: org.tatrman.ttrp.ast.SharedContext,
+        candidatesRow: Row?,
+    ) {
+        if (candidatesRow == null) return
+        val entity = model?.entitiesNamed(shared.entity)?.firstOrNull() ?: return
+        for ((key, column) in shared.per) {
+            val wanted =
+                entity.attributes
+                    .firstOrNull { it.qname.name.substringAfterLast('.') == key }
+                    ?.type
+                    ?.let { TtrpType.parse(it) }
+            val given = candidatesRow[column]
+            val message =
+                when {
+                    column !in candidatesRow ->
+                        "`${shared.query}` is bound to `$column`, which the candidates' rows do not have"
+                    given == null || wanted == null || given.kind != wanted.kind ->
+                        "`${shared.query}` is per `$key`, a $wanted, and it is bound to `$column`, a ${given ?: "column of no known type"}"
+                    else -> continue
+                }
+            diags += err(TtrpDiagnosticId.REC_105, message, shared.location)
         }
     }
 
@@ -595,6 +700,9 @@ class RecipeChecker(
             is IslandForm.Foreign -> "foreign:${f.language}"
             is IslandForm.Call -> "call"
             is IslandForm.Turn -> "turn"
+            is IslandForm.SharedQuery -> "query"
+            is IslandForm.Given -> "given"
+            is IslandForm.Llm -> "llm"
         }
 
     private fun classify(
@@ -613,7 +721,18 @@ class RecipeChecker(
                 else -> ContextClass.LOOKUP
             }
         val lost = out.lostAt.takeIf { cls == ContextClass.SET_LEVEL }
-        return ContextInfo(role.name, kind, cls, role.window, lost?.what, lost?.location, c?.let { outRow(rows, it) })
+        return ContextInfo(
+            role.name,
+            kind,
+            cls,
+            role.window,
+            lost?.what,
+            lost?.location,
+            c?.let {
+                outRow(rows, it)
+            },
+            role.shared,
+        )
     }
 
     private fun modeOf(contexts: List<ContextInfo>): RecipeMode {
@@ -930,6 +1049,24 @@ class RecipeChecker(
             .orEmpty()
     }
 
+    /** The closed list that [column] of the LLM call [context] answers from. */
+    private fun closedListOf(
+        recipe: RecipeDecl,
+        context: String,
+        column: String,
+    ): String? =
+        recipe.contexts
+            .firstOrNull { it.name == context }
+            ?.let { it.form as? IslandForm.Llm }
+            ?.let { form -> llmCalls().firstOrNull { it.qname.name == form.call } }
+            ?.returns
+            ?.fields
+            ?.get(column)
+            ?.let { it as? org.tatrman.ttr.metadata.model.LlmFieldClass.ClosedList }
+            ?.name
+
+    private fun llmCalls() = automation<org.tatrman.ttr.metadata.model.AutomationLlmCall>()
+
     private inline fun <reified T> automation(): List<T> =
         model?.automationInScope(imports)?.filterIsInstance<T>().orEmpty()
 
@@ -998,6 +1135,7 @@ class RecipeChecker(
         when (form) {
             is IslandForm.Foreign -> rowSchema(form.schema)
             is IslandForm.Turn -> rowSchema(form.answerSchema)
+            is IslandForm.Given -> rowSchema(form.schema)
             is IslandForm.Call ->
                 automation<AutomationService>()
                     .firstOrNull { it.qname.name == form.service.parts.last() }

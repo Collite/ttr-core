@@ -1,0 +1,27 @@
+package hartland.shared
+model automation
+
+def closed_list remark_kinds {
+    items: { release_now: { description: "asks to send the order" }, hold: { description: "asks to wait" } }
+}
+def closed_list moods { items: { calm: { description: "is calm" }, upset: { description: "is upset" } } }
+def template_list replies {
+    items: {
+        call_back: { params: { day: date, phone: text }, description: "asks to be called" },
+        no_answer: { description: "wants no answer" }
+    }
+}
+def llm_call remark_type {
+    model: "typing-small",
+    prompt: "What does this remark ask for? {remark} (order value {value})",
+    params: { remark: text, value: decimal },
+    returns: { kind: closed_list.remark_kinds },
+    timeout: 20 seconds
+}
+def llm_call remark_parts {
+    model: "typing-small",
+    prompt: "Split the remark: {remark}",
+    params: { remark: text },
+    returns: rows { kind: closed_list.remark_kinds, mood: closed_list.moods, reply: template_list.replies, summary: free_text },
+    timeout: 20 seconds
+}

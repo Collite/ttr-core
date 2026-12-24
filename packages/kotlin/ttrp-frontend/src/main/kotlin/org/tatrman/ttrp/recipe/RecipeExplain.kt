@@ -61,6 +61,11 @@ object RecipeExplain {
                 is IslandForm.Builtin -> "builtin ${f.capability.text}"
                 is IslandForm.Foreign -> "foreign ${f.language} ${grain(f.grain)} schema ${f.schema}"
                 is IslandForm.Call -> "call ${f.service.text}${f.grain?.let { " ${grain(it)}" } ?: ""}"
+                is IslandForm.SharedQuery ->
+                    "query ${f.query} per " +
+                        f.per.joinToString(", ") { p -> p.key?.let { "$it: " }.orEmpty() + p.column }
+                is IslandForm.Given -> "given schema ${f.schema}"
+                is IslandForm.Llm -> "llm ${f.call} ${grain(f.grain)}"
                 is IslandForm.Turn -> "turn ${f.agent.text} answer ${f.answerSchema}"
             }
         val window =

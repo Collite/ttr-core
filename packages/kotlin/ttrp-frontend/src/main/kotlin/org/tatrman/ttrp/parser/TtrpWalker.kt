@@ -62,6 +62,7 @@ import org.tatrman.ttrp.ast.FragmentBody
 import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.OpCall
+import org.tatrman.ttrp.ast.PerColumn
 import org.tatrman.ttrp.ast.PortDecl
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.ProgramHeader
@@ -871,6 +872,7 @@ internal class TtrpWalker(
         var parameters = emptyList<Name>()
         var document: String? = null
         var protocol: RecipeProtocol? = null
+        var writeMayFollowTyping = false
         var name: String? = null
         val seen = mutableSetOf<String>()
         for (h in ctx.recipeHeader()) {
@@ -924,6 +926,7 @@ internal class TtrpWalker(
                         badValue("`protocol:` is `always` or `on_route`, not `$v`", loc(h.identifier()))
                     }
                 }
+                is TTRPParser.RecipeTypingHeaderContext -> writeMayFollowTyping = h.TRUE() != null
                 is TTRPParser.RecipeNameHeaderContext -> name = h.identifier().text
             }
         }
@@ -936,6 +939,7 @@ internal class TtrpWalker(
             name = name,
             members = ctx.recipeMember().mapNotNull { recipeMember(it) },
             location = loc(ctx),
+            writeMayFollowTyping = writeMayFollowTyping,
         )
     }
 
@@ -1032,6 +1036,20 @@ internal class TtrpWalker(
                 )
             is TTRPParser.CallFormContext ->
                 IslandForm.Call(qname(ctx.qname()), ctx.grain()?.let { grain(it) }, loc(ctx))
+            is TTRPParser.QueryFormContext ->
+                IslandForm.SharedQuery(
+                    query = ctx.identifier().text,
+                    per = ctx.perBinding()?.let { perColumns(it) }.orEmpty(),
+                    location = loc(ctx),
+                )
+            is TTRPParser.GivenFormContext -> IslandForm.Given(ctx.identifier().text, loc(ctx))
+            is TTRPParser.LlmFormContext ->
+                IslandForm.Llm(
+                    call = ctx.identifier().text,
+                    grain = grain(ctx.grain()),
+                    args = ruleArgs(ctx.ruleArg()),
+                    location = loc(ctx),
+                )
             is TTRPParser.TurnFormContext ->
                 IslandForm.Turn(
                     agent = qname(ctx.qname()),
@@ -1041,6 +1059,17 @@ internal class TtrpWalker(
                 )
             else -> null
         }
+
+    private fun perColumns(ctx: TTRPParser.PerBindingContext): List<PerColumn> {
+        val names = ctx.identifier()
+        if (ctx.LPAREN() == null) return listOf(PerColumn(null, names.first().text, loc(ctx)))
+        return names.chunked(2).filter { it.size == 2 }.map { (key, column) ->
+            PerColumn(key.text, column.text, loc(key))
+        }
+    }
+
+    private fun ruleArgs(args: List<TTRPParser.RuleArgContext>): List<RuleSetArg> =
+        args.mapNotNull { a -> a.expr()?.let { RuleSetArg(a.identifier().text, expr(it), loc(a)) } }
 
     private fun grain(ctx: TTRPParser.GrainContext): Grain = if (ctx.SET() != null) Grain.SET else Grain.PER_CANDIDATE
 
@@ -1141,10 +1170,7 @@ internal class TtrpWalker(
     private fun ruleSetCall(ctx: TTRPParser.RuleSetCallContext): RuleSetCall =
         RuleSetCall(
             name = ctx.identifier().text,
-            args =
-                ctx.ruleArg().mapNotNull { a ->
-                    a.expr()?.let { RuleSetArg(a.identifier().text, expr(it), loc(a)) }
-                },
+            args = ruleArgs(ctx.ruleArg()),
             location = loc(ctx),
             nameLocation = loc(ctx.identifier()),
         )

@@ -371,6 +371,9 @@ class GraphBuilder {
                     is org.tatrman.ttrp.ast.IslandForm.Foreign -> "foreign"
                     is org.tatrman.ttrp.ast.IslandForm.Call -> "call"
                     is org.tatrman.ttrp.ast.IslandForm.Turn -> "turn"
+                    is org.tatrman.ttrp.ast.IslandForm.SharedQuery -> "query"
+                    is org.tatrman.ttrp.ast.IslandForm.Given -> "given"
+                    is org.tatrman.ttrp.ast.IslandForm.Llm -> "llm"
                 }
             val container =
                 Container(

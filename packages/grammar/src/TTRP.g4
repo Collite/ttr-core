@@ -65,6 +65,9 @@
 //     4. New tokens: RULES and IF, both soft (also in `identifier`), and SEMI, which separates the cells of a row.
 //        Every 0.7 document parses to the same AST.
 //   0.8 → 0.9 (additive minor): a decision may be `rules <name>(<input>: <port> | <port>.<column> | :<parameter>, …)`.
+//     Three forms of a context: `query <name> per <column>` (a shared context), `given schema <schema>`,
+//     `llm <llm_call> per candidate (<parameter>: <port>.<column>, …)`; and the header `write_may_follow_typing:`.
+//     New tokens, all soft: QUERY, GIVEN, LLM, WRITE_MAY_FOLLOW_TYPING.
 //     An `actions` block and a `turn` island are still read, and refused by the checker (TTRP-CUT-024, 025).
 //
 // This .g4 is read directly by the ANTLR Gradle plugin in ttrp-frontend (Kotlin/JVM only; there is no antlr-ng/TS
@@ -202,6 +205,7 @@ recipeHeader
     | PARAMETERS COLON LBRACK (identifier (COMMA identifier)* COMMA?)? RBRACK   # recipeParametersHeader
     | DOCUMENT COLON STRING                                     # recipeDocumentHeader
     | PROTOCOL COLON identifier                                 # recipeProtocolHeader   // always | on_route (D-80)
+    | WRITE_MAY_FOLLOW_TYPING COLON (TRUE | FALSE)              # recipeTypingHeader     // 0.9
     | RECIPE COLON identifier                                   # recipeNameHeader       // contracts §6 multi-skeleton
     ;
 keyRef          : qname | LBRACK qname (COMMA qname)* COMMA? RBRACK ;                  // composite key
@@ -218,9 +222,13 @@ islandForm
     | BUILTIN_FORM qname configBlock?                           # builtinForm
     | FOREIGN identifier grain SCHEMA identifier                # foreignForm            // `foreign python per candidate schema s`
     | CALL qname grain?                                         # callForm               // a `def service`
+    | QUERY identifier (PER perBinding)?                        # queryForm              // 0.9: a shared context
+    | GIVEN SCHEMA identifier                                   # givenForm              // 0.9: a set handed to the recipe
+    | LLM identifier grain LPAREN (ruleArg (COMMA ruleArg)* COMMA?)? RPAREN  # llmForm   // 0.9: a `def llm_call`
     | TURN qname ASK STRING ANSWER identifier                   # turnForm               // nondeterministic; answer = a def schema
     ;
 grain           : PER CANDIDATE | SET ;
+perBinding      : identifier | LPAREN identifier COLON identifier (COMMA identifier COLON identifier)* COMMA? RPAREN ;
 windowClause    : WINDOW LBRACE BY COLON identifier (COMMA identifier)* COMMA? OVER COLON overSpec RBRACE ;
 overSpec        : identifier (COLON (INT | durationLiteral))? ;    // day | week | month | rows: N | gap: <duration>
 
@@ -421,6 +429,7 @@ identifier      : IDENT | IN | OUT | ERR | BY | SCHEMA | DISTINCT | ON | FROM
                 | WINDOW | OVER | SWITCH | MODE | BECAUSE | DETAIL | GROUP_BY
                 | DAYS | WORKING_DAYS | WEEKS | MONTHS | MINUTES | HOURS
                 | EXISTS | INVOLVING | WHERE | THIS | AT_OR_BEFORE | BEFORE | CONTAINS | ENDED_BEFORE | OVERLAPS   // 0.5 (cn)
+                | QUERY | GIVEN | LLM | WRITE_MAY_FOLLOW_TYPING                                                 // 0.9
                 | RULES | IF                                                                                  // 0.8
                 ;
 idPart          : identifier | TRUE | FALSE | NULL | END ;   // 0.5: `end` after a dot — `this.period.end` (DC-6)
@@ -507,6 +516,11 @@ CONTAINS     : 'contains' ;
 ENDED_BEFORE : 'ended_before' ;
 OVERLAPS     : 'overlaps' ;
 
+// 0.9 — the forms of a context (all soft: also in `identifier`). Comments stay off the token lines (S16).
+QUERY       : 'query' ;
+GIVEN       : 'given' ;
+LLM         : 'llm' ;
+WRITE_MAY_FOLLOW_TYPING : 'write_may_follow_typing' ;
 // 0.8 — the rule set (both soft: also in `identifier`). Comments stay off the token lines (S16).
 RULES        : 'rules' ;
 IF           : 'if' ;

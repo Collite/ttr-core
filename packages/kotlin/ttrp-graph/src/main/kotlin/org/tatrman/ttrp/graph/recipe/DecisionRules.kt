@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RuleSetArg
@@ -31,9 +32,14 @@ internal class DecisionRules(
     private val candidatesRow: Row?,
     private val contexts: List<ContextInfo>,
     private val keyColumns: List<String>,
+    /** The closed list a column of a context is an item of, where that is known. */
+    private val listOf: (context: String, column: String) -> String?,
     private val parameterType: (String) -> String?,
 ) {
     val diagnostics = mutableListOf<TtrpDiagnostic>()
+
+    /** An input reads a context whose schema or LLM call is not found; that is reported at the context. */
+    private var incomplete = false
 
     /** An `in` port of the decision: the rows behind it; [context] is null for the candidates. */
     private data class Port(
@@ -100,7 +106,7 @@ internal class DecisionRules(
             val connected = if (arg == null) byName(input, call) else written(input, arg)
             connected?.let { inputs[input.name] = it }
         }
-        return RecipeRules(ruleSet, inputs).takeIf { diagnostics.isEmpty() }
+        return RecipeRules(ruleSet, inputs).takeIf { diagnostics.isEmpty() && !incomplete }
     }
 
     /** A verdict row has the key columns beside the values the rule set sets. */
@@ -211,6 +217,12 @@ internal class DecisionRules(
         }
         for ((name, type) in columns) {
             if (!fits(row[name], type)) return wrongType("`$name` of the set `${input.name}`", type, row[name], at)
+            otherList(port, name, type)?.let {
+                return wrong(
+                    "`$name` of the set `${input.name}` is $type, and it is given an item of closed_list.$it",
+                    at,
+                )
+            }
         }
         return RecipeRuleInput.Rows(port.context, columns.keys.associateWith { it })
     }
@@ -226,8 +238,19 @@ internal class DecisionRules(
         if (column !in row) return wrong("the rows of `${port.name}` have no column `$column`", at)
         val type = requireNotNull(input.type)
         if (!fits(row[column], type)) return wrongType("`${input.name}`", type, row[column], at)
+        otherList(port, column, type)?.let {
+            return wrong("`${input.name}` is $type, and it is given an item of closed_list.$it", at)
+        }
         return RecipeRuleInput.Rows(port.context, mapOf(input.name to column))
     }
+
+    /** The closed list a column is an item of, when the input wants an item of another. */
+    private fun otherList(
+        port: Port,
+        column: String,
+        wanted: RuleType,
+    ): String? =
+        port.context?.let { listOf(it, column) }?.takeIf { wanted.closedList != null && it != wanted.closedList }
 
     private fun parameter(
         input: CheckedInput,
@@ -253,6 +276,7 @@ internal class DecisionRules(
         port: Port,
         at: SourceLocation,
     ): Boolean {
+        if (unknownGiven(port)) return false
         val whole = port.keyed && (port.row == null || port.row.keys.containsAll(keyColumns))
         // A per-candidate context without the key under its own name is reported where it is written (REC-004).
         if (!port.keyed) {
@@ -265,11 +289,21 @@ internal class DecisionRules(
         return whole
     }
 
+    private fun unknownGiven(port: Port): Boolean {
+        val form = recipe.contexts.firstOrNull { it.name == port.context }?.form
+        val unknown = port.row == null && (form is IslandForm.Given || form is IslandForm.Llm)
+        if (unknown) incomplete = true
+        return unknown
+    }
+
     private fun unknownRow(
         input: CheckedInput,
         port: Port,
         at: SourceLocation,
-    ) = wrong("`${input.name}` is given `${port.name}`, whose columns are not known", at)
+    ): RecipeRuleInput? {
+        if (unknownGiven(port)) return null
+        return wrong("`${input.name}` is given `${port.name}`, whose columns are not known", at)
+    }
 
     private fun wrongType(
         what: String,

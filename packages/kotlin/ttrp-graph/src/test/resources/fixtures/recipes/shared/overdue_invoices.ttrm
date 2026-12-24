@@ -1,0 +1,34 @@
+package hartland.shared
+model er
+
+def entity overdue_invoice {
+    description: "Open invoices per customer."
+    binding: { target: { query: db.query.overdue_invoices } },
+    attributes: [
+        def attribute customer    { type: int, isKey: true },
+        def attribute invoice_id  { type: int },
+        def attribute open_amount { type: { type: decimal, length: 12, precision: 2 } }
+    ]
+}
+
+def query undescribed { description: "No entity describes it.", sourceText: """sql
+SELECT invoice.customer FROM invoice
+""" }
+
+def query described_twice { description: "Two entities describe it.", sourceText: """sql
+SELECT invoice.customer FROM invoice
+""" }
+def entity first_view  { binding: { target: { query: er.query.described_twice } }, attributes: [ def attribute customer { type: int, isKey: true } ] }
+def entity second_view { binding: { target: { query: er.query.described_twice } }, attributes: [ def attribute customer { type: int, isKey: true } ] }
+
+def query by_customer_and_channel { description: "What a customer owes per sales channel.", sourceText: """sql
+SELECT invoice.customer, invoice.status AS channel, invoice.amount AS open_amount FROM invoice
+""" }
+def entity owed_per_channel {
+    binding: { target: { query: er.query.by_customer_and_channel } },
+    attributes: [
+        def attribute customer    { type: int, isKey: true },
+        def attribute channel     { type: text, isKey: true },
+        def attribute open_amount { type: { type: decimal, length: 12, precision: 2 } }
+    ]
+}

@@ -188,6 +188,22 @@ enum class TtrpDiagnosticId(
             "and a value input a column or a parameter of its type",
     ),
     REC_104("TTRP-REC-104", "give the value of the rule set another name than a key column of the recipe"),
+    REC_105(
+        "TTRP-REC-105",
+        "write `query <name> per <column>`: a query that one entity of the model is bound to, " +
+            "with each key column of that entity bound to a column of the candidates",
+    ),
+    REC_106(
+        "TTRP-REC-106",
+        "write `context <name> given schema <schema>` alone: its rows are handed to the recipe, and a rule set reads them",
+    ),
+    REC_107(
+        "TTRP-REC-107",
+        "write `context <name>(in <rows>, out <port>) llm <def llm_call> per candidate (<parameter>: <rows>.<column>, …)`; " +
+            "a rule set reads its answers",
+    ),
+    REC_108("TTRP-REC-108", "give the rule set a field that is an item of a closed list"),
+    REC_109("TTRP-REC-109", "decide on items of closed lists only, or leave `write_may_follow_typing` out"),
     REC_090("TTRP-REC-090", "place the entity on exactly one storage: er2db/hosts, or writable for an unbound entity"),
     PRS_007(
         "TTRP-PRS-007",

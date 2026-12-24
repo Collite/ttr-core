@@ -170,10 +170,17 @@ class TtrpChecker(
         diags += parsed.diagnostics
         // TTR-B action sentences become container OUT ports + program-level display wiring (AG B4).
         val doc =
-            org.tatrman.ttrp.recipe.LdForms.desugar(
-                org.tatrman.ttrp.dialect.b.FragmentActionWiring
-                    .apply(parsed.document),
-            )
+            org.tatrman.ttrp.recipe.ContextForms
+                .desugar(
+                    org.tatrman.ttrp.dialect.b.FragmentActionWiring
+                        .apply(parsed.document),
+                    modelIndex,
+                ).also { diags += it.diagnostics }
+                .document
+                .let {
+                    org.tatrman.ttrp.recipe.LdForms
+                        .desugar(it)
+                }
 
         // ---- rule sets (RUL): checked with the project's others, reported where they are written ----
         val namesRules =

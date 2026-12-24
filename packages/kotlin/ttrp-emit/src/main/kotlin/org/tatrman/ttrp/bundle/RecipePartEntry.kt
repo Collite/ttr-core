@@ -25,4 +25,6 @@ data class RecipeCombine(
     val params: List<String>,
     val engine: String = "duckdb",
     val dialect: String = "duckdb",
+    /** The contexts it reads as tables of their own name: given sets and the answers of LLM calls. */
+    val contexts: List<String>? = null,
 )

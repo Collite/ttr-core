@@ -16,11 +16,18 @@ import org.tatrman.ttrp.rules.RuleType
 /**
  * The island of a decision that names a rule set: one statement, one row per candidate. In a bundle it runs on DuckDB
  * and reads what the islands of the candidates and the contexts returned, each a named part; elsewhere the statements of
- * those islands stand inside it.
+ * those islands stand inside it. A context the run fills is a table of its own name.
  */
 internal object RuleDecision {
     /** The island's one output. */
     const val PORT = "verdict"
+
+    /** The contexts that have no statement: a given set is handed over, an LLM call's answers are asked for. */
+    fun filledByTheRun(model: RecipeModel): Set<String> =
+        model.contexts
+            .filter { it.kind == "given" || it.kind == "llm" }
+            .map { it.name }
+            .toSet()
 
     fun statement(
         island: String,
@@ -33,8 +40,15 @@ internal object RuleDecision {
         val params = linkedSetOf<String>()
         val sources = mutableMapOf<String, Pair<String, List<EmitColumn>>>()
 
+        val filled = filledByTheRun(model)
+        val contexts = linkedSetOf<String>()
+
         fun source(role: String) =
             sources.getOrPut(role) {
+                if (role in filled) {
+                    contexts += role
+                    return@getOrPut quoted(role) to emptyList()
+                }
                 val s = read(role)
                 val from =
                     if (parts && s.parts.isEmpty()) {
@@ -74,6 +88,7 @@ internal object RuleDecision {
             out,
             params.toList(),
             used.values.toList(),
+            contexts = contexts.toList(),
         )
     }
 

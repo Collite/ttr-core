@@ -357,6 +357,9 @@ object AuthoringContextBuilder {
             is IslandForm.Foreign -> "foreign"
             is IslandForm.Call -> "call"
             is IslandForm.Turn -> "turn"
+            is IslandForm.SharedQuery -> "query"
+            is IslandForm.Given -> "given"
+            is IslandForm.Llm -> "llm"
         }
 
     /**

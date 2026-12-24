@@ -64,6 +64,10 @@ data class RecipeModel(
     /** The rule set the decision names and how its inputs are connected; null when the decision is a `switch`. */
     val rules: RecipeRules? = null,
     val candidateKind: String? = null,
+    /** The contexts that ask an LLM. */
+    val llmCalls: List<LlmContext> = emptyList(),
+    /** The text says that a write may follow what an LLM answered. */
+    val writeMayFollowTyping: Boolean = false,
     val implicitLatestDates: Map<String, String> = emptyMap(),
     /** S2.4e (⚑R352-A): per `latest` with a bare `by:`, the join its date entered at — [RecipeTime.latestDateEntries]. */
     val latestDateEntries: Map<String, String> = emptyMap(),
@@ -127,6 +131,8 @@ data class ContextInfo(
     val lostKeyLocation: SourceLocation? = null,
     /** AU-core-P2: the context's out row (name → type) — a `detail:` island's columns. Null when not known. */
     val row: Map<String, TtrpType?>? = null,
+    /** The query and the entity a shared context reads. */
+    val shared: org.tatrman.ttrp.ast.SharedContext? = null,
 )
 
 data class RouteInfo(

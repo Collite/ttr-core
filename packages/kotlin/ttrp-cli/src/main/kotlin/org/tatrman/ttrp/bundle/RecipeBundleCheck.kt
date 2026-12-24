@@ -20,7 +20,7 @@ import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
  * Each is a TTRP-REC-080 error at the island's container.
  */
 object RecipeBundleCheck {
-    private val BUNDLED = setOf("sql", "canonical")
+    private val BUNDLED = setOf("sql", "canonical", "given", "llm")
 
     data class Inspection(
         val diagnostics: List<TtrpDiagnostic>,

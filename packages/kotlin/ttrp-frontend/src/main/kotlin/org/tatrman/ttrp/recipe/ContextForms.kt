@@ -1,0 +1,272 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.recipe
+
+import org.tatrman.ttr.metadata.model.Entity
+import org.tatrman.ttr.metadata.model.Query
+import org.tatrman.ttrp.ast.Arg
+import org.tatrman.ttrp.ast.AssignEntry
+import org.tatrman.ttrp.ast.Assignment
+import org.tatrman.ttrp.ast.Chain
+import org.tatrman.ttrp.ast.ChainElem
+import org.tatrman.ttrp.ast.ChainStmt
+import org.tatrman.ttrp.ast.ConfigBlock
+import org.tatrman.ttrp.ast.DottedRef
+import org.tatrman.ttrp.ast.ExprArg
+import org.tatrman.ttrp.ast.FlowBody
+import org.tatrman.ttrp.ast.IslandForm
+import org.tatrman.ttrp.ast.OpCall
+import org.tatrman.ttrp.ast.PortDecl
+import org.tatrman.ttrp.ast.PortKind
+import org.tatrman.ttrp.ast.RecipeDecl
+import org.tatrman.ttrp.ast.RoleContainer
+import org.tatrman.ttrp.ast.SharedContext
+import org.tatrman.ttrp.ast.TtrpDocument
+import org.tatrman.ttrp.diagnostics.Severity
+import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.expr.CatalogId
+import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.Expression
+import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.resolve.ModelIndex
+
+/**
+ * A shared context, `query <name> per <column>`, read as the ordinary context it stands for: the candidates joined to the
+ * one entity that is bound to the query, on the entity's key. The inner join is what keeps the read inside the candidates.
+ * Its rows carry the recipe's key and the entity's attributes. The entity's key is what the context is per.
+ *
+ * A given context, `given schema <schema>`, and an LLM call get their `out` port here.
+ *
+ * Runs where a program is resolved, before [LdForms]; the parsed document keeps the author's form.
+ */
+object ContextForms {
+    data class Result(
+        val document: TtrpDocument,
+        val diagnostics: List<TtrpDiagnostic>,
+    )
+
+    fun desugar(
+        doc: TtrpDocument,
+        index: ModelIndex?,
+    ): Result {
+        val found = mutableListOf<TtrpDiagnostic>()
+        val statements =
+            doc.statements.map { s ->
+                if (s !is RecipeDecl || index == null) return@map s
+                s.copy(
+                    members =
+                        s.members.map { m ->
+                            when (val form = (m as? RoleContainer)?.form) {
+                                is IslandForm.SharedQuery -> One(s, m, form, doc, index, found).read() ?: m
+                                is IslandForm.Given -> given(m, form, found)
+                                is IslandForm.Llm ->
+                                    if (m.ports.any { it.kind == PortKind.OUT }) {
+                                        m
+                                    } else {
+                                        m.copy(ports = m.ports + PortDecl(PortKind.OUT, ROWS, form.location))
+                                    }
+                                else -> m
+                            }
+                        },
+                )
+            }
+        return Result(doc.copy(statements = statements), found)
+    }
+
+    /** A given context has one `out` port, `rows` unless it is named, and nothing else. */
+    private fun given(
+        role: RoleContainer,
+        form: IslandForm.Given,
+        found: MutableList<TtrpDiagnostic>,
+    ): RoleContainer {
+        fun fail(message: String) {
+            found += TtrpDiagnostic(TtrpDiagnosticId.REC_106, Severity.ERROR, message, form.location)
+        }
+        val (outs, reads) = role.ports.partition { it.kind == PortKind.OUT }
+        if (reads.isNotEmpty()) {
+            val names = reads.joinToString(", ") { "`${it.name}`" }
+            fail("the given context `${role.name}` reads nothing, and it is written to read $names")
+        }
+        if (role.body != null) {
+            fail("the given context `${role.name}` is handed to the recipe and has no text of its own")
+        }
+        return role.copy(ports = outs.ifEmpty { listOf(PortDecl(PortKind.OUT, ROWS, form.location)) }, body = null)
+    }
+
+    private const val ROWS = "rows"
+
+    private class One(
+        private val recipe: RecipeDecl,
+        private val role: RoleContainer,
+        private val form: IslandForm.SharedQuery,
+        private val doc: TtrpDocument,
+        private val index: ModelIndex,
+        private val found: MutableList<TtrpDiagnostic>,
+    ) {
+        private val at = form.location
+
+        fun read(): RoleContainer? {
+            val engine = RecipeContainers.decisionEngine(recipe) ?: return null
+            val candidates =
+                recipe.candidates
+                    .firstOrNull()
+                    ?.ports
+                    ?.firstOrNull { it.kind == PortKind.OUT }
+                    ?.name ?: return null
+            if (role.body !=
+                null
+            ) {
+                return fail("`${role.name}` reads the query `${form.query}` and has no text of its own")
+            }
+            val ins = role.ports.filter { it.kind == PortKind.IN }
+            if (ins.any { it.name != candidates } || ins.size > 1) {
+                return fail("`${role.name}` is read for the candidates: its one `in` port is `$candidates`")
+            }
+            val out = role.ports.firstOrNull { it.kind == PortKind.OUT }?.name ?: ROWS
+            val entity = entity() ?: return null
+            val name = entity.qname.name.substringAfterLast('.')
+            val per = per(entity) ?: return null
+            return role.copy(
+                ports = listOf(PortDecl(PortKind.IN, candidates, at), PortDecl(PortKind.OUT, out, at)),
+                form = IslandForm.Target(engine.copy(location = at), at),
+                body = body(entity, per, candidates, out),
+                shared = SharedContext(form.query, name, per, at),
+            )
+        }
+
+        private fun entity(): Entity? {
+            val query =
+                index
+                    .objectsInScope(ModelIndex.importsOf(doc))
+                    .filterIsInstance<Query>()
+                    .firstOrNull { it.qname.name == form.query }
+                    ?: return fail("no query of the imports is named `${form.query}`")
+            val described = index.entitiesOver(query)
+            if (described.size == 1) return described.single()
+            return fail(
+                "a shared context is a query that one entity describes; `${form.query}` has " +
+                    if (described.isEmpty()) {
+                        "no entity bound to it"
+                    } else {
+                        described.map { "`${it.qname.name}`" }.sorted().joinToString(" and ")
+                    },
+            )
+        }
+
+        /** The entity's key columns in its own order, each with the candidates' column it is bound to. */
+        private fun per(entity: Entity): List<Pair<String, String>>? {
+            val keys = entity.attributes.filter { it.isKey }.map { it.qname.name.substringAfterLast('.') }
+            val list = keys.joinToString(", ") { "`$it`" }
+            if (keys.isEmpty()) return fail("`${entity.qname.name}` has no key, so `${form.query}` is per nothing")
+            if (form.per.isEmpty()) {
+                return fail(
+                    "`${form.query}` is per $list; bind it: `per <column of the candidates>`",
+                )
+            }
+            val single = form.per.singleOrNull()?.takeIf { it.key == null }
+            if (single != null) {
+                if (keys.size == 1) return listOf(keys.single() to single.column)
+                return fail("`${form.query}` is per $list; bind each of them by name")
+            }
+            form.per.firstOrNull { it.key !in keys }?.let {
+                return fail("`${form.query}` is per $list, not per `${it.key}`")
+            }
+            form.per.groupBy { it.key }.values.firstOrNull { it.size > 1 }?.let {
+                return fail("`${it.first().key}` is bound twice")
+            }
+            return keys.map { k ->
+                k to (form.per.firstOrNull { it.key == k }?.column ?: return fail("`${form.query}` is also per `$k`"))
+            }
+        }
+
+        /**
+         * `c = orders -> calc { customer = buyer } -> select(order_number, customer)` ·
+         * `q = load(er.entity.overdue_invoice)` ·
+         * `c -> join(right: q, on: left.customer = right.customer) -> select(order_number, …) -> rows`
+         */
+        private fun body(
+            entity: Entity,
+            per: List<Pair<String, String>>,
+            candidates: String,
+            out: String,
+        ): FlowBody {
+            val key = recipe.key.map { it.parts.last() }
+            // The candidates' side takes the name of the entity's key, so that the join has it once. Where that name is a
+            // key column of the recipe, bound to another column, it keeps both.
+            val bound =
+                per.mapIndexed { i, (k, column) -> Triple(if (k in key && k != column) "_per$i" else k, k, column) }
+            val left = "_shared_${role.name}_c"
+            val right = "_shared_${role.name}_q"
+            val attributes = entity.attributes.map { it.qname.name.substringAfterLast('.') }.filter { it !in key }
+            val on =
+                bound
+                    .map { (l, k, _) -> call("op.eq", column("left", l), column("right", k)) }
+                    .reduce { a, b -> call("op.and", a, b) }
+            val renamed = bound.filter { (l, _, c) -> l != c }.map { (l, _, c) -> AssignEntry(l, column(null, c), at) }
+            val calc = renamed.takeIf { it.isNotEmpty() }?.let { OpCall("calc", emptyList(), ConfigBlock(it, at), at) }
+            return FlowBody(
+                listOf(
+                    assign(
+                        left,
+                        *listOfNotNull(
+                            DottedRef(listOf(candidates), at),
+                            calc,
+                            select(key + bound.map { it.first }),
+                        ).toTypedArray(),
+                    ),
+                    assign(
+                        right,
+                        op("load", Arg(null, ExprArg(column("er.entity", entity.qname.name), at), at)),
+                    ),
+                    ChainStmt(
+                        Chain(
+                            listOf(
+                                DottedRef(listOf(left), at),
+                                op(
+                                    "join",
+                                    Arg("right", ExprArg(column(null, right), at), at),
+                                    Arg("type", ExprArg(column(null, "inner"), at), at),
+                                    Arg("on", ExprArg(on, at), at),
+                                ),
+                                select(key + attributes),
+                                DottedRef(listOf(out), at),
+                            ),
+                            at,
+                        ),
+                        at,
+                    ),
+                ),
+                at,
+            )
+        }
+
+        private fun assign(
+            name: String,
+            vararg elements: ChainElem,
+        ) = Assignment(name, at, Chain(elements.toList(), at), at)
+
+        private fun op(
+            name: String,
+            vararg args: Arg,
+        ) = OpCall(name, args.toList(), null, at)
+
+        private fun select(columns: List<String>) =
+            op("select", *columns.distinct().map { Arg(null, ExprArg(column(null, it), at), at) }.toTypedArray())
+
+        private fun column(
+            port: String?,
+            name: String,
+        ) = ColumnRef(port, name, at)
+
+        private fun call(
+            function: String,
+            vararg args: Expression,
+        ): Expression = FunctionCall(CatalogId(function), args.toList(), at)
+
+        private fun fail(message: String): Nothing? {
+            found +=
+                TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)
+            return null
+        }
+    }
+}

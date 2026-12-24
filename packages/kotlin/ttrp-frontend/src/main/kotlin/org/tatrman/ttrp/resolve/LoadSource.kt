@@ -111,14 +111,17 @@ object LoadSourceResolver {
         index: ModelIndex,
     ): LoadSource? {
         val obj = index.bindingTarget(entity) ?: return null
-        // Each bound attribute → (logical name, physical column). An unbound attribute has no column to
-        // read; it is simply absent from the physical row (referencing it is the checker's RES-005).
+        // Each bound attribute → (logical name, physical column). An unbound attribute of a query's entity reads
+        // the query's column of its own name. Of a table's or a view's it has no column to read; it is simply
+        // absent from the physical row (referencing it is the checker's RES-005).
         val columns =
             entity.attributes.mapNotNull { attr ->
-                val col = index.erToDb(attr.qname).dbQname ?: return@mapNotNull null
+                val name = attr.qname.name.substringAfterLast('.')
+                val col = index.erToDb(attr.qname).dbQname
+                if (col == null && obj !is Query) return@mapNotNull null
                 LoadColumn(
-                    name = attr.qname.name.substringAfterLast('.'),
-                    physical = col.name.substringAfterLast('.'),
+                    name = name,
+                    physical = col?.name?.substringAfterLast('.') ?: name,
                     type = attr.type,
                 )
             }

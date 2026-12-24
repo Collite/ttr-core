@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.graph.recipe
+
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import java.nio.file.Files
+
+/** A context whose rows are the answers of a `def llm_call`, and what of an answer a decision may read. */
+class LlmContextSpec :
+    StringSpec({
+        val base = Files.readString(RecipeFixtures.root.resolve("typed-order.ttrp"))
+        val typing = "context typing(in orders, out rows) llm remark_type per candidate (remark: orders.state, value: orders.value)"
+        val parts = "context typing(in orders, out rows) llm remark_parts per candidate (remark: orders.state)"
+
+        fun plan(
+            context: String = typing,
+            rules: String = "by_kind(kind: typing.kind)",
+            change: (String) -> String = { it },
+        ) = base.let {
+            it.contains(typing) shouldBe true
+            it.contains("by_kind(kind: typing.kind)") shouldBe true
+            RecipeFixtures.planShared(
+                change(it.replace(typing, context).replace("by_kind(kind: typing.kind)", rules)),
+                "typed-order.ttrp",
+            )
+        }
+
+        fun refused(
+            id: TtrpDiagnosticId,
+            context: String = typing,
+            rules: String = "by_kind(kind: typing.kind)",
+            vararg says: String,
+            change: (String) -> String = { it },
+        ) {
+            val found = RecipeFixtures.findings(plan(context, rules, change))
+            found.map { it.id } shouldContainExactly listOf(id)
+            says.forEach { found.single().message shouldContain it }
+        }
+
+        "one call per row, its answer beside the key" {
+            val r = plan()
+            RecipeFixtures.findings(r).map { it.message }.shouldBeEmpty()
+            val c = r.recipe!!.contexts.single()
+            c.kind shouldBe "llm"
+            c.contextClass shouldBe ContextClass.PER_CANDIDATE
+            c.row!!.keys.toList() shouldContainExactly listOf("order_number", "kind")
+            val call = r.recipe!!.llmCalls.single()
+            call.call.qname.name shouldBe "remark_type"
+            call.source shouldBe null
+            call.params shouldBe mapOf("remark" to "state", "value" to "value")
+            r.recipe!!.writeMayFollowTyping shouldBe false
+        }
+
+        "the header that lets a write follow the typing" {
+            val r = plan { it.replace("recipe {", "recipe {\n    write_may_follow_typing: true") }
+            RecipeFixtures.findings(r).map { it.message }.shouldBeEmpty()
+            r.recipe!!.writeMayFollowTyping shouldBe true
+        }
+
+        "it types the rows of a given context" {
+            val given =
+                "context remarks given schema given_remarks\n    " +
+                    "context typing(in remarks) llm remark_parts per candidate (remark: remarks.remark)"
+            val r = plan(given)
+            RecipeFixtures.findings(r).map { it.message }.shouldBeEmpty()
+            r.recipe!!.llmCalls.single().source shouldBe "remarks"
+        }
+
+        "a call nobody wrote" {
+            refused(TtrpDiagnosticId.REC_107, typing.replace("remark_type", "nothing"), says = arrayOf("`nothing`"))
+        }
+
+        "a parameter that is not bound" {
+            refused(
+                TtrpDiagnosticId.REC_107,
+                typing.replace(", value: orders.value", ""),
+                says = arrayOf("`value`"),
+            )
+        }
+
+        "a parameter bound twice" {
+            refused(
+                TtrpDiagnosticId.REC_107,
+                parts.replace("orders.state)", "orders.state, remark: orders.channel)"),
+                says = arrayOf("twice"),
+            )
+        }
+
+        "a parameter the call does not have" {
+            refused(
+                TtrpDiagnosticId.REC_107,
+                parts.replace("orders.state)", "orders.state, note: orders.channel)"),
+                says = arrayOf("`note`"),
+            )
+        }
+
+        "a parameter bound to a column of another type" {
+            refused(TtrpDiagnosticId.REC_107, parts.replace("orders.state", "orders.value"), says = arrayOf("`remark`"))
+        }
+
+        "a parameter bound to a column that is not there, and to something that is no column" {
+            refused(TtrpDiagnosticId.REC_107, parts.replace("orders.state", "orders.nothing"), says = arrayOf("orders.nothing"))
+            refused(TtrpDiagnosticId.REC_107, parts.replace("orders.state", "upper(orders.state)"), says = arrayOf("column"))
+        }
+
+        "it reads one set of rows" {
+            refused(TtrpDiagnosticId.REC_107, parts.replace("in orders, ", ""), says = arrayOf("one `in` port"))
+        }
+
+        "it is asked per candidate, and has no text of its own" {
+            refused(TtrpDiagnosticId.REC_107, parts.replace("per candidate", "set"), says = arrayOf("per candidate"))
+            refused(TtrpDiagnosticId.REC_107, "$parts { orders -> rows }", says = arrayOf("text"))
+        }
+
+        "only a decision that names a rule set reads it" {
+            refused(TtrpDiagnosticId.REC_107, says = arrayOf("rule set")) {
+                it.replace(
+                    "rules by_kind(kind: typing.kind)",
+                    "v = orders -> join(right: typing, kind: left, on: left.order_number = right.order_number)\n" +
+                        "v -> switch { go: kind = \"hold\" because: \"x\" }",
+                )
+            }
+        }
+
+        "free text is an input of no rule set" {
+            refused(TtrpDiagnosticId.REC_108, parts, "by_text(note: typing.summary)", "`summary`")
+        }
+
+        "free text is an input of no rule set as a column of a set" {
+            refused(TtrpDiagnosticId.REC_108, parts, "by_notes(notes: typing)", "`summary`")
+        }
+
+        "an item of a list is no item of another list" {
+            refused(TtrpDiagnosticId.REC_103, parts, "by_kind(kind: typing.mood)", "`kind`")
+        }
+
+        "a rule set may read which template was chosen" {
+            RecipeFixtures.findings(plan(parts, "by_text(note: typing.reply)")).map { it.message }.shouldBeEmpty()
+        }
+
+        "a write may not follow a template" {
+            refused(TtrpDiagnosticId.REC_109, parts, "by_text(note: typing.reply)", "`reply`") {
+                it.replace("recipe {", "recipe {\n    write_may_follow_typing: true")
+            }
+        }
+    })

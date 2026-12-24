@@ -1,0 +1,17 @@
+// SPDX-License-Identifier: Apache-2.0
+// The rule sets that read an answer of an LLM call.
+import hartland.shared.*
+def schema note { summary: text }
+
+rules by_kind(kind: closed_list.remark_kinds) {
+    switch kind {
+        case "hold"        : keep    because "asks to wait"
+        case "release_now" : release because "asks to send it"
+        else               : keep    because "nothing asked"
+    }
+}
+rules by_text(note: text) { if note = "no_answer" then release because "no answer wanted" else keep because "answer" }
+rules by_notes(notes: set of note) {
+    n := count(notes)
+    if n > 0 then keep because "a note" else release because "no note"
+}

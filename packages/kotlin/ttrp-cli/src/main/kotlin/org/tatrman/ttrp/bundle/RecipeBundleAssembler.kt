@@ -135,26 +135,27 @@ class RecipeBundleAssembler(
                             columns = s.columns.map { OutputColumn(it.name, it.type) },
                             params = s.params.ifEmpty { null },
                             keyed = keyed(model, s),
-                            storage = s.storage.takeIf { s.parts.isEmpty() },
+                            storage = s.storage.takeIf { !s.combined },
                             combine =
-                                s.parts.takeIf { it.isNotEmpty() }?.let { ps ->
+                                s.parts.takeIf { s.combined }?.let { ps ->
                                     RecipeCombine(
                                         s.file,
                                         files.getValue(s.file),
                                         ps.map { it.name }.distinct(),
                                         s.params,
+                                        contexts = s.contexts.ifEmpty { null },
                                     )
                                 },
                         )
                     }
                 IslandEntry(
                     name = island.name,
-                    engine = if (materializedSql || own.first().parts.isNotEmpty()) "duckdb" else island.engine,
+                    engine = if (materializedSql || own.first().combined) "duckdb" else island.engine,
                     executor = NATIVE,
                     invocation =
                         if (materializedSql) {
                             "materialized-sql"
-                        } else if (own.first().parts.isNotEmpty()) {
+                        } else if (own.first().combined) {
                             "duckdb"
                         } else {
                             SQL_TEXT
@@ -167,7 +168,7 @@ class RecipeBundleAssembler(
                         } else {
                             own
                                 .flatMap { s ->
-                                    if (s.parts.isEmpty()) {
+                                    if (!s.combined) {
                                         val engine =
                                             bound.storages.firstOrNull { it.qname.name == s.storage }?.via
                                                 ?: island.engine
@@ -180,7 +181,7 @@ class RecipeBundleAssembler(
                         },
                     params = outputs.flatMap { it.params.orEmpty() }.distinct().ifEmpty { null },
                     outputs = outputs,
-                    schema = if (materializedSql || own.first().parts.isNotEmpty()) "db" else ER,
+                    schema = if (materializedSql || own.first().combined) "db" else ER,
                 )
             }
 

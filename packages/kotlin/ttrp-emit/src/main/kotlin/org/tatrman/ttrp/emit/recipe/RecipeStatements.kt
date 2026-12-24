@@ -42,8 +42,13 @@ data class RecipeStatement(
     val storage: String? = null,
     /** The engine [storage] is read through, when the statement reads one storage. */
     val engine: String? = null,
+    /** The contexts it reads as tables of their own name, filled by the run: a given set, the answers of an LLM call. */
+    val contexts: List<String> = emptyList(),
 ) {
-    val file: String get() = "islands/$island.$port" + if (parts.isEmpty()) ".sql" else ".duckdb.sql"
+    /** It runs on DuckDB, over what the run has put there. */
+    val combined: Boolean get() = parts.isNotEmpty() || contexts.isNotEmpty()
+
+    val file: String get() = "islands/$island.$port" + if (combined) ".duckdb.sql" else ".sql"
 }
 
 /**
@@ -91,6 +96,8 @@ object RecipeStatements {
         splitStorage: Boolean,
         cache: MutableMap<Pair<String, org.tatrman.plan.v1.PlanNode>, RecipePart>,
     ): List<RecipeStatement> {
+        if (island.name in RuleDecision.filledByTheRun(model)) return emptyList()
+
         fun of(i: Island) = islandStatements(i, graph, bound, params, tier, dialect, splitStorage, cache)
         val rules = model.rules?.takeIf { island.name == model.decision } ?: return of(island)
         return listOf(

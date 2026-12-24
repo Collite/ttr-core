@@ -53,6 +53,10 @@ class ModelIndex(
         }
     }
 
+    /** Every entity of the model that is bound to [query]. */
+    fun entitiesOver(query: org.tatrman.ttr.metadata.model.Query): List<Entity> =
+        objects.filterIsInstance<Entity>().filter { bindingTarget(it) === query }
+
     /** A package import reaches that package and its descendants, on segment boundaries. */
     fun packageExists(pkg: String): Boolean =
         objects.any { inPackage(it, pkg) } || rowSchemas.any { PackageNames.covers(pkg, it.pkg) }
