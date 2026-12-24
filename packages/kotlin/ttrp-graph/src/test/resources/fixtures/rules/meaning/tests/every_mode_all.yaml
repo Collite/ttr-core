@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: every_mode_all
+cases:
+  - name: every matching row applies
+    inputs: { a: 11 }
+    expect: [{ route: positive }, { route: large, because: "11 is over ten" }]
+  - name: one row
+    inputs: { a: 0 }
+    expect: { route: zero }
+  - name: no row, so else
+    inputs: { a: -1 }
+    expect: { route: negative }

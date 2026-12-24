@@ -1,0 +1,618 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.emit.rules
+
+import org.tatrman.ttrp.resolve.ColumnType
+import org.tatrman.ttrp.rules.BecausePart
+import org.tatrman.ttrp.rules.CheckedBinding
+import org.tatrman.ttrp.rules.CheckedCellTest
+import org.tatrman.ttrp.rules.CheckedInput
+import org.tatrman.ttrp.rules.CheckedOutcome
+import org.tatrman.ttrp.rules.CheckedRuleSet
+import org.tatrman.ttrp.rules.CheckedTest
+import org.tatrman.ttrp.rules.RuleExpr
+import org.tatrman.ttrp.rules.RuleMode
+import org.tatrman.ttrp.rules.RuleType
+import org.tatrman.ttrp.rules.SummaryKind
+
+/** Where the island reads the candidates: [from] is anything a FROM takes (a table's name, or a query in brackets). */
+data class RuleCandidates(
+    val from: String,
+    val key: List<String>,
+)
+
+/** What an input of a rule set is connected to. */
+sealed interface RuleInputBinding {
+    /**
+     * Rows keyed by the candidate: [key] names, for each key column of the candidates in turn, the column of [from] that
+     * holds it; [columns] names the column of [from] behind each column of the input's schema, and behind an input
+     * declared as one value under that input's own name.
+     */
+    data class Rows(
+        val from: String,
+        val key: List<String>,
+        val columns: Map<String, String>,
+    ) : RuleInputBinding
+
+    /** One value for every candidate, as SQL: a bound parameter (`:tolerance`) or a constant. Null = never set. */
+    data class Value(
+        val sql: String,
+    ) : RuleInputBinding
+}
+
+/** Why a candidate has no verdict (`ttr_refused`); `ttr_refused_names` says which input or named value. */
+object RuleRefusal {
+    /** No value for an input declared as one value. */
+    const val MISSING_INPUT = "missing_input"
+
+    /** `the` over more than one member, or several rows for an input declared as one value. */
+    const val MANY_MEMBERS = "many_members"
+}
+
+/**
+ * Lowers a rule set to one SELECT over its candidates: the key columns, `route`, `because`, the values its rows set,
+ * `ttr_refused` and `ttr_refused_names`. One row per candidate; a `mode: all` table gives one per matching row.
+ *
+ * The text is the same for DuckDB and PostgreSQL, so it keeps to what both read alike: every declared column is cast to
+ * its type, a whole number to `BIGINT`, computed decimals to a stated scale, and a quotient to six places. What SQL
+ * would do with a missing value is spelled out where a rule set is stricter: a sum over a missing member is missing.
+ *
+ * It is a chain of CTEs. Each adds the columns that need only the ones before it, so an expression never names a column
+ * of its own SELECT list, and no value is computed twice. Generated names are short, so PostgreSQL never cuts one.
+ */
+object RuleSetSql {
+    fun lower(
+        ruleSet: CheckedRuleSet,
+        candidates: RuleCandidates,
+        inputs: Map<String, RuleInputBinding>,
+    ): String {
+        val unbound = ruleSet.inputs.map { it.name } - inputs.keys
+        require(unbound.isEmpty()) { "inputs of `${ruleSet.name}` connected to nothing: $unbound" }
+        require(candidates.key.isNotEmpty()) { "the candidates of `${ruleSet.name}` have no key" }
+        return Island(ruleSet, candidates, inputs).sql()
+    }
+
+    fun sqlType(t: RuleType): String =
+        when (t.column.kind) {
+            ColumnType.Kind.TEXT -> "TEXT"
+            ColumnType.Kind.BIGINT -> "BIGINT"
+            ColumnType.Kind.DECIMAL -> "DECIMAL(${t.column.precision},${t.column.scale})"
+            ColumnType.Kind.FLOAT -> "DOUBLE PRECISION"
+            ColumnType.Kind.BOOL -> "BOOLEAN"
+            ColumnType.Kind.DATE -> "DATE"
+            ColumnType.Kind.TIMESTAMP -> "TIMESTAMP"
+            else -> error("no rule set has a $t")
+        }
+
+    internal fun quote(name: String) = "\"" + name.replace("\"", "\"\"") + "\""
+
+    internal fun text(value: String) = "'" + value.replace("'", "''") + "'"
+}
+
+/** The chain of CTEs, built a column at a time. */
+private class Stages(
+    first: List<String>,
+    private val from: String,
+) {
+    private val done = mutableListOf<String>()
+    private var open = first.toMutableList()
+    private val openNames = mutableSetOf<String>()
+    private var next = 0
+
+    /** Adds the column [sql], which may name earlier columns as `p.<column>`; returns its name. */
+    fun add(sql: String): String {
+        if (openNames.isEmpty() &&
+            done.isEmpty() &&
+            open.isNotEmpty() ||
+            NAMES.findAll(sql).any { it.groupValues[1] in openNames }
+        ) {
+            close()
+        }
+        val name = "c${next++}"
+        open += "$sql AS $name"
+        openNames += name
+        return name
+    }
+
+    private fun close() {
+        val source = if (done.isEmpty()) "$from p" else "s${done.size - 1} p"
+        val star = if (done.isEmpty()) emptyList() else listOf("p.*")
+        done += "s${done.size} AS (\n  SELECT ${(star + open).joinToString(",\n         ")}\n  FROM $source\n)"
+        open = mutableListOf()
+        openNames.clear()
+    }
+
+    /** The finished WITH list, and the name of its last member. */
+    fun finish(): Pair<String, String> {
+        if (open.isNotEmpty()) close()
+        return done.joinToString(",\n") to "s${done.size - 1}"
+    }
+
+    private companion object {
+        val NAMES = Regex("""\bp\.(c\d+)\b""")
+    }
+}
+
+private class Island(
+    private val ruleSet: CheckedRuleSet,
+    private val candidates: RuleCandidates,
+    private val bindings: Map<String, RuleInputBinding>,
+) {
+    private val keys = candidates.key.indices.map { "k$it" }
+    private val stages =
+        Stages(candidates.key.mapIndexed { i, k -> "p.${RuleSetSql.quote(k)} AS k$i" }, candidates.from)
+
+    /** (the column that says so, the reason, the name) for each way a candidate can be refused. */
+    private val refusals = mutableListOf<Triple<String, String, String>>()
+
+    /** A set input as an inner rule set or this one sees it: the rows behind it. */
+    private inner class Scope(
+        val ruleSet: CheckedRuleSet,
+        val sets: Map<String, RuleInputBinding.Rows>,
+        /** `` or `risk.`: how a refusal names what is inside a used rule set. */
+        val prefix: String,
+    ) {
+        /** The SQL of every input declared as one value, and of every named value so far. */
+        val columns = mutableMapOf<String, String>()
+        val used = mutableMapOf<String, Verdict>()
+        var set: CheckedInput? = null
+
+        fun input(name: String) = ruleSet.inputs.single { it.name == name }
+    }
+
+    /** The columns of a decided rule set. */
+    private class Verdict(
+        val route: String,
+        val because: String,
+        val values: Map<String, String>,
+    )
+
+    fun sql(): String {
+        val scope =
+            Scope(
+                ruleSet,
+                ruleSet.inputs.filter { it.isSet }.associate { it.name to rowsOf(it) },
+                prefix = "",
+            )
+        ruleSet.inputs.filterNot { it.isSet }.forEach { scope.columns[it.name] = value(it) }
+        bind(scope)
+        val fired = matches(scope)
+        val many = refusals.filter { it.second == RuleRefusal.MANY_MEMBERS }
+        val missing = refusals.filter { it.second == RuleRefusal.MISSING_INPUT }
+        val refused =
+            if (refusals.isEmpty()) {
+                "CAST(NULL AS TEXT)"
+            } else {
+                "CASE " +
+                    listOf(missing, many).filter { it.isNotEmpty() }.joinToString(" ") { group ->
+                        "WHEN ${group.joinToString(
+                            " OR ",
+                        ) { "p.${it.first}" }} THEN ${RuleSetSql.text(group.first().second)}"
+                    } + " END"
+            }
+        val names =
+            if (refusals.isEmpty()) {
+                "CAST(NULL AS TEXT)"
+            } else {
+                "CASE " +
+                    listOf(missing, many).filter { it.isNotEmpty() }.joinToString(" ") { group ->
+                        val list =
+                            group.joinToString(
+                                ", ",
+                            ) { "CASE WHEN p.${it.first} THEN ${RuleSetSql.text(it.third)} END" }
+                        "WHEN ${group.joinToString(" OR ") { "p.${it.first}" }} THEN concat_ws(', ', $list)"
+                    } + " END"
+            }
+        val refusedColumn = stages.add(refused)
+        val namesColumn = stages.add(names)
+        return if (ruleSet.mode == RuleMode.ALL) {
+            every(scope, fired, refusedColumn, namesColumn)
+        } else {
+            one(scope, fired, refusedColumn, namesColumn)
+        }
+    }
+
+    private fun one(
+        scope: Scope,
+        fired: List<String>,
+        refused: String,
+        names: String,
+    ): String {
+        val row = stages.add("CASE WHEN p.$refused IS NULL THEN ${firstOf(fired)} END")
+        val (with, last) = stages.finish()
+        return "WITH $with\nSELECT ${verdictColumns(
+            scope,
+            "p.$row",
+            refused,
+            names,
+        )}\nFROM $last p\nORDER BY ${order()}"
+    }
+
+    /** `mode: all`: a row of the output per row that matches; the `else`, or nothing, when none does. */
+    private fun every(
+        scope: Scope,
+        fired: List<String>,
+        refused: String,
+        names: String,
+    ): String {
+        val any = if (fired.isEmpty()) "FALSE" else fired.joinToString(" OR ") { "p.$it" }
+        val (with, last) = stages.finish()
+        val numbers = (0..fired.size).joinToString(", ") { "($it)" }
+        val matching = fired.mapIndexed { i, c -> "WHEN ${i + 1} THEN p.$c" }.joinToString(" ")
+        val otherwise = "WHEN 0 THEN NOT ($any)"
+        val on = "CASE WHEN p.$refused IS NOT NULL THEN r.n = 0 ELSE CASE r.n $otherwise $matching END END"
+        val row = "CASE WHEN p.$refused IS NOT NULL THEN NULL WHEN r.n = 0 THEN ${fired.size + 1} ELSE r.n END"
+        return "WITH $with\nSELECT ${verdictColumns(scope, row, refused, names)}\n" +
+            "FROM $last p JOIN (VALUES $numbers) AS r(n) ON $on\nORDER BY ${order()}, r.n"
+    }
+
+    private fun order() = keys.joinToString(", ") { "p.$it" }
+
+    private fun verdictColumns(
+        scope: Scope,
+        row: String,
+        refused: String,
+        names: String,
+    ): String {
+        val columns = mutableListOf<String>()
+        candidates.key.forEachIndexed { i, k -> columns += "p.k$i AS ${RuleSetSql.quote(k)}" }
+        columns += "${pick(scope, row, RuleType.TEXT) { RuleSetSql.text(it.route) }} AS route"
+        columns += "${pick(scope, row, RuleType.TEXT) { because(it, scope) }} AS because"
+        for ((name, type) in scope.ruleSet.values) {
+            columns +=
+                "${pick(
+                    scope,
+                    row,
+                    type,
+                ) { o -> o.values[name]?.let { expr(it, scope) } }} AS ${RuleSetSql.quote(name)}"
+        }
+        columns += "p.$refused AS ttr_refused"
+        columns += "p.$names AS ttr_refused_names"
+        return columns.joinToString(",\n       ")
+    }
+
+    // ---- inputs ----
+
+    private fun rowsOf(input: CheckedInput): RuleInputBinding.Rows {
+        val b = bindings.getValue(input.name)
+        require(
+            b is RuleInputBinding.Rows,
+        ) { "`${input.name}` of `${ruleSet.name}` is a set and is connected to one value" }
+        val columns = input.columns.orEmpty().keys - b.columns.keys
+        require(columns.isEmpty()) { "columns of `${input.name}` of `${ruleSet.name}` connected to nothing: $columns" }
+        require(
+            b.key.size == candidates.key.size,
+        ) { "`${input.name}` of `${ruleSet.name}` is not keyed like the candidates" }
+        return b
+    }
+
+    private fun value(input: CheckedInput): String {
+        val type = requireNotNull(input.type)
+        val declared = RuleSetSql.sqlType(type)
+        return when (val b = bindings.getValue(input.name)) {
+            is RuleInputBinding.Value -> {
+                val column = stages.add("CAST(${b.sql} AS $declared)")
+                refuse("p.$column IS NULL", RuleRefusal.MISSING_INPUT, input.name)
+                column
+            }
+            is RuleInputBinding.Rows -> {
+                val source = "${b.from} r WHERE ${keyed(b)}"
+                val count = stages.add("(SELECT count(*) FROM $source)")
+                val column =
+                    RuleSetSql.quote(
+                        requireNotNull(b.columns[input.name]) { "`${input.name}` names no column" },
+                    )
+                val read = declared(type, "r.$column")
+                val value = stages.add("CASE WHEN p.$count = 1 THEN (SELECT $read FROM $source LIMIT 1) END")
+                refuse("p.$count = 0", RuleRefusal.MISSING_INPUT, input.name)
+                refuse("p.$count > 1", RuleRefusal.MANY_MEMBERS, input.name)
+                value
+            }
+        }
+    }
+
+    private fun refuse(
+        sql: String,
+        reason: String,
+        name: String,
+    ) {
+        refusals += Triple(stages.add("($sql)"), reason, name)
+    }
+
+    private fun keyed(b: RuleInputBinding.Rows) =
+        b.key.mapIndexed { i, k -> "r.${RuleSetSql.quote(k)} = p.k$i" }.joinToString(" AND ")
+
+    /** A column of the data in its declared type; a closed list's missing value is its member `unknown`. */
+    private fun declared(
+        type: RuleType,
+        column: String,
+    ): String {
+        val cast = "CAST($column AS ${RuleSetSql.sqlType(type)})"
+        return if (type.closedList == null) cast else "COALESCE($cast, 'unknown')"
+    }
+
+    // ---- named values ----
+
+    private fun bind(scope: Scope) {
+        for (b in scope.ruleSet.bindings) {
+            when (b) {
+                is CheckedBinding.Value -> {
+                    onlyOne(b.expr, scope, b.name)
+                    scope.columns[b.name] = stages.add(expr(b.expr, scope))
+                }
+                is CheckedBinding.Use -> {
+                    val inner =
+                        Scope(
+                            b.ruleSet,
+                            b.sets.mapValues { (_, own) -> scope.sets.getValue(own) },
+                            "${scope.prefix}${b.name}.",
+                        )
+                    for ((name, value) in b.values) {
+                        val type = requireNotNull(inner.input(name).type)
+                        inner.columns[name] = stages.add(declared(type, expr(value, scope)))
+                    }
+                    bind(inner)
+                    scope.used[b.name] = verdict(inner)
+                }
+            }
+        }
+    }
+
+    /** A candidate is refused where `the` meets more than one member; the reason names the named value. */
+    private fun onlyOne(
+        e: RuleExpr,
+        scope: Scope,
+        name: String,
+    ) {
+        val over = summaries(e).filter { it.kind == SummaryKind.THE }.map { it.set }.distinct()
+        if (over.isEmpty()) return
+        val several =
+            over.joinToString(" OR ") { set ->
+                val rows = scope.sets.getValue(set)
+                "(SELECT count(*) FROM ${rows.from} r WHERE ${keyed(rows)}) > 1"
+            }
+        refuse(several, RuleRefusal.MANY_MEMBERS, scope.prefix + name)
+    }
+
+    private fun summaries(e: RuleExpr): List<RuleExpr.Summary> =
+        when (e) {
+            is RuleExpr.Summary -> listOf(e)
+            is RuleExpr.Op -> e.args.flatMap { summaries(it) }
+            is RuleExpr.Call -> e.args.flatMap { summaries(it) }
+            is RuleExpr.Case ->
+                e.branches.flatMap { summaries(it.first) + summaries(it.second) } +
+                    (e.otherwise?.let { summaries(it) } ?: emptyList())
+            is RuleExpr.In -> summaries(e.value) + e.items.flatMap { summaries(it) }
+            is RuleExpr.IsNull -> summaries(e.value)
+            is RuleExpr.Const, is RuleExpr.Input, is RuleExpr.Binding -> emptyList()
+            is RuleExpr.Used, is RuleExpr.Member -> emptyList()
+        }
+
+    private fun verdict(scope: Scope): Verdict {
+        val row = "p." + stages.add(firstOf(matches(scope)))
+        return Verdict(
+            route = stages.add(pick(scope, row, RuleType.TEXT) { RuleSetSql.text(it.route) }),
+            because = stages.add(pick(scope, row, RuleType.TEXT) { because(it, scope) }),
+            values =
+                scope.ruleSet.values.mapValues { (name, type) ->
+                    stages.add(pick(scope, row, type) { o -> o.values[name]?.let { expr(it, scope) } })
+                },
+        )
+    }
+
+    // ---- the table ----
+
+    /** One column per row: whether the row matches. Never null. */
+    private fun matches(scope: Scope): List<String> =
+        scope.ruleSet.rows.map { row ->
+            val tests =
+                row.tests.map { t ->
+                    when (t) {
+                        is CheckedTest.Condition -> "(${expr(t.expr, scope)}) IS TRUE"
+                        is CheckedTest.Cell -> "(${any(t.any, expr(t.column, scope), scope)}) IS TRUE"
+                    }
+                }
+            stages.add(if (tests.isEmpty()) "TRUE" else tests.joinToString(" AND ") { "($it)" })
+        }
+
+    private fun any(
+        tests: List<CheckedCellTest>,
+        column: String,
+        scope: Scope,
+    ): String =
+        tests.joinToString(" OR ") { t ->
+            when (t) {
+                is CheckedCellTest.Missing -> "$column IS NULL"
+                is CheckedCellTest.Compare -> "$column ${t.op} ${expr(t.value, scope)}"
+                is CheckedCellTest.Range ->
+                    "($column ${if (t.fromIncluded) ">=" else ">"} ${expr(t.from, scope)} AND " +
+                        "$column ${if (t.toIncluded) "<=" else "<"} ${expr(t.to, scope)})"
+                is CheckedCellTest.Not -> "NOT (${any(t.any, column, scope)})"
+            }
+        }
+
+    /** The number of the first matching row; one more than the last is the `else`, also when there is none. */
+    private fun firstOf(fired: List<String>): String =
+        if (fired.isEmpty()) {
+            "1"
+        } else {
+            "CASE " + fired.mapIndexed { i, c -> "WHEN p.$c THEN ${i + 1}" }.joinToString(" ") +
+                " ELSE ${fired.size + 1} END"
+        }
+
+    /** [of] the outcome whose row number is [row], in the type every row shares. */
+    private fun pick(
+        scope: Scope,
+        row: String,
+        type: RuleType,
+        of: (CheckedOutcome) -> String?,
+    ): String {
+        val outcomes = scope.ruleSet.rows.map { it.outcome } + listOfNotNull(scope.ruleSet.otherwise)
+        val declared = RuleSetSql.sqlType(type)
+        val arms = outcomes.mapIndexedNotNull { i, o -> of(o)?.let { "WHEN ${i + 1} THEN CAST($it AS $declared)" } }
+        return if (arms.isEmpty()) "CAST(NULL AS $declared)" else "CASE $row ${arms.joinToString(" ")} END"
+    }
+
+    private fun because(
+        o: CheckedOutcome,
+        scope: Scope,
+    ): String? =
+        o.because.takeIf { it.isNotEmpty() }?.joinToString(" || ") { part ->
+            when (part) {
+                is BecausePart.Text -> RuleSetSql.text(part.text)
+                is BecausePart.Fill -> "COALESCE(${shown(part.value, scope)}, '')"
+            }
+        }
+
+    /** A value inside a reason: a decimal with its declared places, a float with four, a missing value as nothing. */
+    private fun shown(
+        e: RuleExpr,
+        scope: Scope,
+    ): String {
+        val sql = expr(e, scope)
+        return when (e.type?.column?.kind) {
+            ColumnType.Kind.TEXT -> sql
+            ColumnType.Kind.FLOAT -> "CAST(CAST($sql AS DECIMAL(38,$FLOAT_PLACES)) AS TEXT)"
+            else -> "CAST($sql AS TEXT)"
+        }
+    }
+
+    // ---- expressions ----
+
+    private fun expr(
+        e: RuleExpr,
+        scope: Scope,
+    ): String =
+        when (e) {
+            is RuleExpr.Const -> constant(e)
+            is RuleExpr.Input -> "p.${scope.columns.getValue(e.name)}"
+            is RuleExpr.Binding -> "p.${scope.columns.getValue(e.name)}"
+            is RuleExpr.Used -> {
+                val v = scope.used.getValue(e.binding)
+                "p." +
+                    when (e.output) {
+                        "route" -> v.route
+                        "because" -> v.because
+                        else -> v.values.getValue(e.output)
+                    }
+            }
+            is RuleExpr.Member -> {
+                val set = requireNotNull(scope.set) { "a member outside a set" }
+                declared(
+                    e.type,
+                    "r.${RuleSetSql.quote(
+                        scope.sets
+                            .getValue(set.name)
+                            .columns
+                            .getValue(e.column),
+                    )}",
+                )
+            }
+            is RuleExpr.Op -> operator(e, scope)
+            is RuleExpr.Call -> call(e, scope)
+            is RuleExpr.Case ->
+                "CASE " +
+                    e.branches.joinToString(" ") { (w, t) -> "WHEN ${expr(w, scope)} THEN ${expr(t, scope)}" } +
+                    (e.otherwise?.let { " ELSE ${expr(it, scope)}" } ?: "") + " END"
+            is RuleExpr.In ->
+                "(${expr(
+                    e.value,
+                    scope,
+                )} ${if (e.negated) "NOT IN" else "IN"} (${e.items.joinToString(", ") { expr(it, scope) }}))"
+            is RuleExpr.IsNull -> "(${expr(e.value, scope)} IS ${if (e.negated) "NOT " else ""}NULL)"
+            is RuleExpr.Summary -> summary(e, scope)
+        }
+
+    private fun constant(e: RuleExpr.Const): String {
+        val value = e.text ?: return "NULL"
+        return when (e.type?.column?.kind) {
+            ColumnType.Kind.TEXT -> RuleSetSql.text(value)
+            ColumnType.Kind.BOOL -> value.uppercase()
+            ColumnType.Kind.DATE -> "DATE ${RuleSetSql.text(value)}"
+            ColumnType.Kind.TIMESTAMP -> "TIMESTAMP ${RuleSetSql.text(value)}"
+            ColumnType.Kind.BIGINT -> "CAST($value AS BIGINT)"
+            else -> value
+        }
+    }
+
+    private fun operator(
+        e: RuleExpr.Op,
+        scope: Scope,
+    ): String {
+        val args = e.args.map { expr(it, scope) }
+        return when (e.op) {
+            "not" -> "(NOT ${args[0]})"
+            "neg" -> "(- ${args[0]})"
+            "and", "or" -> "(${args[0]} ${e.op.uppercase()} ${args[1]})"
+            "+", "-", "*" -> "CAST(${args[0]} ${e.op} ${args[1]} AS ${RuleSetSql.sqlType(e.type)})"
+            // Division is where the two engines part (whole numbers, decimals, zero): one spelling for all of it.
+            "/" ->
+                "CAST(CAST(${args[0]} AS DOUBLE PRECISION) / NULLIF(CAST(${args[1]} AS DOUBLE PRECISION), 0) " +
+                    "AS ${RuleSetSql.sqlType(e.type)})"
+            else -> "(${args[0]} ${e.op} ${args[1]})"
+        }
+    }
+
+    private fun call(
+        e: RuleExpr.Call,
+        scope: Scope,
+    ): String {
+        val args = e.args.map { expr(it, scope) }
+        return when (e.function) {
+            "concat" -> "(${args.joinToString(" || ")})" // a missing part makes the text missing, as any operation does
+            "coalesce" -> "COALESCE(${args.joinToString(", ")})"
+            "ceil" -> "CAST(CEIL(${args[0]}) AS BIGINT)"
+            "round" -> {
+                val type = requireNotNull(e.type)
+                "CAST(${args[0]} AS ${RuleSetSql.sqlType(type)})"
+            }
+            "length" -> "CAST(LENGTH(${args[0]}) AS BIGINT)"
+            "substring" -> "SUBSTRING(${args[0]}, ${args.drop(1).joinToString(", ") { "CAST($it AS INTEGER)" }})"
+            else -> "${e.function.uppercase()}(${args.joinToString(", ")})"
+        }
+    }
+
+    // ---- sets ----
+
+    /**
+     * One value out of the candidate's rows of a set. No rows: `count` 0, `sum` 0, `exists` false, `every` true, the others
+     * missing. A missing member makes `sum`, `min` and `max` missing, where SQL would pass over it. A condition stands in the
+     * WHERE: inside an aggregate it could name only this candidate's columns, which PostgreSQL takes for the outer query's.
+     */
+    private fun summary(
+        e: RuleExpr.Summary,
+        scope: Scope,
+    ): String {
+        val input = scope.input(e.set)
+        val rows = scope.sets.getValue(e.set)
+        val source = "${rows.from} r WHERE ${keyed(rows)}"
+        val condition =
+            e.condition?.let {
+                scope.set = input
+                try {
+                    expr(it, scope)
+                } finally {
+                    scope.set = null
+                }
+            }
+        val member =
+            e.column?.let { c ->
+                declared(input.columns.orEmpty().getValue(c), "r.${RuleSetSql.quote(rows.columns.getValue(c))}")
+            }
+        val type = RuleSetSql.sqlType(e.type)
+        val strict = "CASE WHEN count(*) FILTER (WHERE $member IS NULL) > 0 THEN NULL ELSE"
+        return when (e.kind) {
+            SummaryKind.COUNT -> "(SELECT count(*) FROM $source)"
+            SummaryKind.SUM -> "(SELECT $strict CAST(COALESCE(sum($member), 0) AS $type) END FROM $source)"
+            SummaryKind.MIN -> "(SELECT $strict min($member) END FROM $source)"
+            SummaryKind.MAX -> "(SELECT $strict max($member) END FROM $source)"
+            SummaryKind.THE ->
+                "CASE WHEN (SELECT count(*) FROM $source) = 1 THEN (SELECT $member FROM $source LIMIT 1) END"
+            SummaryKind.EXISTS -> "EXISTS (SELECT 1 FROM $source${condition?.let { " AND ($it) IS TRUE" } ?: ""})"
+            SummaryKind.EVERY -> "NOT EXISTS (SELECT 1 FROM $source AND ($condition) IS NOT TRUE)"
+        }
+    }
+
+    private companion object {
+        const val FLOAT_PLACES = 4
+    }
+}

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: set_totals
+cases:
+  - name: every member has a value
+    inputs: { items: [{ amount: 1, day: 2026-02-01 }, { amount: 2, day: 2026-03-01 }] }
+    expect: { route: known, values: { total: 3, lowest: 1, highest: 2026-03-01 } }
+  - name: one member without a value
+    inputs: { items: [{ amount: 1, day: 2026-02-01 }, { amount: null, day: null }] }
+    expect: { route: missing, values: { lowest: null, highest: null } }

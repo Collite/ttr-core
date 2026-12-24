@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: null_in_a_cell
+cases:
+  - name: a missing value passes no test, only the cell that takes anything
+    inputs: { amount: null }
+    expect: { route: anything }
+  - name: a value passes its test
+    inputs: { amount: 3 }
+    expect: { route: small }

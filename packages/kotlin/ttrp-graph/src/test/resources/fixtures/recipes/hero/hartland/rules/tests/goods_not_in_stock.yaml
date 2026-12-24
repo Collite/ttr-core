@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: goods_not_in_stock
+cases:
+  - name: every line is in stock
+    inputs: { missing: [], substitute_agreed: null }
+    expect: { route: release, because: "every line is in stock" }
+  - name: the customer takes a substitute
+    inputs: { missing: [{ short_quantity: 3 }], substitute_agreed: true }
+    expect: { route: release }
+  - name: a person has to decide
+    inputs: { missing: [{ short_quantity: 3 }, { short_quantity: 4 }], substitute_agreed: false }
+    expect:
+      route: hand_over
+      because: "2 order lines are not in stock, 7 pieces short"
+      values: { lines_missing: 2, pieces_short: 7 }
+  - name: nobody asked the customer
+    inputs: { missing: [{ short_quantity: 3 }], substitute_agreed: null }
+    expect: { route: hand_over, because: "nobody has asked the customer about a substitute", values: { pieces_short: null } }

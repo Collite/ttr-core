@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: uses_the_one
+cases:
+  - name: the inner rule set decides
+    inputs: { items: [{ amount: 7 }] }
+    expect: { route: ok, because: "7.00" }
+  - name: the inner refusal refuses the outer candidate
+    inputs: { items: [{ amount: 7 }, { amount: 8 }] }
+    expect: { refused: many_members, names: inner.amount }

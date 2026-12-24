@@ -1,0 +1,98 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a rule set means at its edges: one rule set per question, its golden cases in tests/.
+def schema item { amount: decimal(12,2), day: date, kind: closed_list.item_kinds }
+
+// An empty set is a set; a missing member makes a sum, a minimum and a maximum missing.
+rules set_summaries(items: set of item) {
+    n        := count(items)
+    total    := sum(items.amount)
+    lowest   := min(items.amount)
+    highest  := max(items.amount)
+    some     := exists(items)
+    each_big := every(items, amount > 10)
+    only     := the(items.amount)
+
+    if n = 0 then empty set n := n, total := total, lowest := lowest, highest := highest, some := some, each_big := each_big, only := only
+    else filled set n := n, total := total, lowest := lowest, highest := highest, some := some, each_big := each_big, only := only
+}
+
+rules set_totals(items: set of item) {
+    total   := sum(items.amount)
+    lowest  := min(items.amount)
+    highest := max(items.day)
+    if total is null then missing set lowest := lowest, highest := highest
+    else known set total := total, lowest := lowest, highest := highest
+}
+
+rules null_in_a_cell(amount: decimal(12,2)) {
+    switch amount {
+        mode: first
+        case < 10      : small
+        case >= 10     : big
+        case not(5)    : not_five
+        case -         : anything
+    }
+}
+
+rules null_under_not(kind: text) {
+    switch kind {
+        mode: first
+        case not("a", "b") : other
+        case "a", "b"      : listed
+        case null          : no_kind
+    }
+}
+
+rules missing_inputs(a: int, b: int) {
+    switch a; b {
+        case null; -   : a_is_empty
+        case not(null) : a_is_set
+    }
+}
+
+rules the_one(items: set of item) {
+    amount := the(items.amount)
+    switch amount {
+        case null      : nothing
+        case not(null) : found because "{amount}"
+    }
+}
+
+rules unknown_type(items: set of item) {
+    untyped := exists(items, kind = "unknown")
+    if untyped then hand_over else release
+}
+
+rules every_mode_all(a: int) {
+    switch a {
+        mode: all
+        case > 0  : positive
+        case > 10 : large because "{a} is over ten"
+        case 0    : zero
+        else      : negative
+    }
+}
+
+rules exclusive_first_row(a: int) {
+    switch a {
+        case > 0  : positive
+        case > 10 : large
+    }
+}
+
+rules uses_the_one(items: set of item) {
+    inner := the_one(items: items)
+    if inner = "found" then ok because "{inner.because}" else none_found
+}
+
+rules arithmetic(a: int, b: int, day: date) {
+    quotient := a / b
+    label    := if a > b then "more" else "not more"
+    amount   := a * 1.5 - b
+    switch day; quotient {
+        mode: first
+        case ["2026-01-01".."2026-12-31"]; null : by_zero because "{label} {amount}"
+        case ("2026-01-01".."2027-01-01")   : this_year because "{quotient} {day}"
+        else                                 : other_year
+    }
+}

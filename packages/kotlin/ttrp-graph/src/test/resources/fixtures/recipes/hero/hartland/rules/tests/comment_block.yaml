@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: comment_block
+cases:
+  - name: two remarks that ask for nothing
+    inputs: { state: active, remarks: [{ remark_type: release_now }, { remark_type: no_request }] }
+    expect: { route: release, because: "2 remarks, none asks for a change" }
+  - name: an empty comment
+    inputs: { state: active, remarks: [] }
+    expect: { route: release }
+  - name: one of the remarks asks to wait
+    inputs: { state: active, remarks: [{ remark_type: release_now }, { remark_type: hold }] }
+    expect: { route: keep, because: "the customer asks to wait" }
+  - name: a change of the order
+    inputs: { state: active, remarks: [{ remark_type: change_order }] }
+    expect: { route: hand_over, because: "the customer asks for a change of the order", values: { remarks_read: 1 } }
+  - name: a remark without a type counts as unknown
+    inputs: { state: active, remarks: [{ remark_type: release_now }, { remark_type: null }] }
+    expect: { route: hand_over, because: "a remark could not be read", values: { remarks_read: 2 } }
+  - name: the block is gone, whatever the comment says
+    inputs: { state: removed, remarks: [{ remark_type: hold }] }
+    expect: { route: not_active, because: "the block is already removed" }

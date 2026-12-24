@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: unknown_type
+cases:
+  - name: a missing type reads as unknown
+    inputs: { items: [{ kind: null }] }
+    expect: { route: hand_over }
+  - name: a type that is there
+    inputs: { items: [{ kind: b }] }
+    expect: { route: release }

@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: set_summaries
+cases:
+  - name: an empty set is a set
+    inputs: { items: [] }
+    expect: { route: empty, values: { n: 0, total: 0, lowest: null, highest: null, some: false, each_big: true, only: null } }
+  - name: one member
+    inputs: { items: [{ amount: 12.50 }] }
+    expect: { route: filled, values: { n: 1, total: 12.50, lowest: 12.50, highest: 12.50, some: true, each_big: true, only: 12.50 } }
+  - name: a member whose test is unknown fails the condition on every member
+    inputs: { items: [{ amount: null }] }
+    expect: { route: filled, values: { n: 1, total: null, each_big: false, only: null } }
