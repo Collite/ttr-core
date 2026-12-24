@@ -294,6 +294,28 @@ class RuleCoverageSpec :
                 )
         }
 
+        "a float limit that can equal a whole one, whichever of the two is met first" {
+            for (columns in listOf("x; y" to listOf("q; > s", "s; 0"), "y; x" to listOf("> s; q", "0; s"))) {
+                table(
+                    "x: decimal(12,1), y: decimal(12,1), q: float, s: int",
+                    columns.first,
+                    "case ${columns.second[0]} : one",
+                    "case ${columns.second[1]} : two",
+                    "else : three",
+                ) shouldContainExactly
+                    listOf("WARNING 024 whether rows 1 and 2 of `r` overlap depends on the inputs they test against")
+            }
+        }
+
+        "a gap that opens only when a column and a limit are missing together" {
+            table("x: int, p: int", "x; p", "case >= p, not(null); null : one", "case -; not(null) : two")
+                .filter { "no row" in it } shouldContainExactly
+                listOf(
+                    "WARNING 024 no row of `r` takes a missing `x` when `p` is missing: " +
+                        "test `p` for `null`, or write an `else`",
+                )
+        }
+
         "a chain of limits that are columns, with a constant at its far end" {
             table(
                 "x: int, q: int, p: int, s: int",

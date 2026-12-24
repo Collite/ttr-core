@@ -242,13 +242,18 @@ internal class RuleCoverage(
         val one = limits.keys.mapNotNull { limit -> gapWithout(cases.filter { it.lacking == setOf(limit) }) }
         // A gap that opens only when several are missing together is said once.
         val lacking = one.ifEmpty { listOfNotNull(gapWithout(cases.filter { it.lacking.size > 1 })) }
-        return listOfNotNull(column) + lacking
+        val found = listOfNotNull(column) + lacking
+        // The rarest is left: a gap that needs a column's value and a limit missing at once.
+        return found.ifEmpty { listOfNotNull(gapWithout(cases.filter { it.lacking.isNotEmpty() }, missing = true)) }
     }
 
-    /** A gap in one of [cases], in each of which some limit is missing. */
-    private fun gapWithout(cases: List<Case>): Finding? {
+    /** A gap in one of [cases], in each of which some limit is missing; [missing] = a column's value may be as well. */
+    private fun gapWithout(
+        cases: List<Case>,
+        missing: Boolean = false,
+    ): Finding? {
         for (case in cases) {
-            val gap = case.uncovered(rows.indices, missing = false) ?: continue
+            val gap = case.uncovered(rows.indices, missing) ?: continue
             val limits = case.lacking.joinToString(" and ") { "`${text(it)}`" }
             val remedy = "test $limits for `null`, or write an `else`"
             return undecided("no row of `$table` takes ${shown(gap, case)}: $remedy", at)
@@ -322,7 +327,9 @@ internal class RuleCoverage(
                     own.members
                         ?: (known + linked.flatMap { domain(it.expr).members.orEmpty() } + Unnamed(limit)).distinct()
                 else -> {
-                    val types = linked.map { it.expr.type } + beside.map { it.type } + type
+                    // Also of the limits still to come: this one has to leave them a place where they can equal it.
+                    val meeting = limits.filter { (_, tested) -> tested.any { it in linked } }.keys
+                    val types = linked.map { it.expr.type } + meeting.map { it.type } + type
                     places(known.filterIsInstance<BigDecimal>(), types.map { step(it) }.toSet(), open)
                         .filter { isValue(it, type) && (own.least == null || it >= own.least) }
                 }

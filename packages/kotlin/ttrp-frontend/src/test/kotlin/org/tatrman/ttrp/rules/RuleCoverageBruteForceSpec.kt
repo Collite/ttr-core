@@ -19,14 +19,33 @@ import kotlin.random.Random
 class RuleCoverageBruteForceSpec :
     StringSpec({
 
-        /** The numbers of a table are whole, or in [unit]s of one when a limit has a decimal place. */
+        /** A type, and how many [unit][Kind.unit]s lie between two of its values. */
+        class Number(
+            val type: String,
+            val step: Int,
+        )
+
+        fun whole(step: Int) = Number("int", step)
+
+        fun tenths(step: Int) = Number("decimal(12,1)", step)
+
+        fun float(step: Int) = Number("float", step)
+
+        /** What a table is made of; every number is counted in [unit]s, so many to a whole one. The ranges are whole. */
         class Kind(
-            val limitType: String,
             val unit: Int,
+            val y: Number,
+            val p: Number,
+            val q: Number,
             val values: IntRange,
             val limits: IntRange,
             val constants: IntRange,
-        )
+        ) {
+            fun grid(
+                range: IntRange,
+                step: Int,
+            ): List<Int?> = (range.first * unit..range.last * unit step step).toList() + null
+        }
 
         class Table(
             val kind: Kind,
@@ -34,7 +53,7 @@ class RuleCoverageBruteForceSpec :
             val rows: List<List<List<Tried>>>,
         ) {
             fun text(mode: String) =
-                "rules r(x: int, y: int, p: ${kind.limitType}, q: ${kind.limitType}) {\n  switch x; $second {\n" +
+                "rules r(x: int, y: ${kind.y.type}, p: ${kind.p.type}, q: ${kind.q.type}) {\n  switch x; $second {\n" +
                     "    mode: $mode\n" +
                     rows.joinToString("") { row ->
                         "    case ${row.joinToString("; ") { cell -> cell.joinToString(", ").ifEmpty { "-" } }} : a\n"
@@ -106,24 +125,15 @@ class RuleCoverageBruteForceSpec :
             table: Table,
             seen: (Way) -> Unit,
         ) {
-            val unit = table.kind.unit
-            val xs = table.kind.values.map { it * unit } + null
-            val limits = table.kind.limits.toList() + null
+            val kind = table.kind
+            val xs = kind.grid(kind.values, kind.unit)
             // An input that no cell tests against is no limit; as a column it is one like any other.
             val (usesP, usesQ) = listOf("p", "q").map { name -> name in table.rows.toString() }
-            val fine = (table.kind.values.first * unit..table.kind.values.last * unit).toList() + null
-
-            fun seconds(p: Int?) =
-                if (table.second != "p") {
-                    xs
-                } else if (usesP) {
-                    listOf(p)
-                } else {
-                    fine
-                }
-            for (p in limits) {
-                for (q in limits) {
-                    val at = mapOf("p" to p, "q" to q, Tried.UNIT to unit)
+            val free = kind.grid(kind.values, (if (table.second == "p") kind.p else kind.y).step)
+            for (p in kind.grid(kind.limits, kind.p.step)) {
+                val seconds = if (table.second == "p" && usesP) listOf(p) else free
+                for (q in kind.grid(kind.limits, kind.q.step)) {
+                    val at = mapOf("p" to p, "q" to q, Tried.UNIT to kind.unit)
 
                     fun masks(
                         column: Int,
@@ -140,7 +150,7 @@ class RuleCoverageBruteForceSpec :
                             bits to (v == null)
                         }.distinct()
                     val first = masks(0, xs)
-                    val second = masks(1, seconds(p))
+                    val second = masks(1, seconds)
                     val taken =
                         first.flatMap { (a, noA) ->
                             second.map { (b, noB) -> (a and b) to (noA || (noB && !(table.second == "p" && usesP))) }
@@ -177,23 +187,27 @@ class RuleCoverageBruteForceSpec :
             expect("a certain gap", certain, said(Severity.ERROR, "no row of"))
             expect("a possible gap", some && !certain, said(Severity.WARNING, "whether every case has a row"))
             if (!some) {
-                expect("a missing column", present.any { it.gap(true) }, said(Severity.WARNING, "for a missing value"))
+                // A gap for a missing limit is said for each limit alone, else once for what opens it only together.
+                val column = present.any { it.gap(true) }
+                val noP = ways.any { it.noP && !it.noQ && it.gap(false) }
+                val noQ = ways.any { it.noQ && !it.noP && it.gap(false) }
+                val neither = !noP && !noQ && ways.any { it.noP && it.noQ && it.gap(false) }
+                val withColumn = !column && !noP && !noQ && !neither && ways.any { it.gap(true) }
+
+                fun said(
+                    part: String,
+                    withColumn: Boolean,
+                ) = exclusive.any { d ->
+                    "no row of" in d.message && part in d.message && ("a missing" in d.message) == withColumn
+                }
+                expect("a missing column", column, said(Severity.WARNING, "for a missing value"))
+                expect("a missing p", noP, said("when `p` is missing", withColumn = false))
+                expect("a missing q", noQ, said("when `q` is missing", withColumn = false))
+                expect("both missing", neither, said("are missing", withColumn = false))
                 expect(
-                    "a missing p",
-                    ways.any { it.noP && !it.noQ && it.gap(false) },
-                    said(Severity.WARNING, "no row of", "when `p` is missing"),
-                )
-                expect(
-                    "a missing q",
-                    ways.any { it.noQ && !it.noP && it.gap(false) },
-                    said(Severity.WARNING, "no row of", "when `q` is missing"),
-                )
-            }
-            if (!some && ways.none { it.noP != it.noQ && it.gap(false) }) {
-                expect(
-                    "both missing",
-                    ways.any { it.noP && it.noQ && it.gap(false) },
-                    said(Severity.WARNING, "no row of", "are missing"),
+                    "a limit and a column missing",
+                    withColumn,
+                    exclusive.any { NEEDS_COLUMN.containsMatchIn(it.message) },
                 )
             }
             for (b in table.rows.indices) {
@@ -217,13 +231,16 @@ class RuleCoverageBruteForceSpec :
 
         for (
         (name, kind, tables) in listOf(
-            Triple("whole numbers", Kind("int", 1, -6..15, -2..11, 3..6), 1500),
-            // A column of whole numbers against limits with one decimal place, counted in tenths.
-            Triple("a finer limit", Kind("decimal(12,1)", 10, -4..7, -20..50, 1..2), 150),
+            Triple("whole numbers", Kind(1, whole(1), whole(1), whole(1), -6..15, -2..11, 3..6), 1500),
+            Triple("finer limits", Kind(10, whole(10), tenths(1), tenths(1), -4..7, -2..5, 1..2), 150),
+            // Limits of two types, each placed first once; a number without a step is tried between two tenths too.
+            Triple("a float and a whole limit", Kind(20, tenths(2), float(1), whole(20), -4..7, -2..5, 1..2), 150),
+            Triple("a whole and a float limit", Kind(20, tenths(2), whole(20), float(1), -4..7, -2..5, 1..2), 150),
         )
         ) {
             "random tables: $name" {
-                val random = Random(20261224)
+                // Fixed, and chosen: with this seed the tables of each kind meet the cases that were once missed.
+                val random = Random(16)
                 var undecided = 0
                 repeat(tables) { n ->
                     val table = table(random, kind)
@@ -238,6 +255,9 @@ class RuleCoverageBruteForceSpec :
             }
         }
     })
+
+/** A gap for which a column has to be missing beside a limit. */
+private val NEEDS_COLUMN = Regex("no row of .*a missing .* when .* missing")
 
 /** One set of limits: which are missing, and the rows that take each case of the columns, with whether one is missing. */
 private data class Way(
