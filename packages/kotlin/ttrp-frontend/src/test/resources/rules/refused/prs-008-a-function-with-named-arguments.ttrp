@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-PRS-008
+rules r(t: text) {
+    part := substring(from: t, length: 2, start: 1)
+    if part = "he" then yes else no
+}

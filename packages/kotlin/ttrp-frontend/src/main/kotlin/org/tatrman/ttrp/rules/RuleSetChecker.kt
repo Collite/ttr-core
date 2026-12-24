@@ -42,6 +42,12 @@ class RuleSetChecker(
     private val checked = mutableMapOf<String, CheckedRuleSet?>()
     private val underway = mutableListOf<String>()
 
+    /** Where each rule set under way is used by the one before it. */
+    private val usedAt = mutableMapOf<String, SourceLocation>()
+
+    /** The uses that close a circle; the circle has been reported for them. */
+    private val circular = mutableSetOf<SourceLocation>()
+
     fun check(documents: List<TtrpDocument>): RuleLibrary {
         for (doc in documents) {
             for (decl in doc.statements.filterIsInstance<RulesDecl>()) {
@@ -53,13 +59,11 @@ class RuleSetChecker(
                             "a rule set cannot be named `${decl.name}` — that is a function",
                             decl.nameLocation,
                         )
-                    first != null ->
-                        report(
-                            TtrpDiagnosticId.RUL_001,
-                            "the rule set `${decl.name}` is already written in ${first.second.location.file}:" +
-                                "${first.second.location.line}",
-                            decl.nameLocation,
-                        )
+                    first != null -> {
+                        val there = first.second.nameLocation
+                        twice(decl.name, there, decl.nameLocation)
+                        if (there.file != decl.nameLocation.file) twice(decl.name, decl.nameLocation, there)
+                    }
                     else -> declared[decl.name] = doc to decl
                 }
             }
@@ -76,6 +80,12 @@ class RuleSetChecker(
     ) {
         diagnostics += TtrpDiagnostic(id, Severity.ERROR, message, at)
     }
+
+    private fun twice(
+        name: String,
+        first: SourceLocation,
+        at: SourceLocation,
+    ) = report(TtrpDiagnosticId.RUL_001, "the rule set `$name` is also written in ${first.file}:${first.line}", at)
 
     private fun ruleSet(name: String): CheckedRuleSet? {
         if (name in checked) return checked[name]
@@ -295,13 +305,22 @@ class RuleSetChecker(
         ): CheckedBinding.Use? {
             val used = call.function.name
             if (used in underway) {
-                val cycle = underway.dropWhile { it != used } + used
-                fail(TtrpDiagnosticId.RUL_006, "`${cycle.joinToString("` uses `")}`", call.location)
+                circle(underway.dropWhile { it != used }, call.location)
                 return null
             }
+            usedAt[used] = call.location
             val target = ruleSet(used)
             if (target == null) {
-                sound = false // the used rule set's own findings say why
+                sound = false
+                // The used rule set's own findings say why, in its own document; from another one they are not seen.
+                val there = declared.getValue(used).second.location
+                if (there.file != call.location.file && call.location !in circular) {
+                    fail(
+                        TtrpDiagnosticId.RUL_019,
+                        "`$used` does not pass its checks — see ${there.file}:${there.line}",
+                        call.location,
+                    )
+                }
                 return null
             }
             if (target.mode == RuleMode.ALL) {
@@ -344,6 +363,21 @@ class RuleSetChecker(
             return CheckedBinding.Use(name, target, values, sets)
         }
 
+        /** Reports the circle of [members], closed at [closing], once in every document that takes part. */
+        private fun circle(
+            members: List<String>,
+            closing: SourceLocation,
+        ) {
+            sound = false
+            val uses = members.mapIndexed { i, m -> m to (members.getOrNull(i + 1)?.let(usedAt::getValue) ?: closing) }
+            circular += uses.map { it.second }
+            for ((name, at) in uses.reversed().distinctBy { it.second.file }) {
+                val from = members.indexOf(name)
+                val turned = members.drop(from) + members.take(from) + name
+                report(TtrpDiagnosticId.RUL_006, "`${turned.joinToString("` uses `")}`", at)
+            }
+        }
+
         private fun setArgument(
             used: String,
             input: CheckedInput,
@@ -362,7 +396,8 @@ class RuleSetChecker(
             }
             for ((column, type) in input.columns.orEmpty()) {
                 val given = own.columns.orEmpty()[column]
-                if (given == null || !fits(given, type)) {
+                // `unknown` stands for a missing value only in a closed list, so a set keeps its lists on the way in.
+                if (given == null || !fits(given, type) || given.closedList != type.closedList) {
                     fail(
                         TtrpDiagnosticId.RUL_008,
                         "`${input.name}` of `$used` needs a column `$column` of type $type, and `$name` has " +

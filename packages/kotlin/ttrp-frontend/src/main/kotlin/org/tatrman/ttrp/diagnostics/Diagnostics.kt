@@ -732,6 +732,7 @@ enum class TtrpDiagnosticId(
     RUL_016("TTRP-RUL-016", "give the table `mode: first`, or make a column that compares the two"),
     RUL_017("TTRP-RUL-017", "choose another name"),
     RUL_018("TTRP-RUL-018", "use a rule set as the whole of a named value: `risk := customer_risk(…)`"),
+    RUL_019("TTRP-RUL-019", "repair the rule set it uses first; its own document says what is wrong"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

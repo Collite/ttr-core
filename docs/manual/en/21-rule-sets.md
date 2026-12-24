@@ -50,7 +50,10 @@ expressions are TTR-P's own: arithmetic, comparisons, `and`, `or`, `not`, `in`, 
 `ceil`. There are no parameters, durations or casts: what comes from outside is an input.
 
 An operation on a missing value gives a missing value. A quotient has six decimal places, also between two whole numbers,
-and a division by zero gives a missing value.
+and a division by zero gives a missing value. A quotient is exact to about 15 digits in all, so a very large one is not
+exact in its last places; sums, differences and products of whole numbers and decimals are exact, a product to ten
+decimal places. `substring(text, start, length)` counts from 1, and a computed start below 1 reads as 1. Functions take
+their values in order, without names.
 
 A set is summarised in a named value:
 
@@ -149,6 +152,7 @@ rules comment_block(state: text, remarks: set of remark) {
 }
 ```
 
+A set goes in with columns of the same types; a `closed_list.<name>` column fits only a column of that same list.
 `block` alone is the route it chose; `block.route`, `block.because` and `block.<value>` are its parts. Rule sets never use each
 other in a circle, and one with `mode: all` cannot be used, since it has no one route.
 
@@ -179,7 +183,8 @@ cases:
 
 - A set is a list of rows, an empty one `[]`. A column left out is a missing value.
 - An input declared as one value and left out is a missing input; `null` is a missing value.
-- `because` and `values` are optional, and only what you write is compared.
+- `because` and `values` are optional, and only what you write is compared: whole numbers and decimals to the last digit,
+  a `float` without its last digits.
 - For a `mode: all` table, `expect` is a list of verdicts in the order of the rows.
 
 ```sh
@@ -227,3 +232,6 @@ FAILED overdue_invoice: under the tolerance (…/tests/overdue_invoice.yaml:4)
 | `TTRP-RUL-016` | a cell of an `exclusive` table tests against a computed value |
 | `TTRP-RUL-017` | the name is reserved |
 | `TTRP-RUL-018` | a rule set is used inside an expression, or has `mode: all` |
+| `TTRP-RUL-019` | a rule set it uses, in another document, does not pass its own checks |
+
+A circle, and a name given to two rule sets, are reported in every document that takes part.

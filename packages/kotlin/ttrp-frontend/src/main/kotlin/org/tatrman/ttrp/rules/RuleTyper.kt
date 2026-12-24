@@ -310,6 +310,14 @@ internal class RuleTyper(
         }
     }
 
+    /** The number a constant stands for, also behind a minus; null for anything computed. */
+    private fun constant(x: RuleExpr): BigDecimal? =
+        when {
+            x is RuleExpr.Const -> x.text?.let { BigDecimal(it) }
+            x is RuleExpr.Op && x.op == "neg" -> constant(x.args.single())?.negate()
+            else -> null
+        }
+
     private fun function(
         name: String,
         args: List<RuleExpr>,
@@ -342,10 +350,13 @@ internal class RuleTyper(
                     takes("one text")
                 }
             "substring" ->
-                if (args.size in 2..3 && text(first) && args.drop(1).all { it.type == RuleType.INT }) {
-                    RuleExpr.Call(name, args, RuleType.TEXT)
-                } else {
-                    takes("a text, a start and, if you like, a length")
+                when {
+                    args.size !in 2..3 || !text(first) || args.drop(1).any { it.type != RuleType.INT } ->
+                        takes("a text, a start and, if you like, a length")
+                    (constant(args[1]) ?: BigDecimal.ONE) < BigDecimal.ONE -> takes("a start of 1 or more")
+                    args.size == 3 && (constant(args[2]) ?: BigDecimal.ZERO).signum() < 0 ->
+                        takes("a length of 0 or more")
+                    else -> RuleExpr.Call(name, args, RuleType.TEXT)
                 }
             "abs" ->
                 if (args.size == 1 && number(first)) {

@@ -4434,6 +4434,11 @@
       "suggestedAlternative": "use a rule set as the whole of a named value: `risk := customer_risk(…)`"
     },
     {
+      "id": "TTRP-RUL-019",
+      "area": "RUL",
+      "suggestedAlternative": "repair the rule set it uses first; its own document says what is wrong"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"

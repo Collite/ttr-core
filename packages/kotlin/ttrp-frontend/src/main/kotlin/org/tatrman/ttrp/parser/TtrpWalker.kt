@@ -106,6 +106,8 @@ import org.tatrman.ttrp.expr.catalog.FunctionCatalog
 import org.tatrman.ttrp.expr.catalog.FunctionKind
 import org.tatrman.ttrp.parser.generated.TTRPLexer
 import org.tatrman.ttrp.parser.generated.TTRPParser
+import org.tatrman.ttrp.rules.RuleTyper
+import org.tatrman.ttrp.rules.SummaryKind
 
 /**
  * Converts the ANTLR parse tree into the typed TTR-P AST. Pure structure — no
@@ -758,7 +760,8 @@ internal class TtrpWalker(
                     .filterValues { it.size > 1 }
                     .keys
             // A rule set takes its inputs by name; which name is one, the rule set checker knows.
-            if ((ctx.idPart().isEmpty() && name !in NAMED_ARGUMENT_FUNCTIONS && !inRules) || dup.isNotEmpty()) {
+            val mayBeRuleSet = inRules && name !in RuleTyper.FUNCTIONS && SummaryKind.of(name) == null
+            if ((ctx.idPart().isEmpty() && name !in NAMED_ARGUMENT_FUNCTIONS && !mayBeRuleSet) || dup.isNotEmpty()) {
                 diagnostics +=
                     TtrpDiagnostic(
                         TtrpDiagnosticId.PRS_008,

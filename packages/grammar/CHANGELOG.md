@@ -22,7 +22,7 @@ Rule sets: `rules <name>(<inputs>) { … }`, a function from typed inputs to a r
 - The type of a schema's column may be `closed_list.<name>`.
 - New tokens: `rules` and `if`, both still usable as names, and `;`. Every 0.7 document parses to the same tree.
 
-The meaning, the cells and the diagnostics `TTRP-RUL-001…018` are in `docs/manual/en/21-rule-sets.md`.
+The meaning, the cells and the diagnostics `TTRP-RUL-001…019` are in `docs/manual/en/21-rule-sets.md`.
 
 ## 0.23 — operations, LLM calls and clients; programs and services removed
 

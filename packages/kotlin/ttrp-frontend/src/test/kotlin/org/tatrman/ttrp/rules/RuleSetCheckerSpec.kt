@@ -80,21 +80,27 @@ class RuleSetCheckerSpec :
         }
 
         "every reason to refuse a rule set has a fixture" {
-            val covered = fixtures.map { "TTRP-RUL-" + it.fileName.toString().take(3) }.toSet()
+            // 019 takes two documents: "across two documents" below.
+            val covered =
+                fixtures
+                    .map { it.fileName.toString() }
+                    .filterNot { it.startsWith("prs-") }
+                    .map { "TTRP-RUL-" + it.take(3) }
+                    .toSet() + TtrpDiagnosticId.RUL_019.id
             TtrpDiagnosticId.entries
                 .map { it.id }
                 .filter { it.startsWith("TTRP-RUL-") }
                 .toSet() shouldBe covered
         }
 
-        "a problem in a used rule set is reported once, where it is, and its user is not usable either" {
+        "a problem in a used rule set is reported where it is, and the document that uses it says so" {
             val lib =
                 library(
                     "rules a(x: int) { if y > 0 then yes else no }",
                     "rules b(x: int) { i := a(x: x)  if i = \"yes\" then yes else no }",
                 )
             lib.diagnosticsOf("doc0.ttrp").map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.RUL_003)
-            lib.diagnosticsOf("doc1.ttrp").shouldBeEmpty()
+            lib.diagnosticsOf("doc1.ttrp").map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.RUL_019)
             lib.ruleSets.keys.shouldBeEmpty()
         }
 
@@ -242,6 +248,56 @@ class RuleSetCheckerSpec :
             } finally {
                 dir.toFile().deleteRecursively()
             }
+        }
+
+        for (
+        (what, a, b) in listOf(
+            Triple(
+                "a circle: RUL-006 RUL-006",
+                "rules one(x: int) { o := two(x: x)  if o = \"yes\" then yes else no }",
+                "rules two(x: int) { o := one(x: x)  if o = \"yes\" then yes else no }",
+            ),
+            Triple(
+                "a name given twice: RUL-001 RUL-001",
+                "rules same(x: int) { if x > 0 then yes else no }",
+                "rules same(x: int) { if x > 1 then yes else no }",
+            ),
+            Triple(
+                "an error of the rule set it uses: RUL-019 RUL-003",
+                "rules one(x: int) { o := two(x: x)  if o = \"yes\" then yes else no }",
+                "rules two(x: int) { if y > 0 then yes else no }",
+            ),
+        )
+        ) {
+            "across two documents, each says its part of $what" {
+                val dir = Files.createTempDirectory("rules")
+                try {
+                    val files = listOf("a.ttrp" to a, "b.ttrp" to b).map { (name, text) -> dir.resolve(name) to text }
+                    files.forEach { (file, text) -> Files.writeString(file, text) }
+                    val found =
+                        files.map { (file, text) ->
+                            TtrpChecker(TtrpManifest(manifestDir = dir), dir.resolve("models"))
+                                .check(text, file.toString())
+                                .diagnostics
+                                .joinToString { it.id.id.removePrefix("TTRP-") }
+                        }
+                    found.joinToString(" ") shouldBe what.substringAfter(": ")
+                } finally {
+                    dir.toFile().deleteRecursively()
+                }
+            }
+        }
+
+        "a circle of three in two documents is said once in each, and once by a document that uses it" {
+            fun link(
+                name: String,
+                next: String,
+            ) = "rules $name(x: int) { o := $next(x: x)  if o = \"yes\" then yes else no }"
+            val lib =
+                library(link("outside", "one"), link("one", "two") + "\n" + link("two", "three"), link("three", "one"))
+            lib.diagnosticsOf("doc0.ttrp").map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.RUL_019)
+            lib.diagnosticsOf("doc1.ttrp").single().message shouldBe "`two` uses `three` uses `one` uses `two`"
+            lib.diagnosticsOf("doc2.ttrp").single().message shouldBe "`three` uses `one` uses `two` uses `three`"
         }
 
         "a set of a row schema of the model, and a closed list the model has or has not" {

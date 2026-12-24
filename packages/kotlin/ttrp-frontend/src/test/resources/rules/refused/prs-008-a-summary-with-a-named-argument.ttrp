@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-PRS-008
+def schema item { amount: int }
+rules r(items: set of item) {
+    n := count(set: items)
+    if n > 0 then yes else no
+}
