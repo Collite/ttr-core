@@ -62,12 +62,16 @@ A set is summarised in a named value:
 | `count(s)` | how many rows | 0 | counts the row |
 | `sum(s.c)` | the total | 0 | missing |
 | `min(s.c)`, `max(s.c)` | the lowest, the highest (numbers, dates) | missing | missing |
-| `exists(s)`, `exists(s, condition)` | whether there is a row, or one that meets the condition | false | that row does not meet it |
-| `every(s, condition)` | whether every row meets the condition | true | false |
+| `exists(s)`, `exists(s, condition)` | whether there is a row, or one that meets the condition | false | missing, unless another row meets it |
+| `every(s, condition)` | whether every row meets the condition | true | missing, unless another row fails it |
 | `the(s.c)` | the value of the only row | missing | missing |
 
-SQL passes over a missing member when it sums; a rule set does not, because the total would be silently too low. When `the`
-finds more than one row, the candidate is refused with `many_members` and the name of the named value.
+SQL passes over a missing member when it sums; a rule set does not, because the total would be silently too low. In the
+same way `not exists(invoices, amount > 1000)` is missing, not true, when an invoice has no amount: write a row for it.
+`exists(s)` without a condition and `count` look at the rows only.
+
+When `the` finds more than one row, the candidate is refused with `many_members` and the name of the named value. A
+candidate that also has a missing input is refused with `missing_input`.
 
 In a condition, a bare name is a column of the set. A name that is also an input or a named value must say which it is:
 `every(items, items.amount > amount)`.

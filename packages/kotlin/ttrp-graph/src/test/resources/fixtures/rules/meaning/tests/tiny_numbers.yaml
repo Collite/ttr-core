@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: tiny_numbers
+cases:
+  - name: what two floats leave over, and a quotient under the last place
+    inputs: { a: 0.30000000000000004, b: 0.3, n: 60 }
+    expect: { route: release, because: "0.00 0.000000" }
+  - name: a small number that reaches the last place
+    inputs: { a: 0.0051, b: 0, n: 600 }
+    expect: { route: keep }

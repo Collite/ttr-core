@@ -59,7 +59,7 @@ class TtrpTestCliSpec :
         "what a rule set means at its edges" {
             val (code, out) = run(fixtures.resolve("rules/meaning"))
             withClue(out) { code shouldBe 0 }
-            out shouldBe "44 cases: 44 passed, 0 failed"
+            out shouldBe "52 cases: 52 passed, 0 failed"
         }
 
         "a document runs the cases of its own rule sets, a golden file only its own" {

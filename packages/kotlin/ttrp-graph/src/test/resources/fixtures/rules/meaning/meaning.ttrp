@@ -136,9 +136,9 @@ rules part_of_a_text(t: text, start: int) {
 // A condition on a missing value does not hold, in an if and over a set.
 rules missing_in_a_condition(a: int, items: set of item) {
     some_big := exists(items, amount > 10)
-    if some_big then big
-    else if a > 0 then positive
-    else not_shown
+    if some_big then big set some_big := some_big
+    else if a > 0 then positive set some_big := some_big
+    else not_shown set some_big := some_big
 }
 
 rules ends_of_a_range(a: int) {
@@ -153,4 +153,25 @@ rules ends_of_a_range(a: int) {
 rules two_reasons(items: set of item, tolerance: int) {
     amount := the(items.amount)
     if amount > tolerance then keep else release
+}
+
+// A condition on the members has three values, as a test on one value has.
+rules three_values(items: set of item, limit: decimal(12,2)) {
+    some_over := exists(items, amount > limit)
+    all_over  := every(items, amount > limit)
+    none_over := not exists(items, amount > limit)
+    limited   := exists(items, limit > 0)
+    switch none_over {
+        case true  : release set some_over := some_over, all_over := all_over, limited := limited
+        case false : keep    set some_over := some_over, all_over := all_over, limited := limited
+        case null  : ask     set some_over := some_over, all_over := all_over, limited := limited
+    }
+}
+
+// What is left over from floats, or is far under the last place, is zero.
+rules tiny_numbers(a: float, b: float, n: int) {
+    left_over := round(a - b, 2)
+    fine      := round(a - b, 10)
+    part      := n / 1000000000
+    if left_over > 0 or fine > 0 or part > 0 then keep else release because "{left_over} {part}"
 }

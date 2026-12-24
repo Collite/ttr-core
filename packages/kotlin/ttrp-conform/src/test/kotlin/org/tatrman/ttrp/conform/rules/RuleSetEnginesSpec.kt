@@ -90,7 +90,7 @@ class RuleSetEnginesSpec :
             RecipePlanted.pgEngine("ttrp_rule_contexts").use { decidesARecipesCandidates(it) }
         }
 
-        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 44)) {
+        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 52)) {
             test("the golden cases of $directory pass on Postgres").config(enabled = RecipePlanted.pgEnabled) {
                 val lines = mutableListOf<String>()
                 RecipePlanted.pgEngine("ttrp_rule_golden", emptyList()).use { engine ->
@@ -171,9 +171,11 @@ class RuleSetEnginesSpec :
                             ),
                     ),
                 )
-            DuckDbRecipeEngine(emptyList()).use { e ->
-                rows(e, sql) shouldBe
-                    listOf(listOf("1", null, null, "many_members", "state"), listOf("2", "yes", null, null, null))
+            val expected =
+                listOf(listOf("1", null, null, "many_members", "state"), listOf("2", "yes", null, null, null))
+            DuckDbRecipeEngine(emptyList()).use { e -> rows(e, sql) shouldBe expected }
+            if (RecipePlanted.pgEnabled) {
+                RecipePlanted.pgEngine("ttrp_rule_rows", emptyList()).use { e -> rows(e, sql) shouldBe expected }
             }
         }
     })

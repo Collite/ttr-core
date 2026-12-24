@@ -538,11 +538,14 @@ private class Island(
         sql: String,
     ): String = if (type == null) sql else "CAST($sql AS ${RuleSetSql.sqlType(type)})"
 
-    /** A double as a decimal, through its shortest text: cast directly, PostgreSQL keeps 15 digits and DuckDB all. */
+    /**
+     * A double as a decimal, through its shortest text: cast directly, PostgreSQL keeps 15 digits and DuckDB all. The step
+     * at twelve places is for DuckDB, which rounds a text like `6e-08` up to one unit of the last place whatever its size.
+     */
     private fun toDecimal(
         sql: String,
         type: String,
-    ) = "CAST(CAST($sql AS TEXT) AS $type)"
+    ) = "CAST(CAST(CAST($sql AS TEXT) AS DECIMAL(38,12)) AS $type)"
 
     /** A decimal operand in full width: DuckDB computes up to 18 digits in 64 bits, and an overflow ends the statement. */
     private fun wide(
@@ -631,8 +634,8 @@ private class Island(
 
     /**
      * One value out of the candidate's rows of a set. No rows: `count` 0, `sum` 0, `exists` false, `every` true, the others
-     * missing. A missing member makes `sum`, `min` and `max` missing, where SQL would pass over it. A condition stands in the
-     * WHERE: inside an aggregate it could name only this candidate's columns, which PostgreSQL takes for the outer query's.
+     * missing. A missing member makes `sum`, `min` and `max` missing, where SQL would pass over it, and so does one that
+     * leaves the condition of `exists` or `every` open: both have three values, where SQL's EXISTS has two.
      */
     private fun summary(
         e: RuleExpr.Summary,
@@ -663,10 +666,32 @@ private class Island(
             SummaryKind.MAX -> "(SELECT $strict max($member) END FROM $source)"
             SummaryKind.THE ->
                 "CASE WHEN (SELECT count(*) FROM $source) = 1 THEN (SELECT $member FROM $source LIMIT 1) END"
-            SummaryKind.EXISTS -> "EXISTS (SELECT 1 FROM $source${condition?.let { " AND ($it) IS TRUE" } ?: ""})"
-            SummaryKind.EVERY -> "NOT EXISTS (SELECT 1 FROM $source AND ($condition) IS NOT TRUE)"
+            SummaryKind.EXISTS ->
+                if (condition ==
+                    null
+                ) {
+                    "EXISTS (SELECT 1 FROM $source)"
+                } else {
+                    tested(condition, source, "m.t", "TRUE", "FALSE")
+                }
+            SummaryKind.EVERY -> tested(requireNotNull(condition), source, "NOT m.t", "FALSE", "TRUE")
         }
     }
+
+    /**
+     * [found] when [decisive] holds for a member, else missing when the condition is missing for one, else [otherwise].
+     * The condition is a column of its own query: inside an aggregate, one that names only this candidate's columns would
+     * make PostgreSQL take the aggregate for the outer query's.
+     */
+    private fun tested(
+        condition: String,
+        source: String,
+        decisive: String,
+        found: String,
+        otherwise: String,
+    ) = "(SELECT CASE WHEN count(*) FILTER (WHERE $decisive) > 0 THEN $found " +
+        "WHEN count(*) FILTER (WHERE m.t IS NULL) > 0 THEN NULL ELSE $otherwise END " +
+        "FROM (SELECT CAST($condition AS BOOLEAN) AS t FROM $source) m)"
 
     private companion object {
         const val FLOAT_PLACES = 4

@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: three_values
+cases:
+  - name: the only member has no amount
+    inputs: { items: [{ amount: null }], limit: 1000 }
+    expect: { route: ask, values: { some_over: null, all_over: null, limited: true } }
+  - name: one member meets the condition beside one without an amount
+    inputs: { items: [{ amount: null }, { amount: 1001 }], limit: 1000 }
+    expect: { route: keep, values: { some_over: true, all_over: null } }
+  - name: one member fails the condition beside one without an amount
+    inputs: { items: [{ amount: null }, { amount: 5 }], limit: 1000 }
+    expect: { route: ask, values: { some_over: null, all_over: false } }
+  - name: every member has an amount, and none is over
+    inputs: { items: [{ amount: 5 }], limit: 1000 }
+    expect: { route: release, values: { some_over: false, all_over: false } }
+  - name: an empty set
+    inputs: { items: [], limit: 1000 }
+    expect: { route: release, values: { some_over: false, all_over: true, limited: false } }
+  - name: a condition on a missing input
+    inputs: { items: [{ amount: 5 }], limit: null }
+    expect: { route: ask, values: { some_over: null, all_over: null, limited: null } }
