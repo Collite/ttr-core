@@ -178,14 +178,14 @@ enum class TtrpDiagnosticId(
     REC_100("TTRP-REC-100", "name a rule set of this project that has no error of its own"),
     REC_101(
         "TTRP-REC-101",
-        "connect the input: `<input>: <port>` for a set, `<input>: <port>.<column>` or `<input>: :<parameter>` " +
-            "for a value",
+        "connect the input: `<input>: <port>` for a set, " +
+            "`<input>: <port>.<column>` or `<input>: :<parameter>` for a value",
     ),
     REC_102("TTRP-REC-102", "give each input of the rule set one argument, under its own name"),
     REC_103(
         "TTRP-REC-103",
-        "give a set input a port whose rows have the columns of its schema, and a value input a column or a parameter " +
-            "of its type",
+        "give a set input a port whose rows have the columns of its schema, " +
+            "and a value input a column or a parameter of its type",
     ),
     REC_104("TTRP-REC-104", "give the value of the rule set another name than a key column of the recipe"),
     REC_090("TTRP-REC-090", "place the entity on exactly one storage: er2db/hosts, or writable for an unbound entity"),

@@ -82,7 +82,6 @@ class TtrpLanguageServer(
         val capabilities = ServerCapabilities()
         capabilities.setTextDocumentSync(TextDocumentSyncKind.Incremental)
         capabilities.setHoverProvider(true)
-        capabilities.completionProvider = org.eclipse.lsp4j.CompletionOptions(false, listOf(":", ".", "{"))
         capabilities.codeLensProvider = org.eclipse.lsp4j.CodeLensOptions(false)
         capabilities.setDefinitionProvider(true)
         capabilities.renameProvider =

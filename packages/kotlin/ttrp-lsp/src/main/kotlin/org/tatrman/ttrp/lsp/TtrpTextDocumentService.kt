@@ -130,17 +130,6 @@ class TtrpTextDocumentService(
                 }
         }
 
-    override fun completion(
-        params: org.eclipse.lsp4j.CompletionParams,
-    ): CompletableFuture<Either<MutableList<org.eclipse.lsp4j.CompletionItem>, org.eclipse.lsp4j.CompletionList>> =
-        CompletableFuture.supplyAsync {
-            val doc = docs.get(params.textDocument.uri)
-            Either.forLeft(
-                doc?.let { RecipeEditorFeatures.completions(it, engine.analyze(it), params.position) }
-                    ?: mutableListOf(),
-            )
-        }
-
     override fun codeLens(
         params: org.eclipse.lsp4j.CodeLensParams,
     ): CompletableFuture<MutableList<out org.eclipse.lsp4j.CodeLens>> =

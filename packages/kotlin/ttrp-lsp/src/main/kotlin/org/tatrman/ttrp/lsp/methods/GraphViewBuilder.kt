@@ -155,13 +155,6 @@ object GraphViewBuilder {
                                     },
                                 ),
                             ),
-                            org.tatrman.ttrp.lsp.protocol.RecipeLane(
-                                "actions",
-                                model.wirings.map {
-                                    org.tatrman.ttrp.lsp.protocol
-                                        .RecipeIsland(it.action, "action", routes = it.routes)
-                                },
-                            ),
                         ),
                     )
                 },

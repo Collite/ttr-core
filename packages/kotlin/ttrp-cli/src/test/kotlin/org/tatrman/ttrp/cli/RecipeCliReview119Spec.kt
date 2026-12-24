@@ -75,7 +75,7 @@ class RecipeCliReview119Spec :
         val statuss = recipe("statuss.ttrp", base.replace("i.status = 'open'", "i.statuss = 'open'"))
         val badRoute = recipe("bad_route.ttrp", base.replace("hold_ar: n_due > 0", "hold_ar: n_duex > 0"))
         val turn = recipe("turn.ttrp", Files.readString(fixtures.resolve("negative/cut-025-turn.ttrp")))
-        val unknownAction = recipe("unknown_action.ttrp", base.replace("-> release { order", "-> relase { order"))
+        val unknownDetail = recipe("unknown_detail.ttrp", base.replace("detail: overdue", "detail: overdu"))
 
         test("the base recipe checks clean and builds — the control") {
             check(recipe("base.ttrp", base)).first shouldBe 0
@@ -112,9 +112,9 @@ class RecipeCliReview119Spec :
         }
 
         test("m11: conform on a recipe with errors reports them — exit 2, no placement variants") {
-            val r = ttrp().test("conform $unknownAction --engines duckdb --as-of 2026-11-02T08:00")
+            val r = ttrp().test("conform $unknownDetail --engines duckdb --as-of 2026-11-02T08:00")
             r.statusCode shouldBe 2
-            r.stderr shouldContain "TTRP-REC-001"
+            r.stderr shouldContain "TTRP-REC-000"
             r.stdout shouldNotContain "variant"
         }
 

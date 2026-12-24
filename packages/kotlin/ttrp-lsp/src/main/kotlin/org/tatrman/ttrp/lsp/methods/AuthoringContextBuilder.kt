@@ -334,7 +334,13 @@ object AuthoringContextBuilder {
                                 addProperty("role", "decision")
                                 add(
                                     "routes",
-                                    JsonArray().apply { d.switch?.routeNames.orEmpty().forEach { add(JsonPrimitive(it)) } },
+                                    JsonArray().apply {
+                                        d.switch?.routeNames.orEmpty().forEach {
+                                            add(
+                                                JsonPrimitive(it),
+                                            )
+                                        }
+                                    },
                                 )
                             },
                         )
@@ -578,17 +584,19 @@ object AuthoringContextBuilder {
                 "one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity attribute, or a " +
                     "list for a composite key), `as of: now`, `parameters: [ … ]` (each a `def parameter` of the " +
                     "imports), `document:`, `protocol: always | on_route`; then one `candidates` island, any " +
-                    "`context` islands (`target <engine>` + a body, or `builtin` / `foreign` / `call` / `turn`, " +
+                    "`context` islands (`target <engine>` + a body, or `builtin` / `foreign`, " +
                     "an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in " +
                     "`<row> -> switch { mode: exclusive | overlapping, <route>: <condition> because: \"…{column}…\" " +
-                    "detail: <context>, …, else: <route> | none }`, and `actions { <decision>.<route>, … -> " +
-                    "<action> { column: value, … } when: <condition> }`. `:as_of` is the run's instant; `:name` a " +
-                    "parameter. A duration is `30 days` / `2 working_days` in a header or a wiring value, and " +
+                    "detail: <context>, …, else: <route> | none }`, or being `rules <rule set>(<input>: <port>, " +
+                    "<input>: <port>.<column>, <input>: :<parameter>)` — a set input takes a port, a value input a " +
+                    "column or a parameter, and an input that is left out takes what has its name. The recipe ends " +
+                    "with its decision. `:as_of` is the run's instant; `:name` a parameter. A duration is " +
+                    "`30 days` / `2 working_days` in a header, and " +
                     "`days(30)` / `days(:param)` in an expression (`:as_of - days(30)`); the door does no other date " +
                     "arithmetic — count days with `age(since: …)` / `working_days(between: …, and: …)` in a calc.",
             )
             add("roles", strings(listOf("candidates", "context", "decision")))
-            add("islandForms", strings(listOf("target", "builtin", "foreign", "call", "turn")))
+            add("islandForms", strings(listOf("target", "builtin", "foreign")))
             add("switchModes", strings(listOf("exclusive", "overlapping")))
             add("routeAttributes", strings(listOf("because", "detail")))
             add("timeOps", strings(listOf("latest", "within", "working_days", "age")))

@@ -3068,7 +3068,7 @@
     }
   },
   "recipeGrammar": {
-    "statementSummary": "one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity attribute, or a list for a composite key), `as of: now`, `parameters: [ … ]` (each a `def parameter` of the imports), `document:`, `protocol: always | on_route`; then one `candidates` island, any `context` islands (`target <engine>` + a body, or `builtin` / `foreign` / `call` / `turn`, an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in `<row> -> switch { mode: exclusive | overlapping, <route>: <condition> because: \"…{column}…\" detail: <context>, …, else: <route> | none }`, and `actions { <decision>.<route>, … -> <action> { column: value, … } when: <condition> }`. `:as_of` is the run's instant; `:name` a parameter. A duration is `30 days` / `2 working_days` in a header or a wiring value, and `days(30)` / `days(:param)` in an expression (`:as_of - days(30)`); the door does no other date arithmetic — count days with `age(since: …)` / `working_days(between: …, and: …)` in a calc.",
+    "statementSummary": "one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity attribute, or a list for a composite key), `as of: now`, `parameters: [ … ]` (each a `def parameter` of the imports), `document:`, `protocol: always | on_route`; then one `candidates` island, any `context` islands (`target <engine>` + a body, or `builtin` / `foreign`, an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in `<row> -> switch { mode: exclusive | overlapping, <route>: <condition> because: \"…{column}…\" detail: <context>, …, else: <route> | none }`, or being `rules <rule set>(<input>: <port>, <input>: <port>.<column>, <input>: :<parameter>)` — a set input takes a port, a value input a column or a parameter, and an input that is left out takes what has its name. The recipe ends with its decision. `:as_of` is the run's instant; `:name` a parameter. A duration is `30 days` / `2 working_days` in a header, and `days(30)` / `days(:param)` in an expression (`:as_of - days(30)`); the door does no other date arithmetic — count days with `age(since: …)` / `working_days(between: …, and: …)` in a calc.",
     "roles": [
       "candidates",
       "context",
@@ -3077,9 +3077,7 @@
     "islandForms": [
       "target",
       "builtin",
-      "foreign",
-      "call",
-      "turn"
+      "foreign"
     ],
     "switchModes": [
       "exclusive",
@@ -3183,6 +3181,26 @@
       {
         "id": "TTRP-REC-080",
         "suggestedAlternative": "the island's output does not compile to a statement the door runs — restate it with what the message names (a column the row carries, a whole-WHERE `IN`/`EXISTS`, a `target` island)"
+      },
+      {
+        "id": "TTRP-REC-100",
+        "suggestedAlternative": "name a rule set of this project that has no error of its own"
+      },
+      {
+        "id": "TTRP-REC-101",
+        "suggestedAlternative": "connect the input: `<input>: <port>` for a set, `<input>: <port>.<column>` or `<input>: :<parameter>` for a value"
+      },
+      {
+        "id": "TTRP-REC-102",
+        "suggestedAlternative": "give each input of the rule set one argument, under its own name"
+      },
+      {
+        "id": "TTRP-REC-103",
+        "suggestedAlternative": "give a set input a port whose rows have the columns of its schema, and a value input a column or a parameter of its type"
+      },
+      {
+        "id": "TTRP-REC-104",
+        "suggestedAlternative": "give the value of the rule set another name than a key column of the recipe"
       },
       {
         "id": "TTRP-REC-090",
@@ -3434,6 +3452,31 @@
       "id": "TTRP-REC-080",
       "area": "REC",
       "suggestedAlternative": "the island's output does not compile to a statement the door runs — restate it with what the message names (a column the row carries, a whole-WHERE `IN`/`EXISTS`, a `target` island)"
+    },
+    {
+      "id": "TTRP-REC-100",
+      "area": "REC",
+      "suggestedAlternative": "name a rule set of this project that has no error of its own"
+    },
+    {
+      "id": "TTRP-REC-101",
+      "area": "REC",
+      "suggestedAlternative": "connect the input: `<input>: <port>` for a set, `<input>: <port>.<column>` or `<input>: :<parameter>` for a value"
+    },
+    {
+      "id": "TTRP-REC-102",
+      "area": "REC",
+      "suggestedAlternative": "give each input of the rule set one argument, under its own name"
+    },
+    {
+      "id": "TTRP-REC-103",
+      "area": "REC",
+      "suggestedAlternative": "give a set input a port whose rows have the columns of its schema, and a value input a column or a parameter of its type"
+    },
+    {
+      "id": "TTRP-REC-104",
+      "area": "REC",
+      "suggestedAlternative": "give the value of the rule set another name than a key column of the recipe"
     },
     {
       "id": "TTRP-REC-090",
@@ -4025,6 +4068,16 @@
       "id": "TTRP-CUT-023",
       "area": "CUT",
       "suggestedAlternative": "`workflow:` or `recipe:`"
+    },
+    {
+      "id": "TTRP-CUT-024",
+      "area": "CUT",
+      "suggestedAlternative": "a workflow, which calls a `def operation` on the decision's route"
+    },
+    {
+      "id": "TTRP-CUT-025",
+      "area": "CUT",
+      "suggestedAlternative": "`llm <def llm_call> per candidate`"
     },
     {
       "id": "TTRP-CAP-204",
