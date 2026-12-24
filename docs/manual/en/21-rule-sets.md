@@ -132,8 +132,8 @@ Without an `else`, a candidate that no row of a `first` or an `all` table matche
 An `exclusive` table must have exactly one row for every case, and `ttrp check` looks for the cases where it has not:
 
 ```text
-rules.ttrp:4:4 TTRP-RUL-020 no row takes missing = 3, agreed = false
-rules.ttrp:7:8 TTRP-RUL-021 rows 1 and 2 both take missing = 5
+rules.ttrp:4:4 TTRP-RUL-020 no row of `stock` takes missing = 3, agreed = false
+rules.ttrp:7:8 TTRP-RUL-021 rows 1 and 2 of `stock` both take missing = 5
 ```
 
 - Numbers and dates go by comparisons, ranges and lists, a text by the values that the cells name and "any other". A

@@ -54,7 +54,7 @@ class RuleCoverageSpec :
                     )
                 } else {
                     table("a: $type", "a", *cases.toTypedArray())
-                } shouldContainExactly listOf("ERROR 020 no row takes $gap")
+                } shouldContainExactly listOf("ERROR 020 no row of `r` takes $gap")
             }
         }
 
@@ -66,7 +66,7 @@ class RuleCoverageSpec :
                 "case > 0; true : two",
                 "case -; null   : three",
                 "case null; not(null) : four",
-            ).filter { "020" in it } shouldContainExactly listOf("ERROR 020 no row takes a = 1, b = false")
+            ).filter { "020" in it } shouldContainExactly listOf("ERROR 020 no row of `r` takes a = 1, b = false")
         }
 
         for (
@@ -103,14 +103,14 @@ class RuleCoverageSpec :
 
         "a missing value without a row is a warning: only the data knows whether it can be missing" {
             table("a: int", "a", "case <= 0 : low", "case > 0 : high") shouldContainExactly
-                listOf("WARNING 024 no row takes a missing `a`: write `null` for a missing value, or an `else`")
+                listOf("WARNING 024 no row of `r` takes a missing `a`: write `null` for a missing value, or an `else`")
         }
 
         // ---- overlaps ----
 
         "an overlap names both rows and a case" {
             table("a: int", "a", "case [1..5] : in", "case >= 5 : over", "case < 1, null : rest") shouldContainExactly
-                listOf("ERROR 021 rows 1 and 2 both take a = 5")
+                listOf("ERROR 021 rows 1 and 2 of `r` both take a = 5")
         }
 
         "rows that differ in one column do not overlap" {
@@ -125,7 +125,7 @@ class RuleCoverageSpec :
 
         "two rows for a missing value overlap there" {
             table("a: bool", "a", "case true, null : one", "case false : two", "case null : three") shouldContainExactly
-                listOf("ERROR 021 rows 1 and 3 both take a missing `a`")
+                listOf("ERROR 021 rows 1 and 3 of `r` both take a missing `a`")
         }
 
         // ---- inputs as limits ----
@@ -133,16 +133,16 @@ class RuleCoverageSpec :
         "one input is one unknown constant" {
             table("a: int, t: int", "a", "case < t : low", "case >= t : high", "case null : none").shouldBeEmpty()
             table("a: int, t: int", "a", "case < t : low", "case > t : high", "case null : none") shouldContainExactly
-                listOf("ERROR 020 no row takes a = t")
+                listOf("ERROR 020 no row of `r` takes a = t")
             table("a: int, t: int", "a", "case <= t : low", "case >= t : high", "case null : none") shouldContainExactly
-                listOf("ERROR 021 rows 1 and 2 both take a = t")
+                listOf("ERROR 021 rows 1 and 2 of `r` both take a = t")
         }
 
         "an input beside a constant, or a second input, cannot be decided" {
             table("a: int, t: int", "a", "case < 10 : low", "case >= t : high", "case null : none") shouldContainExactly
                 listOf(
-                    "WARNING 024 whether rows 1 and 2 overlap depends on the inputs they test against",
-                    "WARNING 024 whether every case has a row depends on the inputs row 2 tests against",
+                    "WARNING 024 whether rows 1 and 2 of `r` overlap depends on the inputs they test against",
+                    "WARNING 024 whether every case has a row in `r` depends on the inputs row 2 tests against",
                 )
             table("a: int, t: int, u: int", "a", "case < t : low", "case > u : high", "case null : none").size.let {
                 withClue("two warnings, an overlap and a gap") { listOf(it) shouldContainExactly listOf(2) }
@@ -153,7 +153,7 @@ class RuleCoverageSpec :
 
         "first: rows above cover a row, one of them alone or several together" {
             table("a: int", "a", "mode: first", "case > 0 : up", "case > 10 : far", "else : other") shouldContainExactly
-                listOf("WARNING 022 row 2 can never fire: the rows above it take every case it matches")
+                listOf("WARNING 022 row 2 of `r` can never fire: the rows above it take every case it matches")
             table(
                 "a: int",
                 "a",
@@ -162,18 +162,18 @@ class RuleCoverageSpec :
                 "case > 3 : high",
                 "case [4..6] : mid",
             ) shouldContainExactly
-                listOf("WARNING 022 row 3 can never fire: the rows above it take every case it matches")
+                listOf("WARNING 022 row 3 of `r` can never fire: the rows above it take every case it matches")
             table("a: int", "a", "mode: first", "case <= 5 : low", "case > 5 : high", "case - : none").shouldBeEmpty()
         }
 
         "a row that no value passes" {
             table("a: int", "a", "mode: all", "case not(null, not(null)) : never", "else : other") shouldContainExactly
-                listOf("WARNING 022 row 1 can never fire: no value passes its cells")
+                listOf("WARNING 022 row 1 of `r` can never fire: no value passes its cells")
         }
 
         "a missing value does not pass a not, however deep it stands" {
             table("a: int", "a", "mode: first", "case not(not(null)) : never", "else : other") shouldContainExactly
-                listOf("WARNING 022 row 1 can never fire: no value passes its cells")
+                listOf("WARNING 022 row 1 of `r` can never fire: no value passes its cells")
         }
 
         "a computed limit can be missing, and then no comparison with it holds" {

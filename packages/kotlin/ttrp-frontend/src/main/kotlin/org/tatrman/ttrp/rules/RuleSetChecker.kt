@@ -171,7 +171,14 @@ class RuleSetChecker(
                     otherwise = decision.otherwise?.let { outcomes.check(it) }
                     if (sound) {
                         val seen = columns.mapIndexed { i, c -> RuleCoverage.Column(names[i], c!!, domain(c)) }
-                        for (f in RuleCoverage(seen, rows, mode, otherwise != null, decision.location).findings()) {
+                        for (f in RuleCoverage(
+                            decl.name,
+                            seen,
+                            rows,
+                            mode,
+                            otherwise != null,
+                            decision.location,
+                        ).findings()) {
                             if (f.severity == Severity.ERROR) sound = false
                             diagnostics += TtrpDiagnostic(f.id, f.severity, f.message, f.at)
                         }

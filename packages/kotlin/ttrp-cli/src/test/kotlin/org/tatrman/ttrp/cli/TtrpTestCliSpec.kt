@@ -62,8 +62,9 @@ class TtrpTestCliSpec :
             withClue(out) { code shouldBe 0 }
             out shouldEndWith "61 cases: 61 passed, 0 failed"
             // Two of its rule sets are written to have such rows and limits; the checks say so and the cases still run.
-            out shouldContain "TTRP-RUL-022 row 3 can never fire"
-            out shouldContain "TTRP-RUL-024 whether rows 1 and 2 overlap depends on the inputs they test against"
+            out shouldContain "TTRP-RUL-022 row 3 of `null_in_a_cell` can never fire"
+            out shouldContain
+                "TTRP-RUL-024 whether rows 1 and 2 of `two_limits` overlap depends on the inputs they test against"
         }
 
         "a wrong part of the explanation fails the command, and a failing case prints the explanation" {
@@ -102,7 +103,7 @@ class TtrpTestCliSpec :
             project(case("{ a: 1 }", "{ route: low }"), rules) { dir ->
                 val (code, out) = run(dir)
                 code shouldBe 1
-                out shouldContain "TTRP-RUL-020 no row takes a = 3"
+                out shouldContain "TTRP-RUL-020 no row of `r` takes a = 3"
                 out shouldContain "0 cases: 0 passed"
             }
         }

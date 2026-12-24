@@ -346,9 +346,9 @@ class RuleSetCheckerSpec :
                         ).diagnostics
                         .map { it.message }
                 table("\"hold\"", "\"unknown\"").shouldBeEmpty()
-                table("\"hold\"") shouldContainExactly listOf("no row takes kind = \"unknown\"")
+                table("\"hold\"") shouldContainExactly listOf("no row of `r` takes kind = \"unknown\"")
                 table("not(\"holds\")", "\"holds\"") shouldContainExactly
-                    listOf("row 2 can never fire: no value passes its cells")
+                    listOf("row 2 of `r` can never fire: no value passes its cells")
                 ids("line", "remark_types", import = "") shouldContainExactly listOf(TtrpDiagnosticId.RUL_004)
             } finally {
                 dir.toFile().deleteRecursively()

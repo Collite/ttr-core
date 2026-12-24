@@ -30,6 +30,7 @@ internal data class RuleDomain(
  * certain; what holds only sometimes depends on the data, and is a warning.
  */
 internal class RuleCoverage(
+    private val table: String,
     private val columns: List<Column>,
     private val rows: List<CheckedRow>,
     private val mode: RuleMode,
@@ -134,7 +135,7 @@ internal class RuleCoverage(
     fun findings(): List<Finding> {
         val cases =
             cases() ?: return listOf(
-                undecided("the table tests against too many inputs to check it for gaps and overlaps", at),
+                undecided("`$table` tests against too many inputs to check it for gaps and overlaps", at),
             )
         return neverFire(cases) + if (mode == RuleMode.EXCLUSIVE) overlaps(cases) + gaps(cases) else emptyList()
     }
@@ -152,7 +153,7 @@ internal class RuleCoverage(
             Finding(
                 TtrpDiagnosticId.RUL_022,
                 Severity.WARNING,
-                "row ${i + 1} can never fire: $why",
+                "row ${i + 1} of `$table` can never fire: $why",
                 rows[i].location,
             )
         }
@@ -160,7 +161,7 @@ internal class RuleCoverage(
     private fun overlaps(cases: List<Case>) =
         rows.indices.flatMap { b -> (0 until b).map { a -> a to b } }.mapNotNull { (a, b) ->
             val shared = cases.map { it.shared(a, b) }
-            val both = "rows ${a + 1} and ${b + 1}"
+            val both = "rows ${a + 1} and ${b + 1} of `$table`"
             when {
                 shared.all { it != null } ->
                     Finding(
@@ -180,7 +181,7 @@ internal class RuleCoverage(
         val gaps = cases.map { it.uncovered(rows.indices, missing = false) }
         if (gaps.all { it != null }) {
             val example = shown(gaps.first()!!)
-            return listOf(Finding(TtrpDiagnosticId.RUL_020, Severity.ERROR, "no row takes $example", at))
+            return listOf(Finding(TtrpDiagnosticId.RUL_020, Severity.ERROR, "no row of `$table` takes $example", at))
         }
         if (gaps.any { it != null }) {
             val depending =
@@ -200,11 +201,13 @@ internal class RuleCoverage(
                 } else {
                     "rows ${named.dropLast(1).joinToString(", ")} and ${named.last()} test"
                 }
-            return listOf(undecided("whether every case has a row depends on the inputs $which against", at))
+            return listOf(
+                undecided("whether every case has a row in `$table` depends on the inputs $which against", at),
+            )
         }
         val missing = cases.firstNotNullOfOrNull { it.uncovered(rows.indices, missing = true) } ?: return emptyList()
         return listOf(
-            undecided("no row takes ${shown(missing)}: write `null` for a missing value, or an `else`", at),
+            undecided("no row of `$table` takes ${shown(missing)}: write `null` for a missing value, or an `else`", at),
         )
     }
 
