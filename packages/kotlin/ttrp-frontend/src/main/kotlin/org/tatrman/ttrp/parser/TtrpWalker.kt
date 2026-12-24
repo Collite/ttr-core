@@ -5,6 +5,15 @@ import org.antlr.v4.runtime.CommonTokenStream
 import org.antlr.v4.runtime.ParserRuleContext
 import org.antlr.v4.runtime.Token
 import org.tatrman.ttrp.ast.ActionsBlock
+import org.tatrman.ttrp.ast.CellTest
+import org.tatrman.ttrp.ast.RuleCell
+import org.tatrman.ttrp.ast.RuleIf
+import org.tatrman.ttrp.ast.RuleInput
+import org.tatrman.ttrp.ast.RuleOutcome
+import org.tatrman.ttrp.ast.RuleRow
+import org.tatrman.ttrp.ast.RuleTable
+import org.tatrman.ttrp.ast.RuleValue
+import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.AsOf
 import org.tatrman.ttrp.ast.DecisionDecl
@@ -133,6 +142,9 @@ internal class TtrpWalker(
      */
     val conceptForms = mutableListOf<ConceptForm>()
 
+    /** Inside a `rules` block, where any call may name its arguments: it may be a rule set's use. */
+    private var inRules = false
+
     fun walk(ctx: TTRPParser.DocumentContext): TtrpDocument =
         TtrpDocument(
             statements = ctx.statement().mapNotNull { statement(it) },
@@ -155,6 +167,7 @@ internal class TtrpWalker(
                 ctx.schemaDecl() != null -> schemaDecl(ctx.schemaDecl())
                 ctx.paramDecl() != null -> paramDecl(ctx.paramDecl())
                 ctx.recipeBlock() != null -> recipeBlock(ctx.recipeBlock())
+                ctx.rulesBlock() != null -> rulesBlock(ctx.rulesBlock())
                 ctx.containerDecl() != null -> containerDecl(ctx.containerDecl())
                 ctx.controlBlock() != null -> controlBlock(ctx.controlBlock())
                 ctx.programHeader() != null -> programHeader(ctx.programHeader())
@@ -207,7 +220,7 @@ internal class TtrpWalker(
     private fun schemaField(ctx: TTRPParser.SchemaFieldContext): SchemaColumn =
         SchemaColumn(
             name = ctx.identifier().text,
-            type = ctx.typeName().text,
+            type = ctx.closedListType()?.text ?: ctx.typeName().text,
             location = loc(ctx),
         )
 
@@ -579,6 +592,7 @@ internal class TtrpWalker(
             ctx.literal() != null -> literal(ctx.literal())
             ctx.castExpr() != null -> castExpr(ctx.castExpr())
             ctx.caseExpr() != null -> caseExpr(ctx.caseExpr())
+            ctx.ifExpr() != null -> ifExpr(ctx.ifExpr())
             ctx.existsExpr() != null -> existsExpr(ctx.existsExpr())
             ctx.conceptAggregate() != null -> conceptAggregate(ctx.conceptAggregate())
             ctx.functionCall() != null -> functionCall(ctx.functionCall())
@@ -704,6 +718,13 @@ internal class TtrpWalker(
         )
     }
 
+    /** `if c then a else b` is the `case when` it stands for; `else if` adds a branch. */
+    private fun ifExpr(ctx: TTRPParser.IfExprContext): Expression {
+        val parts = ctx.expr().map { expr(it) }
+        if (parts.size < 3) return parts.firstOrNull() ?: Literal(LiteralValue.Null, loc(ctx))
+        return CaseWhen(listOf(parts[0] to parts[1]), parts[2], loc(ctx))
+    }
+
     private fun caseExpr(ctx: TTRPParser.CaseExprContext): CaseWhen {
         val whenCount = ctx.WHEN().size
         val exprs = ctx.expr()
@@ -736,7 +757,8 @@ internal class TtrpWalker(
                     .groupBy { it }
                     .filterValues { it.size > 1 }
                     .keys
-            if ((ctx.idPart().isEmpty() && name !in NAMED_ARGUMENT_FUNCTIONS) || dup.isNotEmpty()) {
+            // A rule set takes its inputs by name; which name is one, the rule set checker knows.
+            if ((ctx.idPart().isEmpty() && name !in NAMED_ARGUMENT_FUNCTIONS && !inRules) || dup.isNotEmpty()) {
                 diagnostics +=
                     TtrpDiagnostic(
                         TtrpDiagnosticId.PRS_008,
@@ -1291,6 +1313,164 @@ internal class TtrpWalker(
         )
     }
 
+    // ---- the rule set (TTRP 0.8) --------------------------------------------------------
+
+    private fun rulesBlock(ctx: TTRPParser.RulesBlockContext): RulesDecl {
+        val items = ctx.ruleItem()
+        inRules = true
+        try {
+            return RulesDecl(
+                name = ctx.identifier().text,
+                nameLocation = loc(ctx.identifier()),
+                inputs =
+                    ctx.ruleInput().mapNotNull { i ->
+                        i.ruleType()?.let { t ->
+                            RuleInput(i.identifier().text, t.text, isSet = i.SET() != null, location = loc(i))
+                        }
+                    },
+                bindings =
+                    items.mapNotNull { it.ruleBinding() }.mapNotNull { b ->
+                        b.expr()?.let { RuleValue(b.identifier().text, expr(it), loc(b)) }
+                    },
+                decisions =
+                    items.mapNotNull { i ->
+                        i.ruleTable()?.let { ruleTable(it) }
+                            ?: i.ruleIf()?.let { ruleIf(it) }
+                    },
+                location = loc(ctx),
+            )
+        } finally {
+            inRules = false
+        }
+    }
+
+    private fun ruleTable(ctx: TTRPParser.RuleTableContext): RuleTable {
+        val columns = ctx.dottedRef().map { dottedRef(it) }
+        return RuleTable(
+            columns = columns,
+            mode = ctx.identifier()?.text,
+            rows = ctx.ruleCase().flatMap { ruleRows(it, columns, emptyMap()) },
+            otherwise = ctx.ruleElse()?.ruleOutcome()?.let { ruleOutcome(it) },
+            location = loc(ctx),
+        )
+    }
+
+    /**
+     * The flat rows of one `case`. An unnamed cell takes the next column nobody has set, going on from where the
+     * enclosing `case` stopped; a named one takes its own column. What is left out is `-`.
+     */
+    private fun ruleRows(
+        ctx: TTRPParser.RuleCaseContext,
+        columns: List<DottedRef>,
+        outer: Map<Int, RuleCell>,
+    ): List<RuleRow> {
+        val cells = outer.toMutableMap()
+        var next = (outer.keys.maxOrNull() ?: -1) + 1
+        for (c in ctx.ruleCell()) {
+            val named = c.dottedRef()?.let { dottedRef(it) }
+            val index = if (named == null) next else columns.indexOfFirst { it.parts == named.parts }
+            when {
+                named != null && index < 0 ->
+                    rowShape("`${named.parts.joinToString(".")}` is not a column of this table", loc(c))
+                index >= columns.size ->
+                    rowShape("the row has more cells than the table has columns (${columns.size})", loc(c))
+                index in cells ->
+                    rowShape("the row tests the column `${columns[index].parts.joinToString(".")}` twice", loc(c))
+                else -> cells[index] = RuleCell(c.cellTest().mapNotNull { cellTest(it, c) }, loc(c))
+            }
+            if (named == null) {
+                next = index + 1
+            } else if (index >= 0) {
+                next = index + 1
+            }
+        }
+        ctx.ruleElse()?.let {
+            rowShape("a nested `case` has no `else` of its own — write a row, or use the table's `else`", loc(it))
+        }
+        ctx.ruleOutcome()?.let { outcome ->
+            val row = columns.indices.map { cells[it] ?: RuleCell(emptyList(), loc(ctx)) }
+            return listOf(RuleRow(row, ruleOutcome(outcome), loc(ctx)))
+        }
+        if (ctx.LBRACE() != null &&
+            ctx.ruleCase().isEmpty()
+        ) {
+            rowShape("a nested `case` needs at least one row", loc(ctx))
+        }
+        return ctx.ruleCase().flatMap { ruleRows(it, columns, cells) }
+    }
+
+    private fun cellTest(
+        ctx: TTRPParser.CellTestContext,
+        cell: ParserRuleContext,
+    ): CellTest? =
+        when (ctx) {
+            is TTRPParser.AnyCellContext -> {
+                if (ctx.parent !== cell || (cell as TTRPParser.RuleCellContext).cellTest().size > 1) {
+                    rowShape("`-` stands alone in its cell — it already takes anything", loc(ctx))
+                }
+                null
+            }
+            is TTRPParser.NotCellContext -> CellTest.Not(ctx.cellTest().mapNotNull { cellTest(it, cell) }, loc(ctx))
+            is TTRPParser.RangeCellContext ->
+                if (ctx.cellValue().size < 2) {
+                    null
+                } else {
+                    CellTest.Range(
+                        from = cellValue(ctx.cellValue(0)),
+                        fromIncluded = ctx.open.type == TTRPLexer.LBRACK,
+                        to = cellValue(ctx.cellValue(1)),
+                        toIncluded = ctx.close.type == TTRPLexer.RBRACK,
+                        location = loc(ctx),
+                    )
+                }
+            is TTRPParser.CompareCellContext ->
+                ctx.cellValue()?.let { CellTest.Compare(ctx.op.text, cellValue(it), loc(ctx)) }
+            is TTRPParser.ValueCellContext ->
+                if (ctx.cellValue().literal()?.NULL() != null) {
+                    CellTest.Missing(loc(ctx))
+                } else {
+                    CellTest.Compare("=", cellValue(ctx.cellValue()), loc(ctx))
+                }
+            else -> null // half-recovered; its syntax error is already reported
+        }
+
+    private fun cellValue(ctx: TTRPParser.CellValueContext): Expression {
+        ctx.dottedRef()?.let { return columnRef(it) }
+        ctx.literal()?.let { return literal(it) }
+        val number = ctx.numericLiteral()?.text ?: return Literal(LiteralValue.Null, loc(ctx))
+        return Literal(LiteralValue.Num("-$number"), loc(ctx))
+    }
+
+    private fun ruleIf(ctx: TTRPParser.RuleIfContext): RuleIf? {
+        val branches = mutableListOf<Pair<Expression, RuleOutcome>>()
+        var at: TTRPParser.RuleIfContext? = ctx
+        while (at != null) {
+            val then = at.ruleOutcome(0) ?: return null
+            branches += expr(at.expr() ?: return null) to ruleOutcome(then)
+            at.ruleOutcome(1)?.let { return RuleIf(branches, ruleOutcome(it), loc(ctx)) }
+            at = at.ruleIf()
+        }
+        return null
+    }
+
+    private fun ruleOutcome(ctx: TTRPParser.RuleOutcomeContext): RuleOutcome =
+        RuleOutcome(
+            route = ctx.identifier().text,
+            because = ctx.STRING()?.let { unquote(it.text) },
+            values =
+                ctx.ruleBinding().mapNotNull { b ->
+                    b.expr()?.let { RuleValue(b.identifier().text, expr(it), loc(b)) }
+                },
+            location = loc(ctx),
+        )
+
+    private fun rowShape(
+        message: String,
+        at: SourceLocation,
+    ) {
+        diagnostics += TtrpDiagnostic(TtrpDiagnosticId.RUL_015, Severity.ERROR, message, at)
+    }
+
     // ---- trivia attach ----------------------------------------------------------
 
     /**
@@ -1319,6 +1499,7 @@ internal class TtrpWalker(
             is ContainerDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is CubeletStmt -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is RecipeDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
+            is RulesDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
         }
     }
 

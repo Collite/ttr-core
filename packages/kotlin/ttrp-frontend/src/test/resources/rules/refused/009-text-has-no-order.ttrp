@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-009
+rules r(a: text) { switch a { case > "m" : late  else : early } }

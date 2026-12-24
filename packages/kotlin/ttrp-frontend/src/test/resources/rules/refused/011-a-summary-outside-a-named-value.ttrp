@@ -1,0 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-011
+def schema item { amount: int }
+rules r(items: set of item) { if count(items) > 0 then some else none }

@@ -4344,6 +4344,96 @@
       "suggestedAlternative": "update the reader to act on the newer annotation type, if needed"
     },
     {
+      "id": "TTRP-RUL-001",
+      "area": "RUL",
+      "suggestedAlternative": "give each rule set of the project a name of its own"
+    },
+    {
+      "id": "TTRP-RUL-002",
+      "area": "RUL",
+      "suggestedAlternative": "write each input, named value and value of a row once, under a name of its own"
+    },
+    {
+      "id": "TTRP-RUL-003",
+      "area": "RUL",
+      "suggestedAlternative": "name an input, a named value, or `<named value>.<value>` of a rule set it uses"
+    },
+    {
+      "id": "TTRP-RUL-004",
+      "area": "RUL",
+      "suggestedAlternative": "write `<input>: <type>` for one value, or `<input>: set of <schema>` with a schema of text, int, decimal, float, bool, date, datetime or `closed_list.<name>` columns"
+    },
+    {
+      "id": "TTRP-RUL-005",
+      "area": "RUL",
+      "suggestedAlternative": "break the circle: a named value is computed from earlier ones, never from itself"
+    },
+    {
+      "id": "TTRP-RUL-006",
+      "area": "RUL",
+      "suggestedAlternative": "break the circle: a rule set never uses itself, directly or through another"
+    },
+    {
+      "id": "TTRP-RUL-007",
+      "area": "RUL",
+      "suggestedAlternative": "call a function of the expression language or a rule set of this project"
+    },
+    {
+      "id": "TTRP-RUL-008",
+      "area": "RUL",
+      "suggestedAlternative": "give every input of the rule set by name, each with a value or a set of its type"
+    },
+    {
+      "id": "TTRP-RUL-009",
+      "area": "RUL",
+      "suggestedAlternative": "compare and compute with values of one kind"
+    },
+    {
+      "id": "TTRP-RUL-010",
+      "area": "RUL",
+      "suggestedAlternative": "a rule set computes from its declared inputs alone — declare an input for what comes from outside"
+    },
+    {
+      "id": "TTRP-RUL-011",
+      "area": "RUL",
+      "suggestedAlternative": "summarise a set in a named value of its own: `n := count(<set>)`"
+    },
+    {
+      "id": "TTRP-RUL-012",
+      "area": "RUL",
+      "suggestedAlternative": "qualify the column with its set, or rename the input or the named value"
+    },
+    {
+      "id": "TTRP-RUL-013",
+      "area": "RUL",
+      "suggestedAlternative": "write exactly one `switch` or one `if`; a second decision is a rule set of its own"
+    },
+    {
+      "id": "TTRP-RUL-014",
+      "area": "RUL",
+      "suggestedAlternative": "write `mode: exclusive`, `mode: first` or `mode: all`"
+    },
+    {
+      "id": "TTRP-RUL-015",
+      "area": "RUL",
+      "suggestedAlternative": "give a row at most one cell per column, and separate the cells with `;`"
+    },
+    {
+      "id": "TTRP-RUL-016",
+      "area": "RUL",
+      "suggestedAlternative": "give the table `mode: first`, or make a column that compares the two"
+    },
+    {
+      "id": "TTRP-RUL-017",
+      "area": "RUL",
+      "suggestedAlternative": "choose another name"
+    },
+    {
+      "id": "TTRP-RUL-018",
+      "area": "RUL",
+      "suggestedAlternative": "use a rule set as the whole of a named value: `risk := customer_risk(…)`"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"

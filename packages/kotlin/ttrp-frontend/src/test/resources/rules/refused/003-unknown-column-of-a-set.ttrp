@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-003
+def schema item { amount: int }
+rules r(items: set of item) {
+    total := sum(items.price)
+    if total > 0 then yes else no
+}

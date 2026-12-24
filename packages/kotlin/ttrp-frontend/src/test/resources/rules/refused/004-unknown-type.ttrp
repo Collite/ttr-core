@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-004
+rules r(a: colour) { if a = "red" then yes else no }

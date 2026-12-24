@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.rules
+
+import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.ast.TtrpDocument
+import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.parser.TtrpParser
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
+
+/**
+ * The documents of a project that hold rule sets. A project is the directory of its `modeler.toml` and everything below
+ * it; a directory without one is a project of its own files only, so that a lone document never makes the checker walk
+ * a whole disk.
+ */
+object RuleProject {
+    data class Source(
+        val document: TtrpDocument,
+        /** What the parser found; a document that does not parse has fewer rule sets than it seems to. */
+        val diagnostics: List<TtrpDiagnostic>,
+        val path: Path,
+    )
+
+    fun sources(root: Path): List<Source> =
+        files(root).mapNotNull { path ->
+            val text = Files.readString(path)
+            if (WORD !in text) return@mapNotNull null
+            val parsed = TtrpParser.parseString(text, path.toString())
+            Source(parsed.document, parsed.diagnostics, path).takeIf {
+                it.document.statements.any { s ->
+                    s is RulesDecl
+                }
+            }
+        }
+
+    /** [open] in place of its file on disk (an editor's unsaved text), beside the project's other documents. */
+    fun documents(
+        root: Path,
+        open: TtrpDocument,
+        openFile: String,
+    ): List<TtrpDocument> {
+        val own = Path.of(openFile.removePrefix("file://")).toAbsolutePath().normalize()
+        return listOf(open) + sources(root).filter { it.path != own }.map { it.document }
+    }
+
+    private fun files(root: Path): List<Path> {
+        val start = root.toAbsolutePath().normalize()
+        if (!Files.isDirectory(start)) return emptyList()
+        val depth = if (Files.isRegularFile(start.resolve("modeler.toml"))) Int.MAX_VALUE else 1
+        val found = mutableListOf<Path>()
+        Files.walkFileTree(
+            start,
+            emptySet(),
+            depth,
+            object : SimpleFileVisitor<Path>() {
+                override fun preVisitDirectory(
+                    dir: Path,
+                    attrs: BasicFileAttributes,
+                ): FileVisitResult {
+                    val name = dir.fileName?.toString().orEmpty()
+                    val skipped = dir != start && (name.startsWith(".") || name in SKIPPED)
+                    return if (skipped) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+                }
+
+                override fun visitFile(
+                    file: Path,
+                    attrs: BasicFileAttributes,
+                ): FileVisitResult {
+                    if (attrs.isRegularFile && file.toString().endsWith(".ttrp")) found.add(file)
+                    return FileVisitResult.CONTINUE
+                }
+
+                override fun visitFileFailed(
+                    file: Path,
+                    exc: java.io.IOException,
+                ): FileVisitResult = FileVisitResult.CONTINUE
+            },
+        )
+        return found.sorted()
+    }
+
+    private const val WORD = "rules"
+
+    /** Directories that hold what a build made. */
+    val SKIPPED = setOf("node_modules", "build", "dist", "out", "target")
+}

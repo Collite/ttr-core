@@ -173,6 +173,18 @@ class TtrpChecker(
                     .apply(parsed.document),
             )
 
+        // ---- rule sets (RUL): checked with the project's others, reported where they are written ----
+        if (doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
+            val documents =
+                org.tatrman.ttrp.rules.RuleProject
+                    .documents(manifest.manifestDir, doc, fileName)
+            diags +=
+                org.tatrman.ttrp.rules
+                    .RuleSetChecker(modelIndex)
+                    .check(documents)
+                    .diagnosticsOf(fileName)
+        }
+
         // ---- world selection + resolution (WLD) ----
         val pin = doc.statements.filterIsInstance<UsesWorld>().firstOrNull()
         val selection =
@@ -183,7 +195,13 @@ class TtrpChecker(
                 pin?.location,
                 modelIndex?.let { it::packageOf },
             )
-        diags += selection.diagnostics
+        // A document of rule sets alone runs nowhere by itself, so it selects no world.
+        val rulesOnly =
+            doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl } &&
+                doc.statements.all {
+                    it is org.tatrman.ttrp.ast.RulesDecl || it is org.tatrman.ttrp.ast.SchemaDecl || it is ImportDecl
+                }
+        if (!rulesOnly) diags += selection.diagnostics
         val world = selection.world
 
         // ---- imports (RES-006) ----
@@ -1354,6 +1372,8 @@ class TtrpChecker(
         columns.map { c ->
             val spelling = c.type.substringBefore('(')
             val t = TtrpType.parse(spelling)
+            // A closed list's column is text (TTRP 0.8); the rule set checker reads which list it is.
+            if (spelling.startsWith("closed_list.")) return@map Column(c.name, TtrpType.Str)
             if (t is TtrpType.Named) {
                 diags +=
                     diag(

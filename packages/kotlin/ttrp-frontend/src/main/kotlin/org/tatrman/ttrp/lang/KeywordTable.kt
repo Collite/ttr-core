@@ -94,6 +94,9 @@ object KeywordTable {
             "overlaps",
         )
 
+    /** TTRP 0.8 — the rule set's own words, both soft; it shares `switch`, `mode`, `because`, `set` … with the recipe. */
+    val ruleKeywords = setOf("rules", "if")
+
     /** AU-core-P0 — the duration literal's units (`30 days`, `2 working_days`; `days(:p)` folds to one). */
     val durationUnits = setOf("days", "working_days", "weeks", "months", "minutes", "hours")
 

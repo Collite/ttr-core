@@ -172,6 +172,14 @@ object TtrpAstDump {
                     )
                 }
             is org.tatrman.ttrp.ast.RecipeDecl -> recipe(s)
+            is org.tatrman.ttrp.ast.RulesDecl ->
+                obj("Rules", s.location) {
+                    put(
+                        "text",
+                        org.tatrman.ttrp.rules.RuleText
+                            .render(s),
+                    )
+                }
         }
 
     // ---- the recipe block (AU-core-P0 · S0.1) ------------------------------------------------

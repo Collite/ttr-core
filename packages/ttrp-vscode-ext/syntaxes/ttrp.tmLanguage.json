@@ -54,15 +54,15 @@
     },
     {
       "name": "keyword.control.recipe.ttrp",
-      "match": "\\b(recipe|candidates|context|decision|actions|builtin|foreign|turn|window|switch|because)\\b"
+      "match": "\\b(recipe|candidates|context|decision|actions|builtin|foreign|turn|window|switch|because|rules)\\b"
+    },
+    {
+      "name": "keyword.control.conditional.ttrp",
+      "match": "\\b(if|case|when|then|else|end)\\b"
     },
     {
       "name": "constant.language.ttrp",
       "match": "\\b(null|true|false)\\b"
-    },
-    {
-      "name": "keyword.control.conditional.ttrp",
-      "match": "\\b(case|when|then|else|end)\\b"
     },
     {
       "include": "#numbers"
