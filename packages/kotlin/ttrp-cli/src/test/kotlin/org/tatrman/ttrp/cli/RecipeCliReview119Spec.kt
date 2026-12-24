@@ -74,17 +74,7 @@ class RecipeCliReview119Spec :
 
         val statuss = recipe("statuss.ttrp", base.replace("i.status = 'open'", "i.statuss = 'open'"))
         val badRoute = recipe("bad_route.ttrp", base.replace("hold_ar: n_due > 0", "hold_ar: n_duex > 0"))
-        // the agent's answer asks AR before it releases (`ask` is approval: required — no REC-040)
-        val turn =
-            recipe(
-                "turn.ttrp",
-                Files
-                    .readString(fixtures.resolve("negative/rec-040-turn-release.ttrp"))
-                    .replace(
-                        "verdict.release -> release { order: order_number }",
-                        "verdict.release -> ask { who: role.ar, about: order_number, action: release { order: order_number } }",
-                    ),
-            )
+        val turn = recipe("turn.ttrp", Files.readString(fixtures.resolve("negative/cut-025-turn.ttrp")))
         val unknownAction = recipe("unknown_action.ttrp", base.replace("-> release { order", "-> relase { order"))
 
         test("the base recipe checks clean and builds — the control") {
@@ -102,11 +92,11 @@ class RecipeCliReview119Spec :
             out shouldContain "statuss"
         }
 
-        test("M5: check refuses a `turn` island — the bundle runs SQL statements only") {
+        test("M5: check refuses a `turn` island with its cut message") {
             val (code, out) = check(turn)
             code shouldBe 1
-            out shouldContain "TTRP-REC-080"
-            out shouldContain "`care` is a `turn` island"
+            out shouldContain "TTRP-CUT-025"
+            out shouldContain "`care`"
         }
 
         test("M8: build --json prints every diagnostic as an object — a checker error") {

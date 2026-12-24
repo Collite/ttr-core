@@ -29,7 +29,6 @@ class RecipeAggregateNullSpec :
                                 $query
                             ${"\"\"\""}
                             decision verdict(in orders) { orders -> switch { release: true } }
-                            actions { verdict.release -> release { order: order_number } }
                         }
                         """.trimIndent()
                     val scripts =

@@ -18,7 +18,7 @@ recipe: decide_return
 recipe {
 key:        return_request_line.line_id
     as of:      now
-    parameters: [return_window, abuse_share, small_value, care_threshold, settlement, inbound_reminder]
+    parameters: [return_window, abuse_share, small_value, care_threshold]
     document:   "handling-a-return-request.md"
 }
 ```
@@ -115,27 +115,6 @@ Decide the return route from the evidence.
 
 Held orders are rechecked every morning. Releasing a high-value order needs confirmation.
 
-```ttrp
-    actions {
-        way.reject_not_ours, way.reject_late, way.reject_abuse
-                                   -> set_state       { line: line_id, to: rejected }
-        way.reject_not_ours, way.reject_late, way.reject_abuse
-                                   -> notify_customer { customer: customer, to: customer_email, template: "return-rejected" }
-        way.to_customer_care       -> ask              { who: role.customer_care, about: request_number, action: set_state,
-                                                         group_by: request_number, due: 3 working_days }
-        way.refund_no_return       -> set_state        { line: line_id, to: settling, way: refund_no_return }
-        way.refund_no_return       -> expect           { line: line_id, kind: credit_note, due: working_days(:settlement) }
-        way.replacement_no_return  -> set_state        { line: line_id, to: settling, way: replacement_no_return }
-        way.replacement_no_return  -> expect           { line: line_id, kind: replacement, due: working_days(:settlement) }
-        way.exchange               -> set_state        { line: line_id, to: awaiting_goods, way: exchange }
-        way.refund_after_return    -> set_state        { line: line_id, to: awaiting_goods, way: refund_after_return }
-        way.exchange, way.refund_after_return
-                                   -> expect           { line: line_id, kind: inbound, due: days(:inbound_reminder) }
-        way.exchange, way.refund_after_return
-                                   -> notify_customer  { customer: customer, to: customer_email, template: "return-instructions" }
-    }
-```
-
 ```ttrp preamble
 // monitor_inbound.ttrp — derived from handling-a-return-request.md §Inbound
 // AU-core-P0 shared fixture: AU design `17` §4.2, verbatim but for the TTR-P comment marker (`#` → `//`).
@@ -150,7 +129,7 @@ recipe: monitor_inbound
 recipe {
 key:        return_request_line.line_id
     as of:      now
-    parameters: [inbound_reminder, inbound_close, settlement]
+    parameters: [inbound_reminder, inbound_close]
     document:   "handling-a-return-request.md"
 }
 ```
@@ -218,19 +197,6 @@ Track open inbound obligations until goods arrive or the return window expires.
 
 Held orders are rechecked every morning. Releasing a high-value order needs confirmation.
 
-```ttrp
-    actions {
-        inbound.complete  -> fulfil          { line: line_id, kind: inbound, to: fulfilled }       // ⇒ signal(fulfilled) to the waiting engine
-        inbound.complete  -> set_state       { line: line_id, to: goods_received }
-        inbound.complete  -> expect          { line: line_id, kind: credit_note,  due: working_days(:settlement) }  when: way = "refund_after_return"
-        inbound.complete  -> expect          { line: line_id, kind: replacement,  due: working_days(:settlement) }  when: way = "exchange"
-        inbound.damaged   -> task            { who: role.customer_care, about: line_id, detail: receipts }
-        inbound.expired   -> fulfil          { line: line_id, kind: inbound, to: cancelled }
-        inbound.expired   -> set_state       { line: line_id, to: not_returned }
-        inbound.remind    -> notify_customer { customer: customer, to: customer_email, template: "return-reminder" }
-    }
-```
-
 ```ttrp preamble
 // settle.ttrp — derived from handling-a-return-request.md §Outbound
 // AU-core-P0 shared fixture: AU design `17` §4.3, verbatim but for the TTR-P comment marker (`#` → `//`).
@@ -244,7 +210,6 @@ recipe: settle
 recipe {
 key:        return_request_line.line_id
     as of:      now
-    parameters: [settlement]
     document:   "handling-a-return-request.md"
 
 }
@@ -311,14 +276,3 @@ Close completed settlements; escalate overdue documents and payments.
 
 Held orders are rechecked every morning. Releasing a high-value order needs confirmation.
 
-```ttrp
-    actions {
-        settlement.credit_note_issued -> fulfil    { line: line_id, kind: credit_note,  to: fulfilled }
-        settlement.credit_note_issued -> expect    { line: line_id, kind: payment,      due: working_days(:settlement) }
-        settlement.money_received     -> fulfil    { line: line_id, kind: payment,      to: fulfilled }
-        settlement.goods_shipped      -> fulfil    { line: line_id, kind: replacement,  to: fulfilled }
-        settlement.money_overdue      -> task      { who: role.finance,   about: line_id, detail: open_obligations }
-        settlement.goods_overdue      -> task      { who: role.logistics, about: line_id, detail: open_obligations }
-        settlement.closed             -> set_state { line: line_id, to: closed }
-    }
-```

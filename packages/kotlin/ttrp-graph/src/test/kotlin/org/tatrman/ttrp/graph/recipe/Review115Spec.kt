@@ -29,7 +29,6 @@ class Review115Spec :
         val skeletonTail =
             """
                 decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                actions { v.go -> release { order: order_number } }
             }
             """.trimIndent()
 
@@ -117,7 +116,6 @@ class Review115Spec :
                         x = orders -> join(right: per_cust, kind: inner, on: left.customer = right.customer)
                         x -> switch { go: n > 3  because: "x" }
                     }
-                    actions { v.go -> release { order: order_number } }
                     """,
                 )
             d.map { it.id } shouldContain TtrpDiagnosticId.REC_010
@@ -196,7 +194,6 @@ class Review115Spec :
                     }
                     context c(in per_cust, out rows) target erp { per_cust -> rows }
                     decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions { v.go -> release { order: order_number } }
                     """,
                 )
             d.first { it.id == TtrpDiagnosticId.REC_000 }.message shouldContain "second `out` port on the candidates"
@@ -233,10 +230,6 @@ class Review115Spec :
                         release:    true    because: "all checks passed"
                     }
                 }
-                actions {
-                    verdict.hold_sales -> hold    { order: order_number, department: "Sales" }
-                    verdict.release    -> release { order: order_number }
-                }
                 """.trimIndent()
             val batch = findings(body).single { it.id == TtrpDiagnosticId.REC_010 }
             batch.severity shouldBe Severity.WARNING
@@ -262,7 +255,6 @@ class Review115Spec :
                         v = orders -> join(right: slots, kind: semi, on: left.order_number = right.order_number)
                         v -> switch { release: true  because: "a release slot of the run" }
                     }
-                    actions { verdict.release -> release { order: order_number } }
                     """.trimIndent(),
                 )
             d.first { it.id == TtrpDiagnosticId.REC_010 }.message shouldContain "`limit(50)`"
@@ -271,53 +263,32 @@ class Review115Spec :
 
         // ---- majors ----------------------------------------------------------------------------------------
 
-        "M1: the turn rule follows the answer through a context and a `when:`; a homonym is no answer" {
-            val head =
-                "key: order.order_number\ncandidates placed(out orders) target erp { load(er.entity.order) -> " +
-                    "orders }\n" +
-                    "context care(in orders, out rows) turn agents.care ask \"Release?\" answer care_answer\n"
-            val relayed =
-                findings(
-                    head +
-                        "context relay(in care, out rows) target erp { care -> calc(ok = approve) -> " +
-                        "select(order_number, ok) -> rows }\n" +
-                        "decision v(in orders, in relay) { x = orders -> join(right: relay, kind: left, on: " +
-                        "left.order_number = right.order_number)\n" +
-                        "  x -> switch { go: ok = true  because: \"x\"  else: none } }\n" +
-                        "actions { v.go -> release { order: order_number } }",
-                )
-            relayed.map { it.id } shouldContain TtrpDiagnosticId.REC_040
-            val viaWhen =
-                findings(
-                    head +
-                        "decision v(in orders, in care) { x = orders -> join(right: care, kind: left, on: " +
-                        "left.order_number = right.order_number)\n" +
-                        "  x -> switch { go: value > 0  because: \"x\" } }\n" +
-                        "actions { v.go -> release { order: order_number }  when: approve = true }",
-                )
-            viaWhen.map { it.id } shouldContain TtrpDiagnosticId.REC_040
-            val viaOnDue =
-                findings(
-                    head +
-                        "decision v(in orders, in care) { x = orders -> join(right: care, kind: left, on: " +
-                        "left.order_number = right.order_number)\n" +
-                        "  x -> switch { go: approve = true  because: \"x\"  else: none } }\n" +
-                        "actions { v.go -> ask { who: role.sales_manager, about: order_number, action: hold { " +
-                        "department: \"x\" },\n" +
-                        "  due: 2 working_days, on_due: release { order: order_number } } }",
-                )
-            viaOnDue.map { it.id } shouldContain TtrpDiagnosticId.CUT_015
-            viaOnDue.none { it.id == TtrpDiagnosticId.REC_040 } shouldBe true
-            val homonym =
-                findings(
-                    "key: order.order_number\ncandidates placed(out orders) target erp { load(er.entity.order) " +
-                        "-> orders }\n" +
+        "M1: an answer is followed through a context into a route; a homonym is no answer" {
+            fun fed(
+                contexts: String,
+                decision: String,
+            ) = RecipeFixtures
+                .inline(
+                    "key: order.order_number\n" +
+                        "candidates placed(out orders) target erp { load(er.entity.order) -> orders }\n" +
                         "context care(in orders, out rows) turn agents.care ask \"Release?\" answer care_answer\n" +
-                        "decision v(in orders) { x = orders -> calc(approve = (value > 10))\n" +
-                        "  x -> switch { go: approve = true  because: \"x\"  else: none } }\n" +
-                        "actions { v.go -> release { order: order_number } }",
-                )
-            homonym.filter { it.id == TtrpDiagnosticId.REC_040 }.shouldBeEmpty()
+                        contexts + decision,
+                ).recipe!!
+                .routes
+                .single { it.name == "go" }
+                .turnFed
+            fed(
+                "context relay(in care, out rows) target erp { care -> calc(ok = approve) -> " +
+                    "select(order_number, ok) -> rows }\n",
+                "decision v(in orders, in relay) { x = orders -> join(right: relay, kind: left, on: " +
+                    "left.order_number = right.order_number)\n" +
+                    "  x -> switch { go: ok = true  because: \"x\"  else: none } }",
+            ) shouldBe true
+            fed(
+                "",
+                "decision v(in orders) { x = orders -> calc(approve = (value > 10))\n" +
+                    "  x -> switch { go: approve = true  because: \"x\"  else: none } }",
+            ) shouldBe false
         }
 
         "M2: a program in a package the recipe does not import still counts" {
@@ -348,65 +319,6 @@ class Review115Spec :
                 keyed
         }
 
-        "M4: a symbol is checked against the attribute's vocabulary, and a near-miss of a column warns" {
-            val bad =
-                findings(
-                    """
-                    key: return_request_line.line_id
-                    candidates received(out lines) target erp { load(er.entity.return_request_line) -> lines }
-                    decision way(in lines) { lines -> switch { go: quantity > 0  because: "x" } }
-                    actions { way.go -> set_state { line: line_id, to: settling, way: refund_no_retrun } }
-                    """,
-                )
-            bad.single { it.id == TtrpDiagnosticId.REC_002 }.message shouldContain "does not list"
-            val near =
-                findings(
-                    """
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions {
-                        v.go -> hold { order: order_number, department: chanel }
-                        v.go -> ask  { who: role.sales_manager, about: ordr_number, action: release }
-                    }
-                    """,
-                )
-            // `department` writes `order.held_for`, whose value labels are its vocabulary (Sales, AR, both)
-            near.single { it.severity == Severity.ERROR }.message shouldContain "`order.held_for` does not list"
-            // `about` is free text: `ordr_number` is one edit from the column `order_number`
-            near.single { it.severity == Severity.WARNING }.message shouldContain
-                "did you mean the column `order_number`"
-        }
-
-        "M5: an attribute-typed column takes that attribute — or one an `on:` pair equates to it" {
-            val d =
-                findings(
-                    """
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions { v.go -> release { order: customer } }
-                    """,
-                )
-            d.single().message shouldContain "takes `order.order_number`; `customer` is `order.customer`"
-            // decide_return: notify_customer { customer: customer } — return_request.customer equates to customer.sk
-            RecipeFixtures.findings(RecipeFixtures.sharedRecipe("decide_return.ttrp")).shouldBeEmpty()
-            // through a shared key: sales_line.item → item.sk ← reorder_proposal.item fits; sales_line.warehouse does not
-            val shared =
-                findings(
-                    """
-                    key: sales_line.order_number
-                    candidates lines(out orders) target erp { load(er.entity.sales_line) -> orders }
-                    decision v(in orders) { orders -> switch { go: quantity > 0  because: "x" } }
-                    actions {
-                        v.go -> probe_item { item: item }
-                        v.go -> probe_item { item: warehouse }
-                    }
-                    """,
-                )
-            shared.single().message shouldContain "`warehouse` is `sales_line.warehouse`"
-        }
-
         "M6: a computed column keeps its type, so a time check downstream is not blind" {
             findings(
                 """
@@ -414,7 +326,6 @@ class Review115Spec :
                 candidates placed(out orders) target erp { load(er.entity.order) -> orders }
                 context c(in orders, out rows) target erp { orders -> calc(w = value * 2) -> within(w, last: days(3)) -> rows }
                 decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                actions { v.go -> release { order: order_number } }
                 """,
             ).map { it.id } shouldContain TtrpDiagnosticId.TYP_001
         }
@@ -425,8 +336,7 @@ class Review115Spec :
                     "key: order.order_number\ncandidates placed(out orders) target erp { load(er.entity.order) " +
                         "-> orders }\n" +
                         "context c(in orders, out rows) target erp { $body }\n" +
-                        "decision v(in orders) { orders -> switch { go: value > 0  because: \"x\" } }\n" +
-                        "actions { v.go -> release { order: order_number } }",
+                        "decision v(in orders) { orders -> switch { go: value > 0  because: \"x\" } }",
                 ).filter { it.id == TtrpDiagnosticId.TYP_001 }
             ctx("orders -> calc(w = working_days(between: customer, and: :as_of)) -> rows").size shouldBe 1
             ctx("orders -> calc(a = age(since: 5)) -> rows").size shouldBe 1
@@ -452,7 +362,6 @@ class Review115Spec :
                     candidates placed(out orders) target erp { load(er.entity.order) -> orders }
                     context care(in orders, out rows) turn agents.care ask "Release?" answer no_such_schema
                     decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                    actions { v.go -> release { order: order_number } }
                     """,
                 )
             d.first { it.id == TtrpDiagnosticId.RES_001 }.message shouldContain "no `def schema no_such_schema`"
@@ -460,7 +369,7 @@ class Review115Spec :
 
         // ---- minors ----------------------------------------------------------------------------------------
 
-        "m3 / m4 / m6: unique roles, `detail:` names a context, `because:` fills resolve, the identity verdict wired" {
+        "m3 / m4 / m6: unique roles, `detail:` names a context, `because:` fills resolve" {
             val d =
                 findings(
                     """
@@ -469,19 +378,11 @@ class Review115Spec :
                     context c(in orders, out rows) target erp { orders -> rows }
                     context c(in orders, out rows) target erp { orders -> rows }
                     decision v(in orders, in c) { orders -> switch { go: value > 0  because: "over {nonesuch}"  detail: nothere } }
-                    actions { v.go -> release { order: order_number } }
                     """,
                 )
             d.any { "a second role container named `c`" in it.message } shouldBe true
             d.any { "detail: nothere" in it.message } shouldBe true
             d.any { "{nonesuch}" in it.message } shouldBe true
-            findings(
-                """
-                key: order.order_number
-                candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                actions { }
-                """,
-            ).single().message shouldContain "identity verdict"
         }
 
         "m5: a fraction next to a date is an error; durations add in one unit" {
@@ -490,8 +391,7 @@ class Review115Spec :
                     "key: order.order_number\ncandidates placed(out orders) target erp { load(er.entity.order) " +
                         "-> orders }\n" +
                         "context c(in orders, out rows) target erp { $body }\n" +
-                        "decision v(in orders) { orders -> switch { go: value > 0  because: \"x\" } }\n" +
-                        "actions { v.go -> release { order: order_number } }",
+                        "decision v(in orders) { orders -> switch { go: value > 0  because: \"x\" } }",
                 ).filter { it.id == TtrpDiagnosticId.TYP_001 }
             ctx("orders -> filter(placed_date > :as_of - 1.5) -> rows").single().severity shouldBe Severity.ERROR
             // read as days (the warning) — and a column plus days the door cannot run (review-119 M1: the error)

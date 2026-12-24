@@ -8,7 +8,7 @@ import hartland.automation.*
 recipe {
     key:        return_request_line.line_id
     as of:      now
-    parameters: [inbound_reminder, inbound_close, settlement]
+    parameters: [inbound_reminder, inbound_close]
     document:   "handling-a-return-request.md"
 
     candidates awaiting(out lines) target erp """sql
@@ -59,16 +59,5 @@ recipe {
             remind:      days_open > :inbound_reminder and reminders = 0        because: "nothing returned after {inbound_reminder} days"
             else:        none                                                  // still within the window — no verdict row (D-80)
         }
-    }
-
-    actions {
-        inbound.complete  -> fulfil          { line: line_id, kind: inbound, to: fulfilled }       // ⇒ signal(fulfilled) to the waiting engine
-        inbound.complete  -> set_state       { line: line_id, to: goods_received }
-        inbound.complete  -> expect          { line: line_id, kind: credit_note,  due: working_days(:settlement) }  when: way = "refund_after_return"
-        inbound.complete  -> expect          { line: line_id, kind: replacement,  due: working_days(:settlement) }  when: way = "exchange"
-        inbound.damaged   -> task            { who: role.customer_care, about: line_id, detail: receipts }
-        inbound.expired   -> fulfil          { line: line_id, kind: inbound, to: cancelled }
-        inbound.expired   -> set_state       { line: line_id, to: not_returned }
-        inbound.remind    -> notify_customer { customer: customer, to: customer_email, template: "return-reminder" }
     }
 }

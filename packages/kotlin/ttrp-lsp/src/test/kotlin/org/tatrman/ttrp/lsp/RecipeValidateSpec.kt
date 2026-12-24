@@ -65,30 +65,6 @@ class RecipeValidateSpec :
             errors(h1).shouldBeEmpty()
         }
 
-        "a route left unwired: REC-003 on the route, in the decision's block" {
-            val broken =
-                h1
-                    .lines()
-                    .filterNot { it.trimStart().startsWith("verdict.hold_ar ") }
-                    .joinToString("\n")
-            val e = errors(broken).single()
-            e.code shouldBe "TTRP-REC-003"
-            e.block shouldBe "verdict"
-            h1.lines()[e.line - 1] shouldContain "hold_ar:"
-        }
-
-        "a misspelled action column: REC-001 on the wiring, in `actions`" {
-            val broken =
-                h1.replace(
-                    "hold    { order: order_number, department: \"AR\" }",
-                    "hold    { order: order_number, departmnt: \"AR\" }",
-                )
-            (broken != h1) shouldBe true
-            val e = errors(broken).first { it.code == "TTRP-REC-001" }
-            e.block shouldBe "actions"
-            broken.lines()[e.line - 1] shouldContain "departmnt"
-        }
-
         // review-119 M5: the loop never reads "clean" for a recipe the build cannot bundle
         "a fragment column no row carries: REC-080 in the context's block — what `ttrp build` refuses, once" {
             val broken = h1.replace("i.status = 'open'", "i.statuss = 'open'")
@@ -99,7 +75,7 @@ class RecipeValidateSpec :
             e.message shouldContain "statuss"
         }
 
-        "a `turn` island: REC-080 — a recipe bundle runs SQL statements only" {
+        "a `turn` island: its cut message, in its own block, once" {
             val turn =
                 h1.replace(
                     Regex(
@@ -111,7 +87,7 @@ class RecipeValidateSpec :
             (turn != h1) shouldBe true
             // the decision reading it is not reported again
             errors(turn).single().let {
-                it.code shouldBe "TTRP-REC-080"
+                it.code shouldBe "TTRP-CUT-025"
                 it.block shouldBe "overdue"
             }
         }

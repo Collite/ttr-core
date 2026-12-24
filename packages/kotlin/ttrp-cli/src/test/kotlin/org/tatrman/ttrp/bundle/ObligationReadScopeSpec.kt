@@ -44,9 +44,6 @@ class ObligationReadScopeSpec :
                 decision verdict(in rows) {
                     rows -> switch { done: true }
                 }
-                actions {
-                    verdict.done -> fulfil { line: line_id, kind: payment, to: fulfilled }
-                }
             }
             """.trimIndent()
 

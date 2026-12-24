@@ -10,7 +10,7 @@ import org.tatrman.ttrp.parser.TtrpParser
 /** AU-core-P0 · S0.1 T6 — `ttrp explain` prints the recipe skeleton; pinned on H-1 (AU design `17` §3). */
 class RecipeExplainSpec :
     StringSpec({
-        "H-1 explains as its skeleton: roles and forms, the overlapping routes, the wiring" {
+        "H-1 explains as its skeleton: roles and forms, the overlapping routes" {
             val r = TtrpParser.parseString(Fixtures.read("/recipes/release_order.ttrp"), "release_order.ttrp")
             RecipeExplain.render(
                 r.document.statements
@@ -29,13 +29,6 @@ class RecipeExplainSpec :
                   route hold_ar            because "overdue invoices"  detail overdue
                   route release_confirmed  because "all checks passed; above the confirmation threshold"
                   route release            because "all checks passed"
-                actions
-                  verdict.release           -> release { order }
-                  verdict.release_confirmed -> ask { who, about, action, due }
-                  verdict.hold_sales        -> hold { order, department }
-                  verdict.hold_sales        -> notify { who, detail }
-                  verdict.hold_ar           -> hold { order, department }
-                  verdict.hold_ar           -> notify { who, detail }
                 """.trimIndent()
         }
 

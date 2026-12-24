@@ -17,8 +17,4 @@ recipe {
             else:   none
         }
     }
-
-    actions {
-        way.reject -> set_state { line: line_id, to: rejected }
-    }
 }

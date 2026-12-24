@@ -28,7 +28,6 @@ class KeyLineageSpec :
                         candidates placed(out orders) target erp { load(er.entity.order) -> orders }
                         context c($ports) $form ${if (body.isEmpty()) "" else "{\n$body\n}"}
                         decision v(in orders) { orders -> switch { go: value > 0  because: "x" } }
-                        actions { v.go -> release { order: order_number } }
                     }
                     """.trimIndent(),
                     "lineage.ttrp",

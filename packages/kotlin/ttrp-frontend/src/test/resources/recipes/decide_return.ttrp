@@ -10,7 +10,7 @@ import hartland.automation.*
 recipe {
     key:        return_request_line.line_id
     as of:      now
-    parameters: [return_window, abuse_share, small_value, care_threshold, settlement, inbound_reminder]
+    parameters: [return_window, abuse_share, small_value, care_threshold]
     document:   "handling-a-return-request.md"
 
     candidates received(out lines) target erp """sql
@@ -93,24 +93,5 @@ recipe {
                                                                                           because: "requested variant on stock"
             else:                  refund_after_return                                    because: "goods back, then the money"
         }
-    }
-
-    actions {
-        way.reject_not_ours, way.reject_late, way.reject_abuse
-                                   -> set_state       { line: line_id, to: rejected }
-        way.reject_not_ours, way.reject_late, way.reject_abuse
-                                   -> notify_customer { customer: customer, to: customer_email, template: "return-rejected" }
-        way.to_customer_care       -> ask              { who: role.customer_care, about: request_number, action: set_state,
-                                                         group_by: request_number, due: 3 working_days }
-        way.refund_no_return       -> set_state        { line: line_id, to: settling, way: refund_no_return }
-        way.refund_no_return       -> expect           { line: line_id, kind: credit_note, due: working_days(:settlement) }
-        way.replacement_no_return  -> set_state        { line: line_id, to: settling, way: replacement_no_return }
-        way.replacement_no_return  -> expect           { line: line_id, kind: replacement, due: working_days(:settlement) }
-        way.exchange               -> set_state        { line: line_id, to: awaiting_goods, way: exchange }
-        way.refund_after_return    -> set_state        { line: line_id, to: awaiting_goods, way: refund_after_return }
-        way.exchange, way.refund_after_return
-                                   -> expect           { line: line_id, kind: inbound, due: days(:inbound_reminder) }
-        way.exchange, way.refund_after_return
-                                   -> notify_customer  { customer: customer, to: customer_email, template: "return-instructions" }
     }
 }

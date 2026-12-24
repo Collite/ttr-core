@@ -89,7 +89,6 @@ class RecipeTtrbSpec :
                         SELECT o.order_number FROM er.entity.order o
                     ${"\"\"\""}
                     decision verdict(in orders) { orders -> switch { route_a: true route_b: true } }
-                    actions { verdict.route_a, verdict.route_b -> release { order: order_number } }
                 }
                 """.trimIndent()
             val original =
@@ -145,7 +144,6 @@ class RecipeTtrbSpec :
                         Send that to output rows.
                     ${"\"\"\""}
                     decision verdict(in orders, in stock) { orders -> switch { release: true because: "ok" } }
-                    actions { verdict.release -> release { order: order_number } }
                 }
                 """.trimIndent()
             val plan = RecipePlanted.planSource(source)
@@ -180,7 +178,6 @@ class RecipeTtrbSpec :
                         Decide exclusively.
                         Otherwise, nothing.
                     ${"\"\"\""}
-                    actions { verdict.release -> release { order: order_number } }
                 }
                 """.trimIndent()
             RecipePlanted.planSource(source).ok shouldBe true

@@ -41,9 +41,6 @@ class CalendarReadScopeSpec :
                 decision verdict(in orders) {
                     orders -> switch { release: true because: "calendar action" }
                 }
-                actions {
-                    verdict.release -> notify_customer { customer: 42, to: 'customer-42@customers.hartland.example', template: VALUE }
-                }
             }
             """.trimIndent()
 

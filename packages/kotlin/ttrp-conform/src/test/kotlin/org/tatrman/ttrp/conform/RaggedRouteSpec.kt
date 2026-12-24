@@ -42,7 +42,6 @@ class RaggedRouteSpec :
                                     else: rest
                                 }
                             }
-                            actions { v.short, v.rest -> release { order: order_number } }
                         }
                         """.trimIndent()
                     val plan = RecipePlanted.planSource(source)

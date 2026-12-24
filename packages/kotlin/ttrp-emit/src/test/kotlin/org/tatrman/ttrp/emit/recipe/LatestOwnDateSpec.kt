@@ -45,10 +45,6 @@ class LatestOwnDateSpec :
                         else:     refund_after_return           because: "goods back, then the money"
                     }
                 }
-                actions {
-                    way.exchange            -> set_state { line: line_id, to: awaiting_goods, way: exchange }
-                    way.refund_after_return -> set_state { line: line_id, to: awaiting_goods, way: refund_after_return }
-                }
             }
             """.trimIndent()
 

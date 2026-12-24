@@ -60,7 +60,6 @@ class RecipeLoweringSpec :
                 $body
                 }
                 decision v(in orders) { orders -> switch { go: true  because: "x" } }
-                actions { v.go -> notify { who: role.ops, detail: c } }
                 """,
             )
 
@@ -161,7 +160,6 @@ class RecipeLoweringSpec :
                     key: order.order_number
                     candidates placed(out orders) target erp { load(er.entity.order) -> calc(route = "x") -> orders }
                     decision v(in orders) { orders -> switch { go: true  because: "x" } }
-                    actions { v.go -> hold { order: order_number, department: "Sales" } }
                     """,
                 )
             r.ok shouldBe false
@@ -302,7 +300,6 @@ class RecipeLoweringSpec :
                         j = orders -> join(right: c, kind: left, on: relation rel_order_line)
                         j -> switch { go: true  because: "x" }
                     }
-                    actions { v.go -> hold { order: order_number, department: "Sales" } }
                     """,
                 )
             r.ok shouldBe false

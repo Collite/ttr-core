@@ -32,7 +32,6 @@ class Review119Spec :
                     j = orders -> join(right: c, kind: left, on: left.order_number = right.order_number)
                     j -> switch { go: value > 0  because: "x" }
                 }
-                actions { v.go -> release { order: order_number } }
             }
             """.trimIndent()
 

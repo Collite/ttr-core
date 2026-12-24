@@ -76,10 +76,18 @@ export const CUTS = {
   ),
   DEBUG: cut('CUT-022', "a deployment's `debug:`", 'a dry run (`dry_run: true`)', '0.23'),
   GRANT_PROGRAM: cut('CUT-023', "a grant's `program:`", '`workflow:` or `recipe:`', '0.23'),
+  ACTIONS: cut(
+    'CUT-024',
+    "a recipe's `actions` block",
+    "a workflow, which calls a `def operation` on the decision's route",
+    'TTR-P 0.9',
+  ),
+  TURN_ISLAND: cut('CUT-025', 'the `turn` island', '`llm <def llm_call> per candidate`', 'TTR-P 0.9'),
 } as const;
 
 /** The finding's text, after `<what>: ` — mirrors Kotlin `Cut.message`. */
 export function cutMessage(c: Cut): string {
+  if (c.since.startsWith('TTR-P')) return `${c.construct} was removed in ${c.since} — use ${c.replacement}`;
   if (c.since !== '0.22') return `${c.construct} was removed in grammar ${c.since} — use ${c.replacement}`;
   return `${c.construct} was removed in grammar 0.22 (D-142) — model it in the process engine: ${c.replacement}`;
 }

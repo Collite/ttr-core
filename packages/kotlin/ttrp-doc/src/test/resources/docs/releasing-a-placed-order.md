@@ -100,14 +100,3 @@ Hold for Sales when stock or prices fail; hold for AR when receivables fail. Oth
 
 Held orders are rechecked every morning. Releasing a high-value order needs confirmation.
 
-```ttrp
-    actions {
-        verdict.release           -> release { order: order_number }
-        verdict.release_confirmed -> ask     { who: role.sales_manager, about: order_number, action: release,
-                                               due: 2 working_days }
-        verdict.hold_sales        -> hold    { order: order_number, department: "Sales" }
-        verdict.hold_sales        -> notify  { who: role.sales, detail: shortfall, price_differences }
-        verdict.hold_ar           -> hold    { order: order_number, department: "AR" }
-        verdict.hold_ar           -> notify  { who: role.ar, detail: overdue }
-    }
-```

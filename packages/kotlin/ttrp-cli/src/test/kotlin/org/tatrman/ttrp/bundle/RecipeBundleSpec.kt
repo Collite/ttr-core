@@ -340,7 +340,7 @@ class RecipeBundleSpec :
                     "SELECT o.order_number, o.customer, o.channel, o.value FROM er.entity.order o\n\"\"\"\n"
             val tail =
                 "decision v(in orders, in c) { orders -> switch { go: value > 0  because: \"x\" } }\n" +
-                    "actions { v.go -> release { order: order_number } }\n}\n"
+                    "}\n"
 
             fun text(context: String): String {
                 // not `release_order.ttrp`: its `port: key` program would refuse a windowed recipe (REC-012)
@@ -532,7 +532,6 @@ class RecipeBundleSpec :
                                       cn = ceil(value), rn = round(value)) -> orders
                         }
                         decision v(in orders) { orders -> switch { go: true because: "probe" } }
-                        actions { v.go -> notify { who: role.ops, detail: placed } }
                     }
                     """.trimIndent(),
                 )

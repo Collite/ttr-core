@@ -3,7 +3,6 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.AutomationAction
-import org.tatrman.ttr.metadata.model.AutomationColumn
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationProgram
 import org.tatrman.ttr.metadata.model.AutomationRole
@@ -12,25 +11,21 @@ import org.tatrman.ttr.metadata.model.Relation
 import org.tatrman.ttr.metadata.model.World
 import org.tatrman.ttr.semantics.RemovedConstructs
 import org.tatrman.ttr.semantics.RemovedConstructs.Cut
+import org.tatrman.ttrp.ast.ActionsBlock
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
-import org.tatrman.ttrp.ast.RouteRef
 import org.tatrman.ttrp.ast.SourceLocation
-import org.tatrman.ttrp.ast.Wiring
-import org.tatrman.ttrp.ast.WiringArg
 import org.tatrman.ttrp.ast.WiringValue
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
-import org.tatrman.ttrp.expr.DurationExpr
 import org.tatrman.ttrp.expr.DurationUnit
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
-import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
@@ -50,7 +45,6 @@ import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.TtrpChecker
 import org.tatrman.ttrp.resolve.ActionResolution
-import org.tatrman.ttrp.resolve.AutomationScope
 import org.tatrman.ttrp.resolve.TargetResolution
 
 /**
@@ -156,7 +150,6 @@ class RecipeChecker(
                 .toSet()
         val taint = TurnTaint(graph, rows, turns, keyColumns)
         val turnFed = turnFedRoutes(recipe, rg, taint)
-        checkWiring(recipe, routeRow, routeOrigin, turnFed, rg.switch?.let { taint.input(it) }.orEmpty(), taint)
         checkRouteAttributes(recipe, routeRow)
         checkParameters(recipe, rg, programs, keyColumns)
         diags += time.check(rows)
@@ -294,6 +287,12 @@ class RecipeChecker(
             if (role.form is IslandForm.Call) {
                 diags += cut(Cut.CALL_ISLAND, "`${role.name}`", role.form.location)
             }
+            if (role.form is IslandForm.Turn) {
+                diags += cut(Cut.TURN_ISLAND, "`${role.name}`", role.form.location)
+            }
+        }
+        for (block in recipe.members.filterIsInstance<ActionsBlock>()) {
+            diags += cut(Cut.ACTIONS, "the recipe", block.location)
         }
         for (w in recipe.wirings) {
             for (a in w.args.filter { it.name == REMOVED_WIRING }) {
@@ -328,7 +327,6 @@ class RecipeChecker(
      * 06 §1.2's shape:
      * - exactly one `candidates`, with no `in` port and one `out` (the one that carries the key);
      * - at most one `decision`;
-     * - an `actions` block;
      * - every role named once, and one out port per context.
      */
     private fun checkShape(recipe: RecipeDecl) {
@@ -394,14 +392,6 @@ class RecipeChecker(
         }
         recipe.decisions.drop(1).forEach {
             diags += err(TtrpDiagnosticId.REC_000, "a second `decision` — a recipe decides once", it.location)
-        }
-        if (recipe.members.none { it is org.tatrman.ttrp.ast.ActionsBlock }) {
-            diags +=
-                err(
-                    TtrpDiagnosticId.REC_000,
-                    "the recipe wires no actions — add an `actions { }` block",
-                    recipe.location,
-                )
         }
     }
 
@@ -777,370 +767,6 @@ class RecipeChecker(
         } else {
             null
         }
-
-    private fun checkWiring(
-        recipe: RecipeDecl,
-        routeRow: Row?,
-        routeOrigin: Map<String, String>,
-        turnFed: Set<String>,
-        switchTaint: Set<String>,
-        taint: TurnTaint,
-    ) {
-        val decision = recipe.decisions.firstOrNull()
-        val sw = decision?.switch
-        val routeNames = if (decision == null) listOf(IDENTITY) else sw?.routeNames.orEmpty()
-        val consumed = mutableSetOf<String>()
-        val covered = recipe.wirings.any { action(it.action)?.let(AutomationScope::hasDefaults) == true }
-        for (w in recipe.wirings) {
-            for (r in w.routes) {
-                if (!knownRoute(r, decision?.name, routeNames, recipe)) {
-                    diags +=
-                        err(
-                            TtrpDiagnosticId.REC_003,
-                            "`${r.decision}.${r.route}` is no route of " +
-                                (
-                                    decision?.let { "decision `${it.name}` (${routeNames.joinToString(", ")})" }
-                                        ?: "this recipe"
-                                ),
-                            r.location,
-                        )
-                }
-                if (r.isAll) consumed += routeNames else consumed += r.route
-            }
-            val action = resolveAction(w.action, w.actionLocation)
-            if (action == null) {
-                continue
-            }
-            if (covered) checkActionTargets(action, w.actionLocation)
-            val ctx = WiringContext(routeRow, routeOrigin)
-            checkArgs(action, w.args, ctx, w.actionLocation)
-            checkTransition(action, w.args, routeRow, w.actionLocation)
-            checkTurnRule(w, action, turnFed, switchTaint, taint)
-        }
-        for (r in routeNames - consumed) {
-            val loc =
-                sw?.routes?.firstOrNull { it.name == r }?.nameLocation ?: sw?.elseRoute?.location ?: recipe.location
-            val what = if (r == IDENTITY) "the recipe's identity verdict (`<candidates>.all`)" else "route `$r`"
-            diags += err(TtrpDiagnosticId.REC_003, "$what is wired to no action", loc)
-        }
-    }
-
-    private fun resolveAction(
-        name: String,
-        at: SourceLocation,
-    ): AutomationAction? =
-        when (val resolved = actionScope?.action(name)) {
-            is ActionResolution.Resolved -> resolved.action
-            is ActionResolution.Ambiguous -> {
-                diags += err(TtrpDiagnosticId.REC_007, "ambiguous action `$name` in the imported packages", at)
-                null
-            }
-            else -> {
-                diags += err(TtrpDiagnosticId.REC_001, "no action `$name` in the imported packages", at)
-                null
-            }
-        }
-
-    private fun checkActionTargets(
-        action: AutomationAction,
-        at: SourceLocation,
-    ) {
-        for ((ref, result) in AutomationScope.targetsOf(action) {
-            actionScope?.target(it)
-                ?: TargetResolution.Unresolved(it)
-        }) {
-            val reason =
-                when (result) {
-                    is TargetResolution.Resolved -> null
-                    is TargetResolution.Ambiguous -> "ambiguous"
-                    is TargetResolution.Unresolved -> "unresolved"
-                }
-            if (reason != null) {
-                diags +=
-                    err(
-                        TtrpDiagnosticId.REC_006,
-                        "$reason default-covered action target `$ref` on `${action.qname.name}` in the recipe scope",
-                        at,
-                    )
-            }
-        }
-    }
-
-    /**
-     * REC-040 (D-32): a wiring decided on an agent's answer — its route's condition, the rows the route was chosen
-     * from, or its own `when:` — fires only actions that need approval.
-     */
-    private fun checkTurnRule(
-        w: Wiring,
-        action: AutomationAction,
-        turnFed: Set<String>,
-        switchTaint: Set<String>,
-        taint: TurnTaint,
-    ) {
-        val fedRoute = w.routes.firstOrNull { (it.isAll && turnFed.isNotEmpty()) || it.route in turnFed }
-        val fedWhen = w.whenCondition?.takeIf { taint.reads(it, switchTaint) }
-        if (fedRoute == null && fedWhen == null) return
-        val why =
-            fedRoute?.let { "route `${it.route}` decides on an agent's answer" }
-                ?: "its `when:` reads an agent's answer"
-        if (action.approval != "required") {
-            diags +=
-                err(TtrpDiagnosticId.REC_040, "$why and fires `${w.action}`, which needs no approval", w.actionLocation)
-        }
-    }
-
-    private fun knownRoute(
-        r: RouteRef,
-        decision: String?,
-        routeNames: List<String>,
-        recipe: RecipeDecl,
-    ): Boolean =
-        if (decision != null) {
-            r.decision == decision && (r.isAll || r.route in routeNames)
-        } else {
-            // A decision-less recipe has the identity verdict only: `<candidates>.all` (06 §1.2).
-            r.isAll && recipe.candidates.any { it.name == r.decision }
-        }
-
-    /** What a wiring's values are read against: the route's rows and their provenance. */
-    private data class WiringContext(
-        val row: Row?,
-        val origin: Map<String, String>,
-    )
-
-    private fun checkArgs(
-        action: AutomationAction,
-        args: List<WiringArg>,
-        ctx: WiringContext,
-        at: SourceLocation,
-        partial: Boolean = false,
-    ) {
-        val columns = action.columns.associateBy { it.name }
-        for (a in args) {
-            if (a.name == REMOVED_WIRING) continue // refused once by [checkRemoved] (TTRP-CUT-015)
-            val col = columns[a.name]
-            if (col == null) {
-                if (a.name in WIRING_PROPERTIES) {
-                    (a.value as? WiringValue.Call)?.let { call -> checkCall(call, ctx) }
-                    continue
-                }
-                diags +=
-                    err(
-                        TtrpDiagnosticId.REC_001,
-                        "action `${action.qname.name}` has no column `${a.name}` (columns: " +
-                            "${action.columns.joinToString(", ") { it.name }})",
-                        a.location,
-                    )
-                continue
-            }
-            checkType(action, col, a, ctx)
-        }
-        if (partial) return
-        for (c in action.columns.filter { !it.optional }) {
-            if (args.none { it.name == c.name }) {
-                diags += err(TtrpDiagnosticId.REC_001, "action `${action.qname.name}` needs its column `${c.name}`", at)
-            }
-        }
-    }
-
-    /** An action call nested in a wiring — an ask's `action: start { … }`. */
-    private fun checkCall(
-        call: WiringValue.Call,
-        ctx: WiringContext,
-        partial: Boolean = false,
-    ) {
-        val action = resolveAction(call.action, call.location)
-        if (action == null) {
-            return
-        }
-        checkArgs(action, call.args, ctx, call.location, partial)
-        checkTransition(action, call.args, ctx.row, call.location)
-    }
-
-    private fun checkType(
-        action: AutomationAction,
-        col: AutomationColumn,
-        arg: WiringArg,
-        ctx: WiringContext,
-    ) {
-        val v = arg.value
-        val expr = (v as? WiringValue.Expr)?.expression
-        val ref = expr as? ColumnRef
-        val row = ctx.row
-
-        fun mismatch(why: String) {
-            diags +=
-                err(TtrpDiagnosticId.REC_002, "`${action.qname.name}.${col.name}` (${col.type}) $why", arg.location)
-        }
-        when (col.type) {
-            "role" -> {
-                val role = ref?.takeIf { it.port == "role" }?.column
-                when {
-                    role == null -> mismatch("takes a role, written `role.<name>`")
-                    automation<AutomationRole>().none { it.qname.name == role } ->
-                        mismatch("names `role.$role`, which no `def role` defines")
-                }
-            }
-            "rows" -> {
-                val items =
-                    when (v) {
-                        is WiringValue.Values -> v.items
-                        is WiringValue.Expr -> listOf(v.expression)
-                        is WiringValue.Call -> emptyList()
-                    }
-                val bad =
-                    items.filterNot {
-                        (it as? ColumnRef)?.let { r -> r.port == null && r.column in roleNames } ==
-                            true
-                    }
-                if (items.isEmpty() ||
-                    bad.isNotEmpty()
-                ) {
-                    mismatch("takes rows — the name of a context or the candidates")
-                }
-            }
-            "action" ->
-                when {
-                    // `action: start { process: "purchasing" }` — the asked action, partly applied: the answer to
-                    // the ask completes it, so a column it leaves out is not missing (H-3's ask).
-                    v is WiringValue.Call -> checkCall(v, ctx, partial = true)
-                    ref == null || ref.port != null -> mismatch("takes an action the imports define")
-                    actionScope?.action(ref.column) is ActionResolution.Ambiguous -> {
-                        diags +=
-                            err(
-                                TtrpDiagnosticId.REC_007,
-                                "ambiguous action `${ref.column}` in the imported packages",
-                                arg.location,
-                            )
-                    }
-                    action(ref.column) == null -> mismatch("takes an action the imports define")
-                }
-            else -> {
-                if (v is WiringValue.Call || v is WiringValue.Values) {
-                    mismatch("takes one value")
-                    return
-                }
-                val want = columnType(col.type) ?: return
-                val got: TtrpType? =
-                    when {
-                        expr is Literal -> literalType(expr.value)
-                        expr is DurationExpr || (expr is FunctionCall && expr.function.name in DURATION_FUNCTIONS) ->
-                            if (want.kind == TtrpType.Kind.TEMPORAL) return else TtrpType.Named("duration")
-                        ref != null && ref.port == null && row != null && ref.column in row -> {
-                            // An attribute-typed column takes that attribute (or one an `on:` pair equates to it).
-                            if ('.' in col.type) {
-                                val src = ctx.origin[ref.column]
-                                if (src != null && !sameAttribute(src, col.type)) {
-                                    mismatch("takes `${col.type}`; `${ref.column}` is `$src`")
-                                    return
-                                }
-                            }
-                            row[ref.column]
-                        }
-                        ref != null && ref.port == null && row != null && ref.column !in row -> {
-                            symbol(action, col, ref, row, ::mismatch)
-                            return
-                        }
-                        else -> null
-                    }
-                if (got != null && !compatible(want, got)) mismatch("gets a ${got.canonical} value")
-            }
-        }
-    }
-
-    /**
-     * A bare name the route's rows do not carry is a **symbol** — 17 writes `to: rejected`, `kind: inbound`. A
-     * symbol is text only. It is checked against the vocabulary when the model has one:
-     * - a transition's target column → REC-030;
-     * - the column a `set:` writes → that attribute's `states:` / value labels.
-     * A symbol one edit away from a row column is more likely a misspelt column: a warning.
-     */
-    private fun symbol(
-        action: AutomationAction,
-        col: AutomationColumn,
-        ref: ColumnRef,
-        row: Row,
-        mismatch: (String) -> Unit,
-    ) {
-        val want = columnType(col.type)
-        if (want != null && want.kind != TtrpType.Kind.STRING) {
-            mismatch("reads `${ref.column}`, which the route's rows do not carry")
-            return
-        }
-        if (action.transition?.toColumn == col.name) return
-        val set = action.set?.takeIf { it.column == col.name }
-        val vocabulary =
-            set?.let { s -> attribute(s.attribute) }?.let { a -> a.states + a.valueLabels.keys }.orEmpty()
-        if (vocabulary.isNotEmpty()) {
-            if (ref.column !in vocabulary) {
-                mismatch(
-                    "is `${ref.column}`, which `${set!!.attribute}` does not list (${vocabulary.joinToString(", ")})",
-                )
-            }
-            return
-        }
-        row.keys.firstOrNull { editDistance(it, ref.column) <= 2 }?.let { near ->
-            diags +=
-                warn(
-                    TtrpDiagnosticId.REC_002,
-                    "`${action.qname.name}.${col.name}` reads `${ref.column}` as the text \"${ref.column}\" — " +
-                        "did you " +
-                        "mean the column `$near`? Quote a text: `\"${ref.column}\"`",
-                    ref.location,
-                )
-        }
-    }
-
-    /** REC-030: the action's transition target ∈ `states:`, its `from:` ⊆ `states:`, consistent with `transitions:`. */
-    private fun checkTransition(
-        action: AutomationAction,
-        args: List<WiringArg>,
-        row: Row?,
-        at: SourceLocation,
-    ) {
-        val t = action.transition ?: return
-        val attr = attribute(t.attribute) ?: return
-        if (attr.states.isEmpty()) return
-        val to =
-            t.to ?: t.toColumn?.let { c ->
-                when (val v = (args.firstOrNull { it.name == c }?.value as? WiringValue.Expr)?.expression) {
-                    is ColumnRef -> v.column.takeIf { v.port == null && (row == null || it !in row) }
-                    is Literal -> (v.value as? LiteralValue.Str)?.value
-                    else -> null
-                }
-            }
-        if (to != null && to !in attr.states) {
-            diags +=
-                err(
-                    TtrpDiagnosticId.REC_030,
-                    "`${action.qname.name}` moves `${t.attribute}` to `$to`, which is not one of its states " +
-                        "(${attr.states.joinToString(", ")})",
-                    at,
-                )
-            return
-        }
-        for (f in t.from) {
-            when {
-                f !in attr.states ->
-                    diags +=
-                        err(
-                            TtrpDiagnosticId.REC_030,
-                            "`${action.qname.name}` moves `${t.attribute}` from `$f`, which is not one of its states",
-                            at,
-                        )
-                to != null && f != to && attr.transitions.isNotEmpty() && to !in attr.transitions[f].orEmpty() ->
-                    diags +=
-                        err(
-                            TtrpDiagnosticId.REC_030,
-                            "`${t.attribute}` has no transition `$f → $to` (its transitions: " +
-                                "${attr.transitions.entries.joinToString(
-                                    "; ",
-                                ) { "${it.key} → ${it.value.joinToString("|")}" }})",
-                            at,
-                        )
-            }
-        }
-    }
 
     /** The routes decided on an agent's answer: the switch's rows are turn-chosen, or the condition reads an answer. */
     private fun turnFedRoutes(

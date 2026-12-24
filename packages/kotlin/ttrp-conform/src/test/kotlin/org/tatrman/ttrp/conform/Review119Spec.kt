@@ -38,7 +38,7 @@ class Review119Spec :
                 ) { " -> join(right: $it, kind: left, on: left.order_number = right.order_number)" }
             return "$head\n$contexts\n" +
                 "decision v($ins) {\n  j = orders$joins\n  j -> switch { go: value > 0  because: \"x\" }\n}\n" +
-                "actions { v.go -> release { order: order_number } }\n}\n"
+                "}\n"
         }
 
         val engines =
@@ -97,7 +97,7 @@ class Review119Spec :
                             "    delivered: delivered_date < :as_of   because: \"delivered\"\n" +
                             "    else:      rest                      because: \"the rest\"\n" +
                             "} }\n" +
-                            "actions { v.big, v.delivered, v.rest -> release { order: order_number } }\n}\n"
+                            "}\n"
                     val r = run(engine, src)
                     r["v.big"].orders() shouldContainExactlyInAnyOrder listOf(2)
                     r["v.delivered"].orders() shouldContainExactlyInAnyOrder delivered
@@ -113,7 +113,7 @@ class Review119Spec :
                         "    big:  value > 50000  because: \"it's {channel} {delivered_date}!\"\n" +
                         "    else: none\n" +
                         "} }\n" +
-                        "actions { v.big -> release { order: order_number } }\n}\n"
+                        "}\n"
                 run(engine, src).getValue("v.big").single()["verdict_reason"] shouldBe "it's web !"
             }
 
