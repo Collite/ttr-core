@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.conform.rules
+
+import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.diagnostics.Severity
+import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.project.TtrpManifestReader
+import org.tatrman.ttrp.resolve.ModelRepo
+import org.tatrman.ttrp.rules.RuleLibrary
+import org.tatrman.ttrp.rules.RuleProject
+import org.tatrman.ttrp.rules.RuleSetChecker
+import java.nio.file.Files
+import java.nio.file.Path
+import java.sql.Connection
+import java.sql.DriverManager
+import kotlin.io.path.extension
+import kotlin.io.path.name
+
+/**
+ * `ttrp test <path>`: the golden cases of the rule sets under a path. They live in a `tests` directory beside the
+ * document that holds the rule set, one YAML file per rule set, and run on an embedded DuckDB. [path] is a directory, a
+ * `.ttrp` document (the cases of its rule sets) or one golden file.
+ *
+ * Exit 0 every case passed · 1 a case failed, or a rule set or a golden file is wrong · 2 there was nothing to run.
+ */
+class RuleGoldenTests(
+    /** The engine the cases run on; its connection is closed at the end of a run. */
+    private val connect: () -> Connection = { DriverManager.getConnection("jdbc:duckdb:") },
+    private val out: (String) -> Unit,
+) {
+    private class Project(
+        val library: RuleLibrary,
+        val declared: Map<String, Path>,
+        val diagnostics: List<TtrpDiagnostic>,
+    )
+
+    private val projects = mutableMapOf<Path, Project>()
+
+    fun run(path: Path): Int {
+        val start = path.toAbsolutePath().normalize()
+        if (!Files.exists(start)) {
+            out("ttrp test: no such file or directory: $path")
+            return 2
+        }
+        val files = golden(start)
+        var passed = 0
+        var failed = 0
+        val broken = linkedSetOf<TtrpDiagnostic>()
+        var wrong = 0
+        connect().use { connection ->
+            val runner = RuleGoldenRunner(connection)
+            for (file in files) {
+                val golden =
+                    try {
+                        RuleGoldenFile.parse(Files.readString(file))
+                    } catch (e: RuleGoldenException) {
+                        out("$file: ${e.message}")
+                        wrong++
+                        continue
+                    }
+                if (golden == null) {
+                    if (start == file || !Files.isRegularFile(start)) out("$file: skipped, it has no `rules:`")
+                    continue
+                }
+                val project = project(file.parent.parent)
+                val home = project.declared[golden.ruleSet]
+                if (Files.isRegularFile(start) && start != file && home != start) continue
+                val ruleSet = project.library.ruleSets[golden.ruleSet]
+                broken += project.diagnostics
+                if (ruleSet == null) {
+                    out(
+                        if (home == null) {
+                            "$file: no rule set is named `${golden.ruleSet}`"
+                        } else {
+                            "$file: the rule set `${golden.ruleSet}` does not pass its checks"
+                        },
+                    )
+                    wrong++
+                    continue
+                }
+                if (golden.cases.isEmpty()) {
+                    out("$file: it has no cases")
+                    wrong++
+                }
+                for (r in runner.run(ruleSet, golden.cases)) {
+                    if (r.passed) {
+                        passed++
+                        continue
+                    }
+                    failed++
+                    out("FAILED ${golden.ruleSet}: ${r.case.name} ($file:${r.case.line})")
+                    r.differences.forEach { out("  $it") }
+                }
+            }
+        }
+        val errors = broken.filter { it.severity == Severity.ERROR }
+        for (d in errors) {
+            out(d.render())
+            d.suggestedAlternative?.let { out("  ↳ suggested: $it") }
+        }
+        if (passed + failed + wrong == 0) {
+            out("ttrp test: no golden cases under $path — they are `tests/*.yaml` beside a rule set")
+            return 2
+        }
+        out("${passed + failed} cases: $passed passed, $failed failed")
+        return if (failed + wrong + errors.size == 0) 0 else 1
+    }
+
+    private fun golden(start: Path): List<Path> =
+        when {
+            Files.isDirectory(start) ->
+                Files.walk(start).use { all -> all.filter { isGolden(it) && !skipped(start, it) }.sorted().toList() }
+            start.extension == "ttrp" -> {
+                val tests = start.parent.resolve(TESTS)
+                if (Files.isDirectory(tests)) {
+                    Files.list(tests).use { l ->
+                        l.filter { isGolden(it) }.sorted().toList()
+                    }
+                } else {
+                    emptyList()
+                }
+            }
+            else -> listOf(start)
+        }
+
+    private fun isGolden(p: Path) =
+        (p.extension == "yaml" || p.extension == "yml") && p.parent?.name == TESTS && Files.isRegularFile(p)
+
+    private fun skipped(
+        start: Path,
+        p: Path,
+    ) = start.relativize(p).any { it.toString().startsWith(".") || it.toString() in RuleProject.SKIPPED }
+
+    /** The rule sets a golden file beside [directory] can name: those of the whole project around it. */
+    private fun project(directory: Path): Project {
+        val manifest = TtrpManifestReader.resolve(directory)
+        val root = if (manifest.found) manifest.manifest.manifestDir else directory
+        return projects.getOrPut(root) {
+            val sources = RuleProject.sources(root)
+            val index =
+                if (manifest.found) {
+                    ModelRepo.indexOf(
+                        manifest.manifest.modelsRoot(),
+                        manifest.manifest.extraModelRootPaths(),
+                    )
+                } else {
+                    null
+                }
+            val library = RuleSetChecker(index).check(sources.map { it.document })
+            Project(
+                library,
+                sources
+                    .flatMap { s ->
+                        s.document.statements
+                            .filterIsInstance<RulesDecl>()
+                            .map { it.name to s.path }
+                    }.toMap(),
+                sources.flatMap { it.diagnostics } + library.diagnostics,
+            )
+        }
+    }
+
+    private companion object {
+        const val TESTS = "tests"
+    }
+}

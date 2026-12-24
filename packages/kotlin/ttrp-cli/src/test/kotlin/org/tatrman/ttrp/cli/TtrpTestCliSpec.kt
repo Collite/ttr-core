@@ -1,0 +1,163 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.cli
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import org.tatrman.ttrp.conform.rules.RuleGoldenTests
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** `ttrp test`: the golden cases of the fixtures pass, and a wrong one fails the command with what was expected. */
+class TtrpTestCliSpec :
+    StringSpec({
+
+        val fixtures: Path =
+            run {
+                val rel = Path.of("packages/kotlin/ttrp-graph/src/test/resources/fixtures")
+                generateSequence(
+                    Path.of("").toAbsolutePath(),
+                ) { it.parent }.map { it.resolve(rel) }.first { Files.isDirectory(it) }
+            }
+
+        fun run(path: Path): Pair<Int, String> {
+            val lines = mutableListOf<String>()
+            val code = RuleGoldenTests { lines += it }.run(path)
+            return code to lines.joinToString("\n")
+        }
+
+        /** A rule set and one golden file, in a directory of their own. */
+        fun project(
+            golden: String,
+            rules: String = "rules r(a: int) { if a > 0 then yes because \"{a}\" set twice := a * 2 else no }",
+            block: (Path) -> Unit,
+        ) {
+            val dir = Files.createTempDirectory("golden")
+            try {
+                Files.writeString(dir.resolve("r.ttrp"), rules)
+                Files.createDirectories(dir.resolve("tests"))
+                Files.writeString(dir.resolve("tests/r.yaml"), golden)
+                block(dir)
+            } finally {
+                dir.toFile().deleteRecursively()
+            }
+        }
+
+        fun case(
+            inputs: String,
+            expect: String,
+        ) = "rules: r\ncases:\n  - name: the case\n    inputs: $inputs\n    expect: $expect\n"
+
+        "the sample's rule sets pass their golden cases" {
+            val (code, out) = run(fixtures.resolve("recipes/hero/hartland/rules"))
+            withClue(out) { code shouldBe 0 }
+            out shouldBe "21 cases: 21 passed, 0 failed"
+        }
+
+        "what a rule set means at its edges" {
+            val (code, out) = run(fixtures.resolve("rules/meaning"))
+            withClue(out) { code shouldBe 0 }
+            out shouldBe "28 cases: 28 passed, 0 failed"
+        }
+
+        "a document runs the cases of its own rule sets, a golden file only its own" {
+            val dir = fixtures.resolve("recipes/hero/hartland/rules")
+            run(dir.resolve("overdue_invoice.ttrp")) shouldBe (0 to "6 cases: 6 passed, 0 failed")
+            run(dir.resolve("tests/block_state.yaml")) shouldBe (0 to "5 cases: 5 passed, 0 failed")
+        }
+
+        "a wrong route fails the command and names expected and actual" {
+            project(case("{ a: 1 }", "{ route: no }")) { dir ->
+                val (code, out) = run(dir)
+                code shouldBe 1
+                out shouldContain "FAILED r: the case"
+                out shouldContain "expected route: no"
+                out shouldContain "actual   route: yes because \"1\""
+                out shouldContain "1 cases: 0 passed, 1 failed"
+            }
+        }
+
+        for (
+        (what, expect, message) in listOf(
+            Triple("reason", "{ route: yes, because: \"2\" }", "expected because: 2"),
+            Triple("reason expected to be missing", "{ route: yes, because: null }", "expected because: null"),
+            Triple("value", "{ route: yes, values: { twice: 3 } }", "actual   twice: 2"),
+            Triple("refusal", "{ refused: missing_input }", "expected refused: missing_input"),
+            Triple("number of verdicts", "[{ route: yes }, { route: no }]", "expected 2 verdicts"),
+        )
+        ) {
+            "a wrong $what fails the command" {
+                project(case("{ a: 1 }", expect)) { dir ->
+                    val (code, out) = run(dir)
+                    code shouldBe 1
+                    out shouldContain message
+                }
+            }
+        }
+
+        "a refusal the case did not expect, and one that names another input" {
+            project(case("{}", "{ route: no }")) { dir ->
+                run(dir).second shouldContain
+                    "actual   refused: missing_input (a)"
+            }
+            project(case("{}", "{ refused: missing_input, names: b }")) { dir -> run(dir).first shouldBe 1 }
+        }
+
+        "a case that does not fit the rule set fails, and says why" {
+            project(case("{ a: 1, b: 2 }", "{ route: yes }")) { dir ->
+                run(dir).second shouldContain
+                    "`r` has no input `b`"
+            }
+            project(
+                case("{ a: many }", "{ route: yes }"),
+            ) { dir -> run(dir).second shouldContain "`many` is not an int" }
+            project(case("{ a: 1 }", "{ route: yes, values: { thrice: 3 } }")) { dir ->
+                run(dir).second shouldContain "no row of `r` sets `thrice`"
+            }
+        }
+
+        "a statement the engine refuses fails its own case only" {
+            val golden =
+                "rules: r\ncases:\n" +
+                    "  - { name: too big, inputs: { a: 9000000000000000000 }, expect: { route: yes } }\n" +
+                    "  - { name: small, inputs: { a: 1 }, expect: { route: yes } }\n"
+            project(golden) { dir ->
+                val (code, out) = run(dir)
+                code shouldBe 1
+                out shouldContain "FAILED r: too big"
+                out shouldNotContain "FAILED r: small"
+            }
+        }
+
+        "a rule set that does not pass its checks fails the command with the diagnostic" {
+            project(
+                case("{ a: 1 }", "{ route: yes }"),
+                rules = "rules r(a: int) { if b > 0 then yes else no }",
+            ) { dir ->
+                val (code, out) = run(dir)
+                code shouldBe 1
+                out shouldContain "TTRP-RUL-003"
+            }
+        }
+
+        "a golden file for no rule set, or one that cannot be read, fails the command" {
+            project("rules: other\ncases: []\n") { dir -> run(dir).first shouldBe 1 }
+            project(case("{ a: 1 }", "{ rout: yes }")) { dir ->
+                val (code, out) = run(dir)
+                code shouldBe 1
+                out shouldContain "line 5: `expect:` has no `rout:`"
+            }
+        }
+
+        "nothing to run is not a pass" {
+            val dir = Files.createTempDirectory("golden")
+            try {
+                run(dir).first shouldBe 2
+                run(dir.resolve("nowhere")).first shouldBe 2
+            } finally {
+                dir.toFile().deleteRecursively()
+            }
+        }
+    })
