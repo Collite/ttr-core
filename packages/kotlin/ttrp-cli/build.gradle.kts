@@ -31,6 +31,11 @@ tasks.test {
         .dir(rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/display"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("displayFixture")
+    // TtrpTestCliSpec runs the golden cases of ttrp-graph's fixtures.
+    inputs
+        .dir(rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("ruleSetFixtures")
 }
 
 // The toolchain version every bundle records (`manifest.json` / `<prog>.compile-record.json` `toolchain`) and

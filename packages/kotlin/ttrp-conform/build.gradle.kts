@@ -21,6 +21,11 @@ tasks.test {
     if (!project.hasProperty("includeSpike")) {
         systemProperty("kotest.tags", "!Spike")
     }
+    // RuleSetEnginesSpec runs ttrp-graph's rule set fixtures.
+    inputs
+        .dir(rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures"))
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+        .withPropertyName("ruleSetFixtures")
 }
 
 dependencies {

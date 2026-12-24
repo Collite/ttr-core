@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-007
+rules r(a: int) {
+    risk := customer_risk(a: a)
+    if risk = "high" then keep else release
+}

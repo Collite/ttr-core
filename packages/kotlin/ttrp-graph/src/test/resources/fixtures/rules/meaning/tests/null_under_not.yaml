@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: null_under_not
+cases:
+  - name: a missing value does not pass a negated test
+    inputs: { kind: null }
+    expect: { route: no_kind }
+  - name: another value does
+    inputs: { kind: c }
+    expect: { route: other }
+  - name: a listed value does not
+    inputs: { kind: b }
+    expect: { route: listed }

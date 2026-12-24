@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: part_of_a_text
+cases:
+  - name: a start below one is the first letter
+    inputs: { t: abc, start: -1 }
+    expect: { route: some, because: "[ab]" }
+  - name: a start inside the text
+    inputs: { t: abc, start: 2 }
+    expect: { route: some, because: "[bc]" }
+  - name: a missing start
+    inputs: { t: abc, start: null }
+    expect: { route: none }

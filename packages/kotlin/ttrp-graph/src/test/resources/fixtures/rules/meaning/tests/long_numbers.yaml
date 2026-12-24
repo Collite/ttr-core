@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: long_numbers
+cases:
+  - name: a long quotient, and a float rounded as it is written
+    inputs: { a: 10000000000.00, f: 1.005 }
+    expect: { route: done, because: "3333333333.333334 1.01" }

@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: exclusive_first_row
+cases:
+  - name: the first matching row
+    inputs: { a: 11 }
+    expect: { route: positive }
+  - name: no row matches
+    inputs: { a: 0 }
+    expect: { route: null }

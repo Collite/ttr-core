@@ -16,6 +16,15 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   workflow yet. Stay on the 0.22 toolchain for exports.
 - Canonical YAML documents need `ttr: "0.23"` (`migrate-yaml --from 0.22 --to 0.23`).
 
+### Added — rule sets (TTR-P 0.8)
+
+- A `.ttrp` document may hold `rules <name>(…) { … }`: typed inputs, named values and one decision table or `if`
+  (`ttrp-frontend`: `RulesDecl`, `RuleSetChecker`, diagnostics `TTRP-RUL-001…019`). Rule sets use each other across the
+  documents of a project, and each has a fingerprint.
+- `RuleSetSql` (`ttrp-emit`) lowers a rule set to one SELECT over its candidates, the same text for DuckDB and PostgreSQL.
+- `ttrp test <path>` runs the golden cases beside a rule set on an embedded DuckDB. See `docs/manual/en/21-rule-sets.md`.
+- `Statement` (`ttrp-frontend`) has a new subclass, `RulesDecl`: a `when` over every statement needs a branch for it.
+
 ### Added — operations, LLM calls and clients
 
 - `def operation`, `def llm_call`, `def closed_list` and `def template_list` in `model automation`, `def client` in a world,

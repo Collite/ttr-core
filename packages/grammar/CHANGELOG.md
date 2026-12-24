@@ -12,6 +12,18 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## TTR-P 0.8 — 2026-12-24
+
+Rule sets: `rules <name>(<inputs>) { … }`, a function from typed inputs to a route. `TTRP.g4` only; `TTR.g4` stays 0.23.
+
+- A new block at program level: inputs (`<name>: <type>`, `<name>: set of <schema>`), named values (`:=`), and one decision,
+  a `switch` table with cells separated by `;` or an `if … then … else …`. A row gives a route, `because "…"` and `set` values.
+- `if c then a else b` is an expression everywhere. It folds to the `case when` it stands for.
+- The type of a schema's column may be `closed_list.<name>`.
+- New tokens: `rules` and `if`, both still usable as names, and `;`. Every 0.7 document parses to the same tree.
+
+The meaning, the cells and the diagnostics `TTRP-RUL-001…019` are in `docs/manual/en/21-rule-sets.md`.
+
 ## 0.23 — operations, LLM calls and clients; programs and services removed
 
 New kinds in `model automation`: `def operation` (kinds `procedure`, `query`, `golem`, `llm`, `http`), `def llm_call`,

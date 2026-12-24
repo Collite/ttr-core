@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: the_one
+cases:
+  - name: no member
+    inputs: { items: [] }
+    expect: { route: nothing }
+  - name: one member
+    inputs: { items: [{ amount: 7 }] }
+    expect: { route: found, because: "7.00" }
+  - name: more than one member
+    inputs: { items: [{ amount: 7 }, { amount: 7 }] }
+    expect: { refused: many_members, names: amount }

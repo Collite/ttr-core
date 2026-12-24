@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-008
+def schema remark { kind: text }
+def schema plain_remark { kind: closed_list.kinds }
+rules inner(remarks: set of plain_remark) {
+    untyped := exists(remarks, kind = "unknown")
+    if untyped then yes else no
+}
+rules outer(remarks: set of remark) {
+    o := inner(remarks: remarks)
+    if o = "yes" then yes else no
+}

@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-016
+rules r(a: int, b: int) {
+    limit := b * 2
+    switch a { case < limit : under  case >= limit : over }
+}

@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-010
+rules r(a: int) { if a > :tolerance then keep else release }

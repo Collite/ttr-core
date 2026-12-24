@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-008
+def schema item { amount: int }
+rules inner(items: set of item) {
+    n := count(items)
+    if n > 0 then yes else no
+}
+rules outer(a: int) {
+    o := inner(items: a)
+    if o = "yes" then yes else no
+}

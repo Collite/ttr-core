@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-017
+rules r(route: text) { if route = "a" then yes else no }

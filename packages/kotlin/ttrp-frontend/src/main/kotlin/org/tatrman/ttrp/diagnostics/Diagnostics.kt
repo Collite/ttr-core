@@ -705,6 +705,34 @@ enum class TtrpDiagnosticId(
     DOC_003("TTRP-DOC-003", "run ttrp build to regenerate the derived artifacts"),
     DOC_004("TTRP-DOC-004", "use ttrp, sql, ttrb, ttrb-cs or python as the fence tag"),
     DOC_005("TTRP-DOC-005", "update the reader to act on the newer annotation type, if needed"),
+
+    // ---- TTRP 0.8: rule sets. One id per reason a rule set is refused. ----
+    RUL_001("TTRP-RUL-001", "give each rule set of the project a name of its own"),
+    RUL_002("TTRP-RUL-002", "write each input, named value and value of a row once, under a name of its own"),
+    RUL_003("TTRP-RUL-003", "name an input, a named value, or `<named value>.<value>` of a rule set it uses"),
+    RUL_004(
+        "TTRP-RUL-004",
+        "write `<input>: <type>` for one value, or `<input>: set of <schema>` with a schema of text, int, decimal, " +
+            "float, bool, date, datetime or `closed_list.<name>` columns",
+    ),
+    RUL_005("TTRP-RUL-005", "break the circle: a named value is computed from earlier ones, never from itself"),
+    RUL_006("TTRP-RUL-006", "break the circle: a rule set never uses itself, directly or through another"),
+    RUL_007("TTRP-RUL-007", "call a function of the expression language or a rule set of this project"),
+    RUL_008("TTRP-RUL-008", "give every input of the rule set by name, each with a value or a set of its type"),
+    RUL_009("TTRP-RUL-009", "compare and compute with values of one kind"),
+    RUL_010(
+        "TTRP-RUL-010",
+        "a rule set computes from its declared inputs alone — declare an input for what comes from outside",
+    ),
+    RUL_011("TTRP-RUL-011", "summarise a set in a named value of its own: `n := count(<set>)`"),
+    RUL_012("TTRP-RUL-012", "qualify the column with its set, or rename the input or the named value"),
+    RUL_013("TTRP-RUL-013", "write exactly one `switch` or one `if`; a second decision is a rule set of its own"),
+    RUL_014("TTRP-RUL-014", "write `mode: exclusive`, `mode: first` or `mode: all`"),
+    RUL_015("TTRP-RUL-015", "give a row at most one cell per column, and separate the cells with `;`"),
+    RUL_016("TTRP-RUL-016", "give the table `mode: first`, or make a column that compares the two"),
+    RUL_017("TTRP-RUL-017", "choose another name"),
+    RUL_018("TTRP-RUL-018", "use a rule set as the whole of a named value: `risk := customer_risk(…)`"),
+    RUL_019("TTRP-RUL-019", "repair the rule set it uses first; its own document says what is wrong"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

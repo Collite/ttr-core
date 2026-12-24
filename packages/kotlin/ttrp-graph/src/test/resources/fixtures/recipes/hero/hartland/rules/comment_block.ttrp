@@ -1,0 +1,21 @@
+// SPDX-License-Identifier: Apache-2.0
+// A customer's comment holds the order. Each remark in it has been given a type; a remark without one is `unknown`.
+def schema remark { remark_type: closed_list.order_remark_types }
+
+rules comment_block(state: text, remarks: set of remark) {
+    block     := block_state(state: state)
+    n         := count(remarks)
+    harmless  := every(remarks, remark_type in ("release_now", "no_request"))
+    asks_wait := exists(remarks, remark_type = "hold")
+    untyped   := exists(remarks, remark_type = "unknown")
+
+    switch block; harmless; asks_wait; untyped {
+        mode: first
+        case "not_active"           : not_active because "{block.because}"
+        case "hand_over"            : hand_over  because "{block.because}"
+        case -; true                : release    because "{n} remarks, none asks for a change"
+        case -; -; true             : keep       because "the customer asks to wait"
+        case "active"; untyped true : hand_over  because "a remark could not be read" set remarks_read := n
+        else                        : hand_over  because "the customer asks for a change of the order" set remarks_read := n
+    }
+}

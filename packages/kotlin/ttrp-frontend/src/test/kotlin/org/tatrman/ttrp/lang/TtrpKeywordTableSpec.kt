@@ -26,7 +26,7 @@ class TtrpKeywordTableSpec :
     StringSpec({
 
         // Structural punctuation tokens — the non-keyword literals the grammar needs.
-        val punctuation = setOf("(", ")", "{", "}", "[", "]", ",", ":", ".")
+        val punctuation = setOf("(", ")", "{", "}", "[", "]", ",", ":", ";", ".")
 
         // Single-literal LEXER rules only: `NAME : 'literal' ;`. This excludes STRING /
         // CHAR_STRING / TAGGED_BLOCK / comments / WS / NUMBER / IDENT (multi-part bodies).
@@ -44,6 +44,7 @@ class TtrpKeywordTableSpec :
                 KeywordTable.statementKeywords +
                     KeywordTable.recipeKeywords +
                     KeywordTable.conceptKeywords +
+                    KeywordTable.ruleKeywords +
                     KeywordTable.durationUnits +
                     KeywordTable.expressionKeywords +
                     (KeywordTable.reservedPorts - "rejects") +

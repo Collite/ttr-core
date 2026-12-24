@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: mixed_scales
+cases:
+  - name: a whole number beside a decimal
+    inputs: { x: 3 }
+    expect: { route: done, because: "1.00 3.0" }
+  - name: the decimal itself
+    inputs: { x: null }
+    expect: { route: done, because: "2.25 0.5" }

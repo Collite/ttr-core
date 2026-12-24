@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: block_state
+cases:
+  - name: the block is still there
+    inputs: { state: active }
+    expect: { route: active, because: "the block is active" }
+  - name: a worker removed it in the meantime
+    inputs: { state: removed }
+    expect: { route: not_active, because: "the block is already removed" }
+  - name: the block has no state
+    inputs: { state: null }
+    expect: { route: hand_over, because: "the block has no state" }
+  - name: a state nobody has written a row for
+    inputs: { state: frozen }
+    expect: { route: hand_over, because: "the block is in the state frozen, which no rule covers" }
+  - name: the state was never read
+    inputs: {}
+    expect: { refused: missing_input, names: state }

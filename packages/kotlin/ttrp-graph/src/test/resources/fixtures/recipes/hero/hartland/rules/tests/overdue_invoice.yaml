@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: overdue_invoice
+cases:
+  - name: nothing is overdue
+    inputs: { overdue: [], tolerance: 100.00 }
+    expect: { route: release, because: "no overdue invoice" }
+  - name: under the tolerance
+    inputs: { overdue: [{ open_amount: 40.00 }, { open_amount: 20.50 }], tolerance: 100.00 }
+    expect: { route: release, because: "owed 60.50 is under the tolerance" }
+  - name: over the tolerance
+    inputs: { overdue: [{ open_amount: 90.00 }, { open_amount: 20.50 }], tolerance: 100.00 }
+    expect: { route: keep, because: "2 overdue invoices, 110.50 owed", values: { amount_owed: 110.50 } }
+  - name: exactly the tolerance is not under it
+    inputs: { overdue: [{ open_amount: 100.00 }], tolerance: 100.00 }
+    expect: { route: keep }
+  - name: an invoice without an amount
+    inputs: { overdue: [{ open_amount: 10.00 }, { open_amount: null }], tolerance: 100.00 }
+    expect: { route: keep, because: "2 overdue invoices, one of them without an amount", values: { amount_owed: null } }
+  - name: the tolerance was never set
+    inputs: { overdue: [{ open_amount: 10.00 }] }
+    expect: { refused: missing_input, names: tolerance }

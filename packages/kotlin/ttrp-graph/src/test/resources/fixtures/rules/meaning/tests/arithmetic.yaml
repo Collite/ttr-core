@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: arithmetic
+cases:
+  - name: a division by zero is a missing value
+    inputs: { a: 3, b: 0, day: 2026-05-01 }
+    expect: { route: by_zero, because: "more 4.5" }
+  - name: a quotient has six places
+    inputs: { a: 1, b: 3, day: 2026-05-01 }
+    expect: { route: this_year, because: "0.333333 2026-05-01" }
+  - name: an open end of a range leaves the end out
+    inputs: { a: 1, b: 3, day: 2027-01-01 }
+    expect: { route: other_year }

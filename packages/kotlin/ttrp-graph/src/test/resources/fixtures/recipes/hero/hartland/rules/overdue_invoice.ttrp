@@ -1,0 +1,16 @@
+// SPDX-License-Identifier: Apache-2.0
+// The customer owes money. Under the tolerance the order goes out all the same.
+def schema invoice { open_amount: decimal(12,2) }
+
+rules overdue_invoice(overdue: set of invoice, tolerance: decimal(12,2)) {
+    n    := count(overdue)
+    owed := sum(overdue.open_amount)
+
+    switch n; owed {
+        mode: first
+        case 0                : release because "no overdue invoice"
+        case > 0; null        : keep    because "{n} overdue invoices, one of them without an amount"
+        case > 0; < tolerance : release because "owed {owed} is under the tolerance"
+        else                  : keep    because "{n} overdue invoices, {owed} owed" set amount_owed := owed
+    }
+}

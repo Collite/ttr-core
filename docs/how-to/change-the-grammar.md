@@ -11,7 +11,9 @@ and kept in step by the conformance harness.
 | Python | the reference ANTLR jar (`packages/python/ttr-parser/scripts/generate-python-parser.sh`) | `packages/python/ttr-parser` | the `ttr-parser` wheel on PyPI |
 
 The TTR-P grammars (`TTRP.g4`, the fragment dialects `TTRSql.g4` and `TTRPandas.g4`, and `TTRB.g4`) sit beside it in
-`packages/grammar/src/`; the Kotlin TTR-P front end (`ttrp-frontend`) generates from them.
+`packages/grammar/src/`; the Kotlin TTR-P front end (`ttrp-frontend`) generates from them. After a change to `TTRP.g4`,
+also add its new keywords to `KeywordTable.kt` and regenerate the committed TextMate grammar with
+`pnpm --filter @tatrman/ttrp-vscode-ext run regen-tmgrammar`.
 
 ## Steps
 

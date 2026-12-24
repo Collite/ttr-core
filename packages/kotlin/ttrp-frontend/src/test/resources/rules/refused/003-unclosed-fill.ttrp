@@ -1,0 +1,3 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-003
+rules r(a: int) { if a > 0 then yes because "there are {a" else no }

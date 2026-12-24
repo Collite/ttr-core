@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+// Some of the ordered goods are not in stock. A person decides, unless the customer has agreed to a substitute.
+def schema missing_line { short_quantity: int }
+
+rules goods_not_in_stock(missing: set of missing_line, substitute_agreed: bool) {
+    n     := count(missing)
+    short := sum(missing.short_quantity)
+
+    switch n; substitute_agreed {
+        case 0   : release because "every line is in stock"
+        case > 0 : {
+            case true  : release   because "the customer agreed to a substitute"
+            case false : hand_over because "{n} order lines are not in stock, {short} pieces short"
+                         set lines_missing := n, pieces_short := short
+            case null  : hand_over because "nobody has asked the customer about a substitute" set lines_missing := n
+        }
+    }
+}

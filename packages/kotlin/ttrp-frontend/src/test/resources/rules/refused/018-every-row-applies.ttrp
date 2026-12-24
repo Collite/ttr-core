@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-018
+rules inner(a: int) { switch a { mode: all  case > 0 : some  case > 9 : many } }
+rules outer(a: int) {
+    o := inner(a: a)
+    if o = "some" then yes else no
+}

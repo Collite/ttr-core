@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules: missing_inputs
+cases:
+  - name: no row for an input declared as one value
+    inputs: { a: 1 }
+    expect: { refused: missing_input, names: b }
+  - name: both are missing
+    inputs: {}
+    expect: { refused: missing_input, names: [a, b] }
+  - name: a row with an empty field is a missing value, not a missing input
+    inputs: { a: null, b: 1 }
+    expect: { route: a_is_empty }

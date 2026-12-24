@@ -367,7 +367,7 @@ const EMBEDDED_BLOCKS = {
 // keyword.control.conditional, constant.language) with the .ttrm suffix. A test pins the sets against
 // the TTR-P grammar so the two cannot drift silently.
 export const PL_OPERATOR_WORDS = ['group', 'by', 'in', 'and', 'or', 'not', 'is', 'between', 'cast', 'as', 'distinct'];
-export const PL_CONDITIONAL_WORDS = ['case', 'when', 'then', 'else', 'end'];
+export const PL_CONDITIONAL_WORDS = ['if', 'case', 'when', 'then', 'else', 'end'];
 export const PL_CONSTANTS = ['null', 'true', 'false'];
 // TTRP's strings (`'…'`, `"…"`) and `//` comments cannot span a line; a `/* … */` comment can. No rule
 // here may swallow the enclosing block's closing `"""` or string's closing `"`: a comment stops at

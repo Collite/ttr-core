@@ -1,6 +1,7 @@
 // TTR-P canonical grammar — the C3-converged canonical surface (P1 Stage 1.1).
+// 0.8: rule sets — `rules <name>(<inputs>) { … }`; see "0.7 → 0.8" below.
 // 0.7 (CN-P8): qualified quality calls with named arguments (DC-13); no new tokens.
-// @grammar-version: 0.7  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
+// @grammar-version: 0.8  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
 //   0.1 → 0.2 (PL-P2.S1, additive minor): runtime params (F-4-i) + on-failure
 //   islands / retries (F-4-iv/F-4-ii).
 //   0.2 → 0.3 (AG B5, additive minor): a container body may live in a file —
@@ -54,8 +55,17 @@
 //        reported by the document parse); a standalone expression (`cnDefinition`) reads them.
 //     `standaloneExpr : expr EOF` is the standalone-expression entry (ttr-core#202 — a tail is an error).
 //
-// Kotlin-only generation (G-b): this .g4 is read directly by the ANTLR Gradle
-// plugin in ttrp-frontend; there is no antlr-ng/TS target and no TextMate grammar.
+//   0.7 → 0.8 (additive minor): the rule set, a function from typed inputs to a route — see the RULE SETS section.
+//     1. `rules <name>(<input>: <type> | set of <schema>, …) { … }` at program level: named values `n := <expr>`,
+//        then one decision, a `switch` table (`mode:`, `case <cell>; <cell> : <route> because "…" set x := <expr>`,
+//        nested `case`, `else :`) or `if … then … else …`.
+//     2. `if c then a else b` is an expression everywhere; it folds to the `case when` it stands for.
+//     3. A schema field's type may name a closed list of the model: `remark_type: closed_list.remark_types`.
+//     4. New tokens: RULES and IF, both soft (also in `identifier`), and SEMI, which separates the cells of a row.
+//        Every 0.7 document parses to the same AST.
+//
+// This .g4 is read directly by the ANTLR Gradle plugin in ttrp-frontend (Kotlin/JVM only; there is no antlr-ng/TS
+// target). The TextMate grammar of ttrp-vscode-ext takes its keywords from the lexer rules below.
 //
 // Design notes (the converged hero rendering, contracts §3):
 //   · γ-hybrid statements: chains (`a -> filter(…) -> sort(…)`) + SSA assignment,
@@ -90,7 +100,7 @@ grammar TTRP;
      * 0.4 parsed so — never the infix, whatever the spacing. A definition has no routes; the infix always reads.
      */
     public boolean temporalInfix() {
-        return cnDefinition || _input.LA(2) != COLON;
+        return cnDefinition || (_input.LA(2) != COLON && _input.LA(2) != ASSIGN_MAT);
     }
 }
 
@@ -107,6 +117,7 @@ statement
     | paramDecl                  // PL-P2.S1 (F-4-i): program-level runtime param `param <n>: <type> = <default>`
     | recipeBlock                // AU-core-P0 (D-25): the recipe block — listed before bindingOrChain so a soft
                                  // `recipe { … }` is the block, never an op-call with a config block
+    | rulesBlock                 // 0.8: a rule set — before bindingOrChain, as recipeBlock is
     | containerDecl
     | controlBlock
     | programHeader              // parses ONLY to name the S12 rejection (walker → TTRP-PRS-002)
@@ -235,6 +246,30 @@ wiringValue     : identifier wiringArgs                         # wiringCall
                 ;
 // ------------------------------------------------------------------------------------
 
+// ---- RULE SETS (0.8) ----------------------------------------------------------------
+// A rule set is a function from typed inputs to a route: named values (`:=`, each written once), then one decision —
+// a `switch` table or an `if … then … else`. The grammar is structure only: names, types and the shape of a row are
+// the walker's and the checker's (TTRP-RUL-*).
+rulesBlock      : RULES identifier LPAREN (ruleInput (COMMA ruleInput)* COMMA?)? RPAREN LBRACE ruleItem* RBRACE ;
+ruleInput       : identifier COLON (SET OF)? ruleType ;
+ruleType        : qname (LPAREN INT (COMMA INT)? RPAREN)? ;      // decimal(12,2) · invoice · closed_list.remark_types
+ruleItem        : ruleBinding | ruleTable | ruleIf ;
+ruleBinding     : identifier ASSIGN_MAT expr ;
+ruleTable       : SWITCH dottedRef (SEMI dottedRef)* LBRACE (MODE COLON identifier)? ruleCase* ruleElse? RBRACE ;
+ruleCase        : CASE ruleCell (SEMI ruleCell)* COLON (ruleOutcome | LBRACE ruleCase* ruleElse? RBRACE) ;
+ruleElse        : ELSE COLON ruleOutcome ;
+ruleIf          : IF expr THEN ruleOutcome ELSE (ruleIf | ruleOutcome) ;
+ruleOutcome     : identifier (BECAUSE STRING)? (SET ruleBinding (COMMA ruleBinding)*)? ;
+ruleCell        : dottedRef? cellTest (COMMA cellTest)* ;        // `owed [10..15]` names its column; a list is `or`
+cellTest
+    : MINUS                                                                          # anyCell
+    | NOT LPAREN cellTest (COMMA cellTest)* RPAREN                                    # notCell
+    | open=(LBRACK | LPAREN) cellValue DOTDOT cellValue close=(RBRACK | RPAREN)       # rangeCell
+    | op=(ASSIGN | NEQ | LT | LTE | GT | GTE) cellValue                               # compareCell
+    | cellValue                                                                      # valueCell
+    ;
+cellValue       : MINUS numericLiteral | literal | dottedRef ;
+
 containerDecl   : CONTAINER identifier portSig? TARGET qname containerAttr*
                   ( LBRACE statement* RBRACE | TAGGED_BLOCK | FROM STRING ) ;   // closed containers (C3-d-iii)
 // `from "<path>"` (AG B5): a FILE-BACKED fragment — the file's whole content is the interior
@@ -257,7 +292,8 @@ portDecl        : (IN | OUT | ERR) identifier ;                  // hero writes 
 // reuse the Stage 1.2 `typeName` production (S23 spellings, e.g. `decimal(12,2)`),
 // shared with `def schema` via `schemaField`.
 schemaLiteral   : LBRACE (schemaField (COMMA schemaField)*)? RBRACE ;
-schemaField     : identifier COLON typeName ;
+schemaField     : identifier COLON (typeName | closedListType) ;
+closedListType  : identifier DOT identifier ;                    // 0.8: closed_list.<name>
 
 qname           : identifier (DOT identifier)* ;
 dottedRef       : identifier (DOT idPart)* ;
@@ -299,6 +335,7 @@ primary
     | paramRef                                              // AU-core-P0: `:name` — a parameter / runtime binding (D-108)
     | castExpr
     | caseExpr
+    | ifExpr                                                // 0.8: before functionCall/dottedRef — `if` is soft
     | existsExpr                                            // 0.5 (cn): before functionCall/dottedRef — `exists` is soft
     | conceptAggregate                                      // 0.5 (cn): `count(Visit involving this)` — before functionCall
     | functionCall
@@ -312,6 +349,7 @@ primary
     ;
 castExpr        : CAST LPAREN expr AS typeName RPAREN ;      // explicit cast only (B-T5)
 caseExpr        : CASE (WHEN expr THEN expr)+ (ELSE expr)? END ;
+ifExpr          : IF expr THEN expr ELSE expr ;                  // 0.8: the `case when … then … else … end` it stands for
 functionCall    : identifier (DOT idPart)* LPAREN (DISTINCT? fnArg (COMMA fnArg)*)? RPAREN ;  // distinct → AggregateCall only
 fnArg           : (fnArgName COLON)? expr ;                  // AU-core-P0: named (`age(since: x)`) or positional
 fnArgName       : identifier | AND | OR | BETWEEN | NOT ;        // `working_days(between: a, and: :as_of)`
@@ -377,6 +415,7 @@ identifier      : IDENT | IN | OUT | ERR | BY | SCHEMA | DISTINCT | ON | FROM
                 | WINDOW | OVER | SWITCH | MODE | BECAUSE | DETAIL | GROUP_BY
                 | DAYS | WORKING_DAYS | WEEKS | MONTHS | MINUTES | HOURS
                 | EXISTS | INVOLVING | WHERE | THIS | AT_OR_BEFORE | BEFORE | CONTAINS | ENDED_BEFORE | OVERLAPS   // 0.5 (cn)
+                | RULES | IF                                                                                  // 0.8
                 ;
 idPart          : identifier | TRUE | FALSE | NULL | END ;   // 0.5: `end` after a dot — `this.period.end` (DC-6)
 
@@ -462,6 +501,10 @@ CONTAINS     : 'contains' ;
 ENDED_BEFORE : 'ended_before' ;
 OVERLAPS     : 'overlaps' ;
 
+// 0.8 — the rule set (both soft: also in `identifier`). Comments stay off the token lines (S16).
+RULES        : 'rules' ;
+IF           : 'if' ;
+
 // Expression keywords.
 AND         : 'and' ;
 OR          : 'or' ;
@@ -505,6 +548,7 @@ LBRACK       : '[' ;
 RBRACK       : ']' ;
 COMMA        : ',' ;
 COLON        : ':' ;
+SEMI         : ';' ;
 DOT          : '.' ;
 
 // Tagged blocks (C2-f: interiors byte-preserved — captured verbatim, no dedent).

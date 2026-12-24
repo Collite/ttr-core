@@ -42,14 +42,14 @@ const RESERVED_PORTS = ['in', 'out', 'err', 'rejects', 'true', 'false', 'else'];
 const CONTROL_KEYWORDS = ['after', 'with', 'control', 'finishes'];
 const DECLARATION_KEYWORDS = ['uses', 'world', 'import', 'container', 'def', 'target', 'schema', 'relation'];
 const OPERATOR_KEYWORDS = ['and', 'or', 'not', 'is', 'between', 'in', 'group', 'by', 'as', 'distinct', 'cast'];
-const CASE_KEYWORDS = ['case', 'when', 'then', 'else', 'end'];
+const CASE_KEYWORDS = ['if', 'case', 'when', 'then', 'else', 'end'];
 const CONSTANT_KEYWORDS = ['null', 'true', 'false'];
 /**
  * AU-core-P0: the recipe block's structural words. They are SOFT in the grammar (also names), so only
  * the ones that open a recipe member or a route attribute are coloured — `key`, `mode`, `set`, `call`,
  * `detail`, the duration units … are common column names and stay plain.
  */
-const RECIPE_KEYWORDS = ['recipe', 'candidates', 'context', 'decision', 'actions', 'switch', 'because', 'window', 'builtin', 'foreign', 'turn'];
+const RECIPE_KEYWORDS = ['recipe', 'rules', 'candidates', 'context', 'decision', 'actions', 'switch', 'because', 'window', 'builtin', 'foreign', 'turn'];
 
 export function tokenToScope(name: string): string | null {
   if (DECLARATION_KEYWORDS.includes(name.toLowerCase())) return 'keyword.control.declaration.ttrp';

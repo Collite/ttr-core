@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// Is the block still there? It may have been removed between the request and the decision.
+rules block_state(state: text) {
+    switch state {
+        case "active"             : active     because "the block is active"
+        case "removed", "expired" : not_active because "the block is already {state}"
+        case null                 : hand_over  because "the block has no state"
+        else                      : hand_over  because "the block is in the state {state}, which no rule covers"
+    }
+}

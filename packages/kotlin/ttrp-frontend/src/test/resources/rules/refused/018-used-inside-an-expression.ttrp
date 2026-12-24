@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-018
+rules inner(a: int) { if a > 0 then yes else no }
+rules outer(a: int) {
+    o := inner(a: a) = "yes"
+    if o then yes else no
+}

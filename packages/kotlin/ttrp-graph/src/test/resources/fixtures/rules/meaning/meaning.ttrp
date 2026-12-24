@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+// What a rule set means at its edges: one rule set per question, its golden cases in tests/.
+def schema item { amount: decimal(12,2), day: date, kind: closed_list.item_kinds }
+
+// An empty set is a set; a missing member makes a sum, a minimum and a maximum missing.
+rules set_summaries(items: set of item) {
+    n        := count(items)
+    total    := sum(items.amount)
+    lowest   := min(items.amount)
+    highest  := max(items.amount)
+    some     := exists(items)
+    each_big := every(items, amount > 10)
+    only     := the(items.amount)
+
+    if n = 0 then empty set n := n, total := total, lowest := lowest, highest := highest, some := some, each_big := each_big, only := only
+    else filled set n := n, total := total, lowest := lowest, highest := highest, some := some, each_big := each_big, only := only
+}
+
+rules set_totals(items: set of item) {
+    total   := sum(items.amount)
+    lowest  := min(items.amount)
+    highest := max(items.day)
+    if total is null then missing set lowest := lowest, highest := highest
+    else known set total := total, lowest := lowest, highest := highest
+}
+
+rules null_in_a_cell(amount: decimal(12,2)) {
+    switch amount {
+        mode: first
+        case < 10      : small
+        case >= 10     : big
+        case not(5)    : not_five
+        case -         : anything
+    }
+}
+
+rules null_under_not(kind: text) {
+    switch kind {
+        mode: first
+        case not("a", "b") : other
+        case "a", "b"      : listed
+        case null          : no_kind
+    }
+}
+
+rules missing_inputs(a: int, b: int) {
+    switch a; b {
+        case null; -   : a_is_empty
+        case not(null) : a_is_set
+    }
+}
+
+rules the_one(items: set of item) {
+    amount := the(items.amount)
+    switch amount {
+        case null      : nothing
+        case not(null) : found because "{amount}"
+    }
+}
+
+rules unknown_type(items: set of item) {
+    untyped := exists(items, kind = "unknown")
+    if untyped then hand_over else release
+}
+
+rules every_mode_all(a: int) {
+    switch a {
+        mode: all
+        case > 0  : positive
+        case > 10 : large because "{a} is over ten"
+        case 0    : zero
+        else      : negative
+    }
+}
+
+rules exclusive_first_row(a: int) {
+    switch a {
+        case > 0  : positive
+        case > 10 : large
+    }
+}
+
+rules uses_the_one(items: set of item) {
+    inner := the_one(items: items)
+    if inner = "found" then ok because "{inner.because}" else none_found
+}
+
+rules arithmetic(a: int, b: int, day: date) {
+    quotient := a / b
+    label    := if a > b then "more" else "not more"
+    amount   := a * 1.5 - b
+    switch day; quotient {
+        mode: first
+        case ["2026-01-01".."2026-12-31"]; null : by_zero because "{label} {amount}"
+        case ("2026-01-01".."2027-01-01")   : this_year because "{quotient} {day}"
+        else                                 : other_year
+    }
+}
+
+// One candidate's large amounts never fail the statement for the others.
+rules large_amounts(a: decimal(18,4), b: decimal(18,4)) {
+    product    := a * b
+    sum_of     := a + b
+    difference := 0 - a - b
+    if product > 0 then positive set product := product, sum_of := sum_of, difference := difference
+    else other
+}
+
+// A value has the places of its type, whichever branch it came from.
+rules mixed_scales(x: int) {
+    chosen := if x = 3 then 1 else 2.25
+    filled := coalesce(x, 0.5)
+    if chosen > 0 then done because "{chosen} {filled}" else never
+}
+
+rules long_numbers(a: decimal(18,2), f: float) {
+    third   := a / 3
+    rounded := round(f, 2)
+    if a > 0 then done because "{third} {rounded}" else never
+}
+
+rules null_under_two_nots(a: int) {
+    switch a {
+        mode: first
+        case not(not(null)) : missing_passed
+        case not(not(5))    : five
+        case -              : anything
+    }
+}
+
+rules part_of_a_text(t: text, start: int) {
+    part := substring(t, start, 2)
+    if part is null then none else some because "[{part}]"
+}
+
+// A condition on a missing value does not hold, in an if and over a set.
+rules missing_in_a_condition(a: int, items: set of item) {
+    some_big := exists(items, amount > 10)
+    if some_big then big set some_big := some_big
+    else if a > 0 then positive set some_big := some_big
+    else not_shown set some_big := some_big
+}
+
+rules ends_of_a_range(a: int) {
+    switch a {
+        mode: first
+        case (1..5]  : open_start
+        case [0..1]  : closed_end
+        case -       : outside
+    }
+}
+
+rules two_reasons(items: set of item, tolerance: int) {
+    amount := the(items.amount)
+    if amount > tolerance then keep else release
+}
+
+// A condition on the members has three values, as a test on one value has.
+rules three_values(items: set of item, limit: decimal(12,2)) {
+    some_over := exists(items, amount > limit)
+    all_over  := every(items, amount > limit)
+    none_over := not exists(items, amount > limit)
+    limited   := exists(items, limit > 0)
+    switch none_over {
+        case true  : release set some_over := some_over, all_over := all_over, limited := limited
+        case false : keep    set some_over := some_over, all_over := all_over, limited := limited
+        case null  : ask     set some_over := some_over, all_over := all_over, limited := limited
+    }
+}
+
+// What is left over from floats, or is far under the last place, is zero.
+rules tiny_numbers(a: float, b: float, n: int) {
+    left_over := round(a - b, 2)
+    fine      := round(a - b, 10)
+    part      := n / 1000000000
+    if left_over > 0 or fine > 0 or part > 0 then keep else release because "{left_over} {part}"
+}

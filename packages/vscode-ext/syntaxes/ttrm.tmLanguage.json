@@ -137,7 +137,7 @@
         },
         {
           "name": "keyword.control.conditional.ttrm",
-          "match": "\\b(case|when|then|else|end)\\b"
+          "match": "\\b(if|case|when|then|else|end)\\b"
         },
         {
           "name": "constant.language.ttrm",

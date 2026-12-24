@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-006
+rules one(a: int) {
+    o := two(a: a)
+    if o = "yes" then yes else no
+}
+rules two(a: int) {
+    o := one(a: a)
+    if o = "yes" then yes else no
+}

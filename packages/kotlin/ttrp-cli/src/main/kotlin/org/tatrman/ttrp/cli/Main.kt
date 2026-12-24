@@ -6,6 +6,7 @@ import com.github.ajalt.clikt.core.ProgramResult
 import com.github.ajalt.clikt.core.main
 import com.github.ajalt.clikt.core.subcommands
 import com.github.ajalt.clikt.parameters.arguments.argument
+import com.github.ajalt.clikt.parameters.arguments.default
 import com.github.ajalt.clikt.parameters.arguments.multiple
 import com.github.ajalt.clikt.parameters.options.default
 import com.github.ajalt.clikt.parameters.options.flag
@@ -40,6 +41,7 @@ fun main(args: Array<String>) {
             RunCommand(),
             ExplainCommand(),
             CheckCommand(),
+            TestCommand(),
             ConformCommand(),
             EmitDeterminismCommand(),
             EvalCommand(),
@@ -259,6 +261,23 @@ class CheckCommand : CliktCommand(name = "check") {
     private val file by argument()
 
     override fun run(): Unit = throw ProgramResult(TtrpCli.runCheck(Path.of(file), ::echo))
+}
+
+/**
+ * `ttrp test <path>` — runs the golden cases of the rule sets under a path (the `tests` directory beside a rule set) on an
+ * embedded DuckDB. Exits 0 all pass · 1 a case failed or a rule set is wrong · 2 nothing to run.
+ */
+class TestCommand : CliktCommand(name = "test") {
+    private val path by argument(help = "a directory, a .ttrp document or one golden file").default(".")
+
+    override fun help(context: com.github.ajalt.clikt.core.Context) = "Run the golden cases of rule sets."
+
+    override fun run(): Unit =
+        throw ProgramResult(
+            org.tatrman.ttrp.conform.rules
+                .RuleGoldenTests(out = ::echo)
+                .run(Path.of(path)),
+        )
 }
 
 /**

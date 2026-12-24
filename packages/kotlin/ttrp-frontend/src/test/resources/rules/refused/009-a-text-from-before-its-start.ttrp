@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-009
+rules r(t: text) {
+    part := substring(t, -2)
+    if part = "lo" then yes else no
+}
