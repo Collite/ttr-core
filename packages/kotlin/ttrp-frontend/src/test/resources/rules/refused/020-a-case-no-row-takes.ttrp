@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-020
+rules r(a: int) {
+    switch a {
+        case < 3, null : low
+        case > 3       : high
+    }
+}

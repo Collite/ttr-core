@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.conform.rules
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.emit.rules.RuleCandidates
 import org.tatrman.ttrp.emit.rules.RuleInputBinding
 import org.tatrman.ttrp.emit.rules.RuleSetSql
@@ -38,6 +44,7 @@ class RuleGoldenRunner(
         val values: Map<String, Any?>,
         val refused: String?,
         val names: String?,
+        val explain: String?,
     )
 
     fun run(
@@ -143,6 +150,7 @@ class RuleGoldenRunner(
         values = ruleSet.values.mapValues { (name, type) -> RuleValues.get(rs, name, type) },
         refused = rs.getString("ttr_refused"),
         names = rs.getString("ttr_refused_names"),
+        explain = rs.getString("ttr_explain"),
     )
 
     // ---- the case against the rule set ----
@@ -209,7 +217,12 @@ class RuleGoldenRunner(
                 "actual   ${actual.size}: ${actual.joinToString { verdict(it) }}",
             )
         }
-        return c.expect.zip(actual).flatMap { (e, a) -> compare(ruleSet, e, a) }
+        return c.expect.zip(actual).flatMap { (e, a) ->
+            val explained = Json.parseToJsonElement(a.explain ?: "null")
+            val out = compare(ruleSet, e, a).toMutableList()
+            if (e.explain?.let { isIn(it, explained) } == false) out += "the explanation has not every part expected"
+            if (out.isEmpty()) out else out + "explained: ${a.explain}"
+        }
     }
 
     private fun compare(
@@ -244,6 +257,29 @@ class RuleGoldenRunner(
             }
         }
     }
+
+    /** Whether all that is written in [part] is in [actual]: numbers by value, a list's items in any order. */
+    private fun isIn(
+        part: RuleGoldenFile.Part,
+        actual: JsonElement,
+    ): Boolean =
+        when (part) {
+            is RuleGoldenFile.Part.Fields ->
+                actual is JsonObject && part.fields.all { (k, v) -> actual[k]?.let { isIn(v, it) } == true }
+            is RuleGoldenFile.Part.Items ->
+                actual is JsonArray && part.items.all { item -> actual.any { isIn(item, it) } }
+            is RuleGoldenFile.Part.One ->
+                when {
+                    actual !is JsonPrimitive -> false
+                    actual is JsonNull || part.text == null -> actual is JsonNull && part.text == null
+                    actual.isString -> actual.content == part.text
+                    else ->
+                        actual.content == part.text ||
+                            actual.content.toBigDecimalOrNull()?.let { number ->
+                                part.text.toBigDecimalOrNull()?.compareTo(number) == 0
+                            } == true
+                }
+        }
 
     private fun verdict(e: RuleGoldenFile.Expect) =
         when (e) {
@@ -297,7 +333,7 @@ internal object RuleValues {
                 ColumnType.Kind.BIGINT ->
                     BigDecimal(text)
                         .also {
-                            require(it.stripTrailingZeros().scale() <= 0)
+                            require(it.stripTrailingZeros().scale() <= 0) { "`$text` is not ${type.article()}" }
                         }.toBigInteger()
                         .toBigDecimal()
                 ColumnType.Kind.DECIMAL -> {

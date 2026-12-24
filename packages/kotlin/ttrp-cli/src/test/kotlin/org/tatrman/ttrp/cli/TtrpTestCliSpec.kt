@@ -5,6 +5,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttrp.conform.rules.RuleGoldenTests
 import java.nio.file.Files
@@ -59,7 +60,66 @@ class TtrpTestCliSpec :
         "what a rule set means at its edges" {
             val (code, out) = run(fixtures.resolve("rules/meaning"))
             withClue(out) { code shouldBe 0 }
-            out shouldBe "52 cases: 52 passed, 0 failed"
+            out shouldEndWith "61 cases: 61 passed, 0 failed"
+            // Two of its rule sets are written to have such rows and limits; the checks say so and the cases still run.
+            out shouldContain "TTRP-RUL-022 row 3 can never fire"
+            out shouldContain "TTRP-RUL-024 whether rows 1 and 2 overlap depends on the inputs they test against"
+        }
+
+        "a wrong part of the explanation fails the command, and a failing case prints the explanation" {
+            val fired = "{ route: yes, explain: { tables: [{ rows: [{ row: 1, fired: %s }] }] } }"
+            project(case("{ a: 1 }", fired.format("true"))) { dir -> run(dir).first shouldBe 0 }
+            project(case("{ a: 1 }", fired.format("false"))) { dir ->
+                val (code, out) = run(dir)
+                code shouldBe 1
+                out shouldContain "the explanation has not every part expected"
+                out shouldContain "explained: {\"bindings\":[],\"tables\":[{\"table\":\"r\",\"mode\":\"first\""
+            }
+            project(case("{ a: 1 }", "{ route: no }")) { dir -> run(dir).second shouldContain "explained: {" }
+        }
+
+        "an expected part of the explanation is found by its value, not by its place" {
+            val rules = "rules r(a: decimal(12,2)) {\n x := a\n y := a + 1\n if a > 5 then yes else no\n}"
+
+            fun passes(explain: String) =
+                run {
+                    var code = -1
+                    project(case("{ a: 1.5 }", "{ route: no, explain: $explain }"), rules) { dir ->
+                        code =
+                            run(dir).first
+                    }
+                    code == 0
+                }
+            passes("{ bindings: [{ name: y, value: 2.500 }] }") shouldBe true
+            passes("{ bindings: [{ name: y, value: 1.5 }] }") shouldBe false
+            passes("{ bindings: [{ name: y, value: null }] }") shouldBe false
+            passes("{ tables: [{ rows: [{ failed: { column: a > 5, actual: false } }] }] }") shouldBe true
+            passes("{ tables: { rows: [] } }") shouldBe false
+        }
+
+        "a gap in a table fails the command before any case runs" {
+            val rules = "rules r(a: int) {\n switch a {\n case < 3, null : low\n case > 3 : high\n }\n}"
+            project(case("{ a: 1 }", "{ route: low }"), rules) { dir ->
+                val (code, out) = run(dir)
+                code shouldBe 1
+                out shouldContain "TTRP-RUL-020 no row takes a = 3"
+                out shouldContain "0 cases: 0 passed"
+            }
+        }
+
+        "what is wrong with a rule set without golden cases is said" {
+            val dir = Files.createTempDirectory("golden")
+            try {
+                val below = Files.createDirectories(dir.resolve("desk"))
+                Files.writeString(below.resolve("r.ttrp"), "rules r(a: int) { if b > 0 then yes else no }")
+                for (path in listOf(dir, below, below.resolve("r.ttrp"))) {
+                    val (code, out) = run(path)
+                    code shouldBe 1
+                    out shouldContain "TTRP-RUL-003"
+                }
+            } finally {
+                dir.toFile().deleteRecursively()
+            }
         }
 
         "a document runs the cases of its own rule sets, a golden file only its own" {
@@ -138,6 +198,16 @@ class TtrpTestCliSpec :
             project(
                 case("{ a: many }", "{ route: yes }"),
             ) { dir -> run(dir).second shouldContain "`many` is not an int" }
+            project(case("{ a: 1.5 }", "{ route: yes }")) { dir ->
+                run(dir).second shouldContain "`a`: `1.5` is not an int"
+            }
+            project(case("{ a: { b: 1 } }", "{ route: yes }")) { dir ->
+                run(dir).second shouldContain "the input `a` is one value or a list of rows, not a mapping"
+            }
+            project(case("{ a: [{ b: [1] }] }", "{ route: yes }")) { dir ->
+                run(dir).second shouldContain "`a.b` is one value"
+            }
+            project(case("{ a: 1, a: 2 }", "{ route: yes }")) { dir -> run(dir).first shouldBe 1 }
             project(case("{ a: 1 }", "{ route: yes, values: { thrice: 3 } }")) { dir ->
                 run(dir).second shouldContain "no row of `r` sets `thrice`"
             }

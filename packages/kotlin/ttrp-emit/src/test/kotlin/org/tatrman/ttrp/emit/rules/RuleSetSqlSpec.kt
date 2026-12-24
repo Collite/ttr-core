@@ -72,6 +72,27 @@ class RuleSetSqlSpec :
             )
         }
 
+        "an exclusive table counts the rows that match" {
+            val text =
+                """
+                rules stock(missing: int) {
+                    switch missing {
+                        case <= 0, null : release
+                        case > 0        : hand_over because "{missing} are missing"
+                    }
+                }
+                """.trimIndent()
+            val sql =
+                RuleSetSql.lower(
+                    ruleSet(text, "stock"),
+                    candidates,
+                    mapOf(
+                        "missing" to RuleInputBinding.Value(":missing"),
+                    ),
+                )
+            GoldenSupport.assertMatchesGolden(sql, "rules/exclusive.sql")
+        }
+
         "an input connected to nothing, or to the wrong thing, is the caller's mistake" {
             val set = ruleSet(overdue, "overdue_invoice")
             shouldThrow<IllegalArgumentException> { RuleSetSql.lower(set, candidates, mapOf("overdue" to rows)) }

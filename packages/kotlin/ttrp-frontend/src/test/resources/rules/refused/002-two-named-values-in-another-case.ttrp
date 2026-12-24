@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+// refused: TTRP-RUL-002
+rules r(a: int) {
+    n := a + 1
+    N := a + 2
+    if n > N then yes else no
+}

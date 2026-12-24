@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+// reported: TTRP-RUL-022
+rules r(a: int) {
+    switch a {
+        mode: first
+        case > 0  : positive
+        case > 10 : large
+        else      : other
+    }
+}

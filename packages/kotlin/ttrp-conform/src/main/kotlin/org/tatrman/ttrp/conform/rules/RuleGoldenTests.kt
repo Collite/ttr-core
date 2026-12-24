@@ -93,17 +93,42 @@ class RuleGoldenTests(
                 }
             }
         }
+        // A rule set without a golden file is not run, but what is wrong with it is said.
+        if (Files.isDirectory(start) || start.extension == "ttrp") {
+            for (doc in documents(start)) {
+                broken += project(doc.parent).diagnostics.filter { it.location.file == doc.toString() }
+            }
+        }
+        broken
+            .filter {
+                it.severity == Severity.WARNING &&
+                    it.id.id.startsWith(
+                        "TTRP-RUL-",
+                    )
+            }.forEach { out(it.render()) }
         val errors = broken.filter { it.severity == Severity.ERROR }
         for (d in errors) {
             out(d.render())
             d.suggestedAlternative?.let { out("  ↳ suggested: $it") }
         }
-        if (passed + failed + wrong == 0) {
+        if (passed + failed + wrong + errors.size == 0) {
             out("ttrp test: no golden cases under $path — they are `tests/*.yaml` beside a rule set")
             return 2
         }
         out("${passed + failed} cases: $passed passed, $failed failed")
         return if (failed + wrong + errors.size == 0) 0 else 1
+    }
+
+    /** The documents under [start] that hold a rule set. */
+    private fun documents(start: Path): List<Path> {
+        if (!Files.isDirectory(start)) return listOf(start)
+        return Files.walk(start).use { all ->
+            all
+                .filter { it.extension == "ttrp" && Files.isRegularFile(it) && !skipped(start, it) }
+                .filter { RuleProject.isSource(it) }
+                .sorted()
+                .toList()
+        }
     }
 
     private fun golden(start: Path): List<Path> =

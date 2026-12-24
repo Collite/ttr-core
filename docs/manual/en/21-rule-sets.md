@@ -24,8 +24,7 @@ rules overdue_invoice(overdue: set of invoice, tolerance: decimal(12,2)) {
 A rule set is a block of a `.ttrp` document (TTR-P 0.8). A document that holds only rule sets, schemas and imports needs
 no `uses world`.
 
-> **Status.** `ttrp check` checks rule sets and `ttrp test` runs their golden cases. A recipe cannot name a rule set yet,
-> and an `exclusive` table is not yet checked for gaps and overlaps: it takes its first matching row.
+> **Status.** `ttrp check` checks rule sets and `ttrp test` runs their golden cases. A recipe cannot name a rule set yet.
 
 ## Inputs
 
@@ -51,7 +50,7 @@ expressions are TTR-P's own: arithmetic, comparisons, `and`, `or`, `not`, `in`, 
 
 An operation on a missing value gives a missing value. A quotient has six decimal places, also between two whole numbers,
 and a division by zero gives a missing value. A quotient is exact to about 15 digits in all, so a very large one is not
-exact in its last places; sums, differences and products of whole numbers and decimals are exact, a product to ten
+exact in its last places, and a `float` or a quotient of 10^26 or more ends the whole statement with an error; sums, differences and products of whole numbers and decimals are exact, a product to ten
 decimal places. `substring(text, start, length)` counts from 1, and a computed start below 1 reads as 1. Functions take
 their values in order, without names.
 
@@ -126,7 +125,31 @@ switch n; substitute_agreed {
 | `first` | the first row that matches |
 | `all` | every row that matches; the candidate gets a verdict for each |
 
-Without an `else`, a candidate that no row matches has no route.
+Without an `else`, a candidate that no row of a `first` or an `all` table matches has no route.
+
+### Complete tables
+
+An `exclusive` table must have exactly one row for every case, and `ttrp check` looks for the cases where it has not:
+
+```text
+rules.ttrp:4:4 TTRP-RUL-020 no row takes missing = 3, agreed = false
+rules.ttrp:7:8 TTRP-RUL-021 rows 1 and 2 both take missing = 5
+```
+
+- Numbers and dates go by comparisons, ranges and lists, a text by the values that the cells name and "any other". A
+  `count` is never negative, and a closed list has its items and `unknown`.
+- The columns are taken as independent of each other. Where one follows from another, write a row or an `else` for the
+  case that cannot happen.
+- An input as a limit is one unknown value: `< t` and `>= t` leave no gap. Where the answer depends on how an input lies
+  beside a constant or another input, the check warns and names the rows.
+- A missing value that no row takes is a warning, since only the data knows whether it can be missing.
+
+In a `first` table the check names a row that can never fire, because the rows above it take every case it matches.
+
+What the check cannot know, the run decides. When not exactly one row of an `exclusive` table matches a candidate, it gets
+no route: it is refused with `no_row` or `two_rows` and the name of the table, which is the rule set's name, or the named
+value that uses the rule set. The other candidates keep their routes. A candidate with several reasons gives the first of
+`missing_input`, `many_members`, `no_row`, `two_rows`.
 
 ### An `if`
 
@@ -143,6 +166,22 @@ The `else` is always written. A condition on a missing value does not hold.
 A route is a name of your own; the platform attaches no meaning to it. `because "…"` gives the reason, and `{name}` in it is
 filled with an input or a named value. `set name := expression, …` adds values that travel with the verdict; a row that
 does not set one leaves it missing. `route`, `because` and names that begin with `ttr_` are reserved.
+
+## The explanation
+
+Every candidate also gets an explanation, `ttr_explain`: the named values, and for each table which rows fired. For a row
+that did not match it gives the first cell that failed and the value it met:
+
+```json
+{"bindings":[{"name":"n","value":2}],
+ "tables":[{"table":"stock","mode":"exclusive","rows":[
+   {"row":1,"fired":false,"failed":{"column":"n","test":"0","actual":2}},
+   {"row":2,"fired":true}]}]}
+```
+
+A row of a `first` table that matches below the one that fired has `"fired":false` and no `failed`. A used rule set's named
+values and table carry the name of the value that uses it: `block`, `block.n`. A `float` has four decimal places, and one
+of 10^25 or more reads `"out of range"`.
 
 ## Using another rule set
 
@@ -189,6 +228,9 @@ cases:
 - An input declared as one value and left out is a missing input; `null` is a missing value.
 - `because` and `values` are optional, and only what you write is compared: whole numbers and decimals to the last digit,
   a `float` without its last digits.
+- `refused` is `missing_input`, `many_members`, `no_row` or `two_rows`; `names` says which input, named value or table.
+- `explain` holds any part of the explanation. What you write must be there; the rest is not compared:
+  `explain: { tables: [{ rows: [{ row: 2, failed: { column: owed } }] }] }`.
 - For a `mode: all` table, `expect` is a list of verdicts in the order of the rows.
 
 ```sh
@@ -198,13 +240,14 @@ ttrp test rules/overdue.ttrp       # the rule sets of one document
 ttrp test rules/tests/overdue.yaml # one file
 ```
 
-The cases run on an embedded DuckDB, through the same SQL a recipe would run. A failing case prints what was expected and
-what came:
+The cases run on an embedded DuckDB, through the same SQL a recipe would run. A failing case prints what was expected, what
+came and the explanation:
 
 ```text
 FAILED overdue_invoice: under the tolerance (…/tests/overdue_invoice.yaml:4)
   expected route: release
   actual   route: keep because "2 overdue invoices, 60.50 owed"
+  explained: {"bindings":[{"name":"n","value":2},…
 6 cases: 5 passed, 1 failed
 ```
 
@@ -216,26 +259,33 @@ FAILED overdue_invoice: under the tolerance (…/tests/overdue_invoice.yaml:4)
 
 ## Diagnostics
 
-| id | the rule set is refused because |
+Every finding refuses the rule set, except the two warnings, `TTRP-RUL-022` and `TTRP-RUL-024`.
+
+| id | what is wrong |
 |---|---|
 | `TTRP-RUL-001` | another rule set of the project has the name |
-| `TTRP-RUL-002` | an input, a named value or a value of a row is written twice |
+| `TTRP-RUL-002` | an input, a named value or a value of a row is written twice, also when only capitals differ; or a `switch` has a column twice |
 | `TTRP-RUL-003` | nothing has that name |
-| `TTRP-RUL-004` | an input has an unknown type or schema |
+| `TTRP-RUL-004` | an input has an unknown type or schema, or the schema or one of its columns is written twice |
 | `TTRP-RUL-005` | named values use each other in a circle |
 | `TTRP-RUL-006` | rule sets use each other in a circle |
 | `TTRP-RUL-007` | there is no such function or rule set |
 | `TTRP-RUL-008` | a used rule set is not given its inputs, or given something that does not fit |
-| `TTRP-RUL-009` | values of different kinds meet |
+| `TTRP-RUL-009` | values of different kinds meet, or a named value is only `null` |
 | `TTRP-RUL-010` | the expression has no place in a rule set (a parameter, a duration, a cast) |
 | `TTRP-RUL-011` | a set is used as a value, or summarised outside a named value |
 | `TTRP-RUL-012` | a name is both a column of the set and a name of the rule set |
-| `TTRP-RUL-013` | there is no decision, or more than one |
+| `TTRP-RUL-013` | there is no decision, more than one, or a table without a row |
 | `TTRP-RUL-014` | the mode is unknown |
 | `TTRP-RUL-015` | a row does not fit its table |
 | `TTRP-RUL-016` | a cell of an `exclusive` table tests against a computed value |
 | `TTRP-RUL-017` | the name is reserved |
 | `TTRP-RUL-018` | a rule set is used inside an expression, or has `mode: all` |
 | `TTRP-RUL-019` | a rule set it uses, in another document, does not pass its own checks |
+| `TTRP-RUL-020` | no row of an `exclusive` table takes a case |
+| `TTRP-RUL-021` | two rows of an `exclusive` table take the same case |
+| `TTRP-RUL-022` | warning: a row can never fire |
+| `TTRP-RUL-023` | no value is in a range, as in `[5..1]` |
+| `TTRP-RUL-024` | warning: a gap or an overlap that depends on the data |
 
 A circle, and a name given to two rule sets, are reported in every document that takes part.

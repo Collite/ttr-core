@@ -67,7 +67,7 @@ internal object RuleText {
         o.route + (o.because?.let { " because \"$it\"" } ?: "") +
             (if (o.values.isEmpty()) "" else " set " + o.values.joinToString(", ") { value(it) })
 
-    private fun cell(c: RuleCell): String = if (c.tests.isEmpty()) "-" else c.tests.joinToString(", ") { test(it) }
+    fun cell(c: RuleCell): String = if (c.tests.isEmpty()) "-" else c.tests.joinToString(", ") { test(it) }
 
     fun test(t: CellTest): String =
         when (t) {

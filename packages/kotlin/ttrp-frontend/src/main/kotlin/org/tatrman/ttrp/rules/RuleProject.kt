@@ -82,6 +82,9 @@ object RuleProject {
         return found.sorted()
     }
 
+    /** Whether the document at [path] can hold a rule set at all; cheap, so that a whole tree can be asked. */
+    fun isSource(path: Path): Boolean = WORD in Files.readString(path)
+
     private const val WORD = "rules"
 
     /** Directories that hold what a build made. */

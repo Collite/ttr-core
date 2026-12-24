@@ -221,15 +221,18 @@ data class CheckedRow(
 )
 
 sealed interface CheckedTest {
-    /** A whole condition (`if`). */
+    /** A whole condition (`if`); [text] is how the author wrote it. */
     data class Condition(
         val expr: RuleExpr,
+        val text: String,
     ) : CheckedTest
 
-    /** Any of [any] holds for [column]. */
+    /** Any of [any] holds for [column]; [name] and [text] are how the author wrote the column and the cell. */
     data class Cell(
         val column: RuleExpr,
         val any: List<CheckedCellTest>,
+        val name: String,
+        val text: String,
     ) : CheckedTest
 }
 
