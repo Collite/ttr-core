@@ -197,3 +197,14 @@ rules explained(a: int, name: text, price: decimal(12,2)) {
         else            : rest
     }
 }
+
+// Reasons that meet: a set with several rows where one is wanted, and tables without exactly one row.
+rules reasons_that_meet(items: set of item, a: int, b: int, low: int, high: int) {
+    only  := the(items.amount)
+    left  := two_limits(a: a, low: low, high: high)
+    right := two_limits(a: b, low: 100, high: 50)
+    switch a {
+        case < low  : below
+        case > high : above
+    }
+}

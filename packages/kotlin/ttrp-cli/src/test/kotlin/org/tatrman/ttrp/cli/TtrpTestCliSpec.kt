@@ -60,7 +60,7 @@ class TtrpTestCliSpec :
         "what a rule set means at its edges" {
             val (code, out) = run(fixtures.resolve("rules/meaning"))
             withClue(out) { code shouldBe 0 }
-            out shouldEndWith "61 cases: 61 passed, 0 failed"
+            out shouldEndWith "64 cases: 64 passed, 0 failed"
             // Two of its rule sets are written to have such rows and limits; the checks say so and the cases still run.
             out shouldContain "TTRP-RUL-022 row 3 of `null_in_a_cell` can never fire"
             out shouldContain
@@ -96,6 +96,8 @@ class TtrpTestCliSpec :
             passes("{ bindings: [{ name: y, value: null }] }") shouldBe false
             passes("{ tables: [{ rows: [{ failed: { column: a > 5, actual: false } }] }] }") shouldBe true
             passes("{ tables: { rows: [] } }") shouldBe false
+            passes("{ bindings: [{ name: x, valu: 1.5 }] }") shouldBe false
+            passes("{ table: [] }") shouldBe false
         }
 
         "a gap in a table fails the command before any case runs" {

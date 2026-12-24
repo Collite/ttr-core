@@ -140,16 +140,21 @@ rules.ttrp:7:8 TTRP-RUL-021 rows 1 and 2 of `stock` both take missing = 5
   `count` is never negative, and a closed list has its items and `unknown`.
 - The columns are taken as independent of each other. Where one follows from another, write a row or an `else` for the
   case that cannot happen.
-- An input as a limit is one unknown value: `< t` and `>= t` leave no gap. Where the answer depends on how an input lies
-  beside a constant or another input, the check warns and names the rows.
+- An input as a limit is one unknown value: `< t` and `>= t` leave no gap, except when `t` itself is missing. For that
+  the check gives a warning, unless there is an `else` or a row with `null` for `t`. Where the answer depends on how an
+  input lies beside a constant or another input, the check warns and names the rows.
 - A missing value that no row takes is a warning, since only the data knows whether it can be missing.
+- The check knows a type by its steps, not by its largest value: `[-999..999]` of a `decimal(3,0)` still needs an `else`.
+- A closed list is taken as closed. A value outside it passes the check, and the run refuses it.
+- A table with very many columns, rows or inputs is not checked whole; the check says so.
 
 In a `first` table the check names a row that can never fire, because the rows above it take every case it matches.
 
 What the check cannot know, the run decides. When not exactly one row of an `exclusive` table matches a candidate, it gets
 no route: it is refused with `no_row` or `two_rows` and the name of the table, which is the rule set's name, or the named
-value that uses the rule set. The other candidates keep their routes. A candidate with several reasons gives the first of
-`missing_input`, `many_members`, `no_row`, `two_rows`.
+value that uses the rule set. A table that uses a refused one is named too when it has no row for it. The other
+candidates keep their routes. A candidate with several reasons gives the first of `missing_input`, `many_members`,
+`no_row`, `two_rows`, with every name it has that reason for.
 
 ### An `if`
 

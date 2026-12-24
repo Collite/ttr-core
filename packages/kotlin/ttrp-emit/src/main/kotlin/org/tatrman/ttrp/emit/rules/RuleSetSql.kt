@@ -55,7 +55,6 @@ object RuleRefusal {
 
     /** A candidate gives the first of these that it has, with every name it has it for. */
     internal val ORDER = listOf(MISSING_INPUT, MANY_MEMBERS, NO_ROW, TWO_ROWS)
-    internal val OF_A_TABLE = setOf(NO_ROW, TWO_ROWS)
 }
 
 /**
@@ -219,7 +218,7 @@ private class Island(
         ruleSet.inputs.filterNot { it.isSet }.forEach { scope.columns[it.name] = value(it) }
         bind(scope)
         val fired = matches(scope)
-        guard(scope, fired, before = 0)
+        guard(scope, fired)
         tables += table(scope, fired)
         val groups =
             RuleRefusal.ORDER
@@ -397,9 +396,8 @@ private class Island(
                         val type = requireNotNull(inner.input(name).type)
                         inner.columns[name] = stages.add(declared(type, expr(value, scope)))
                     }
-                    val before = refusals.size
                     bind(inner)
-                    val verdict = verdict(inner, before)
+                    val verdict = verdict(inner)
                     scope.used[b.name] = verdict
                     explain(scope.prefix + b.name, "p.${verdict.route}", RuleType.TEXT)
                 }
@@ -437,12 +435,9 @@ private class Island(
             is RuleExpr.Used, is RuleExpr.Member -> emptyList()
         }
 
-    private fun verdict(
-        scope: Scope,
-        before: Int,
-    ): Verdict {
+    private fun verdict(scope: Scope): Verdict {
         val fired = matches(scope)
-        guard(scope, fired, before)
+        guard(scope, fired)
         tables += table(scope, fired)
         val row = "p." + stages.add(firstOf(fired))
         return Verdict(
@@ -477,22 +472,19 @@ private class Island(
     private fun nameOf(scope: Scope) = scope.prefix.removeSuffix(".").ifEmpty { scope.ruleSet.name }
 
     /**
-     * An `exclusive` table decides only when exactly one row matches. What follows from a table it uses being refused
-     * is not said again: those refusals are the ones after [before].
+     * An `exclusive` table decides only when exactly one row matches; every table that has not is named, one that uses
+     * another as well as the one it uses.
      */
     private fun guard(
         scope: Scope,
         fired: List<String>,
-        before: Int,
     ) {
         if (scope.ruleSet.mode != RuleMode.EXCLUSIVE) return
-        val inner = refusals.drop(before).filter { it.second in RuleRefusal.OF_A_TABLE }
-        val decided = inner.joinToString("") { "NOT p.${it.first} AND " }
         val count = stages.add("(${fired.joinToString(" + ") { "CASE WHEN p.$it THEN 1 ELSE 0 END" }})")
         if (scope.ruleSet.otherwise == null) {
-            refuse("${decided}p.$count = 0", RuleRefusal.NO_ROW, nameOf(scope))
+            refuse("p.$count = 0", RuleRefusal.NO_ROW, nameOf(scope))
         }
-        refuse("${decided}p.$count > 1", RuleRefusal.TWO_ROWS, nameOf(scope))
+        refuse("p.$count > 1", RuleRefusal.TWO_ROWS, nameOf(scope))
     }
 
     // ---- the explanation ----

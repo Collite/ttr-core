@@ -27,7 +27,8 @@ internal data class RuleDomain(
  * constants themselves, their neighbours (the next whole number, the next day, the next decimal place) and, for a text,
  * one that no cell names. Columns are taken as independent of each other. A limit that is not a constant is an unknown:
  * the check runs once for each way it can lie among the constants and the other limits. What holds every time is
- * certain; what holds only sometimes depends on the data, and is a warning.
+ * certain; what holds only sometimes depends on the data, and is a warning. An input can be missing as a limit too;
+ * those cases are looked at apart, and what holds only in them is a warning that says so.
  */
 internal class RuleCoverage(
     private val table: String,
@@ -36,11 +37,11 @@ internal class RuleCoverage(
     private val mode: RuleMode,
     private val hasElse: Boolean,
     private val at: SourceLocation,
+    private val domain: (RuleExpr) -> RuleDomain,
 ) {
     class Column(
         val name: String,
         val expr: RuleExpr,
-        val domain: RuleDomain,
     )
 
     data class Finding(
@@ -53,13 +54,22 @@ internal class RuleCoverage(
     /** One value of a column that stands for its piece; a null [value] is a missing one. */
     private class Point(
         val value: Any?,
-        val label: String,
-    )
+        label: () -> String,
+    ) {
+        val label by lazy(LazyThreadSafetyMode.NONE, label)
+    }
+
+    /** The table has more to look at than [MOST_STEPS]. */
+    private class TooLarge : RuntimeException(null, null, false, false)
+
+    private var steps = 0
 
     /** One way the unknown limits can lie. */
     private inner class Case(
         val unknowns: Map<RuleExpr, Any?>,
     ) {
+        /** The inputs that are missing as limits. */
+        val lacking = unknowns.filter { (limit, value) -> limit is RuleExpr.Input && value == null }.keys
         val points = columns.map { points(it, unknowns) }
         private val passes =
             rows.map { row ->
@@ -99,7 +109,8 @@ internal class RuleCoverage(
                 if (c == columns.size) return alive.isEmpty
                 if (!seen.add(c to alive)) return false
                 for ((p, point) in points[c].withIndex()) {
-                    if (point.value == null && !missing) continue
+                    if (++steps > MOST_STEPS) throw TooLarge()
+                    if (point.value == null && !missing && columns[c].expr !in unknowns) continue
                     if (inside != null && !passes[inside][c][p]) continue
                     val left = BitSet().apply { by.forEach { if (alive[it] && passes[it][c][p]) set(it) } }
                     path.addLast(point)
@@ -137,7 +148,12 @@ internal class RuleCoverage(
             cases() ?: return listOf(
                 undecided("`$table` tests against too many inputs to check it for gaps and overlaps", at),
             )
-        return neverFire(cases) + if (mode == RuleMode.EXCLUSIVE) overlaps(cases) + gaps(cases) else emptyList()
+        val overlaps = if (mode == RuleMode.EXCLUSIVE) overlaps(cases) else emptyList()
+        return try {
+            neverFire(cases) + overlaps + if (mode == RuleMode.EXCLUSIVE) gaps(cases) else emptyList()
+        } catch (_: TooLarge) {
+            overlaps + undecided("`$table` has too many columns and rows to check it whole", at)
+        }
     }
 
     private fun neverFire(cases: List<Case>) =
@@ -160,7 +176,14 @@ internal class RuleCoverage(
 
     private fun overlaps(cases: List<Case>) =
         rows.indices.flatMap { b -> (0 until b).map { a -> a to b } }.mapNotNull { (a, b) ->
-            val shared = cases.map { it.shared(a, b) }
+            val shared = cases.filter { it.lacking.isEmpty() }.map { it.shared(a, b) }
+            val lacking =
+                cases.filter { it.lacking.isNotEmpty() }.firstNotNullOfOrNull { c ->
+                    c.shared(a, b)?.let {
+                        c to
+                            it
+                    }
+                }
             val both = "rows ${a + 1} and ${b + 1} of `$table`"
             when {
                 shared.all { it != null } ->
@@ -172,13 +195,18 @@ internal class RuleCoverage(
                     )
                 shared.any { it != null } ->
                     undecided("whether $both overlap depends on the inputs they test against", rows[b].location)
+                lacking != null -> {
+                    val (case, example) = lacking
+                    undecided("$both both take ${shown(example, case)}", rows[b].location)
+                }
                 else -> null
             }
         }
 
     private fun gaps(cases: List<Case>): List<Finding> {
         if (hasElse) return emptyList()
-        val gaps = cases.map { it.uncovered(rows.indices, missing = false) }
+        val present = cases.filter { it.lacking.isEmpty() }
+        val gaps = present.map { it.uncovered(rows.indices, missing = false) }
         if (gaps.all { it != null }) {
             val example = shown(gaps.first()!!)
             return listOf(Finding(TtrpDiagnosticId.RUL_020, Severity.ERROR, "no row of `$table` takes $example", at))
@@ -205,10 +233,27 @@ internal class RuleCoverage(
                 undecided("whether every case has a row in `$table` depends on the inputs $which against", at),
             )
         }
-        val missing = cases.firstNotNullOfOrNull { it.uncovered(rows.indices, missing = true) } ?: return emptyList()
-        return listOf(
-            undecided("no row of `$table` takes ${shown(missing)}: write `null` for a missing value, or an `else`", at),
-        )
+        val missing = present.firstNotNullOfOrNull { it.uncovered(rows.indices, missing = true) }
+        val column =
+            missing?.let {
+                val example = shown(it)
+                undecided("no row of `$table` takes $example: write `null` for a missing value, or an `else`", at)
+            }
+        val one = limits.keys.mapNotNull { limit -> gapWithout(cases.filter { it.lacking == setOf(limit) }) }
+        // A gap that opens only when several are missing together is said once.
+        val lacking = one.ifEmpty { listOfNotNull(gapWithout(cases.filter { it.lacking.size > 1 })) }
+        return listOfNotNull(column) + lacking
+    }
+
+    /** A gap in one of [cases], in each of which some limit is missing. */
+    private fun gapWithout(cases: List<Case>): Finding? {
+        for (case in cases) {
+            val gap = case.uncovered(rows.indices, missing = false) ?: continue
+            val limits = case.lacking.joinToString(" and ") { "`${text(it)}`" }
+            val remedy = "test $limits for `null`, or write an `else`"
+            return undecided("no row of `$table` takes ${shown(gap, case)}: $remedy", at)
+        }
+        return null
     }
 
     private fun undecided(
@@ -218,45 +263,112 @@ internal class RuleCoverage(
 
     private fun shown(example: List<Point>) = example.joinToString(", ") { it.label }
 
+    /** An example with a limit missing; a limit that is a column too is said once. */
+    private fun shown(
+        example: List<Point>,
+        case: Case,
+    ): String {
+        val rest = example.filterIndexed { c, _ -> columns[c].expr !in case.lacking }
+        val lacking = case.lacking.joinToString(" and ") { "`${text(it)}`" }
+        val verb = if (case.lacking.size == 1) "is" else "are"
+        return (if (rest.isEmpty()) "a case" else shown(rest)) + " when $lacking $verb missing"
+    }
+
     // ---- the unknown limits ----
 
     /** Every way the unknown limits can lie; null when there are too many to look at. */
     private fun cases(): List<Case>? {
         var ways: List<Map<RuleExpr, Any?>> = listOf(emptyMap())
-        for ((limit, tested) in limits) {
-            val own = columns.filter { it.expr == limit }
-            ways = ways.flatMap { way -> candidates(limit, tested + own, way).map { way + (limit to it) } }
-            if (ways.size > MOST_CASES) return null
+        limits.keys.forEachIndexed { i, limit ->
+            val linked = linked(limit)
+            val next = mutableListOf<Map<RuleExpr, Any?>>()
+            for (way in ways) {
+                candidates(limit, linked, way, limits.size - i).mapTo(next) { way + (limit to it) }
+                if (next.size > MOST_CASES) return null
+            }
+            ways = next
         }
         return ways.map { Case(it) }
     }
 
+    /** The columns that [limit] hangs together with, through other limits and columns too. */
+    private fun linked(limit: RuleExpr): Set<Column> {
+        val found = (limits.getValue(limit) + columns.filter { it.expr == limit }).toMutableSet()
+        do {
+            val before = found.size
+            for ((other, tested) in limits) {
+                val all = tested + columns.filter { it.expr == other }
+                if (all.any { it in found }) found += all
+            }
+        } while (found.size > before)
+        return found
+    }
+
+    /** Where [limit] can lie, given the limits placed before it in [way]; [open] are still to place, this one included. */
     private fun candidates(
         limit: RuleExpr,
-        tested: Set<Column>,
+        linked: Set<Column>,
         way: Map<RuleExpr, Any?>,
+        open: Int,
     ): List<Any?> {
-        val type = tested.first().expr.type
-        val beside = limits.filter { (other, columns) -> other in way && columns.any { it in tested } }.keys
-        val known = (tested.flatMap { constants.getValue(it) } + beside.mapNotNull { way[it] }).distinct()
-        val values: List<Any> =
+        val type = limit.type ?: linked.first().expr.type
+        val own = domain(limit)
+        val beside = limits.filter { (other, tested) -> other in way && tested.any { it in linked } }.keys
+        val known = (linked.flatMap { constants.getValue(it) } + beside.mapNotNull { way[it] }).distinct()
+        val values: Collection<Any> =
             when {
                 type?.column?.kind == ColumnType.Kind.BOOL -> listOf(true, false)
                 type == null || isText(type) ->
-                    tested.firstNotNullOfOrNull { it.domain.members }?.toList() ?: (known + Unnamed(limit))
-                known.isEmpty() -> listOf(ANYWHERE)
+                    own.members
+                        ?: (known + linked.flatMap { domain(it.expr).members.orEmpty() } + Unnamed(limit)).distinct()
                 else -> {
-                    val step = tested.mapNotNull { step(it.expr.type) }.minOrNull() ?: BigDecimal.ONE
-                    known
-                        .filterIsInstance<BigDecimal>()
-                        .flatMap { k ->
-                            NEAR.map { (k + it * step).plain() }
-                        }.distinct()
+                    val types = linked.map { it.expr.type } + beside.map { it.type } + type
+                    places(known.filterIsInstance<BigDecimal>(), types.map { step(it) }.toSet(), open)
+                        .filter { isValue(it, type) && (own.least == null || it >= own.least) }
                 }
             }
-        // An input is never missing here, or its candidate has been refused; a computed limit can be.
-        return if (limit is RuleExpr.Input) values else values + null
+        return if (own.canBeMissing) values + null else values.toList()
     }
+
+    /**
+     * Numbers around the [known] ones that leave room for the [open] limits and for a value between each two of them.
+     * [steps] are those of every number that meets here, so a place is whole steps of one away, and also just beside
+     * that by a finer one; where one of them has no step, the middle between two places is a place too.
+     */
+    private fun places(
+        known: List<BigDecimal>,
+        steps: Set<BigDecimal?>,
+        open: Int,
+    ): List<BigDecimal> {
+        val sizes = steps.filterNotNull().distinct().sortedDescending()
+        // With one kind of number alone, one place is like another; a finer limit can still lie beside a coarser value.
+        if (known.isEmpty() && steps.size == 1) return listOf(ANYWHERE)
+        val around = known.ifEmpty { listOf(ANYWHERE) }
+        val near = (sizes.ifEmpty { listOf(BigDecimal.ONE) }).toMutableList()
+        // Between two whole numbers there is room for every number without a step.
+        if (null in steps && sizes.isNotEmpty()) near += sizes.last().movePointLeft(1)
+        val from = around + around.flatMap { k -> sizes.flatMap { listOf(down(k, it), up(k, it)) } }
+        val found = linkedSetOf<BigDecimal>()
+        for (k in from.map { it.plain() }.distinct()) {
+            near.forEachIndexed { i, size ->
+                for (n in -2 * open..2 * open) {
+                    val place = k + BigDecimal(n) * size
+                    found += place.plain()
+                    for (finer in near.drop(i + 1)) {
+                        found += (place - finer).plain()
+                        found += (place + finer).plain()
+                    }
+                }
+            }
+        }
+        if (null in steps) found += found.sorted().zipWithNext { a, b -> (a + b).divide(BigDecimal(2)).plain() }
+        return found.toList()
+    }
+
+    private fun isValue(
+        x: BigDecimal,
+        type: RuleType,
+    ): Boolean = step(type)?.let { down(x, it).compareTo(x) == 0 } ?: true
 
     /** A text that no cell names. */
     private data class Unnamed(
@@ -271,7 +383,7 @@ internal class RuleCoverage(
     ): List<Point> {
         if (column.expr in unknowns) {
             val value = unknowns.getValue(column.expr)
-            return listOf(Point(value, label(column, value, unknowns)))
+            return listOf(Point(value) { label(column, value, unknowns) })
         }
         val type = column.expr.type
         val against = limits.filterValues { column in it }.keys.mapNotNull { unknowns[it] }
@@ -279,12 +391,12 @@ internal class RuleCoverage(
         val values: Collection<Any> =
             when {
                 type?.column?.kind == ColumnType.Kind.BOOL -> listOf(true, false)
-                type == null || isText(type) -> column.domain.members ?: (known + Unnamed(null))
-                else -> ordered(known.filterIsInstance<BigDecimal>().sorted(), type, column.domain.least)
+                type == null || isText(type) -> domain(column.expr).members ?: (known + Unnamed(null))
+                else -> ordered(known.filterIsInstance<BigDecimal>().sorted(), type, domain(column.expr).least)
             }
         // A value that a cell names makes the plainest example, so it is looked at first.
-        return values.sortedBy { it !in known }.map { Point(it, label(column, it, unknowns)) } +
-            listOfNotNull(Point(null, "a missing `${column.name}`").takeIf { column.domain.canBeMissing })
+        return values.sortedBy { it !in known }.map { Point(it) { label(column, it, unknowns) } } +
+            listOfNotNull(Point(null) { "a missing `${column.name}`" }.takeIf { domain(column.expr).canBeMissing })
     }
 
     private fun ordered(
@@ -300,8 +412,8 @@ internal class RuleCoverage(
                     known.zipWithNext { a, b -> (a + b).divide(BigDecimal(2)) }
             } else {
                 known.flatMap { k ->
-                    val below = k.divide(step, 0, RoundingMode.FLOOR) * step
-                    val above = k.divide(step, 0, RoundingMode.CEILING) * step
+                    val below = down(k, step)
+                    val above = up(k, step)
                     if (below.compareTo(above) == 0) listOf(k - step, k, k + step) else listOf(below, above)
                 }
             }
@@ -410,12 +522,24 @@ internal class RuleCoverage(
     }
 
     companion object {
-        private const val MOST_CASES = 5000
+        private const val MOST_CASES = 20_000
 
-        /** Where an unknown limit lies when no constant is beside it. */
-        private val ANYWHERE = BigDecimal(1000).stripTrailingZeros()
-        private val NEAR = listOf(-2, -1, 0, 1, 2).map { BigDecimal(it) }
+        /** Values looked at in all; a table a person writes needs some hundreds, one with three inputs some thousands. */
+        private const val MOST_STEPS = 1_000_000
         private val A_DAY = BigDecimal(86_400)
+
+        /** Where an unknown limit lies when nothing is beside it: well above zero, and a whole step of every type. */
+        private val ANYWHERE = (A_DAY * BigDecimal(1000)).stripTrailingZeros()
+
+        private fun down(
+            x: BigDecimal,
+            step: BigDecimal,
+        ) = x.divide(step, 0, RoundingMode.FLOOR) * step
+
+        private fun up(
+            x: BigDecimal,
+            step: BigDecimal,
+        ) = x.divide(step, 0, RoundingMode.CEILING) * step
 
         private fun cell(
             row: CheckedRow,

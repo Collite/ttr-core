@@ -4,9 +4,9 @@ cases:
   - name: the used table decides
     inputs: { a: 9, low: 2, high: 8 }
     expect: { route: hand_over, because: "9 is over 8" }
-  - name: a refusal in the used table is named once, by the named value that uses it
+  - name: every table without its one row is named, the used one by the named value that uses it
     inputs: { a: 5, low: 2, high: 8 }
-    expect: { refused: no_row, names: size }
+    expect: { refused: no_row, names: [size, uses_two_limits] }
   - name: two rows in the used table
     inputs: { a: 5, low: 8, high: 2 }
     expect: { refused: two_rows, names: size }
