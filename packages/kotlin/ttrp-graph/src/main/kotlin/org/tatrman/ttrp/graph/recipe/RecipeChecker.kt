@@ -179,15 +179,7 @@ class RecipeChecker(
                 connected.check(call).also { diags += connected.diagnostics }
             }
         val llm =
-            LlmCalls(recipe, llmCalls()) { role ->
-                if (role ==
-                    recipe.candidates.firstOrNull()?.name
-                ) {
-                    candidatesRow
-                } else {
-                    contexts.firstOrNull { it.name == role }?.row
-                }
-            }
+            LlmCalls(recipe, llmCalls(), keyColumns, candidatesRow, contexts)
         val asked = llm.check()
         rules?.let { llm.decided(asked, it) }
         diags += llm.diagnostics
@@ -463,7 +455,18 @@ class RecipeChecker(
     ) {
         for (role in recipe.contexts) {
             role.shared?.let { checkPer(it, candidatesRow) }
-            if (role.form !is IslandForm.Given) continue
+            val form = role.form as? IslandForm.Given ?: continue
+            val row = declaredRow(form).orEmpty()
+            for (key in recipe.key.map { it.parts.last() }) {
+                val given = row[key] ?: continue
+                val wanted = candidatesRow?.get(key) ?: continue
+                if (given.kind == wanted.kind) continue
+                diags +=
+                    given(
+                        "the key `$key` is $wanted in the candidates and $given in the given context `${role.name}`",
+                        role,
+                    )
+            }
             val readers =
                 recipe.contexts
                     .filter { c ->

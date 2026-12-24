@@ -541,9 +541,9 @@ class KeyLineage(
             val row = opaqueOut(node)
             return if (row != null && keyColumns.all { it in row.keys }) keyedSeed() else Lineage.LOOKUP
         }
+        // An LLM call answers for the row it is asked for; that the row is of one candidate is checked in [LlmCalls].
+        if (forms[node.id] is IslandForm.Llm) return keyedSeed()
         val reading = ins.filter { it.readsCandidates }
-        // An LLM call answers for the row it is asked for; how it is written is checked in [LlmCalls].
-        if (forms[node.id] is IslandForm.Llm && reading.all { it.keyed }) return keyedSeed()
         if (reading.isEmpty()) return Lineage.LOOKUP
         val form = forms[node.id]
         val grain =

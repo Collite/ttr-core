@@ -36,6 +36,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   the caller hands over (`given schema …`), or the answers of a `def llm_call` (`llm … per candidate (…)`). Diagnostics
   `TTRP-REC-105…109`.
 - The manifest names every piece a recipe uses with that piece's own fingerprint, and the JSON schema an LLM answer must fit.
+  A new attribute on a shared context's entity also moves the text fingerprint of the recipes that read it.
+- `recipe.objectsRead` has the entities that the query behind an entity reads as well.
   See `docs/manual/en/18-recipes.md`.
 - `IslandForm` (`ttrp-frontend`) has the new subclasses `SharedQuery`, `Given` and `Llm`: a `when` over it needs their branches.
 

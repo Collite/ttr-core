@@ -75,6 +75,30 @@ class LlmContextSpec :
                 .source shouldBe "remarks"
         }
 
+        "rows that do not say whose they are" {
+            val asks = "context typing(in remarks) llm remark_parts per candidate (remark: remarks.remark)"
+            val every =
+                "context remarks(out rows) target erp \"\"\"sql\n" +
+                    "SELECT o.order_number, o.state AS remark FROM er.entity.order o\n\"\"\""
+            for (
+            (source, why) in listOf(
+                "context remarks given schema bare_remarks" to "`order_number`",
+                every to "not per candidate",
+                every.replace("o.order_number, ", "") to "`order_number`",
+            )
+            ) {
+                refused(TtrpDiagnosticId.REC_107, "$source\n    $asks", says = arrayOf("`remarks`", why))
+            }
+        }
+
+        "an answer with a field of the key's name" {
+            refused(
+                TtrpDiagnosticId.REC_107,
+                parts.replace("remark_parts", "remark_with_key"),
+                says = arrayOf("`order_number`"),
+            )
+        }
+
         "a call nobody wrote" {
             refused(TtrpDiagnosticId.REC_107, typing.replace("remark_type", "nothing"), says = arrayOf("`nothing`"))
         }

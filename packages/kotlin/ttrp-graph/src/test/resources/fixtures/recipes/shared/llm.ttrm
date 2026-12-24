@@ -25,3 +25,10 @@ def llm_call remark_parts {
     returns: rows { kind: closed_list.remark_kinds, mood: closed_list.moods, reply: template_list.replies, summary: free_text },
     timeout: 20 seconds
 }
+def llm_call remark_with_key {
+    model: "typing-small",
+    prompt: "What does this remark ask for? {remark}",
+    params: { remark: text },
+    returns: { kind: closed_list.remark_kinds, order_number: free_text },
+    timeout: 20 seconds
+}

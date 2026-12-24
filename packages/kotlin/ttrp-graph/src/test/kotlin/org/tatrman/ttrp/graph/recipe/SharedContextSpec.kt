@@ -143,6 +143,21 @@ class SharedContextSpec :
             ) shouldBe emptyList()
         }
 
+        "a query with a parameter, its own or of a query it reads" {
+            for (query in listOf("by_state", "over_by_state")) {
+                refused(TtrpDiagnosticId.REC_105, shared.replace("overdue_invoices", query), "`$query`", "`state`")
+            }
+        }
+
+        "a given context whose key is of another type" {
+            refused(
+                TtrpDiagnosticId.REC_106,
+                "context overdue given schema invoices_by_day",
+                "`order_number`",
+                "`overdue`",
+            )
+        }
+
         "it reads the candidates and nothing else" {
             refused(TtrpDiagnosticId.REC_105, shared.replace("in orders", "in others"), "`orders`")
         }

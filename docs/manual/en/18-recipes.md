@@ -95,8 +95,12 @@ def entity open_invoice {
 
 `per customer` binds the entity's key to the column `customer` of the candidates. With a key of several columns, or
 another column name, name each: `per (customer: buyer, channel: sales_channel)`. The read is bounded: only the
-candidates' rows come back, each with the recipe's key. The query is approved on its own. When it changes, its
-fingerprint moves and the recipe's does not.
+candidates' rows come back, each with the recipe's key. The query is approved on its own. When its
+text changes, its fingerprint moves and the recipe's does not. The recipe reads every attribute of the entity, so a new
+or a renamed attribute does move the text fingerprint of each recipe that shares it.
+
+The query has no parameter: no recipe could fill it (`TTRP-REC-105`). No attribute of the entity beside its key has the
+name of the recipe's key.
 
 ### An LLM call as a context
 
@@ -106,6 +110,8 @@ row of its input and gives back the key with the call's answer. The call itself 
 
 - A rule set may read a field that is an item of a closed list, or a template's name. It may not read `free_text`
   (`TTRP-REC-108`).
+- The rows it is asked for are the candidates' or those of a context per candidate, and they carry the recipe's key. No field
+  of the answer has the name of the key (`TTRP-REC-107`).
 - An answer that is no item of its list is `unknown`. Give `unknown` a row of its own in the rule set.
 
 Rows of a given or an LLM context are read by a rule set, not by a `switch` or a SQL island.

@@ -139,7 +139,14 @@ internal object RuleJson {
 private class Stages(
     first: List<String>,
     private val from: String,
+    others: List<String>,
 ) {
+    /** The start of the names of the chain; none of the names it reads from may be one of them. */
+    private val s =
+        generateSequence("s") { "${it}_" }.first { s ->
+            val own = Regex("\\b$s\\d+\\b", RegexOption.IGNORE_CASE)
+            (others + from).none { own.containsMatchIn(it) }
+        }
     private val done = mutableListOf<String>()
     private var open = first.toMutableList()
     private val openNames = mutableSetOf<String>()
@@ -161,10 +168,12 @@ private class Stages(
     }
 
     private fun close() {
-        val source = if (done.isEmpty()) "$from p" else "s${done.size - 1} p"
+        val source = if (done.isEmpty()) "$from p" else "$s${done.size - 1} p"
         val star = if (done.isEmpty()) emptyList() else listOf("p.*")
         done +=
-            "s${done.size} AS MATERIALIZED (\n  SELECT ${(star + open).joinToString(",\n         ")}\n  FROM $source\n)"
+            "$s${done.size} AS MATERIALIZED (\n  SELECT ${(star + open).joinToString(
+                ",\n         ",
+            )}\n  FROM $source\n)"
         open = mutableListOf()
         openNames.clear()
     }
@@ -172,7 +181,7 @@ private class Stages(
     /** The finished WITH list, and the name of its last member. */
     fun finish(): Pair<String, String> {
         if (open.isNotEmpty()) close()
-        return done.joinToString(",\n") to "s${done.size - 1}"
+        return done.joinToString(",\n") to "$s${done.size - 1}"
     }
 
     private companion object {
@@ -187,7 +196,11 @@ private class Island(
 ) {
     private val keys = candidates.key.indices.map { "k$it" }
     private val stages =
-        Stages(candidates.key.mapIndexed { i, k -> "p.${RuleSetSql.quote(k)} AS k$i" }, candidates.from)
+        Stages(
+            candidates.key.mapIndexed { i, k -> "p.${RuleSetSql.quote(k)} AS k$i" },
+            candidates.from,
+            bindings.values.filterIsInstance<RuleInputBinding.Rows>().map { it.from },
+        )
 
     /** (the column that says so, the reason, the name) for each way a candidate can be refused. */
     private val refusals = mutableListOf<Triple<String, Refusal, String>>()

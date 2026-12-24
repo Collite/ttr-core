@@ -45,12 +45,33 @@ def entity owed_with_order {
     ]
 }
 def query per_order { description: "What is owed on an order.", sourceText: """sql
-SELECT invoice.order_number, invoice.amount AS open_amount FROM invoice
+SELECT invoice.order_number, invoice.amount AS open_amount FROM invoice WHERE invoice.status <> ':state' -- :state
 """ }
 def entity owed_per_order {
     binding: { target: { query: er.query.per_order } },
     attributes: [
         def attribute order_number { type: int, isKey: true },
         def attribute open_amount  { type: { type: decimal, length: 12, precision: 2 } }
+    ]
+}
+
+def query by_state { description: "It has a parameter, which no recipe fills.", sourceText: """sql
+SELECT invoice.customer, invoice.amount AS open_amount FROM invoice WHERE invoice.status = :state
+""" }
+def entity owed_in_state {
+    binding: { target: { query: er.query.by_state } },
+    attributes: [
+        def attribute customer    { type: int, isKey: true },
+        def attribute open_amount { type: { type: decimal, length: 12, precision: 2 } }
+    ]
+}
+def query over_by_state { description: "It reads a query that has a parameter.", sourceText: """sql
+SELECT s.customer, s.open_amount FROM er.entity.owed_in_state s
+""" }
+def entity owed_over_state {
+    binding: { target: { query: er.query.over_by_state } },
+    attributes: [
+        def attribute customer    { type: int, isKey: true },
+        def attribute open_amount { type: { type: decimal, length: 12, precision: 2 } }
     ]
 }

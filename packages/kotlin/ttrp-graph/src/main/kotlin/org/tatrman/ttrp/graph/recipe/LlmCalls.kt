@@ -38,7 +38,9 @@ data class LlmContext(
 internal class LlmCalls(
     private val recipe: RecipeDecl,
     private val calls: List<AutomationLlmCall>,
-    private val rowOf: (role: String) -> Row?,
+    private val keyColumns: List<String>,
+    private val candidatesRow: Row?,
+    private val contexts: List<ContextInfo>,
 ) {
     val diagnostics = mutableListOf<TtrpDiagnostic>()
 
@@ -74,7 +76,28 @@ internal class LlmCalls(
             return null
         }
         val source = port.name.takeIf { n -> recipe.contexts.any { it.name == n } }
-        val row = rowOf(source ?: recipe.candidates.firstOrNull()?.name ?: return null) ?: return null
+        val fields =
+            call.returns
+                ?.fields
+                .orEmpty()
+                .keys
+        fields.firstOrNull { f -> keyColumns.any { it.equals(f, ignoreCase = true) } }?.let {
+            fail(
+                "`${form.call}` answers a field `$it`, the name of the recipe's key, which each answer carries too",
+                form.location,
+            )
+        }
+        val asked = source?.let { s -> contexts.firstOrNull { it.name == s } ?: return null }
+        val row = (if (asked == null) candidatesRow else asked.row) ?: return null
+        val lacking = keyColumns.filter { it !in row }
+        if (asked != null && (asked.contextClass != ContextClass.PER_CANDIDATE || lacking.isNotEmpty())) {
+            val names = lacking.joinToString(", ") { "`$it`" }
+            val why = if (lacking.isEmpty()) "are not per candidate" else "have no key column $names"
+            fail(
+                "`${role.name}` asks for the rows of `$source`, which $why, so no answer says whose it is",
+                role.location,
+            )
+        }
         val params = params(form, call, port.name, row)
         return LlmContext(role.name, call, port.name, source, params).takeIf { diagnostics.size == before }
     }

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.recipe
 
+import org.antlr.v4.runtime.CharStreams
+import org.antlr.v4.runtime.Token
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttrp.ast.Arg
@@ -28,6 +30,7 @@ import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.parser.generated.TTRSqlLexer
 import org.tatrman.ttrp.resolve.ModelIndex
 
 /**
@@ -152,6 +155,11 @@ object ContextForms {
                     .filterIsInstance<Query>()
                     .firstOrNull { it.qname.name == form.query }
                     ?: return fail("no query of the imports is named `${form.query}`")
+            parameterOf(query, mutableSetOf())?.let {
+                return fail(
+                    "the query `${form.query}` has the parameter `$it`; a shared query has none, for no recipe could fill it",
+                )
+            }
             val described = index.entitiesOver(query)
             if (described.size == 1) return described.single()
             return fail(
@@ -162,6 +170,25 @@ object ContextForms {
                         described.map { "`${it.qname.name}`" }.sorted().joinToString(" and ")
                     },
             )
+        }
+
+        /** A parameter of [query], or of a query behind an entity it reads. */
+        private fun parameterOf(
+            query: Query,
+            seen: MutableSet<Query>,
+        ): String? {
+            if (!seen.add(query)) return null
+            query.parameters.firstOrNull()?.let { return it.name }
+            val lexer = TTRSqlLexer(CharStreams.fromString(query.sourceText)).apply { removeErrorListeners() }
+            val tokens = lexer.allTokens.filter { it.channel == Token.DEFAULT_CHANNEL }
+            tokens.firstOrNull { it.type == TTRSqlLexer.PARAM_REF }?.let { return it.text.drop(1) }
+            val before = setOf(TTRSqlLexer.FROM, TTRSqlLexer.JOIN, TTRSqlLexer.COMMA, TTRSqlLexer.DOT)
+            val pairs = tokens.zipWithNext().filter { (a, _) -> a.type in before }
+            val read = pairs.map { (_, name) -> name.text.trim('"') }.toSet()
+            return index.objectsByQname.values
+                .filterIsInstance<Entity>()
+                .filter { e -> read.any { it.equals(e.qname.name, ignoreCase = true) } }
+                .firstNotNullOfOrNull { e -> (index.bindingTarget(e) as? Query)?.let { parameterOf(it, seen) } }
         }
 
         /** The entity's key columns in its own order, each with the candidates' column it is bound to. */
