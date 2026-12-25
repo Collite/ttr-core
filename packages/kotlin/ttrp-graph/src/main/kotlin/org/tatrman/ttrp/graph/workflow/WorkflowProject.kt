@@ -24,6 +24,8 @@ import java.nio.file.Path
 class WorkflowProject(
     private val root: Path,
     private val index: ModelIndex,
+    /** What the checks before these ones find in a document. */
+    private val findings: (source: String, file: String) -> List<TtrpDiagnostic>,
     private val compile: (source: String, file: String) -> TtrpPipeline.PlanResult,
 ) {
     private val recipes = mutableMapOf<String, RecipeLookup?>()
@@ -44,11 +46,22 @@ class WorkflowProject(
         open: TtrpDocument,
         openFile: String,
     ): WorkflowLibrary {
-        val own = Path.of(openFile.removePrefix("file://")).toAbsolutePath().normalize()
-        val others = RuleProject.sources(root, WORD).filter { it.path != own }.map { it.document }
-        val names = open.statements.filterIsInstance<WorkflowDecl>().map { it.name }
-        val library = WorkflowChecker(index, ::recipe).check(listOf(open) + others, names.toSet())
-        return library.copy(diagnostics = library.diagnosticsOf(openFile) + foreign(open))
+        val own = RuleProject.pathOf(openFile)
+        val others = RuleProject.sources(root, WORD).filterNot { RuleProject.isSame(it.path, own) }
+        val declared = open.statements.filterIsInstance<WorkflowDecl>()
+        val library =
+            WorkflowChecker(index, ::recipe).check(
+                listOf(open) + others.map { it.document },
+                declared.map { it.name }.toSet(),
+            ) { file -> others.firstOrNull { it.path.toString() == file }?.let(::isBroken) ?: false }
+        return library.ownOf(openFile, declared, foreign(open))
+    }
+
+    /** Whether [source] has an error of its own; one that lies in another file, a model's, is not its. */
+    private fun isBroken(source: RuleProject.Source): Boolean {
+        val file = source.path.toString()
+        return (foreign(source.document) + findings(Files.readString(source.path), file))
+            .any { it.severity == Severity.ERROR && it.location.file == file }
     }
 
     private fun recipe(name: String): RecipeLookup? =

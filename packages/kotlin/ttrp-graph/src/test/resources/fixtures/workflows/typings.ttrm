@@ -55,3 +55,44 @@ def operation change_order {
     returns: { 0: done },
     retry: none
 }
+
+// An agent that is asked about a block: its answer is a set, and its words are an LLM's.
+def schema block_notes  { columns: [def column block_id { type: int }, def column note { type: text }] }
+def operation ask_shop { kind: golem, write: false, request: block_key, response: block_notes }
+
+// A write that answers later, to an address of its own.
+def schema change_later {
+    columns: [def column block_id { type: int }, def column report_to { type: text }, def column action_id { type: text }]
+}
+def schema change_begun { columns: [def column result_code { type: int }, def column job { type: text }] }
+def operation start_change {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.start_change",
+    write: true,
+    request: change_later,
+    response: change_begun,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done },
+    mode: async,
+    accepted: [7],
+    reference: job,
+    completion: callback,
+    completion_token: report_to,
+    completion_timeout: 1 hours
+}
+
+// A write whose answer has a column with the name of an output that every write has.
+def schema change_effect { columns: [def column result_code { type: int }, def column effect { type: text }] }
+def operation odd_change {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.odd_change",
+    write: true,
+    request: change_in,
+    response: change_effect,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done }
+}

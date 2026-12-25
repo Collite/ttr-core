@@ -37,7 +37,30 @@ data class WorkflowLibrary(
     val workflows: Map<String, CheckedWorkflow>,
     val diagnostics: List<TtrpDiagnostic>,
 ) {
-    fun diagnosticsOf(file: String): List<TtrpDiagnostic> = diagnostics.filter { it.location.file == file }
+    /**
+     * What there is to say in [file], which holds the workflows [declared]. A workflow that did not pass always leaves an
+     * error there: when what stopped it lies in another file only, the error names that.
+     */
+    fun ownOf(
+        file: String,
+        declared: List<WorkflowDecl>,
+        more: List<TtrpDiagnostic> = emptyList(),
+    ): WorkflowLibrary {
+        val own = diagnostics.filter { it.location.file == file } + more
+        if (own.any { it.severity == Severity.ERROR }) return copy(diagnostics = own)
+        val why = diagnostics.firstOrNull { it.severity == Severity.ERROR }
+        val silent =
+            declared.filter { it.name !in workflows }.map { w ->
+                TtrpDiagnostic(
+                    TtrpDiagnosticId.WF_007,
+                    Severity.ERROR,
+                    "the workflow `${w.name}` does not pass its checks" +
+                        (why?.let { ": ${it.location.file}:${it.location.line} ${it.message}" } ?: ""),
+                    w.nameLocation,
+                )
+            }
+        return copy(diagnostics = own + silent)
+    }
 }
 
 /** A recipe of the project: compiled, or the document whose errors keep it from being so. */
@@ -64,19 +87,32 @@ class WorkflowChecker(
     private val declared = LinkedHashMap<String, Pair<TtrpDocument, WorkflowDecl>>()
     private val checked = mutableMapOf<String, CheckedWorkflow?>()
     private val underway = mutableListOf<String>()
+
+    /** The circles found so far, each from one workflow back to itself. */
+    private val circles = mutableListOf<List<String>>()
+
+    /** The files of a name that is written more than once. */
+    private val several = mutableMapOf<String, MutableSet<String>>()
     private val taint = WorkflowTaint(::llmCall)
 
-    /** [only]: the names to check, with what they run; all of them when it is null. */
+    /**
+     * [only]: the names to check, with what they run; all of them when it is null. [isBroken] says of the file of
+     * another workflow whether it has an error that these checks do not see; none of its workflows is run then, for
+     * what the parser made of the text may lack a step.
+     */
     fun check(
         documents: List<TtrpDocument>,
         only: Set<String>? = null,
+        isBroken: (file: String) -> Boolean = { false },
     ): WorkflowLibrary {
+        this.isBroken = { name -> (only == null || name !in only) && isBroken(fileOf(name)) }
         for (doc in documents) {
             for (decl in doc.statements.filterIsInstance<WorkflowDecl>()) {
                 val first = declared[decl.name]?.second?.nameLocation
                 if (first == null) {
                     declared[decl.name] = doc to decl
                 } else {
+                    several.getOrPut(decl.name) { linkedSetOf(first.file) } += decl.nameLocation.file
                     twice(decl.name, first, decl.nameLocation)
                     if (first.file != decl.nameLocation.file) twice(decl.name, decl.nameLocation, first)
                 }
@@ -104,11 +140,18 @@ class WorkflowChecker(
         at: SourceLocation,
     ) = report(TtrpDiagnosticId.WF_001, "the workflow `$name` is also written in ${first.file}:${first.line}", at)
 
+    private var isBroken: (name: String) -> Boolean = { false }
+
+    private fun fileOf(name: String): String =
+        declared
+            .getValue(name)
+            .second.nameLocation.file
+
     private fun workflow(name: String): CheckedWorkflow? {
         if (name in checked) return checked[name]
         val (doc, decl) = declared.getValue(name)
         underway += name
-        val result = OneWorkflow(doc, decl).check()
+        val result = if (isBroken(name)) null else OneWorkflow(doc, decl).check()
         underway -= name
         checked[name] = result
         return result
@@ -171,11 +214,12 @@ class WorkflowChecker(
             val w = CheckedWorkflow(decl.name, decl, request!!, result!!, policy, steps)
             val found = taint.follow(w)
             val judged = w.copy(taints = found.calls.mapValues { it.value.taint })
-            found.freeText.forEach { (step, ref) ->
+            found.freeText.forEach { h ->
+                val step = "`${h.step.name}`" + (h.through.lastOrNull()?.let { " of the workflow `${it.name}`" } ?: "")
                 fail(
                     TtrpDiagnosticId.WF_021,
-                    "`${step.name}` hands `${ref.text}` to a rule set, which reads free text of it that an LLM wrote",
-                    ref.location,
+                    "$step hands `${h.ref.text}` to a rule set, which reads free text of it that an LLM wrote",
+                    h.via?.location ?: h.ref.location,
                 )
             }
             found.writes.forEach { judge(judged, it) }
@@ -674,20 +718,30 @@ class WorkflowChecker(
                 fail(TtrpDiagnosticId.WF_007, "no workflow of this project is named `$target`", s.target.location)
                 return null
             }
+            val files = several[target]
+            if (files != null) {
+                // Each document that writes it says so itself.
+                sound = false
+                if (decl.nameLocation.file !in files) {
+                    fail(
+                        TtrpDiagnosticId.WF_007,
+                        "the workflow `$target` is written twice, in ${files.joinToString(" and in ")}",
+                        s.target.location,
+                    )
+                }
+                return null
+            }
             if (target in underway) {
-                val circle = underway.dropWhile { it != target } + target
-                fail(TtrpDiagnosticId.WF_020, "`${circle.joinToString("` runs `")}`", s.target.location)
+                circles += underway.dropWhile { it != target }
+                circle(target, s.target.location)
                 return null
             }
             val called = workflow(target)
             if (called == null) {
-                val file =
-                    declared
-                        .getValue(target)
-                        .second.nameLocation.file
+                if (circle(target, s.target.location)) return null
                 fail(
                     TtrpDiagnosticId.WF_007,
-                    "the workflow `$target` has an error of its own, in $file",
+                    "the workflow `$target` has an error of its own, in ${fileOf(target)}",
                     s.target.location,
                 )
                 return null
@@ -695,6 +749,20 @@ class WorkflowChecker(
             val args = arguments(s.args, called.request, "the workflow `$target`", s.location, here)
             outputs[name] = Output(called.result.columns.associate { it.name to it.type }, set = false)
             return CheckedStep.Do(name, path, called, args, s.location)
+        }
+
+        /** Names the circle that goes from this workflow to [target], when one does; each of its members says so. */
+        private fun circle(
+            target: String,
+            at: SourceLocation,
+        ): Boolean {
+            val found =
+                circles.firstNotNullOfOrNull { c ->
+                    val i = c.indexOf(decl.name)
+                    if (i >= 0 && c[(i + 1) % c.size] == target) c.drop(i) + c.take(i) + decl.name else null
+                } ?: return false
+            fail(TtrpDiagnosticId.WF_020, "`${found.joinToString("` runs `")}`", at)
+            return true
         }
 
         private fun fits(

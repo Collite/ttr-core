@@ -143,7 +143,11 @@ class TtrpPipeline(
         val index = requireNotNull(report.modelIndex) { "a world is resolved from a model" }
         val library =
             org.tatrman.ttrp.graph.workflow
-                .WorkflowProject(manifest.manifestDir, index) { source, file -> plan(source, file) }
+                .WorkflowProject(
+                    manifest.manifestDir,
+                    index,
+                    findings = { source, file -> checker.check(source, file).diagnostics },
+                ) { source, file -> plan(source, file) }
                 .check(report.document, fileName)
         val diags = found + library.diagnostics
         val ok = diags.none { it.severity == Severity.ERROR }

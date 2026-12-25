@@ -37,6 +37,54 @@ object WorkflowFixtures {
             .plan(Files.readString(path), path.toString())
     }
 
+    /** A recipe that is handed a set, `notes`, and a query that has such a set; a table of `mode: all` decides. */
+    val shop: List<Pair<String, String>> by lazy { listOf(shopRecipe, shopRules, shopSchema) }
+
+    private val shopRecipe =
+        "hartland/recipes/shop_says.ttrp" to
+            """
+            uses world "hartland.worlds.hero"
+            import hartland.*
+            import hartland.automation.*
+            import hartland.model.*
+            recipe {
+                key: order_block.block_id
+                candidates blocks(out blocks) target erp ${"\"\"\""}sql
+                    SELECT b.block_id, b.state FROM er.entity.order_block b
+                ${"\"\"\""}
+                context notes given schema handed_notes
+                decision verdict(in blocks, in notes) { rules shop_agrees(notes: notes) }
+            }
+            """.trimIndent()
+    private val shopRules =
+        "hartland/rules/shop_agrees.ttrp" to
+            """
+            def schema shop_note { note: text }
+            rules shop_agrees(notes: set of shop_note) {
+                stop := exists(notes, note = "stop")
+                n    := count(notes)
+                switch stop; n {
+                    mode: all
+                    case true; -  : keep    because "the shop says stop"
+                    case -; > 0   : release because "{n} notes"
+                }
+            }
+            """.trimIndent()
+    private val shopSchema =
+        "hartland/automation/handed.ttrm" to
+            """
+            package hartland.automation
+            model automation
+            def schema handed_notes { columns: [def column block_id { type: int }, def column note { type: text }] }
+            def operation read_notes { kind: query, write: false, request: block_key, response: block_notes, query: order_block_type }
+            def operation find_notes { kind: query, write: false, request: remark_in, response: block_notes, query: order_block_type }
+            def llm_call note_changes {
+                model: "typing-small", prompt: "What does the shop want changed? {remark}", params: { remark: text },
+                returns: rows { note: template_list.order_changes }
+            }
+            def operation type_notes { kind: llm, write: false, request: remark_in, response: block_notes, llm_call: note_changes }
+            """.trimIndent()
+
     const val CASE = "hartland/workflows/case.ttrp"
 
     /** A document with the workflow `case` of [steps]; [llm] is its header, [more] what stands beside it. */

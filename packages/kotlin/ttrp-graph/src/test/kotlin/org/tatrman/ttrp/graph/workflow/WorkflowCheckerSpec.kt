@@ -323,6 +323,109 @@ class WorkflowCheckerSpec :
                     """,
                     "TTRP-WF-021 the write `w` is reached on free text",
                 ),
+                Case(
+                    "the address of a later answer is the service's",
+                    """
+                    x := call start_change(block_id: request.block, report_to: request.note)
+                    $DONE
+                    """,
+                    "TTRP-WF-008 the service itself writes `report_to`",
+                ),
+                Case(
+                    "an answer has no column with the name of a write's output",
+                    """
+                    x := call odd_change(block_id: request.block, change: request.note)
+                    $DONE
+                    """,
+                    "TTRP-WF-005 the response of `odd_change` has a column `effect`",
+                ),
+                Case(
+                    "no case is the text else",
+                    """
+                    switch request.note { case "else": { } }
+                    $DONE
+                    """,
+                    "TTRP-WF-019 the text `else` cannot be a case",
+                ),
+                Case(
+                    "what an agent says is free text",
+                    """
+                    n := call ask_shop(block_id: request.block)
+                    w := call change_order(block_id: request.block, change: n.note)
+                    $DONE
+                    """,
+                    "TTRP-WF-021 the write `w` is given free text",
+                    llm = "closed_list_with_params",
+                ),
+                Case(
+                    "a write depends on what lets a workflow before it fail",
+                    """
+                    x := do inner_one(order: request.order, block: request.block, note: request.note)
+                    w := call release_order_block(block_id: request.block)
+                    $DONE
+                    """,
+                    "TTRP-WF-022 the write `w` depends on a template",
+                    more =
+                        """
+                        workflow inner_one {
+                            request: ask
+                            result: answer
+                            c := call type_change(remark: request.note)
+                            if c.change is null { fail "no change" }
+                            $DONE
+                        }
+                        """,
+                ),
+                Case(
+                    "a value is what the condition around it is",
+                    """
+                    s := call sum_up(remark: request.note)
+                    if length(s.summary) > 10 { let t := "long" }
+                    w := call change_order(block_id: request.block, change: t)
+                    $DONE
+                    """,
+                    "TTRP-WF-021 the write `w` is given free text",
+                ),
+                Case(
+                    "a result is what the condition around its return is",
+                    """
+                    x := do inner_one(order: request.order, block: request.block, note: request.note)
+                    w := call change_order(block_id: request.block, change: x.outcome)
+                    $DONE
+                    """,
+                    "TTRP-WF-021 the write `w` is given free text",
+                    more =
+                        """
+                        workflow inner_one {
+                            request: ask
+                            result: answer
+                            s := call sum_up(remark: request.note)
+                            if length(s.summary) > 10 { $DONE }
+                            return { outcome: request.note }
+                        }
+                        """,
+                ),
+                Case(
+                    "a write depends on an earlier branch that returns",
+                    """
+                    c := call type_change(remark: request.note)
+                    if c.change is null { $DONE }
+                    w := call release_order_block(block_id: request.block)
+                    $DONE
+                    """,
+                    "TTRP-WF-022 the write `w` depends on a template",
+                ),
+                Case(
+                    "a write depends on a fail inside a loop before it",
+                    """
+                    s := call sum_up(remark: request.note)
+                    blocks := call read_blocks_of_order(order_number: request.order)
+                    for each b in blocks { if length(s.summary) > 10 { fail "too long" } }
+                    w := call release_order_block(block_id: request.block)
+                    $DONE
+                    """,
+                    "TTRP-WF-021 the write `w` is reached on free text",
+                ),
             )
         for (c in cases) {
             c.rule {
@@ -342,6 +445,49 @@ class WorkflowCheckerSpec :
                 return { outcome: z.block_type }
                 """,
             ) shouldHaveSize 1
+        }
+
+        "an agent and a call that returns rows answer a set, a call that returns one answer does not" {
+            val w =
+                f.checked(
+                    """
+                    notes := call ask_shop(block_id: request.block)
+                    parts := call type_parts(remark: request.note)
+                    one   := call type_order_remark(remark: request.note)
+                    for each n in notes { let a := n.note }
+                    for each p in parts { let b := p.remark_type }
+                    $DONE
+                    """,
+                )
+            w.steps.filterIsInstance<CheckedStep.Call>().associate { it.name to it.set } shouldBe
+                mapOf("notes" to true, "parts" to true, "one" to false)
+        }
+
+        "a recipe is handed a set, and none with free text that its rule set reads" {
+            fun handed(operation: String) =
+                """
+                notes := call $operation(block_id: request.block)
+                d := decide shop_says(block_id: request.block, notes: notes)
+                for each v in d { let r := v.route }
+                $DONE
+                """
+            // The rows of a query are nobody's free text; a table of `mode: all` answers a set, so a loop runs over it.
+            f.findings(handed("read_notes"), files = f.shop).shouldBeEmpty()
+            f.findings(handed("ask_shop"), files = f.shop).single() shouldStartWith
+                "TTRP-WF-021 `d` hands `notes` to a rule set, which reads free text of it that an LLM wrote"
+        }
+
+        "what a recipe decides is of the class of the set it is handed" {
+            val steps =
+                """
+                notes := call type_notes(remark: request.note)
+                d := decide shop_says(block_id: request.block, notes: notes)
+                w := call change_order(block_id: request.block, change: d.because)
+                $DONE
+                """
+            f.findings(steps, files = f.shop).single() shouldStartWith "TTRP-WF-022 the write `w` depends on a template"
+            f.findings(steps, "closed_list_with_params", files = f.shop).shouldBeEmpty()
+            f.findings(steps.replace("type_notes", "find_notes"), files = f.shop).shouldBeEmpty()
         }
 
         "a step that may not have run can be read" {

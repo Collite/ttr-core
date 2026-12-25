@@ -4,6 +4,7 @@ package org.tatrman.ttrp.conform.rules
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.project.TtrpManifestReader
 import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleLibrary
@@ -97,7 +98,10 @@ class RuleGoldenTests(
         // A rule set without a golden file is not run, but what is wrong with it is said.
         if (Files.isDirectory(start) || start.extension == "ttrp") {
             for (doc in documents(start)) {
-                broken += project(doc.parent).diagnostics.filter { it.location.file == doc.toString() }
+                broken +=
+                    project(doc.parent).diagnostics.filter {
+                        it.location.file == doc.toString() || it.id == TtrpDiagnosticId.WF_027
+                    }
             }
         }
         broken

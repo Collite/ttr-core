@@ -40,6 +40,14 @@ internal class WorkflowTaint(
         val via: CheckedStep.Do? = null,
     )
 
+    /** The set [ref] that [step] hands to a recipe. */
+    data class Handed(
+        val step: CheckedStep.Decide,
+        val ref: WorkflowRef,
+        val through: List<CheckedWorkflow> = emptyList(),
+        val via: CheckedStep.Do? = null,
+    )
+
     data class Found(
         val calls: Map<String, Dependence>,
         val writes: List<Write>,
@@ -47,7 +55,7 @@ internal class WorkflowTaint(
         /** The conditions under which the workflow fails; null when no `fail` is written. */
         val fails: Dependence?,
         /** A set handed to a recipe whose rule set reads free text of it. */
-        val freeText: List<Pair<CheckedStep.Decide, WorkflowRef>>,
+        val freeText: List<Handed>,
     )
 
     fun follow(
@@ -64,7 +72,7 @@ internal class WorkflowTaint(
         private val calls = mutableMapOf<String, Dependence>()
         private val writes = mutableListOf<Write>()
         private val result = mutableMapOf<String, Dependence>()
-        private val freeText = mutableListOf<Pair<CheckedStep.Decide, WorkflowRef>>()
+        private val freeText = mutableListOf<Handed>()
         private var fails: Dependence? = null
 
         fun follow(control: Dependence): Found {
@@ -158,7 +166,7 @@ internal class WorkflowTaint(
             for ((context, ref) in s.given) {
                 val columns = outputs.getValue(ref.source)
                 val read = read(model, context)
-                if (read.any { columns[it]?.taint == Taint.FREE }) freeText += s to ref
+                if (read.any { columns[it]?.taint == Taint.FREE }) freeText += Handed(s, ref)
                 all += if (read.isEmpty()) of(ref) else Dependence.sum(read.mapNotNull { columns[it] })
             }
             outputs[s.name] = s.out.columns.associate { it.name to all }
@@ -170,7 +178,9 @@ internal class WorkflowTaint(
         ): Dependence? {
             val found = follow(s.workflow, s.args.mapValues { of(it.value) }, control)
             writes += found.writes.map { it.copy(through = listOf(s.workflow) + it.through, via = s) }
-            freeText += found.freeText
+            freeText += found.freeText.map { it.copy(through = listOf(s.workflow) + it.through, via = s) }
+            // What lets the called workflow fail ends this one too, and so every workflow above it.
+            found.fails?.let { fails = (fails ?: Dependence.NONE) + it }
             outputs[s.name] =
                 s.workflow.result.columns
                     .associate { it.name to (found.result[it.name] ?: control) }

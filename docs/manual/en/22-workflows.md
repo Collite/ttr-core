@@ -137,7 +137,7 @@ Every finding is an error, except the warning `TTRP-WF-026`. An expression repor
 | `TTRP-WF-004` | the name is taken |
 | `TTRP-WF-005` | there is no such operation |
 | `TTRP-WF-006` | there is no such recipe, or it does not pass its own checks |
-| `TTRP-WF-007` | there is no such workflow, or it does not pass its own checks |
+| `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it |
 | `TTRP-WF-008` | an argument is missing, unknown, written twice or the service's own |
 | `TTRP-WF-009` | an argument is no reference |
 | `TTRP-WF-010` | a value has another type than the one declared |

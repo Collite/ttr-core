@@ -57,6 +57,41 @@ class TtrpTestCliSpec :
             out shouldBe "21 cases: 21 passed, 0 failed"
         }
 
+        "a deployment and a grant of a workflow that nobody writes fail the command, though every case passes" {
+            for ((before, after) in listOf(
+                "        workflow: release_blocked_order,\n" to "        workflow: release_blocks,\n",
+                "workflow: release_blocked_order, as:" to "workflow: release_blocks, as:",
+            )) {
+                val dir = Files.createTempDirectory("golden-names")
+                try {
+                    fixtures
+                        .resolve(
+                            "recipes/hero",
+                        ).toFile()
+                        .copyRecursively(dir.resolve("models").toFile(), overwrite = true)
+                    Files.writeString(dir.resolve("modeler.toml"), "")
+                    Files.delete(dir.resolve("models/hartland/worlds/hero.yaml"))
+                    val (clean, said) = run(dir.resolve("models/hartland/rules"))
+                    withClue(said) { clean shouldBe 0 }
+                    val world = dir.resolve("models/hartland/worlds/hero.ttrm")
+                    val text = Files.readString(world)
+                    text.split(before).size shouldBe 2
+                    Files.writeString(world, text.replace(before, after))
+                    val (code, out) = run(dir.resolve("models/hartland/rules"))
+                    withClue(out) { code shouldBe 1 }
+                    out shouldContain "TTRP-WF-027"
+                    out shouldContain "21 passed, 0 failed"
+                    // Without a golden case beside them the rule sets are checked, and so are the names.
+                    dir.resolve("models/hartland/rules/tests").toFile().deleteRecursively()
+                    val (untested, still) = run(dir.resolve("models/hartland/rules"))
+                    withClue(still) { untested shouldBe 1 }
+                    still shouldContain "TTRP-WF-027"
+                } finally {
+                    dir.toFile().deleteRecursively()
+                }
+            }
+        }
+
         "what a rule set means at its edges" {
             val (code, out) = run(fixtures.resolve("rules/meaning"))
             withClue(out) { code shouldBe 0 }

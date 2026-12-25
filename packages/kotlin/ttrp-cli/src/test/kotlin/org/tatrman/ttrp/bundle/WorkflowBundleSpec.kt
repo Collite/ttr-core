@@ -163,6 +163,46 @@ class WorkflowBundleSpec :
             release.o("out").s("set") shouldBe "false"
         }
 
+        "a write that waits for an approval, one that is not sent twice, and one that answers later" {
+            val dir = project()
+            Files.copy(
+                locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/workflows/typings.ttrm"),
+                dir.resolve("hartland/automation/typings.ttrm"),
+            )
+            Files.writeString(
+                dir.resolve("$workflows/change_order.ttrp"),
+                """
+                uses world "hartland.worlds.hero"
+                import hartland.*
+                import hartland.automation.*
+                def schema change_request { block: int, remark: text }
+                def schema change_answer { effect: text }
+                workflow change_order {
+                    request: change_request
+                    result: change_answer
+                    llm: closed_list_with_params
+                    begun   := call start_change(block_id: request.block)
+                    typed   := call type_change(remark: request.remark)
+                    changed := call change_order(block_id: request.block, change: typed.change)
+                    return { effect: changed.effect }
+                }
+                """.trimIndent(),
+            )
+            val b = build(dir, "$workflows/change_order.ttrp")
+            problems(text(b)).shouldBeEmpty()
+            val m = json(b)
+            listOf("begun", "typed", "changed").associateWith { step ->
+                listOf("write", "taint", "approval", "retryable", "mode").map { m.step(step).s(it) }
+            } shouldBe
+                mapOf(
+                    "begun" to listOf("true", "none", "none", "true", "async"),
+                    "typed" to listOf("false", "none", "none", "true", "sync"),
+                    "changed" to listOf("true", "templated", "required", "false", "sync"),
+                )
+            m.step("changed").s("retry") shouldBe "none"
+            m.step("begun").o("in").keys shouldContainExactly setOf("block_id")
+        }
+
         "a decision: the fingerprint its recipe is approved on, its key and its verdict" {
             val dir = project()
             val comment = json(build(dir, "$workflows/release_blocked_order.ttrp")).step("comment")
@@ -304,22 +344,40 @@ class WorkflowBundleSpec :
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"ttr_block\"") shouldNotBe emptyList<String>()
         }
 
-        "a deployment and a grant name a workflow that the project writes, whatever document is checked" {
+        "ttrp check ends with an error for a deployment, and for a grant, of a workflow that nobody writes" {
             val world = "hartland/worlds/hero.ttrm"
-            val dir =
-                project(
-                    Triple(world, "workflow: release_blocked_order, as:", "workflow: release_block, as:"),
-                    Triple(world, "        workflow: release_blocked_order,\n", "        workflow: release_blocks,\n"),
+            val deployment =
+                Triple(world, "        workflow: release_blocked_order,\n", "        workflow: release_blocks,\n")
+            val grant = Triple(world, "workflow: release_blocked_order, as:", "workflow: release_block, as:")
+            val missing = "and no document of this project writes it"
+            val said =
+                mapOf(
+                    deployment to "deployment `release_blocked_order` names the workflow `release_blocks`, $missing",
+                    grant to "a grant of `hero` names the workflow `release_block`, $missing",
                 )
-            Files.delete(dir.resolve("hartland/worlds/hero.yaml"))
-            for (file in listOf("$workflows/format_release.ttrp", "hartland/recipes/release_stock_block.ttrp")) {
+
+            fun check(
+                dir: Path,
+                file: String,
+            ): Pair<Int, List<String>> {
+                Files.deleteIfExists(dir.resolve("hartland/worlds/hero.yaml"))
                 val out = mutableListOf<String>()
-                TtrpCli.runCheck(dir.resolve(file), { out += it }, dir) shouldBe 1
-                val found = out.filter { "TTRP-WF-027" in it }
-                found.size shouldBe 2
-                found[0] shouldContain
-                    "a grant of `hero` names the workflow `release_block`, and no document of this project writes it"
-                found[1] shouldContain "names the workflow `release_blocks`"
+                val code = TtrpCli.runCheck(dir.resolve(file), { out += it }, dir)
+                return code to out.filter { "TTRP-WF-" in it }
+            }
+            // Whatever document is checked: a workflow, a recipe, a rule set.
+            for (file in listOf(
+                "$workflows/format_release.ttrp",
+                "$workflows/release_order.ttrp",
+                "hartland/recipes/release_stock_block.ttrp",
+                "hartland/rules/overdue_invoice.ttrp",
+            )) {
+                check(project(), file) shouldBe (0 to emptyList())
+                for ((change, message) in said) {
+                    val (code, found) = check(project(change), file)
+                    code shouldBe 1
+                    found.single() shouldContain message
+                }
             }
         }
 
