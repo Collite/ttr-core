@@ -1518,6 +1518,11 @@
         }
       }
     },
+    "processKey": {
+      "type": "string",
+      "maxLength": 255,
+      "pattern": "^wf_.+_[0-9a-f]{12}$"
+    },
     "workflow": {
       "type": "object",
       "additionalProperties": false,
@@ -1525,6 +1530,7 @@
         "request",
         "result",
         "llm",
+        "bpmn",
         "steps"
       ],
       "properties": {
@@ -1539,6 +1545,32 @@
             "closed_static_list",
             "closed_list_with_params"
           ]
+        },
+        "bpmn": {
+          "description": "The file with the process of the workflow, and of its loops.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "file",
+            "sha256",
+            "binding",
+            "processKey"
+          ],
+          "properties": {
+            "file": {
+              "type": "string",
+              "pattern": "^bpmn/[^/]+\\.bpmn$"
+            },
+            "sha256": {
+              "$ref": "#/$defs/sha256"
+            },
+            "binding": {
+              "const": 1
+            },
+            "processKey": {
+              "$ref": "#/$defs/processKey"
+            }
+          }
         },
         "steps": {
           "type": "array",
@@ -1596,7 +1628,7 @@
             "name": {
               "type": "string",
               "not": {
-                "pattern": "^ttr"
+                "pattern": "^ttr|__"
               }
             },
             "path": {
@@ -1699,7 +1731,7 @@
             "name": {
               "type": "string",
               "not": {
-                "pattern": "^ttr"
+                "pattern": "^ttr|__"
               }
             },
             "path": {
@@ -1745,14 +1777,31 @@
             "name": {
               "type": "string",
               "not": {
-                "pattern": "^ttr"
+                "pattern": "^ttr|__"
               }
             },
             "path": {
               "type": "string"
             },
             "workflow": {
-              "$ref": "#/$defs/namedFingerprint"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "fingerprint",
+                "processKey"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "fingerprint": {
+                  "$ref": "#/$defs/sha256"
+                },
+                "processKey": {
+                  "$ref": "#/$defs/processKey"
+                }
+              }
             },
             "in": {
               "$ref": "#/$defs/workflowInputs"
@@ -1771,6 +1820,7 @@
             "path",
             "over",
             "item",
+            "bodyProcessKey",
             "steps"
           ],
           "properties": {
@@ -1780,7 +1830,7 @@
             "name": {
               "type": "string",
               "not": {
-                "pattern": "^ttr"
+                "pattern": "^ttr|__"
               }
             },
             "path": {
@@ -1792,6 +1842,11 @@
             },
             "item": {
               "type": "string"
+            },
+            "bodyProcessKey": {
+              "type": "string",
+              "maxLength": 255,
+              "pattern": "^wf_.+_[0-9a-f]{12}__.+$"
             },
             "steps": {
               "type": "array",
@@ -1819,7 +1874,7 @@
             "name": {
               "type": "string",
               "not": {
-                "pattern": "^ttr"
+                "pattern": "^ttr|__"
               }
             },
             "path": {
@@ -1857,7 +1912,7 @@
             "name": {
               "type": "string",
               "not": {
-                "pattern": "^ttr"
+                "pattern": "^ttr|__"
               }
             },
             "path": {
@@ -1908,11 +1963,16 @@
           "additionalProperties": false,
           "required": [
             "kind",
+            "id",
             "value"
           ],
           "properties": {
             "kind": {
               "const": "return"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^ttr_return_[1-9][0-9]*$"
             },
             "value": {
               "type": "object",
@@ -1928,11 +1988,16 @@
           "additionalProperties": false,
           "required": [
             "kind",
+            "id",
             "message"
           ],
           "properties": {
             "kind": {
               "const": "fail"
+            },
+            "id": {
+              "type": "string",
+              "pattern": "^ttr_fail_[1-9][0-9]*$"
             },
             "message": {
               "type": "string"

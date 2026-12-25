@@ -12,6 +12,9 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   recipes, run other workflows, branch and loop. `ttrp check` and the editor check them, `ttrp explain` prints their steps, and
   `ttrp build` writes a bundle. Diagnostics `TTRP-WF-001…027`. See `docs/manual/en/22-workflows.md`.
 - The compiler follows an LLM's answer to every write: free text never reaches one, and a template needs an approval.
+- A workflow's bundle has its process, `bpmn/<workflow>.bpmn`, for the automation service (`binding: 1`). It is written by the new
+  target `workflow_engine` of `ttr-emit-camunda`. `TtrEmitPlugin` has `supportsWorkflows` and `emitWorkflow`; a plugin built against
+  the last revision still loads.
 - `bundle-manifest-v5.schema.json` takes `kind: workflow`. A workflow bundle has no program, islands or waves.
 - `AutomationValidator.validate` (and `validateAutomationProject` in `@tatrman/semantics`) takes an optional set of workflow
   names; with it, a deployment or a grant of an unknown workflow is an error.

@@ -25,7 +25,12 @@
       "fingerprint": "sha256:acf9f6a507656ce30c84205a049638a6c605d97af1af27d2a2e4b784993c0380"
     }
   ],
-  "files": [],
+  "files": [
+    {
+      "path": "bpmn/release_order.bpmn",
+      "sha256": "sha256:b53aceeaa4c9382a8f1a710564185ddb23023958df2e8b302d46916101c214d5"
+    }
+  ],
   "tests": [],
   "workflow": {
     "request": {
@@ -57,6 +62,12 @@
       }
     },
     "llm": "closed_static_list",
+    "bpmn": {
+      "file": "bpmn/release_order.bpmn",
+      "sha256": "sha256:b53aceeaa4c9382a8f1a710564185ddb23023958df2e8b302d46916101c214d5",
+      "binding": 1,
+      "processKey": "wf_release_order_0d62774ffe94"
+    },
     "steps": [
       {
         "kind": "call",
@@ -104,6 +115,7 @@
         "path": "per_block",
         "over": "blocks",
         "item": "block",
+        "bodyProcessKey": "wf_release_order_0d62774ffe94__per_block",
         "steps": [
           {
             "kind": "do",
@@ -111,7 +123,8 @@
             "path": "per_block/released",
             "workflow": {
               "name": "release_blocked_order",
-              "fingerprint": "sha256:acf9f6a507656ce30c84205a049638a6c605d97af1af27d2a2e4b784993c0380"
+              "fingerprint": "sha256:acf9f6a507656ce30c84205a049638a6c605d97af1af27d2a2e4b784993c0380",
+              "processKey": "wf_release_blocked_order_21f37ff2d6fc"
             },
             "in": {
               "order": {
@@ -214,6 +227,7 @@
       },
       {
         "kind": "return",
+        "id": "ttr_return_1",
         "value": {
           "outcome": "outcome",
           "blocks_left": "blocks_left"

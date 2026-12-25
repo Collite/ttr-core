@@ -1,0 +1,26 @@
+// What the workflows of this project call. The label printer takes a job and answers later.
+package acme.automation
+import acme.queries.*
+model automation
+
+def schema order_key   { columns: [def column order_number { type: int }] }
+def schema parcels     { columns: [def column parcel_id { type: int }, def column weight { type: int }] }
+def schema parcel_in   { columns: [def column parcel_id { type: int }, def column action_id { type: text }] }
+def schema booked      { columns: [def column result_code { type: int }] }
+def schema job_key     { columns: [def column job_no { type: int }] }
+def schema job_started { columns: [def column result_code { type: int }, def column job_no { type: int }] }
+
+def operation read_parcels {
+    kind: query, write: false, request: order_key, response: parcels, query: parcels_of_order
+}
+def operation read_job { kind: query, write: false, request: job_key, response: booked, query: label_job }
+def operation book_parcel {
+    kind: procedure, connection: acme_shop, procedure: "shop.book_parcel", write: true,
+    request: parcel_in, response: booked, idempotency: action_id, code: result_code, returns: { 0: done }
+}
+def operation print_label {
+    kind: procedure, connection: acme_shop, procedure: "shop.print_label", write: true,
+    request: parcel_in, response: job_started, idempotency: action_id, code: result_code, returns: { 0: done },
+    mode: async, accepted: [7], reference: job_no, completion_timeout: 1 hours,
+    completion: poll, status: read_job, poll_every: 30 seconds
+}

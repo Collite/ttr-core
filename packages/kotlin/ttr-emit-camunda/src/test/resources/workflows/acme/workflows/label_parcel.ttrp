@@ -1,0 +1,18 @@
+// SPDX-License-Identifier: Apache-2.0
+// The printer answers later: the run waits for it between two steps.
+uses world "acme.worlds.main"
+import acme.*
+import acme.automation.*
+
+def schema parcel_request { parcel: int }
+def schema parcel_answer  { outcome: text }
+
+workflow label_parcel {
+    request: parcel_request
+    result:  parcel_answer
+
+    label  := call print_label(parcel_id: request.parcel)
+    booked := call book_parcel(parcel_id: request.parcel)
+    let outcome := if label.effect = "done_confirmed" then "labelled" else "no label"
+    return { outcome: outcome }
+}

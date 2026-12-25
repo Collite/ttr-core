@@ -45,7 +45,12 @@
       "fingerprint": "sha256:7a053b068077a8eb88e872c831b49d2bbb34e92275098740b388643346f6475b"
     }
   ],
-  "files": [],
+  "files": [
+    {
+      "path": "bpmn/release_blocked_order.bpmn",
+      "sha256": "sha256:b9635fc8b6db33ed3edce637c4c9c8e1a326fa23eda742f01fe2bf5ed127b81e"
+    }
+  ],
   "tests": [],
   "workflow": {
     "request": {
@@ -81,6 +86,12 @@
       }
     },
     "llm": "closed_static_list",
+    "bpmn": {
+      "file": "bpmn/release_blocked_order.bpmn",
+      "sha256": "sha256:b9635fc8b6db33ed3edce637c4c9c8e1a326fa23eda742f01fe2bf5ed127b81e",
+      "binding": 1,
+      "processKey": "wf_release_blocked_order_21f37ff2d6fc"
+    },
     "steps": [
       {
         "kind": "call",
@@ -409,7 +420,8 @@
         "path": "answer",
         "workflow": {
           "name": "format_release",
-          "fingerprint": "sha256:7a053b068077a8eb88e872c831b49d2bbb34e92275098740b388643346f6475b"
+          "fingerprint": "sha256:7a053b068077a8eb88e872c831b49d2bbb34e92275098740b388643346f6475b",
+          "processKey": "wf_format_release_e13e620dd0d8"
         },
         "in": {
           "route": {
@@ -448,6 +460,7 @@
       },
       {
         "kind": "return",
+        "id": "ttr_return_1",
         "value": {
           "outcome": "answer.outcome",
           "message": "answer.message"

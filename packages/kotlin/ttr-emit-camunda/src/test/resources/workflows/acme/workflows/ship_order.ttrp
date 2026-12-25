@@ -1,0 +1,24 @@
+// SPDX-License-Identifier: Apache-2.0
+// A loop without a name, a loop inside it, and a round that can fail.
+uses world "acme.worlds.main"
+import acme.*
+import acme.automation.*
+
+def schema order_request { order: int }
+def schema order_answer  { parcels: int }
+
+workflow ship_order {
+    request: order_request
+    result:  order_answer
+
+    parcels := call read_parcels(order_number: request.order)
+    for each parcel in parcels {
+        if parcel.weight > 30 { fail "too heavy" } else { booked := call book_parcel(parcel_id: parcel.parcel_id) }
+        same := call read_parcels(order_number: request.order)
+        again := for each other in same {
+            label := call print_label(parcel_id: other.parcel_id)
+        }
+    }
+    let count := count(parcels)
+    return { parcels: count }
+}

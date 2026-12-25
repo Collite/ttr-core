@@ -763,7 +763,7 @@ enum class TtrpDiagnosticId(
             "`llm: closed_static_list` or `llm: closed_list_with_params`",
     ),
     WF_003("TTRP-WF-003", "give each step, and each item of a loop, a name of its own"),
-    WF_004("TTRP-WF-004", "choose another name: `request` and names that begin with `ttr` are taken"),
+    WF_004("TTRP-WF-004", "choose another name: `request` and names that begin with `ttr` or hold `__` are taken"),
     WF_005("TTRP-WF-005", "name a `def operation` that the document's imports bring in"),
     WF_006("TTRP-WF-006", "name a recipe of this project that has no error of its own"),
     WF_007("TTRP-WF-007", "name a workflow of this project that has no error of its own"),

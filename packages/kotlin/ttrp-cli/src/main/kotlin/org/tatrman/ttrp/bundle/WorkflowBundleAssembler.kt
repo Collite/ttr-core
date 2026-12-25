@@ -5,13 +5,14 @@ import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.emit.workflow.WorkflowPieces
+import org.tatrman.ttrp.emit.workflow.WorkflowProcess
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.workflow.CheckedStep
 import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** A workflow as a bundle: a folder of its name with the manifest, `kind: workflow`. */
+/** A workflow as a bundle: a folder of its name with the manifest, `kind: workflow`, and its process. */
 class WorkflowBundleAssembler(
     private val toolchainVersion: String = "0.0.0-dev",
     private val writeArtifacts: Boolean = true,
@@ -25,7 +26,8 @@ class WorkflowBundleAssembler(
         val workflow = plan.workflows.single()
         val report = requireNotNull(plan.frontendReport)
         val world = requireNotNull(report.world) { "a workflow compiles against a world" }
-        val pieces = WorkflowPieces(requireNotNull(report.modelIndex), ::fingerprint)
+        val pieces = WorkflowPieces(requireNotNull(report.modelIndex), EmitPluginLoader.builtin(ENGINE), ::fingerprint)
+        val process = pieces.process(workflow)
         val prefix = world.qname.`package`.ifBlank { world.qname.namespace }
         val manifest =
             RunManifest(
@@ -43,7 +45,7 @@ class WorkflowBundleAssembler(
                 waves = emptyList(),
                 connections = emptyList(),
                 displays = emptyList(),
-                files = emptyMap(),
+                files = mapOf(process.path to process.sha256),
                 kind = RunManifest.WORKFLOW,
                 name = workflow.name,
                 fingerprints = pieces.fingerprints(workflow),
@@ -53,7 +55,8 @@ class WorkflowBundleAssembler(
             )
         val dir = outDir.resolve("${workflow.name}.bundle")
         if (writeArtifacts) {
-            Files.createDirectories(dir)
+            Files.createDirectories(dir.resolve(process.path).parent)
+            Files.writeString(dir.resolve(process.path), process.file)
             Files.writeString(dir.resolve("manifest.json"), manifest.toJson())
         }
         return BundleAssembler.BundleResult(dir, manifest, null, plan.diagnostics)
@@ -68,7 +71,10 @@ class WorkflowBundleAssembler(
         ).text
 
     companion object {
-        /** What the checks allow and a bundle cannot hold: several workflows, a recipe that does not compile to SQL. */
+        /** The target whose plugin writes the process. */
+        private const val ENGINE = "workflow_engine"
+
+        /** What the checks allow and a bundle cannot hold: several workflows, a name the process has, a recipe without SQL. */
         fun check(plan: TtrpPipeline.PlanResult): List<TtrpDiagnostic> =
             plan.workflows.drop(1).map { w ->
                 TtrpDiagnostic(
@@ -77,7 +83,27 @@ class WorkflowBundleAssembler(
                     "a document builds one workflow; give `${w.name}` a document of its own",
                     w.decl.nameLocation,
                 )
-            } + plan.workflows.flatMap(::recipes)
+            } + plan.workflows.flatMap { names(it) + recipes(it) }
+
+        /** In the process a step's own elements are its name, two underscores and a word, such as `release__failed`. */
+        private fun names(w: CheckedWorkflow): List<TtrpDiagnostic> =
+            w.allSteps.filterIsInstance<CheckedStep.Named>().filter { "__" in it.name }.map {
+                TtrpDiagnostic(
+                    TtrpDiagnosticId.WF_004,
+                    Severity.ERROR,
+                    "`${it.name}` cannot name a step",
+                    it.location,
+                )
+            } +
+                WorkflowProcess.tooLong(w).map { (loop, length) ->
+                    TtrpDiagnostic(
+                        TtrpDiagnosticId.WF_004,
+                        Severity.ERROR,
+                        "the process of `${loop?.name ?: w.name}` would have a key of $length characters; " +
+                            "${WorkflowProcess.LONGEST_KEY} is the most",
+                        loop?.location ?: w.decl.nameLocation,
+                    )
+                }
 
         private fun recipes(w: CheckedWorkflow): List<TtrpDiagnostic> =
             w.allSteps.filterIsInstance<CheckedStep.Decide>().distinctBy { it.recipe.fileName }.flatMap { s ->
