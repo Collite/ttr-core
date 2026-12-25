@@ -188,7 +188,7 @@ internal class PieceShapes(
                 at,
             )
         } else if (condition is Literal && condition.value is LiteralValue.Str) {
-            // `reason: "…"` (the pre-D-108 spelling) parses as a ROUTE named `reason` whose condition is a
+            // `reason: "…"` (the older spelling) parses as a ROUTE named `reason` whose condition is a
             // string — name it here rather than let it reach the checker as a nonsense route.
             shape(
                 "route `${name.text}` has a string for a condition" +

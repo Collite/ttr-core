@@ -34,7 +34,7 @@ object FragmentFiles {
     ): String = if (programFile.startsWith("file:")) file.toUri().toString() else file.toString()
 
     /**
-     * AG B5 — the body of `from "<path>"`: the fragment file's whole content is the interior, byte-preserved (C2-f),
+     * The body of `from "<path>"`: the fragment file's whole content is the interior, byte-preserved (C2-f),
      * resolved relative to the program; its dialect from the file's extension / first-line marker. The
      * body's [FragmentBody.location] is the [clause]; its interior location names the FILE, so diagnostics
      * inside the fragment carry the file's own lines. A missing / unreadable file is
