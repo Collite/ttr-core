@@ -401,6 +401,39 @@ class WorkflowBundleSpec :
             (keys intersect setOf("bpmn", "processKey", "bodyProcessKey")) shouldBe emptySet()
         }
 
+        "a step has no name with two underscores together, whichever step it is" {
+            val file = "$workflows/release_order.ttrp"
+            for ((before, after) in listOf(
+                "left := call" to "left__over := call",
+                "per_block := for each" to "per__block := for each",
+                "released := do" to "released__one := do",
+            )) {
+                val dir = project(Triple(file, before, after))
+                val out = mutableListOf<String>()
+                // `left` is read again below, so its new name is written there too
+                val text = Files.readString(dir.resolve(file))
+                Files.writeString(
+                    dir.resolve(file),
+                    if ("left__over" in
+                        after
+                    ) {
+                        text.replace("(left)", "(left__over)")
+                    } else {
+                        text
+                    },
+                )
+                TtrpCli.runCheck(dir.resolve(file), { out += it }, dir) shouldBe 1
+                out.single { "TTRP-WF-" in it } shouldContain
+                    "TTRP-WF-004"
+                shouldThrow<BundleAssembler.BundleRefused> { build(dir, file) }.diagnostics.single().message shouldBe
+                    "`${after.substringBefore(" ")}` cannot name a step"
+            }
+            build(
+                "release_order",
+                Triple(file, "per_block := for each", "per_block_ := for each"),
+            ).diagnostics.shouldBeEmpty()
+        }
+
         "a document of two workflows checks and does not build" {
             val dir = project()
             val both =

@@ -68,7 +68,7 @@ class WorkflowBundleAssembler(
         ).text
 
     companion object {
-        /** What the checks allow and a bundle cannot hold: several workflows, a recipe that does not compile to SQL. */
+        /** What the checks allow and a bundle cannot hold: several workflows, a name the process has, a recipe without SQL. */
         fun check(plan: TtrpPipeline.PlanResult): List<TtrpDiagnostic> =
             plan.workflows.drop(1).map { w ->
                 TtrpDiagnostic(
@@ -77,7 +77,18 @@ class WorkflowBundleAssembler(
                     "a document builds one workflow; give `${w.name}` a document of its own",
                     w.decl.nameLocation,
                 )
-            } + plan.workflows.flatMap(::recipes)
+            } + plan.workflows.flatMap { names(it) + recipes(it) }
+
+        /** In the process a step's own elements are its name, two underscores and a word, such as `release__failed`. */
+        private fun names(w: CheckedWorkflow): List<TtrpDiagnostic> =
+            w.allSteps.filterIsInstance<CheckedStep.Named>().filter { "__" in it.name }.map {
+                TtrpDiagnostic(
+                    TtrpDiagnosticId.WF_004,
+                    Severity.ERROR,
+                    "`${it.name}` cannot name a step",
+                    it.location,
+                )
+            }
 
         private fun recipes(w: CheckedWorkflow): List<TtrpDiagnostic> =
             w.allSteps.filterIsInstance<CheckedStep.Decide>().distinctBy { it.recipe.fileName }.flatMap { s ->

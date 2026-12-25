@@ -4521,7 +4521,7 @@
     {
       "id": "TTRP-WF-004",
       "area": "WF",
-      "suggestedAlternative": "choose another name: `request` and names that begin with `ttr` are taken"
+      "suggestedAlternative": "choose another name: `request` and names that begin with `ttr` or hold `__` are taken"
     },
     {
       "id": "TTRP-WF-005",
