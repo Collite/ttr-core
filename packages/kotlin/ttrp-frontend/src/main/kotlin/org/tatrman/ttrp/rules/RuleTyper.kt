@@ -39,6 +39,12 @@ interface RuleNames {
         at: SourceLocation,
     ): RuleExpr? = null
 
+    /** `the(<set>.<column>)` was read as the reference `<set>.<column>`; what holds for a summary holds for it. */
+    fun summarised(
+        set: String,
+        at: SourceLocation,
+    ) = Unit
+
     /** How a problem names the place of the expression. */
     val where: String get() = "a rule set"
 
@@ -423,7 +429,11 @@ class RuleTyper(
         val ref = args.firstOrNull() as? ColumnRef
         // Of a step's set, `the(<set>.<column>)` is what `<set>.<column>` is.
         if (kind == SummaryKind.THE && args.size == 1 && ref?.port != null) {
-            names.reference(ref.port.split('.') + ref.column, ref.location)?.let { return it }
+            names.reference(ref.port.split('.') + ref.column, ref.location)?.let {
+                names.summarised(ref.port, ref.location)
+                return it
+            }
+            if (names.isBroken(ref.port)) return null
         }
         val wantsColumn = kind in COLUMN_KINDS
         val set = names.input((if (wantsColumn) ref?.port else ref?.column) ?: "")

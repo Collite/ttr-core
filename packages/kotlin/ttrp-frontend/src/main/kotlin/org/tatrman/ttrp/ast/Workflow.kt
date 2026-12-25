@@ -51,12 +51,13 @@ sealed interface WorkflowStep : TtrpNode {
 
     fun withInner(): List<WorkflowStep> = listOf(this) + blocks.flatten().flatMap { it.withInner() }
 
-    /** `<name> := call | decide | do <target>(<argument>: <reference>, …)`. */
+    /** `<name> := call | decide | do <target>(<argument>: <reference>, …)`, and after it `{ <setting>: <value>, … }`. */
     data class Invoke(
         override val name: Name,
         val kind: InvokeKind,
         val target: Name,
         val args: List<RuleSetArg>,
+        val settings: List<StepSetting>,
         override val location: SourceLocation,
     ) : WorkflowStep
 
@@ -136,6 +137,18 @@ enum class InvokeKind(
 
     /** Another workflow of the project. */
     DO("do"),
+}
+
+/** `timeout: 30 seconds` · `retry: 2` · `retry: none`, as written. */
+data class StepSetting(
+    val name: Name,
+    /** The number; null when the value is a word alone. */
+    val amount: String?,
+    /** The unit after the number, or the word that stands alone. */
+    val word: String?,
+    override val location: SourceLocation,
+) : TtrpNode {
+    override fun toString(): String = "${name.text}: ${listOfNotNull(amount, word).joinToString(" ")}"
 }
 
 data class WorkflowCase(

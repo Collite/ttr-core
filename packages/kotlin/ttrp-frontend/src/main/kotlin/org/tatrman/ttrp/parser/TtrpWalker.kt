@@ -17,6 +17,7 @@ import org.tatrman.ttrp.ast.RuleSetArg
 import org.tatrman.ttrp.ast.RuleSetCall
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.InvokeKind
+import org.tatrman.ttrp.ast.StepSetting
 import org.tatrman.ttrp.ast.WorkflowCase
 import org.tatrman.ttrp.ast.WorkflowDecl
 import org.tatrman.ttrp.ast.WorkflowHeader
@@ -1567,7 +1568,14 @@ internal class TtrpWalker(
                             ctx.DECIDE() != null -> InvokeKind.DECIDE
                             else -> InvokeKind.DO
                         }
-                    WorkflowStep.Invoke(stepName(names[0]), kind, stepName(names[1]), stepArgs(ctx.ruleArg()), loc(ctx))
+                    WorkflowStep.Invoke(
+                        name = stepName(names[0]),
+                        kind = kind,
+                        target = stepName(names[1]),
+                        args = stepArgs(ctx.ruleArg()),
+                        settings = stepSettings(ctx.stepSettings()),
+                        location = loc(ctx),
+                    )
                 }
             }
             is TTRPParser.LetStepContext ->
@@ -1625,6 +1633,11 @@ internal class TtrpWalker(
     }
 
     private fun stepName(ctx: TTRPParser.IdentifierContext): Name = Name(ctx.text, loc(ctx))
+
+    private fun stepSettings(ctx: TTRPParser.StepSettingsContext?): List<StepSetting> =
+        ctx?.stepSetting().orEmpty().mapNotNull { s ->
+            s.name?.let { StepSetting(stepName(it), s.INT()?.text, (s.unit ?: s.word)?.text, loc(s)) }
+        }
 
     private fun stepArgs(args: List<TTRPParser.RuleArgContext>): List<RuleSetArg> =
         args.mapNotNull { a -> a.expr()?.let { RuleSetArg(a.identifier().text, expr(it), loc(a)) } }

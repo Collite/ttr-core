@@ -3,6 +3,7 @@ package org.tatrman.ttrp.workflow
 
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.ast.RuleSetArg
+import org.tatrman.ttrp.ast.StepSetting
 import org.tatrman.ttrp.ast.WorkflowDecl
 import org.tatrman.ttrp.ast.WorkflowHeaderKind
 import org.tatrman.ttrp.ast.WorkflowStep
@@ -48,7 +49,10 @@ object WorkflowText {
             appendLine("$at}")
         }
         when (s) {
-            is WorkflowStep.Invoke -> appendLine("$pad$named${s.kind.spelling} ${s.target.text}(${args(s.args)})")
+            is WorkflowStep.Invoke ->
+                appendLine(
+                    "$pad$named${s.kind.spelling} ${s.target.text}(${args(s.args)})${settings(s.settings)}",
+                )
             is WorkflowStep.Let -> appendLine("${pad}let ${s.name.text} := ${ExprText.render(s.value)}")
             is WorkflowStep.If -> {
                 block("${named}if ${ExprText.render(s.condition)}", s.then)
@@ -67,6 +71,9 @@ object WorkflowText {
             is WorkflowStep.Fail -> appendLine("${pad}fail ${JsonPrimitive(s.message)}")
         }
     }
+
+    private fun settings(all: List<StepSetting>) =
+        if (all.isEmpty()) "" else all.sortedBy { it.name.text }.joinToString(", ", " { ", " }")
 
     private fun args(args: List<RuleSetArg>) =
         args.sortedBy { it.name }.joinToString(", ") { "${it.name}: ${ExprText.render(it.value)}" }

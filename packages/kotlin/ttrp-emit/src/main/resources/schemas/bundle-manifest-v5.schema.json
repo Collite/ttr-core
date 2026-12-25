@@ -1755,7 +1755,20 @@
               }
             },
             "out": {
-              "type": "object"
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "schema",
+                "set"
+              ],
+              "properties": {
+                "schema": {
+                  "type": "object"
+                },
+                "set": {
+                  "type": "boolean"
+                }
+              }
             }
           }
         },

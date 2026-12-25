@@ -60,6 +60,19 @@ def operation change_order {
 def schema block_notes  { columns: [def column block_id { type: int }, def column note { type: text }] }
 def operation ask_shop { kind: golem, write: false, request: block_key, response: block_notes }
 
+// A write without a key: it is sent once.
+def operation note_order {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.note_order",
+    write: true,
+    request: remark_in,
+    response: release_block_out,
+    idempotency: none,
+    code: result_code,
+    returns: { 0: done }
+}
+
 // A write that answers later, to an address of its own.
 def schema change_later {
     columns: [def column block_id { type: int }, def column report_to { type: text }, def column action_id { type: text }]
