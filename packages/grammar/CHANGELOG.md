@@ -12,6 +12,21 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## TTR-P 0.10 — 2026-12-25
+
+Workflows: `workflow <name> { … }`, the steps around a decision. `TTRP.g4` only; `TTR.g4` stays 0.23.
+
+- A new block at program level: `request: <schema>`, `result: <schema>`, an optional `llm:`, and steps in the order they run.
+- The steps are `x := call | decide | do <name>(<parameter>: <reference>, …)`, `let x := <expression>`, `if … { } else { }`,
+  `switch <value> { case <constant>: { } else: { } }`, `for each <item> in <set> { }`, `return { … }` and `fail "…"`. An `if`, a
+  `switch` and a `for each` may have a name (`<name> := …`).
+- `while` is read, and the checker refuses it.
+- The new words stay usable as names. Every 0.9 document parses to the same tree.
+- The validators look up the names inside a `def operation` and the parameters of a prompt (`ttr/automation-unknown-column`).
+  `def approval` takes `workflow`, `rule_set`, `context` and `llm_call`, and refuses `program` (`TTRP-CUT-026`).
+
+The steps and the diagnostics `TTRP-WF-001…026` are in `docs/manual/en/22-workflows.md`.
+
 ## TTR-P 0.9 — 2026-12-24
 
 The recipe ends with its decision. `TTRP.g4` only; `TTR.g4` stays 0.23.

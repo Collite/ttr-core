@@ -31,6 +31,7 @@ class TtrpParserGoldenSpec :
                 "union-display.ttrp",
                 "fragments.ttrp",
                 "params.ttrp",
+                "workflow.ttrp",
             )
         val update = System.getProperty("updateSnapshots") == "true"
 

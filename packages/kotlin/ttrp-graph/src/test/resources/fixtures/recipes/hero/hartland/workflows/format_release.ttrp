@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// What became of a block, in the six words the caller knows. Every workflow that releases a block ends with it.
+uses world "hartland.worlds.hero"
+import hartland.*
+import hartland.automation.*
+
+workflow format_release {
+    request: release_outcome
+    result:  release_answer
+
+    let outcome := case
+        when request.route = "not_active"            then "not active"
+        when request.route = "keep"                  then "not resolved"
+        when request.effect = "done_confirmed"       then "resolved"
+        when request.effect = "refused"              then "not resolved"
+        when request.effect = "done_not_confirmed"   then "not yet known"
+        when request.effect = "skipped"              then "dry run, nothing written"
+        else "to be finished by a worker"
+    end
+    let message := coalesce(request.reason, request.because, "no rule covers this block")
+
+    return { outcome: outcome, message: message }
+}

@@ -45,6 +45,7 @@ class TtrpKeywordTableSpec :
                     KeywordTable.recipeKeywords +
                     KeywordTable.conceptKeywords +
                     KeywordTable.ruleKeywords +
+                    KeywordTable.workflowKeywords +
                     KeywordTable.durationUnits +
                     KeywordTable.expressionKeywords +
                     (KeywordTable.reservedPorts - "rejects") +

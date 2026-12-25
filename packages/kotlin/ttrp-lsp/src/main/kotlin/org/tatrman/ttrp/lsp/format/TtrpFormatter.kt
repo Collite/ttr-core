@@ -69,9 +69,11 @@ class TtrpFormatter {
         if (parsed.diagnostics.any { it.severity == org.tatrman.ttrp.diagnostics.Severity.ERROR }) return source
         // A recipe document is returned unchanged until the formatter learns the recipe block (the LSP's
         // recipe awareness, AU-core-P3·S3.3) — rendering it with the statement rules below would drop it.
-        // The same holds for a document with a rule set, until the formatter learns to lay out its tables.
+        // The same holds for a document with a rule set or a workflow, until the formatter learns to lay them out.
         if (parsed.document.statements.any {
-                it is org.tatrman.ttrp.ast.RecipeDecl || it is org.tatrman.ttrp.ast.RulesDecl
+                it is org.tatrman.ttrp.ast.RecipeDecl ||
+                    it is org.tatrman.ttrp.ast.RulesDecl ||
+                    it is org.tatrman.ttrp.ast.WorkflowDecl
             }
         ) {
             return source

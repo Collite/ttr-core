@@ -131,7 +131,38 @@ class TtrpPipeline(
         val frontendReport: TtrpChecker.Report? = null,
         /** D-316: normalized semantic recipe graph before transport movements; v4 owns its materialized DAG. */
         val recipeExecutionGraph: TtrpGraph? = null,
+        /** The workflows the document holds, each checked; such a document has no graph. */
+        val workflows: List<org.tatrman.ttrp.graph.workflow.CheckedWorkflow> = emptyList(),
     )
+
+    private fun workflows(
+        report: TtrpChecker.Report,
+        fileName: String,
+        found: List<TtrpDiagnostic>,
+    ): PlanResult {
+        val index = requireNotNull(report.modelIndex) { "a world is resolved from a model" }
+        val library =
+            org.tatrman.ttrp.graph.workflow
+                .WorkflowProject(manifest.manifestDir, index) { source, file -> plan(source, file) }
+                .check(report.document, fileName)
+        val diags = found + library.diagnostics
+        val ok = diags.none { it.severity == Severity.ERROR }
+        val own =
+            report.document.statements
+                .filterIsInstance<org.tatrman.ttrp.ast.WorkflowDecl>()
+                .mapNotNull { library.workflows[it.name] }
+        return PlanResult(
+            fileName,
+            null,
+            null,
+            null,
+            emptyList(),
+            diags,
+            ok,
+            frontendReport = report,
+            workflows = if (ok) own else emptyList(),
+        )
+    }
 
     /**
      * Run the full Phase-2 pipeline and hand back structured artifacts (no rendering).
@@ -159,6 +190,10 @@ class TtrpPipeline(
         val world = report.world
         if (report.errors.isNotEmpty() || world == null) {
             return PlanResult(fileName, null, null, null, emptyList(), diags, ok = false, frontendReport = report)
+        }
+
+        if (report.document.statements.any { it is org.tatrman.ttrp.ast.WorkflowDecl }) {
+            return workflows(report, fileName, diags)
         }
 
         val bound = WorldBinder(manifests).bind(world)

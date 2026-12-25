@@ -6,6 +6,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — workflows (TTR-P 0.10)
+
+- A `.ttrp` document may hold workflows: `workflow <name> { request: … result: … }` with steps that call operations, ask
+  recipes, run other workflows, branch and loop. `ttrp check` and the editor check them, `ttrp explain` prints their steps, and
+  `ttrp build` writes a bundle. Diagnostics `TTRP-WF-001…026`. See `docs/manual/en/22-workflows.md`.
+- The compiler follows an LLM's answer to every write: free text never reaches one, and a template needs an approval.
+- `bundle-manifest-v5.schema.json` takes `kind: workflow`. A workflow bundle has no program, islands or waves.
+
+### Changed — names in the automation model are looked up (breaking)
+
+- **A model whose operation names a column that its schemas lack no longer validates**, nor does a prompt that reads an
+  undeclared parameter (`ttr/automation-unknown-column`).
+- **`def approval program` is refused** (`TTRP-CUT-026`): write `def approval workflow`.
+
 ### Changed — grammar 0.23: programs and services are refused (breaking)
 
 - **A model with `def program` or `def service`, a deployment with `program`, `startable_by` or `debug`, a grant with

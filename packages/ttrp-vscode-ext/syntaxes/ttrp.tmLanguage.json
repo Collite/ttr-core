@@ -54,7 +54,7 @@
     },
     {
       "name": "keyword.control.recipe.ttrp",
-      "match": "\\b(recipe|candidates|context|decision|actions|builtin|foreign|turn|window|switch|because|given|llm|rules)\\b"
+      "match": "\\b(recipe|candidates|context|decision|actions|builtin|foreign|turn|window|switch|because|given|llm|workflow|decide|do|let|while|return|fail|rules)\\b"
     },
     {
       "name": "keyword.control.conditional.ttrp",

@@ -1,0 +1,57 @@
+// What the specs of the workflow checker call beside the project's own operations.
+package hartland.automation
+model automation
+
+def schema change_typed   { columns: [def column change { type: text }] }
+def schema summary_typed  { columns: [def column summary { type: text }, def column mood { type: text }] }
+def schema change_in {
+    columns: [def column block_id { type: int }, def column change { type: text }, def column action_id { type: text }]
+}
+def schema change_out     { columns: [def column result_code { type: int }] }
+
+def closed_list moods { items: { calm: { description: "calm" }, angry: { description: "angry" } } }
+
+def template_list order_changes {
+    items: { change_quantity: { description: "another quantity", params: { quantity: int } } }
+}
+
+def llm_call remark_change {
+    model: "typing-small",
+    prompt: "What does the customer want changed? {remark}",
+    params: { remark: text },
+    returns: { change: template_list.order_changes }
+}
+def llm_call remark_summary {
+    model: "typing-small",
+    prompt: "Sum up: {remark}",
+    params: { remark: text },
+    returns: { summary: free_text, mood: closed_list.moods }
+}
+def llm_call remark_parts {
+    model: "typing-small",
+    prompt: "List what the customer asks for: {remark}",
+    params: { remark: text },
+    returns: rows { remark_type: closed_list.order_remark_types }
+}
+
+def operation type_change {
+    kind: llm, write: false, request: remark_in, response: change_typed, llm_call: remark_change
+}
+def operation sum_up {
+    kind: llm, write: false, request: remark_in, response: summary_typed, llm_call: remark_summary
+}
+def operation type_parts {
+    kind: llm, write: false, request: remark_in, response: remark_typed, llm_call: remark_parts
+}
+def operation change_order {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.change_order",
+    write: true,
+    request: change_in,
+    response: change_out,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done },
+    retry: none
+}

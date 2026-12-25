@@ -245,7 +245,7 @@ class TtrpMethods(
             // AU-core-P2 · S2.4 T5: a recipe validates through the whole recipe checker (roles, wiring, key lineage,
             // time — the pipeline's), each finding named by the recipe block it sits in.
             val diagnostics =
-                if (recipe != null) {
+                if (recipe != null || report.document.statements.any { it is org.tatrman.ttrp.ast.WorkflowDecl }) {
                     val plan = TtrpPipeline(ctx.manifest, ctx.modelsRoot).plan(text, fileNameOf(uri))
                     // and what the build would refuse — an island that does not compile (review-119 M5)
                     plan.diagnostics +

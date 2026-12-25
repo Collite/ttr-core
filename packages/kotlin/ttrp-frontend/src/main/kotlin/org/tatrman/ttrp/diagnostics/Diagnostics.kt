@@ -753,6 +753,51 @@ enum class TtrpDiagnosticId(
         "TTRP-RUL-024",
         "add an `else`, or make sure the data keeps to one row: another case is refused at run time",
     ),
+    WF_001(
+        "TTRP-WF-001",
+        "give each workflow of the project a name of its own, and its document nothing but workflows",
+    ),
+    WF_002(
+        "TTRP-WF-002",
+        "write `request: <schema>` and `result: <schema>` once each, and if you like " +
+            "`llm: closed_static_list` or `llm: closed_list_with_params`",
+    ),
+    WF_003("TTRP-WF-003", "give each step, and each item of a loop, a name of its own"),
+    WF_004("TTRP-WF-004", "choose another name: `request` and names that begin with `ttr` are taken"),
+    WF_005("TTRP-WF-005", "name a `def operation` that the document's imports bring in"),
+    WF_006("TTRP-WF-006", "name a recipe of this project that has no error of its own"),
+    WF_007("TTRP-WF-007", "name a workflow of this project that has no error of its own"),
+    WF_008("TTRP-WF-008", "give each argument once, under the name the called piece has for it"),
+    WF_009("TTRP-WF-009", "write a reference, or give the value a name first: `let <name> := <expression>`"),
+    WF_010("TTRP-WF-010", "give a value of the type the called piece declares"),
+    WF_011("TTRP-WF-011", "name a field of the request (`request.<field>`) or an output of an earlier step"),
+    WF_012("TTRP-WF-012", "read a step of this branch, or one that stands before the `if` or the `switch`"),
+    WF_013("TTRP-WF-013", "write the step it reads before it"),
+    WF_014("TTRP-WF-014", "read the data again after the loop: no step reads the rounds of a `for each`"),
+    WF_015("TTRP-WF-015", "write `for each <item> in <set>` over a set that an earlier step returned"),
+    WF_016("TTRP-WF-016", "loop over the bare name of an earlier step that answers a set"),
+    WF_017(
+        "TTRP-WF-017",
+        "write `<step>.<column>` for one value, and the bare name of a step that answers a set for its rows",
+    ),
+    WF_018("TTRP-WF-018", "end every way through the workflow with one `return { … }` or `fail \"…\"`, outside a loop"),
+    WF_019("TTRP-WF-019", "write each `case` once, with a constant of the type of the `switch`"),
+    WF_020("TTRP-WF-020", "break the circle: a workflow never runs itself, directly or through another"),
+    WF_021("TTRP-WF-021", "let the LLM answer with an item of a closed list, and use that"),
+    WF_022(
+        "TTRP-WF-022",
+        "use items of closed lists only, or write `llm: closed_list_with_params`: the write then waits for an approval",
+    ),
+    WF_023(
+        "TTRP-WF-023",
+        "write `write_may_follow_typing: true` in the recipe, once its typing is good enough to write on",
+    ),
+    WF_024("TTRP-WF-024", "hand the workflow only what its write may depend on, by its own `llm:` and by this one's"),
+    WF_025(
+        "TTRP-WF-025",
+        "let the workflow that holds the write depend on the template itself, so that its own text asks for the approval",
+    ),
+    WF_026("TTRP-WF-026", "make sure that every user who may ask for it has the right to the write"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

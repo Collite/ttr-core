@@ -4504,6 +4504,136 @@
       "suggestedAlternative": "add an `else`, or make sure the data keeps to one row: another case is refused at run time"
     },
     {
+      "id": "TTRP-WF-001",
+      "area": "WF",
+      "suggestedAlternative": "give each workflow of the project a name of its own, and its document nothing but workflows"
+    },
+    {
+      "id": "TTRP-WF-002",
+      "area": "WF",
+      "suggestedAlternative": "write `request: <schema>` and `result: <schema>` once each, and if you like `llm: closed_static_list` or `llm: closed_list_with_params`"
+    },
+    {
+      "id": "TTRP-WF-003",
+      "area": "WF",
+      "suggestedAlternative": "give each step, and each item of a loop, a name of its own"
+    },
+    {
+      "id": "TTRP-WF-004",
+      "area": "WF",
+      "suggestedAlternative": "choose another name: `request` and names that begin with `ttr` are taken"
+    },
+    {
+      "id": "TTRP-WF-005",
+      "area": "WF",
+      "suggestedAlternative": "name a `def operation` that the document's imports bring in"
+    },
+    {
+      "id": "TTRP-WF-006",
+      "area": "WF",
+      "suggestedAlternative": "name a recipe of this project that has no error of its own"
+    },
+    {
+      "id": "TTRP-WF-007",
+      "area": "WF",
+      "suggestedAlternative": "name a workflow of this project that has no error of its own"
+    },
+    {
+      "id": "TTRP-WF-008",
+      "area": "WF",
+      "suggestedAlternative": "give each argument once, under the name the called piece has for it"
+    },
+    {
+      "id": "TTRP-WF-009",
+      "area": "WF",
+      "suggestedAlternative": "write a reference, or give the value a name first: `let <name> := <expression>`"
+    },
+    {
+      "id": "TTRP-WF-010",
+      "area": "WF",
+      "suggestedAlternative": "give a value of the type the called piece declares"
+    },
+    {
+      "id": "TTRP-WF-011",
+      "area": "WF",
+      "suggestedAlternative": "name a field of the request (`request.<field>`) or an output of an earlier step"
+    },
+    {
+      "id": "TTRP-WF-012",
+      "area": "WF",
+      "suggestedAlternative": "read a step of this branch, or one that stands before the `if` or the `switch`"
+    },
+    {
+      "id": "TTRP-WF-013",
+      "area": "WF",
+      "suggestedAlternative": "write the step it reads before it"
+    },
+    {
+      "id": "TTRP-WF-014",
+      "area": "WF",
+      "suggestedAlternative": "read the data again after the loop: no step reads the rounds of a `for each`"
+    },
+    {
+      "id": "TTRP-WF-015",
+      "area": "WF",
+      "suggestedAlternative": "write `for each <item> in <set>` over a set that an earlier step returned"
+    },
+    {
+      "id": "TTRP-WF-016",
+      "area": "WF",
+      "suggestedAlternative": "loop over the bare name of an earlier step that answers a set"
+    },
+    {
+      "id": "TTRP-WF-017",
+      "area": "WF",
+      "suggestedAlternative": "write `<step>.<column>` for one value, and the bare name of a step that answers a set for its rows"
+    },
+    {
+      "id": "TTRP-WF-018",
+      "area": "WF",
+      "suggestedAlternative": "end every way through the workflow with one `return { … }` or `fail \"…\"`, outside a loop"
+    },
+    {
+      "id": "TTRP-WF-019",
+      "area": "WF",
+      "suggestedAlternative": "write each `case` once, with a constant of the type of the `switch`"
+    },
+    {
+      "id": "TTRP-WF-020",
+      "area": "WF",
+      "suggestedAlternative": "break the circle: a workflow never runs itself, directly or through another"
+    },
+    {
+      "id": "TTRP-WF-021",
+      "area": "WF",
+      "suggestedAlternative": "let the LLM answer with an item of a closed list, and use that"
+    },
+    {
+      "id": "TTRP-WF-022",
+      "area": "WF",
+      "suggestedAlternative": "use items of closed lists only, or write `llm: closed_list_with_params`: the write then waits for an approval"
+    },
+    {
+      "id": "TTRP-WF-023",
+      "area": "WF",
+      "suggestedAlternative": "write `write_may_follow_typing: true` in the recipe, once its typing is good enough to write on"
+    },
+    {
+      "id": "TTRP-WF-024",
+      "area": "WF",
+      "suggestedAlternative": "hand the workflow only what its write may depend on, by its own `llm:` and by this one's"
+    },
+    {
+      "id": "TTRP-WF-025",
+      "area": "WF",
+      "suggestedAlternative": "let the workflow that holds the write depend on the template itself, so that its own text asks for the approval"
+    },
+    {
+      "id": "TTRP-WF-026",
+      "area": "WF",
+      "suggestedAlternative": "make sure that every user who may ask for it has the right to the write"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"

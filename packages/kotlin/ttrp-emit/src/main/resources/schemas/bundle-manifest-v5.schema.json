@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://tatrman.org/schemas/ttrp/bundle-manifest/v5",
   "title": "TTR-P bundle manifest, v5",
-  "description": "One named piece per bundle, with its kind. A recipe ends with its decision; versions 3 and 4 are what older toolchains wrote.",
+  "description": "One named piece per bundle, with its kind. A recipe ends with its decision; a workflow is its steps. Versions 3 and 4 are what older toolchains wrote.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -15,21 +15,17 @@
     "fingerprints",
     "uses",
     "files",
-    "tests",
-    "program",
-    "islands",
-    "transfers",
-    "waves",
-    "connections",
-    "displays",
-    "recipe"
+    "tests"
   ],
   "properties": {
     "schemaVersion": {
       "const": 5
     },
     "kind": {
-      "const": "recipe"
+      "enum": [
+        "recipe",
+        "workflow"
+      ]
     },
     "ttrpVersion": {
       "description": "TTR-P 2 — the recipe block.",
@@ -207,6 +203,9 @@
     },
     "execution": {
       "$ref": "#/$defs/foreignExecution"
+    },
+    "workflow": {
+      "$ref": "#/$defs/workflow"
     }
   },
   "$defs": {
@@ -1518,6 +1517,526 @@
           "$ref": "#/$defs/sha256"
         }
       }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "request",
+        "result",
+        "llm",
+        "steps"
+      ],
+      "properties": {
+        "request": {
+          "type": "object"
+        },
+        "result": {
+          "type": "object"
+        },
+        "llm": {
+          "enum": [
+            "closed_static_list",
+            "closed_list_with_params"
+          ]
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/workflowStep"
+          }
+        }
+      }
+    },
+    "workflowInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "set"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "pattern": "^[^.\\s]+(\\.[^.\\s]+)?$"
+        },
+        "set": {
+          "type": "boolean"
+        }
+      }
+    },
+    "workflowInputs": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/workflowInput"
+      }
+    },
+    "workflowStep": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "path",
+            "operation",
+            "write",
+            "retryable",
+            "in",
+            "out",
+            "approval",
+            "taint",
+            "mode"
+          ],
+          "properties": {
+            "kind": {
+              "const": "call"
+            },
+            "name": {
+              "type": "string",
+              "not": {
+                "pattern": "^ttr"
+              }
+            },
+            "path": {
+              "type": "string"
+            },
+            "operation": {
+              "type": "string"
+            },
+            "write": {
+              "type": "boolean"
+            },
+            "retryable": {
+              "type": "boolean"
+            },
+            "in": {
+              "$ref": "#/$defs/workflowInputs"
+            },
+            "out": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "schema",
+                "set"
+              ],
+              "properties": {
+                "schema": {
+                  "type": "object"
+                },
+                "set": {
+                  "type": "boolean"
+                }
+              }
+            },
+            "timeout": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "amount",
+                "unit"
+              ],
+              "properties": {
+                "amount": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "unit": {
+                  "type": "string"
+                }
+              }
+            },
+            "retry": {
+              "oneOf": [
+                {
+                  "const": "none"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            },
+            "approval": {
+              "enum": [
+                "none",
+                "required"
+              ]
+            },
+            "taint": {
+              "enum": [
+                "none",
+                "closed",
+                "templated",
+                "free"
+              ]
+            },
+            "mode": {
+              "enum": [
+                "sync",
+                "async"
+              ]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "path",
+            "recipe",
+            "key",
+            "given",
+            "out"
+          ],
+          "properties": {
+            "kind": {
+              "const": "decide"
+            },
+            "name": {
+              "type": "string",
+              "not": {
+                "pattern": "^ttr"
+              }
+            },
+            "path": {
+              "type": "string"
+            },
+            "recipe": {
+              "$ref": "#/$defs/namedFingerprint"
+            },
+            "key": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^.\\s]+(\\.[^.\\s]+)?$"
+              }
+            },
+            "given": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^.\\s]+(\\.[^.\\s]+)?$"
+              }
+            },
+            "out": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "path",
+            "workflow",
+            "in",
+            "out"
+          ],
+          "properties": {
+            "kind": {
+              "const": "do"
+            },
+            "name": {
+              "type": "string",
+              "not": {
+                "pattern": "^ttr"
+              }
+            },
+            "path": {
+              "type": "string"
+            },
+            "workflow": {
+              "$ref": "#/$defs/namedFingerprint"
+            },
+            "in": {
+              "$ref": "#/$defs/workflowInputs"
+            },
+            "out": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "path",
+            "over",
+            "item",
+            "steps"
+          ],
+          "properties": {
+            "kind": {
+              "const": "for_each"
+            },
+            "name": {
+              "type": "string",
+              "not": {
+                "pattern": "^ttr"
+              }
+            },
+            "path": {
+              "type": "string"
+            },
+            "over": {
+              "type": "string",
+              "pattern": "^[^.\\s]+(\\.[^.\\s]+)?$"
+            },
+            "item": {
+              "type": "string"
+            },
+            "steps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/workflowStep"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "path",
+            "expr",
+            "in",
+            "out"
+          ],
+          "properties": {
+            "kind": {
+              "const": "let"
+            },
+            "name": {
+              "type": "string",
+              "not": {
+                "pattern": "^ttr"
+              }
+            },
+            "path": {
+              "type": "string"
+            },
+            "expr": {
+              "type": "string"
+            },
+            "in": {
+              "$ref": "#/$defs/workflowInputs"
+            },
+            "out": {
+              "type": "object"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "name",
+            "path",
+            "expr",
+            "in",
+            "branches"
+          ],
+          "properties": {
+            "kind": {
+              "enum": [
+                "if",
+                "switch"
+              ]
+            },
+            "name": {
+              "type": "string",
+              "not": {
+                "pattern": "^ttr"
+              }
+            },
+            "path": {
+              "type": "string"
+            },
+            "expr": {
+              "type": "string"
+            },
+            "in": {
+              "$ref": "#/$defs/workflowInputs"
+            },
+            "branches": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "value",
+                  "branch",
+                  "steps"
+                ],
+                "properties": {
+                  "value": {
+                    "type": [
+                      "string",
+                      "number",
+                      "boolean",
+                      "null"
+                    ]
+                  },
+                  "branch": {
+                    "type": "string"
+                  },
+                  "steps": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/workflowStep"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "value"
+          ],
+          "properties": {
+            "kind": {
+              "const": "return"
+            },
+            "value": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string",
+                "pattern": "^[^.\\s]+(\\.[^.\\s]+)?$"
+              }
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "message"
+          ],
+          "properties": {
+            "kind": {
+              "const": "fail"
+            },
+            "message": {
+              "type": "string"
+            }
+          }
+        }
+      ]
     }
-  }
+  },
+  "oneOf": [
+    {
+      "properties": {
+        "kind": {
+          "const": "recipe"
+        }
+      },
+      "required": [
+        "program",
+        "islands",
+        "transfers",
+        "waves",
+        "connections",
+        "displays",
+        "recipe"
+      ],
+      "not": {
+        "required": [
+          "workflow"
+        ]
+      }
+    },
+    {
+      "properties": {
+        "kind": {
+          "const": "workflow"
+        }
+      },
+      "required": [
+        "workflow"
+      ],
+      "not": {
+        "anyOf": [
+          {
+            "required": [
+              "program"
+            ]
+          },
+          {
+            "required": [
+              "islands"
+            ]
+          },
+          {
+            "required": [
+              "transfers"
+            ]
+          },
+          {
+            "required": [
+              "waves"
+            ]
+          },
+          {
+            "required": [
+              "connections"
+            ]
+          },
+          {
+            "required": [
+              "displays"
+            ]
+          },
+          {
+            "required": [
+              "recipe"
+            ]
+          },
+          {
+            "required": [
+              "params"
+            ]
+          },
+          {
+            "required": [
+              "lineage"
+            ]
+          },
+          {
+            "required": [
+              "rejectSites"
+            ]
+          },
+          {
+            "required": [
+              "modelRoots"
+            ]
+          },
+          {
+            "required": [
+              "execution"
+            ]
+          }
+        ]
+      }
+    }
+  ]
 }

@@ -92,6 +92,44 @@ object RuleSetSql {
         return Island(ruleSet, candidates, inputs).sql()
     }
 
+    /**
+     * One expression alone, over no candidates: an input that is one value is the named parameter `:<name>`, and a set
+     * is a relation of its input's name with its columns. It means what it means in a rule set.
+     */
+    fun scalar(
+        expr: RuleExpr,
+        inputs: List<CheckedInput>,
+    ): String {
+        val nothing =
+            CheckedRuleSet(
+                name = "",
+                inputs = inputs,
+                bindings = emptyList(),
+                mode = RuleMode.FIRST,
+                rows = emptyList(),
+                otherwise = null,
+                values = emptyMap(),
+                fingerprint = "",
+                uses = emptySet(),
+                location = org.tatrman.ttrp.ast.SourceLocation.UNKNOWN,
+            )
+        // An island refuses a candidate for which `the` finds several; alone, that would read as null.
+        require(summaries(expr).none { it.kind == SummaryKind.THE }) { "the one value of a set is an input, not SQL" }
+        val sets =
+            inputs.filter { it.isSet }.associate { i ->
+                i.name to
+                    RuleInputBinding.Rows(
+                        quote(i.name),
+                        emptyList(),
+                        i.columns
+                            .orEmpty()
+                            .keys
+                            .associateWith { it },
+                    )
+            }
+        return Island(nothing, RuleCandidates("", emptyList()), sets).scalar(expr, sets)
+    }
+
     fun sqlType(t: RuleType): String =
         when (t.column.kind) {
             ColumnType.Kind.TEXT -> "TEXT"
@@ -219,6 +257,9 @@ private class Island(
         /** The SQL of every input declared as one value, and of every named value so far. */
         val columns = mutableMapOf<String, String>()
         val used = mutableMapOf<String, Verdict>()
+
+        /** The SQL of an input that is no column of the candidates. */
+        val given = mutableMapOf<String, String>()
         var set: CheckedInput? = null
 
         fun input(name: String) = ruleSet.inputs.single { it.name == name }
@@ -230,6 +271,15 @@ private class Island(
         val because: String,
         val values: Map<String, String>,
     )
+
+    fun scalar(
+        e: RuleExpr,
+        sets: Map<String, RuleInputBinding.Rows>,
+    ): String {
+        val scope = Scope(ruleSet, sets, prefix = "")
+        ruleSet.inputs.filterNot { it.isSet }.forEach { scope.given[it.name] = declared(it.type!!, ":${it.name}") }
+        return shared(e.type, expr(e, scope))
+    }
 
     fun sql(): String {
         val scope =
@@ -386,7 +436,10 @@ private class Island(
     }
 
     private fun keyed(b: RuleInputBinding.Rows) =
-        b.key.mapIndexed { i, k -> "r.${RuleSetSql.quote(k)} = p.k$i" }.joinToString(" AND ")
+        b.key
+            .mapIndexed { i, k -> "r.${RuleSetSql.quote(k)} = p.k$i" }
+            .joinToString(" AND ")
+            .ifEmpty { "TRUE" }
 
     /** A column of the data in its declared type; a closed list's missing value is its member `unknown`. */
     private fun declared(
@@ -443,20 +496,6 @@ private class Island(
             }
         refuse(several, Refusal.SEVERAL_GIVEN, scope.prefix + name)
     }
-
-    private fun summaries(e: RuleExpr): List<RuleExpr.Summary> =
-        when (e) {
-            is RuleExpr.Summary -> listOf(e)
-            is RuleExpr.Op -> e.args.flatMap { summaries(it) }
-            is RuleExpr.Call -> e.args.flatMap { summaries(it) }
-            is RuleExpr.Case ->
-                e.branches.flatMap { summaries(it.first) + summaries(it.second) } +
-                    (e.otherwise?.let { summaries(it) } ?: emptyList())
-            is RuleExpr.In -> summaries(e.value) + e.items.flatMap { summaries(it) }
-            is RuleExpr.IsNull -> summaries(e.value)
-            is RuleExpr.Const, is RuleExpr.Input, is RuleExpr.Binding -> emptyList()
-            is RuleExpr.Used, is RuleExpr.Member -> emptyList()
-        }
 
     private fun verdict(scope: Scope): Verdict {
         val fired = matches(scope)
@@ -663,7 +702,7 @@ private class Island(
     ): String =
         when (e) {
             is RuleExpr.Const -> constant(e)
-            is RuleExpr.Input -> "p.${scope.columns.getValue(e.name)}"
+            is RuleExpr.Input -> scope.given[e.name] ?: "p.${scope.columns.getValue(e.name)}"
             is RuleExpr.Binding -> "p.${scope.columns.getValue(e.name)}"
             is RuleExpr.Used -> {
                 val v = scope.used.getValue(e.binding)
@@ -869,3 +908,17 @@ private class Island(
         const val FLOAT_PLACES = 4
     }
 }
+
+private fun summaries(e: RuleExpr): List<RuleExpr.Summary> =
+    when (e) {
+        is RuleExpr.Summary -> listOf(e)
+        is RuleExpr.Op -> e.args.flatMap { summaries(it) }
+        is RuleExpr.Call -> e.args.flatMap { summaries(it) }
+        is RuleExpr.Case ->
+            e.branches.flatMap { summaries(it.first) + summaries(it.second) } +
+                (e.otherwise?.let { summaries(it) } ?: emptyList())
+        is RuleExpr.In -> summaries(e.value) + e.items.flatMap { summaries(it) }
+        is RuleExpr.IsNull -> summaries(e.value)
+        is RuleExpr.Const, is RuleExpr.Input, is RuleExpr.Binding -> emptyList()
+        is RuleExpr.Used, is RuleExpr.Member -> emptyList()
+    }

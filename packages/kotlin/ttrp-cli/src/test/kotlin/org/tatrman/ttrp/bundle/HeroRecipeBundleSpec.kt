@@ -159,7 +159,9 @@ class HeroRecipeBundleSpec :
                 .jsonArray
                 .map { it.jsonObject.s("name") to it.jsonObject.s("class") } shouldBe
                 listOf("block_id" to "key", "remark_type" to "closed")
-            ("writeMayFollowTyping" in r) shouldBe false
+            r.s("writeMayFollowTyping") shouldBe "true"
+            val silent = json(build("release_payment_block")).o("recipe")
+            ("writeMayFollowTyping" in silent) shouldBe false
             ("given" in r) shouldBe false
         }
 

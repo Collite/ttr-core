@@ -1,0 +1,360 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.bundle
+
+import com.fasterxml.jackson.databind.ObjectMapper
+import com.networknt.schema.JsonSchemaFactory
+import com.networknt.schema.SpecVersion
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.core.spec.style.StringSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldMatch
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import org.tatrman.ttrp.cli.TtrpCli
+import org.tatrman.ttrp.project.TtrpManifest
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * The workflows that release a blocked order, compiled to bundles: every field is read from the written file, and a
+ * change of a piece they name moves that piece alone.
+ */
+class WorkflowBundleSpec :
+    StringSpec({
+        fun locate(rel: String): Path =
+            generateSequence(Path.of("").toAbsolutePath()) { it.parent }.map { it.resolve(rel) }.first(Files::exists)
+        val hero = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/hero")
+        val workflows = "hartland/workflows"
+        val names = listOf("format_release", "release_blocked_order", "release_order")
+
+        fun project(vararg changes: Triple<String, String, String>): Path {
+            val dir = Files.createTempDirectory("workflows")
+            hero.toFile().copyRecursively(dir.toFile(), overwrite = true)
+            Files.writeString(dir.resolve("modeler.toml"), "[ttrp]\nworld = \"hartland.worlds.hero\"\n")
+            for ((file, before, after) in changes) {
+                val text = Files.readString(dir.resolve(file))
+                check(text.split(before).size == 2) { "$before is not once in $file" }
+                Files.writeString(dir.resolve(file), text.replace(before, after))
+            }
+            return dir
+        }
+
+        fun build(
+            dir: Path,
+            file: String,
+        ): BundleAssembler.BundleResult {
+            val source = dir.resolve(file)
+            return BundleAssembler("1.0.0").build(
+                source = Files.readString(source),
+                fileName = source.toString(),
+                recipeDir = source.parent,
+                pipelineManifest = TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir),
+                modelsRoot = dir,
+                outDir = Files.createTempDirectory("workflow-bundle"),
+            )
+        }
+
+        fun build(
+            name: String,
+            vararg changes: Triple<String, String, String>,
+        ) = build(project(*changes), "$workflows/$name.ttrp")
+
+        fun text(b: BundleAssembler.BundleResult) = Files.readString(b.dir.resolve("manifest.json"))
+
+        fun json(b: BundleAssembler.BundleResult): JsonObject = Json.parseToJsonElement(text(b)).jsonObject
+
+        fun JsonObject.o(vararg path: String) = path.fold(this) { o, k -> o.getValue(k).jsonObject }
+
+        fun JsonObject.s(key: String) = getValue(key).jsonPrimitive.content
+
+        fun JsonObject.all(key: String) = getValue(key).jsonArray.map { it.jsonObject }
+
+        fun JsonObject.uses() = all("uses").map { it.s("kind") + " " + it.s("name") }
+
+        fun JsonObject.flat(): List<JsonObject> =
+            all("steps").flatMap { s ->
+                listOf(s) + (if ("steps" in s) s.flat() else emptyList()) +
+                    (if ("branches" in s) s.all("branches").flatMap { it.flat() } else emptyList())
+            }
+
+        fun JsonObject.step(name: String) = o("workflow").flat().single { it["name"]?.jsonPrimitive?.content == name }
+
+        fun parsed(text: String) = Json.parseToJsonElement(text)
+
+        val schema =
+            JsonSchemaFactory
+                .getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!)
+
+        fun problems(manifest: String) = schema.validate(ObjectMapper().readTree(manifest)).map { it.message }
+
+        for (name in names) {
+            "$name: its manifest is the reviewed one, and its schema's" {
+                val b = build(name)
+                val golden = locate("packages/kotlin/ttrp-cli/src/test/resources/fixtures").resolve("hero/$name.json")
+                if (System.getProperty("updateGolden") == "true") Files.writeString(golden, text(b))
+                text(b) shouldBe Files.readString(golden)
+                RunManifest.fromJson(text(b)) shouldBe b.manifest
+                problems(text(b)).shouldBeEmpty()
+            }
+            "$name: the head, and nothing of a program or a recipe" {
+                val m = json(build(name))
+                m.keys.toList() shouldContainExactly
+                    listOf(
+                        "schemaVersion",
+                        "kind",
+                        "ttrpVersion",
+                        "toolchain",
+                        "world",
+                        "name",
+                        "fingerprints",
+                        "uses",
+                        "files",
+                        "tests",
+                        "workflow",
+                    )
+                m.s("schemaVersion") shouldBe "5"
+                m.s("kind") shouldBe "workflow"
+                m.s("name") shouldBe name
+                m.o("world").s("qname") shouldBe "hartland.worlds.hero"
+                m.o("fingerprints").values.forEach { it.jsonPrimitive.content shouldMatch Regex("sha256:[0-9a-f]{64}") }
+            }
+        }
+
+        "what it is asked, what it answers, and what it lets a write depend on" {
+            val w = json(build("release_blocked_order")).o("workflow")
+            w.getValue("request") shouldBe
+                parsed(
+                    """{"type":"object","additionalProperties":false,"required":["order","block"],
+                    "properties":{"order":{"type":"integer"},"block":{"type":"integer"}}}""",
+                )
+            w.o("result", "properties").keys shouldContainExactly setOf("outcome", "message")
+            w.s("llm") shouldBe "closed_static_list"
+        }
+
+        "a read" {
+            json(build("release_blocked_order")).step("block") shouldBe
+                parsed(
+                    """{"kind":"call","name":"block","path":"block","operation":"read_order_block","write":false,
+                    "retryable":true,"in":{"block_id":{"ref":"request.block","set":false}},
+                    "out":{"schema":{"type":"object","additionalProperties":false,"required":["block_type"],
+                    "properties":{"block_type":{"type":"string"},"remark":{"type":["string","null"]}}},"set":true},
+                    "timeout":{"amount":10,"unit":"seconds"},"approval":"none","taint":"none","mode":"sync"}""",
+                )
+        }
+
+        "a write: its key is no input of the step, and it depends on what chose its branch" {
+            val release = json(build("release_blocked_order")).step("release")
+            release.s("write") shouldBe "true"
+            release.s("taint") shouldBe "closed"
+            release.s("approval") shouldBe "none"
+            release.s("retryable") shouldBe "true"
+            release.o("in").keys shouldContainExactly setOf("block_id")
+            release.o("out").s("set") shouldBe "false"
+        }
+
+        "a decision: the fingerprint its recipe is approved on, its key and its verdict" {
+            val dir = project()
+            val comment = json(build(dir, "$workflows/release_blocked_order.ttrp")).step("comment")
+            val recipe = json(build(dir, "hartland/recipes/release_comment_block.ttrp"))
+            comment.o("recipe").s("name") shouldBe "release_comment_block"
+            comment.o("recipe").s("fingerprint") shouldBe recipe.o("fingerprints").s("text")
+            comment.getValue("key") shouldBe parsed("""{"block_id":"request.block"}""")
+            comment.getValue("given") shouldBe parsed("{}")
+            comment.o("out", "properties").keys shouldContainAll setOf("block_id", "route", "because")
+        }
+
+        "branches: each value, its name, its steps, and always the last one" {
+            val m = json(build("release_blocked_order"))
+            val byType = m.step("by_type")
+            byType.s("kind") shouldBe "switch"
+            byType.getValue("in") shouldBe parsed("""{"block_block_type":{"ref":"block.block_type","set":false}}""")
+            byType.all("branches").map {
+                Triple(
+                    it.s("value"),
+                    it.s("branch"),
+                    it.all("steps").map { s ->
+                        s.s("path")
+                    },
+                )
+            } shouldBe
+                listOf(
+                    Triple("comment", "case_1", listOf("comment")),
+                    Triple("payment", "case_2", listOf("payment")),
+                    Triple("stock", "case_3", listOf("stock")),
+                    Triple("else", "else", emptyList()),
+                )
+            val made = m.step("if_1")
+            made.s("kind") shouldBe "if"
+            made.all("branches").map { it.getValue("value").toString() to it.s("branch") } shouldBe
+                listOf("true" to "then", "\"else\"" to "else")
+        }
+
+        "the last step reads the effect of the write inside the if" {
+            val answer = json(build("release_blocked_order")).step("answer")
+            answer.s("kind") shouldBe "do"
+            answer.o("in", "effect") shouldBe parsed("""{"ref":"release.effect","set":false}""")
+            answer.o("workflow").s("name") shouldBe "format_release"
+            answer.o("out", "properties").keys shouldContainExactly setOf("outcome", "message")
+        }
+
+        "a loop: its set, its item, and the address of a step inside it" {
+            val m = json(build("release_order"))
+            val loop = m.step("per_block")
+            loop.s("kind") shouldBe "for_each"
+            loop.s("over") shouldBe "blocks"
+            loop.s("item") shouldBe "block"
+            m.step("released").s("path") shouldBe "per_block/released"
+            m.step("released").o("in", "block").s("ref") shouldBe "block.block_id"
+        }
+
+        "a return and an expression" {
+            val m = json(build("release_order"))
+            m.o("workflow").all("steps").last() shouldBe
+                parsed("""{"kind":"return","value":{"outcome":"outcome","blocks_left":"blocks_left"}}""")
+            val left = m.step("blocks_left")
+            left.getValue("in") shouldBe parsed("""{"left":{"ref":"left","set":true}}""")
+            left.getValue("out") shouldBe parsed("""{"type":"integer"}""")
+            left.s("expr") shouldContain "\"left\""
+        }
+
+        "the pieces it names, and what a change of one of them moves" {
+            val m = json(build("release_blocked_order"))
+            m.uses() shouldContainExactly
+                listOf(
+                    "operation read_order_block",
+                    "operation release_order_block",
+                    "recipe release_comment_block",
+                    "recipe release_payment_block",
+                    "recipe release_stock_block",
+                    "workflow format_release",
+                )
+
+            fun moved(vararg changes: Triple<String, String, String>): Pair<Set<String>, Set<String>> {
+                val n = json(build("release_blocked_order", *changes))
+                val prints = m.o("fingerprints").keys.filter { m.o("fingerprints")[it] != n.o("fingerprints")[it] }
+                val pieces = m.uses().zip(m.all("uses").zip(n.all("uses"))).filter { (_, p) -> p.first != p.second }
+                return prints.toSet() to pieces.map { it.first }.toSet()
+            }
+            val text = "$workflows/release_blocked_order.ttrp"
+            moved(Triple(text, "// Releases one block", "// One block")) shouldBe (emptySet<String>() to emptySet())
+            moved(Triple(text, "route = \"release\"", "route <> \"keep\"")) shouldBe (setOf("text") to emptySet())
+            moved(Triple(text, "{ order: int, block: int }", "{ order: int, block: int, note: text }")) shouldBe
+                (setOf("text") to emptySet())
+            moved(Triple("$workflows/format_release.ttrp", "\"resolved\"", "\"done\"")) shouldBe
+                (emptySet<String>() to setOf("workflow format_release"))
+            moved(
+                Triple(
+                    "hartland/recipes/release_stock_block.ttrp",
+                    "s.quantity < l.quantity",
+                    "s.quantity <= l.quantity",
+                ),
+            ) shouldBe
+                (emptySet<String>() to setOf("recipe release_stock_block"))
+        }
+
+        "an operation it calls moves its values" {
+            val file = "hartland/automation/blocks_of_order.ttrm"
+            val before = json(build("release_order"))
+            val slower = json(build("release_order", Triple(file, "timeout: 10 seconds", "timeout: 20 seconds")))
+            slower.o("fingerprints").s("text") shouldBe before.o("fingerprints").s("text")
+            slower.o("fingerprints").s("values") shouldNotBe before.o("fingerprints").s("values")
+            val more =
+                json(
+                    build(
+                        "release_order",
+                        Triple(
+                            file,
+                            "block_type { type: text }",
+                            "block_type { type: text }, def column since { type: date }",
+                        ),
+                    ),
+                )
+            more.o("fingerprints").s("values") shouldNotBe before.o("fingerprints").s("values")
+        }
+
+        "the schema refuses a workflow with a graph, a recipe without one, and a step with a field of another" {
+            val workflow = text(build("release_order"))
+            val recipe = text(build(project(), "hartland/recipes/release_stock_block.ttrp"))
+            problems(recipe).shouldBeEmpty()
+
+            fun changed(
+                text: String,
+                before: String,
+                after: String,
+            ): List<String> {
+                check(before in text) { "$before is not in the manifest" }
+                return problems(text.replaceFirst(before, after))
+            }
+            changed(workflow, "\"tests\": []", "\"tests\": [], \"islands\": []") shouldNotBe emptyList<String>()
+            changed(workflow, "\"kind\": \"workflow\"", "\"kind\": \"recipe\"") shouldNotBe emptyList<String>()
+            changed(recipe, "\"kind\": \"recipe\"", "\"kind\": \"workflow\"") shouldNotBe emptyList<String>()
+            changed(workflow, "\"item\": \"block\"", "\"item\": \"block\", \"message\": \"x\"") shouldNotBe
+                emptyList<String>()
+            changed(workflow, "\"name\": \"per_block\"", "\"name\": \"ttr_block\"") shouldNotBe emptyList<String>()
+        }
+
+        "what only an export can say is not in the manifest yet" {
+            val keys = mutableSetOf<String>()
+
+            fun collect(e: JsonElement) {
+                when (e) {
+                    is JsonObject -> {
+                        keys += e.keys
+                        e.values.forEach(::collect)
+                    }
+                    is JsonArray -> e.forEach(::collect)
+                    else -> Unit
+                }
+            }
+            // release_order has a loop with a `do` in it: the two steps that a process of their own will stand for
+            for (name in listOf("release_order", "release_blocked_order")) {
+                collect(Json.parseToJsonElement(build(project(), "$workflows/$name.ttrp").manifest.toJson()))
+            }
+            (keys intersect setOf("bpmn", "processKey", "bodyProcessKey")) shouldBe emptySet()
+        }
+
+        "a document of two workflows checks and does not build" {
+            val dir = project()
+            val both =
+                Files.readString(dir.resolve("$workflows/format_release.ttrp")) +
+                    "\nworkflow second {\n    request: release_outcome\n    result: release_answer\n" +
+                    "    return { outcome: request.route, message: request.reason }\n}\n"
+            Files.writeString(dir.resolve("$workflows/format_release.ttrp"), both)
+            shouldThrow<BundleAssembler.BundleRefused> { build(dir, "$workflows/format_release.ttrp") }
+                .diagnostics
+                .single()
+                .message shouldBe "a document builds one workflow; give `second` a document of its own"
+        }
+
+        "ttrp check and ttrp explain read a workflow" {
+            val file = "$workflows/release_blocked_order.ttrp"
+
+            fun lines(run: ((String) -> Unit) -> Int): Pair<Int, String> {
+                val out = mutableListOf<String>()
+                return run { out += it } to out.joinToString("\n")
+            }
+            val dir = project()
+            lines { TtrpCli.runCheck(dir.resolve(file), it, dir) } shouldBe (0 to "")
+            val (code, said) = lines { TtrpCli.runExplain(dir.resolve(file), it, dir) }
+            code shouldBe 0
+            said shouldContain "answer := do format_release(because: reason, effect: release.effect"
+            said shouldContain
+                "write release · release_order_block · depends on an item an LLM chose from a closed list"
+            val broken = project(Triple(file, "call read_order_block", "call read_block"))
+            val (failed, why) = lines { TtrpCli.runCheck(broken.resolve(file), it, broken) }
+            failed shouldBe 1
+            why shouldContain "TTRP-WF-005"
+            lines { TtrpCli.runExplain(broken.resolve(file), it, broken) }.first shouldBe 1
+        }
+    })

@@ -25,15 +25,18 @@ object RuleProject {
     )
 
     fun sources(root: Path): List<Source> =
+        sources(root, WORD).filter { it.document.statements.any { s -> s is RulesDecl } }
+
+    /** Every document of the project whose text has [word] in it. */
+    fun sources(
+        root: Path,
+        word: String,
+    ): List<Source> =
         files(root).mapNotNull { path ->
             val text = Files.readString(path)
-            if (WORD !in text) return@mapNotNull null
+            if (word !in text) return@mapNotNull null
             val parsed = TtrpParser.parseString(text, path.toString())
-            Source(parsed.document, parsed.diagnostics, path).takeIf {
-                it.document.statements.any { s ->
-                    s is RulesDecl
-                }
-            }
+            Source(parsed.document, parsed.diagnostics, path)
         }
 
     /** [open] in place of its file on disk (an editor's unsaved text), beside the project's other documents. */

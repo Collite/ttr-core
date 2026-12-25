@@ -16,6 +16,12 @@ import org.tatrman.ttrp.ast.RuleValue
 import org.tatrman.ttrp.ast.RuleSetArg
 import org.tatrman.ttrp.ast.RuleSetCall
 import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.ast.InvokeKind
+import org.tatrman.ttrp.ast.WorkflowCase
+import org.tatrman.ttrp.ast.WorkflowDecl
+import org.tatrman.ttrp.ast.WorkflowHeader
+import org.tatrman.ttrp.ast.WorkflowHeaderKind
+import org.tatrman.ttrp.ast.WorkflowStep
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.AsOf
 import org.tatrman.ttrp.ast.DecisionDecl
@@ -173,6 +179,7 @@ internal class TtrpWalker(
                 ctx.paramDecl() != null -> paramDecl(ctx.paramDecl())
                 ctx.recipeBlock() != null -> recipeBlock(ctx.recipeBlock())
                 ctx.rulesBlock() != null -> rulesBlock(ctx.rulesBlock())
+                ctx.workflowBlock() != null -> workflowBlock(ctx.workflowBlock())
                 ctx.containerDecl() != null -> containerDecl(ctx.containerDecl())
                 ctx.controlBlock() != null -> controlBlock(ctx.controlBlock())
                 ctx.programHeader() != null -> programHeader(ctx.programHeader())
@@ -1518,6 +1525,110 @@ internal class TtrpWalker(
         diagnostics += TtrpDiagnostic(TtrpDiagnosticId.RUL_015, Severity.ERROR, message, at)
     }
 
+    // ---- the workflow (TTRP 0.10) --------------------------------------------------------
+
+    private fun workflowBlock(ctx: TTRPParser.WorkflowBlockContext): WorkflowDecl =
+        WorkflowDecl(
+            name = ctx.identifier().text,
+            nameLocation = loc(ctx.identifier()),
+            headers = ctx.workflowHeader().mapNotNull { workflowHeader(it) },
+            steps = workflowSteps(ctx.workflowStep()),
+            location = loc(ctx),
+        )
+
+    private fun workflowHeader(ctx: TTRPParser.WorkflowHeaderContext): WorkflowHeader? {
+        val value = ctx.identifier() ?: return null
+        val kind =
+            when {
+                ctx.REQUEST() != null -> WorkflowHeaderKind.REQUEST
+                ctx.RESULT() != null -> WorkflowHeaderKind.RESULT
+                else -> WorkflowHeaderKind.LLM
+            }
+        return WorkflowHeader(kind, Name(value.text, loc(value)), loc(ctx))
+    }
+
+    private fun workflowSteps(steps: List<TTRPParser.WorkflowStepContext>): List<WorkflowStep> =
+        steps.mapNotNull { workflowStep(it) }
+
+    private fun workflowSteps(block: TTRPParser.StepBlockContext?): List<WorkflowStep> =
+        workflowSteps(block?.workflowStep().orEmpty())
+
+    /** Null for a step the parser could not finish; it has reported that. */
+    private fun workflowStep(ctx: TTRPParser.WorkflowStepContext): WorkflowStep? =
+        when (ctx) {
+            is TTRPParser.InvokeStepContext -> {
+                val names = ctx.identifier()
+                if (names.size < 2) {
+                    null
+                } else {
+                    val kind =
+                        when {
+                            ctx.CALL() != null -> InvokeKind.CALL
+                            ctx.DECIDE() != null -> InvokeKind.DECIDE
+                            else -> InvokeKind.DO
+                        }
+                    WorkflowStep.Invoke(stepName(names[0]), kind, stepName(names[1]), stepArgs(ctx.ruleArg()), loc(ctx))
+                }
+            }
+            is TTRPParser.LetStepContext ->
+                ctx.expr()?.let { WorkflowStep.Let(stepName(ctx.identifier()), expr(it), loc(ctx)) }
+            is TTRPParser.IfStepContext ->
+                ctx.ifChain()?.let { ifStep(it, ctx.identifier()?.let { n -> stepName(n) }, loc(ctx)) }
+            is TTRPParser.SwitchStepContext ->
+                ctx.expr()?.let { value ->
+                    WorkflowStep.Switch(
+                        name = ctx.identifier()?.let { stepName(it) },
+                        value = expr(value),
+                        cases =
+                            ctx.stepCase().mapNotNull { c ->
+                                c.expr()?.let { WorkflowCase(expr(it), workflowSteps(c.stepBlock()), loc(c)) }
+                            },
+                        otherwise = ctx.stepBlock()?.let { workflowSteps(it) },
+                        location = loc(ctx),
+                    )
+                }
+            is TTRPParser.ForEachStepContext -> {
+                val over = ctx.dottedRef()
+                if (over == null) {
+                    null
+                } else {
+                    WorkflowStep.ForEach(
+                        name = ctx.name?.let { stepName(it) },
+                        item = stepName(ctx.item),
+                        over = dottedRef(over),
+                        steps = workflowSteps(ctx.stepBlock()),
+                        location = loc(ctx),
+                    )
+                }
+            }
+            is TTRPParser.WhileStepContext ->
+                ctx.expr()?.let { WorkflowStep.While(expr(it), workflowSteps(ctx.stepBlock()), loc(ctx)) }
+            is TTRPParser.ReturnStepContext -> WorkflowStep.Return(stepArgs(ctx.ruleArg()), loc(ctx))
+            is TTRPParser.FailStepContext ->
+                ctx.STRING()?.let { WorkflowStep.Fail(unquote(it.text), loc(ctx)) }
+            else -> null
+        }
+
+    private fun ifStep(
+        ctx: TTRPParser.IfChainContext,
+        name: Name?,
+        at: SourceLocation,
+    ): WorkflowStep.If? {
+        val condition = ctx.expr() ?: return null
+        val otherwise =
+            when {
+                ctx.ifChain() != null -> listOfNotNull(ifStep(ctx.ifChain(), null, loc(ctx.ifChain())))
+                ctx.ELSE() != null -> workflowSteps(ctx.stepBlock(1))
+                else -> null
+            }
+        return WorkflowStep.If(name, expr(condition), workflowSteps(ctx.stepBlock(0)), otherwise, at)
+    }
+
+    private fun stepName(ctx: TTRPParser.IdentifierContext): Name = Name(ctx.text, loc(ctx))
+
+    private fun stepArgs(args: List<TTRPParser.RuleArgContext>): List<RuleSetArg> =
+        args.mapNotNull { a -> a.expr()?.let { RuleSetArg(a.identifier().text, expr(it), loc(a)) } }
+
     // ---- trivia attach ----------------------------------------------------------
 
     /**
@@ -1547,6 +1658,7 @@ internal class TtrpWalker(
             is CubeletStmt -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is RecipeDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is RulesDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
+            is WorkflowDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
         }
     }
 
