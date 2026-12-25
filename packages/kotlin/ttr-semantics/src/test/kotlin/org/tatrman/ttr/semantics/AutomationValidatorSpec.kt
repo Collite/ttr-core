@@ -74,6 +74,7 @@ class AutomationValidatorSpec :
                     "CUT-019" to 8, // def program
                     "CUT-020" to 11, // a deployment's program:
                     "CUT-023" to 3, // a grant's program:
+                    "CUT-026" to 1, // def approval program
                 )
             val process = diags.single { it.message.contains("CUT-001") }
             process.message shouldContain "process 'return_line_flow'"

@@ -78,7 +78,7 @@ class AutomationModelSpec :
                 .groupingBy { it }
                 .eachCount() shouldBe
                 mapOf(
-                    "ttr/automation-removed" to 55,
+                    "ttr/automation-removed" to 56,
                     // `returns_n8n { process: … }` has no program: it does not load
                     "ttr/automation-deployment-dropped" to 1,
                 )

@@ -77,6 +77,7 @@ class RemovedConstructSpec :
             |def action cut_start { columns: [def column order { type: order.order_number }], sinks: { native: start }, approval: none }
             |def action cut_emit  { columns: [def column order { type: order.order_number }], sinks: { native: emit }, approval: none }
             |def service cut_service { request: cut_event, response: cut_event }
+            |def approval program { by: role.cut_role }
             |def role cut_role    { resolve: keycloak_group "cut", delivery: { email: "cut@hartland.example" } }
             |
             """.trimMargin()
@@ -131,12 +132,13 @@ class RemovedConstructSpec :
                     "TTRP-CUT-022", // cut_start { debug: … }
                     "TTRP-CUT-023", // the grant's `program:`
                     "TTRP-CUT-024", // the recipe's `actions` block
+                    "TTRP-CUT-026", // def approval program
                 )
             for (d in cut(r)) {
                 d.severity shouldBe Severity.ERROR
                 val since =
                     when {
-                        d.id.id >= "TTRP-CUT-024" -> "TTR-P 0.9"
+                        d.id.id in listOf("TTRP-CUT-024", "TTRP-CUT-025") -> "TTR-P 0.9"
                         d.id.id >= "TTRP-CUT-017" -> "grammar 0.23"
                         else -> "grammar 0.22"
                     }

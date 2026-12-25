@@ -83,6 +83,12 @@ export const CUTS = {
     'TTR-P 0.9',
   ),
   TURN_ISLAND: cut('CUT-025', 'the `turn` island', '`llm <def llm_call> per candidate`', 'TTR-P 0.9'),
+  APPROVAL_PROGRAM: cut(
+    'CUT-026',
+    'the approval of a program (`def approval program`)',
+    '`def approval workflow`, for the workflow a deployment runs',
+    '0.23',
+  ),
 } as const;
 
 /** The finding's text, after `<what>: ` — mirrors Kotlin `Cut.message`. */

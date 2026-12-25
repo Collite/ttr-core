@@ -479,6 +479,7 @@ enum class TtrpDiagnosticId(
     CUT_023("TTRP-CUT-023", Cut.GRANT_PROGRAM.replacement),
     CUT_024("TTRP-CUT-024", Cut.ACTIONS.replacement),
     CUT_025("TTRP-CUT-025", Cut.TURN_ISLAND.replacement),
+    CUT_026("TTRP-CUT-026", Cut.APPROVAL_PROGRAM.replacement),
 
     CAP_204(
         "TTRP-CAP-204",

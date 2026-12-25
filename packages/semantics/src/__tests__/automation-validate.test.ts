@@ -79,6 +79,7 @@ describe('validateAutomationProject (grammar 0.16)', () => {
       'CUT-019': 8, // def program
       'CUT-020': 11, // a deployment's program:
       'CUT-023': 3, // a grant's program:
+      'CUT-026': 1, // def approval program
     });
     const process = diags.find((d) => d.message.includes('CUT-001'))!;
     expect(process.message).toContain("process 'return_line_flow'");

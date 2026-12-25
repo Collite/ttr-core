@@ -12,6 +12,8 @@ type Id = Extract<AutoValue, { kind: 'id' }>;
 export interface OperationIndex {
   readonly queries: ReadonlySet<string>;
   readonly clients: ReadonlySet<string>;
+  /** Each `def schema` with its columns. */
+  readonly schemas: ReadonlyMap<string, ReadonlySet<string>>;
   readonly autos: ReadonlyMap<string, ReadonlyMap<string, AutomationDef>>;
   has(kind: string, name: string): boolean;
 }
@@ -32,6 +34,7 @@ export interface OperationReport {
 
 const INVALID = 'ttr/automation-invalid-value';
 const MISPLACED = 'ttr/automation-misplaced-property';
+const UNKNOWN = 'ttr/automation-unknown-column';
 const RETURNS_SHAPE = '`{ <code>: done, <code>: refused "<reason>" }`';
 const ADDRESSES_SHAPE = 'a list of http(s) addresses without a user, a query or a fragment';
 
@@ -69,11 +72,17 @@ const VALUE_TYPES = new Set(['text', 'int', 'decimal', 'date', 'timestamp', 'boo
 const QUALIFIED = /^[^\s.]+\.[^\s.]+$/;
 const STATUS = /^[1-5][0-9][0-9]$/;
 const IDENTIFIER = /^[\p{L}_][\p{L}\p{N}_]*$/u;
+const PLACEHOLDER = /\{([\p{L}_][\p{L}\p{N}_]*)\}/gu;
 const ADDRESS = /^https?:\/\/[^\s/?#@]+(\/[^\s?#]*)?$/;
 
 function entry(body: { entries: AutoEntry[] }, key: string): AutoValue | undefined {
   for (let i = body.entries.length - 1; i >= 0; i--) if (body.entries[i]!.key === key) return body.entries[i]!.value;
   return undefined;
+}
+
+/** `block_in`, also written `schema.block_in`. */
+export function schemaName(v: Id): string {
+  return v.parts.length === 2 && v.parts[0] === 'schema' ? v.parts[1]! : v.path;
 }
 
 function idOf(v: AutoValue | undefined): string | undefined {
@@ -129,11 +138,14 @@ export class AutomationOperations {
       this.reference(what, def, 'llm_call', def.source, (n) =>
         this.ix.has('llm_call', without(n, 'llm_call.')) ? undefined : 'llm_call',
       );
+      this.parameters(what, def);
     } else if (kind === 'procedure') this.procedure(def, what);
     else if (kind === 'http') this.http(def, what);
     if (kind === 'procedure' || kind === 'http') {
       if (!write) this.ctx.missing(what, 'write', def.source);
       this.outcome(def, what, kind);
+      this.named(what, kind, 'idempotency', def, 'request', 'none');
+      this.named(what, kind, 'code', def, 'response', 'return');
     } else if (write && isTrue(write)) {
       this.ctx.report(INVALID, `${what}: a \`${kind}\` operation is a read, \`write:\` cannot be true`, write.source);
     }
@@ -169,6 +181,47 @@ export class AutomationOperations {
     if (credential && credential.kind !== 'id') this.ctx.shape(what, 'credential', 'a connection name', credential);
   }
 
+  /** The columns of the operation's [schema]; undefined when it names none, which is reported already. */
+  private columns(def: AutomationDef, schema: 'request' | 'response'): ReadonlySet<string> | undefined {
+    const v = entry(def, schema);
+    return v?.kind === 'id' ? this.ix.schemas.get(schemaName(v)) : undefined;
+  }
+
+  /**
+   * `<key>: <name>` names a column of the operation's [schema], or is [word]. Of an `http` operation a name in quotes is
+   * a header, which no schema knows.
+   */
+  private named(
+    what: string, kind: string, key: string, def: AutomationDef, schema: 'request' | 'response', word?: string,
+  ): void {
+    const v = entry(def, key);
+    if (!v) return;
+    const columns = this.columns(def, schema);
+    const name = idOf(v) ?? textOf(v);
+    if (!name?.trim() || !columns || name === word || columns.has(name)) return;
+    if (kind === 'http' && v.kind !== 'id' && schema === 'request') return;
+    this.ctx.report(UNKNOWN, `${what}: \`${key}:\` names '${name}', which is no column of its ${schema} schema`, v.source);
+  }
+
+  /** Every parameter of the LLM call is a column of the operation's request. */
+  private parameters(what: string, def: AutomationDef): void {
+    const v = entry(def, 'llm_call');
+    const asked = this.columns(def, 'request');
+    const name = idOf(v);
+    if (!v || !asked || name === undefined) return;
+    const call = this.ix.autos.get('llm_call')?.get(without(name, 'llm_call.'));
+    const params = call && entry(call, 'params');
+    if (params?.kind !== 'autoObject') return;
+    for (const p of params.entries) {
+      if (asked.has(p.key)) continue;
+      this.ctx.report(
+        UNKNOWN,
+        `${what}: llm_call '${call!.name}' takes '${p.key}', which is no column of its request schema`,
+        v.source,
+      );
+    }
+  }
+
   /** What a write answers: the idempotency key, the codes and, for `mode: async`, how the outcome comes. */
   private outcome(def: AutomationDef, what: string, kind: string): void {
     const idempotency = entry(def, 'idempotency');
@@ -191,11 +244,13 @@ export class AutomationOperations {
       }
     } else this.ctx.shape(what, 'accepted', 'a list of codes', accepted);
     this.name(what, def, 'reference', 'a field of the first answer', def.source);
+    this.named(what, kind, 'reference', def, 'response');
     this.interval(what, def, 'completion_timeout', def.source);
     const completion = this.closed(what, def, 'completion', COMPLETIONS, def.source);
     if (completion === 'callback') {
       this.belongs(what, def, POLL, 'completion: poll');
       this.name(what, def, 'completion_token', 'the parameter that takes the address to report to', def.source);
+      this.named(what, kind, 'completion_token', def, 'request');
       if (entry(def, 'completion_client')) {
         this.reference(what, def, 'completion_client', def.source, (n) =>
           this.ix.clients.has(without(n, 'client.')) ? undefined : 'client',
@@ -246,6 +301,7 @@ export class AutomationOperations {
     this.text(what, def, 'prompt', def.source);
     const params = entry(def, 'params');
     if (params) this.params(what, params);
+    this.placeholders(what, def);
     const returns = entry(def, 'returns');
     if (!returns) this.ctx.missing(what, 'returns', def.source);
     else {
@@ -259,6 +315,20 @@ export class AutomationOperations {
       }
     }
     this.callDefaults(what, def);
+  }
+
+  /** Every `{name}` of the prompt is one of `params:`. */
+  private placeholders(what: string, def: AutomationDef): void {
+    const prompt = entry(def, 'prompt');
+    const params = entry(def, 'params');
+    const text = prompt && textOf(prompt);
+    if (!text || (params && params.kind !== 'autoObject')) return;
+    const known = new Set(params?.kind === 'autoObject' ? params.entries.map((e) => e.key) : []);
+    for (const name of new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]!))) {
+      if (!known.has(name)) {
+        this.ctx.report(UNKNOWN, `${what}: the prompt reads '{${name}}', which is no parameter`, prompt!.source);
+      }
+    }
   }
 
   private returnField(what: string, f: AutoEntry): void {

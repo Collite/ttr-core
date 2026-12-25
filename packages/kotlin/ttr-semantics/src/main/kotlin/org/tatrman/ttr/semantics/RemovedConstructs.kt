@@ -20,6 +20,9 @@ import org.tatrman.ttr.parser.model.SourceLocation
  * unknown property. One table for both (the TS twin `removed-constructs.ts` mirrors it number for number).
  */
 object RemovedConstructs {
+    /** What `def approval` was named by for a program. */
+    const val APPROVAL_OF_PROGRAM = "program"
+
     /** The validator's code for every removed construct (its `CUT-nnn` is in the message). */
     const val CODE = "ttr/automation-removed"
 
@@ -86,6 +89,12 @@ object RemovedConstructs {
             "TTR-P 0.9",
         ),
         TURN_ISLAND(25, "the `turn` island", "`llm <def llm_call> per candidate`", "TTR-P 0.9"),
+        APPROVAL_PROGRAM(
+            26,
+            "the approval of a program (`def approval program`)",
+            "`def approval workflow`, for the workflow a deployment runs",
+            "0.23",
+        ),
         ;
 
         /** `CUT-001` — the number the validator names and the recipe checker's id carries (locale-free digits). */

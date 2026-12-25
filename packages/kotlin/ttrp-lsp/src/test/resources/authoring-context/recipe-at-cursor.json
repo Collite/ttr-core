@@ -4062,6 +4062,11 @@
       "suggestedAlternative": "`llm <def llm_call> per candidate`"
     },
     {
+      "id": "TTRP-CUT-026",
+      "area": "CUT",
+      "suggestedAlternative": "`def approval workflow`, for the workflow a deployment runs"
+    },
+    {
       "id": "TTRP-CAP-204",
       "area": "CAP",
       "suggestedAlternative": "this world's executor is read-only and does not allow `store` — route the rows to a `display`, or deploy to an executor that writes (bash / tatrman)"

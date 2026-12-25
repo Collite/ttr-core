@@ -3,11 +3,14 @@ package acme.automation
 model automation
 
 def role ops { members: ["maya"] }
+def approval workflow { by: role.ops, quorum: 2 }
+def approval llm_call { by: role.ops }
 def parameter sample_released { type: decimal, value: 0.1 }
 def parameter sample_label { type: text, value: "x" }
 def parameter sample_wide { type: decimal, value: 1.5 }
-def schema block_in { columns: [def column block_id { type: int }] }
-def schema block_out { columns: [def column result_code { type: int }] }
+def schema block_in { columns: [def column block_id { type: int }, def column action_id { type: text }, def column report_to { type: text }] }
+def schema block_out { columns: [def column result_code { type: int }, def column job_id { type: text }, def column job_no { type: int }] }
+def schema remark_in { columns: [def column remark { type: text }] }
 
 def operation release_block {
     kind: procedure, connection: acme_erp, procedure: "erp.release_block", write: true,
@@ -16,7 +19,7 @@ def operation release_block {
 }
 def operation read_block { kind: query, write: false, request: block_in, response: block_out, query: block_type, retry: none }
 def operation ask_catalog { kind: golem, request: block_in, response: block_out }
-def operation type_remark { kind: llm, request: block_in, response: block_out, llm_call: remark_type }
+def operation type_remark { kind: llm, request: remark_in, response: block_out, llm_call: remark_type }
 def operation book_transfer {
     kind: http, method: post, url: "https://bank.acme.example/transfers", headers: { accept: "application/json" },
     body: block_in, credential: TTR_CONN_BANK, write: true, request: block_in, response: block_out,

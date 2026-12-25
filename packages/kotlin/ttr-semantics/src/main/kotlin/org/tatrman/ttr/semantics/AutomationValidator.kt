@@ -61,7 +61,8 @@ object AutomationValidator {
     private val DURATION_UNITS = setOf("seconds", "minutes", "hours", "days", "working_days", "weeks", "months")
     private val COLUMN_TYPES = setOf("text", "int", "decimal", "date", "timestamp", "bool", "rows", "role", "action")
     private val NATIVE_SINKS = setOf("transition", "writer", "obligation")
-    private val APPROVAL_KINDS = setOf("recipe", "values", "program", "deployment", "personal")
+    private val APPROVAL_KINDS =
+        setOf("recipe", "values", "deployment", "workflow", "rule_set", "context", "llm_call", "personal")
     private val RUN_AS = setOf("on_behalf_of", "caller", "author")
     private val GRANULARITIES = setOf("recipe", "parts", "islands")
     private val DEPLOYMENT_FLAGS =
@@ -139,7 +140,9 @@ object AutomationValidator {
         docs: List<ParseResult>,
     ) {
         val entities = LinkedHashMap<String, EntityDef>()
-        val schemas = mutableSetOf<String>()
+
+        /** Each `def schema` with its columns; those of every package when several share a name. */
+        val schemas = mutableMapOf<String, MutableSet<String>>()
         val autos = LinkedHashMap<String, MutableMap<String, AutomationDef>>()
         val roles = mutableSetOf<String>()
         val queries = mutableSetOf<String>()
@@ -151,7 +154,7 @@ object AutomationValidator {
                 for (def in r.definitions) {
                     when (def) {
                         is EntityDef -> entities[def.name] = def
-                        is SchemaDef -> schemas += def.name
+                        is SchemaDef -> schemas.getOrPut(def.name) { mutableSetOf() } += def.columns.map { it.name }
                         is AutomationDef -> autos.getOrPut(def.kind) { LinkedHashMap() }[def.name] = def
                         is RoleDef -> if (automationFile || def.entries.isNotEmpty()) roles += def.name
                         is QueryDef -> queries += def.name
@@ -402,7 +405,9 @@ object AutomationValidator {
             def: AutomationDef,
             what: String,
         ) {
-            if (def.name !in APPROVAL_KINDS) {
+            if (def.name == RemovedConstructs.APPROVAL_OF_PROGRAM) {
+                cut(what, RemovedConstructs.Cut.APPROVAL_PROGRAM, def.source)
+            } else if (def.name !in APPROVAL_KINDS) {
                 report(
                     "ttr/automation-invalid-value",
                     "$what: an approval is named by its kind (${APPROVAL_KINDS.joinToString()})",
@@ -703,12 +708,14 @@ object AutomationValidator {
         private fun workflowRef(
             what: String,
             v: AutoValue.Id,
-        ) = report(
-            "ttr/automation-workflow-by-name",
-            "$what: workflow '${v.ref.path}' is accepted by name",
-            v.source,
-            "info",
-        )
+        ) {
+            report(
+                "ttr/automation-workflow-by-name",
+                "$what: workflow '${v.ref.path}' is accepted by name",
+                v.source,
+                "info",
+            )
+        }
 
         private fun recipeRef(
             what: String,
@@ -844,9 +851,7 @@ object AutomationValidator {
             key: String,
             v: AutoValue.Id,
         ) {
-            val parts = v.parts
-            val name = if (parts.size == 2 && parts[0] == "schema") parts[1] else v.ref.path
-            if (name !in ix.schemas) {
+            if (schemaName(v) !in ix.schemas) {
                 report("ttr/automation-event-not-schema", "$what: $key '${v.ref.path}' is no `def schema`", v.source)
             }
         }
@@ -1002,6 +1007,10 @@ object AutomationValidator {
             source: SourceLocation,
         ) = report("ttr/automation-unknown-reference", "$what: $key names no $kind '$name'", source)
     }
+
+    /** `block_in`, also written `schema.block_in`. */
+    internal fun schemaName(v: AutoValue.Id): String =
+        if (v.parts.size == 2 && v.parts[0] == "schema") v.parts[1] else v.ref.path
 
     /** A value as written (for messages and the grant triple key). */
     internal fun render(v: AutoValue): String =
