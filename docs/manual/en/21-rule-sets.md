@@ -248,6 +248,7 @@ ttrp test                          # every rule set below the current directory
 ttrp test rules/                   # below a directory
 ttrp test rules/overdue.ttrp       # the rule sets of one document
 ttrp test rules/tests/overdue.yaml # one file
+ttrp test . --impact-of block_state # every rule set that uses a piece, see Projects
 ```
 
 The cases run on an embedded DuckDB, through the same SQL a recipe would run. A failing case prints what was expected, what

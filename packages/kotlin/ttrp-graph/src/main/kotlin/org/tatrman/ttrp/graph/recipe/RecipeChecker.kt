@@ -175,7 +175,7 @@ class RecipeChecker(
                         keyColumns,
                         { context, column -> closedListOf(recipe, context, column) },
                     ) { p ->
-                        automation<AutomationParameter>().firstOrNull { it.qname.name == p }?.type
+                        automation<AutomationParameter>().firstOrNull { it.qname.name == p }
                     }
                 connected.check(call).also { diags += connected.diagnostics }
             }

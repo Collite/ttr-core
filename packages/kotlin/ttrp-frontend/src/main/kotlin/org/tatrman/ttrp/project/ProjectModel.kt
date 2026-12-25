@@ -9,9 +9,12 @@ import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.PackageLayout
 import org.tatrman.ttr.metadata.PackagesManifest
+import org.tatrman.ttr.metadata.WrittenNames
 import org.tatrman.ttr.metadata.source.BuiltinStockSource
 import org.tatrman.ttr.metadata.source.FileBasedSource
+import org.tatrman.ttr.metadata.source.LoadedFile
 import org.tatrman.ttr.metadata.source.LocalFsStorage
+import org.tatrman.ttr.parser.model.QueryDef
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -45,19 +48,38 @@ object ProjectModel {
         }
     }
 
-    /** The project model with its report; the manifest's own issues lead the report's. */
-    fun load(manifest: TtrpManifest): Loaded {
+    /** The project model with its report; the manifest's own issues lead the report's. [written]: see [LoadOptions]. */
+    fun load(
+        manifest: TtrpManifest,
+        written: WrittenNames? = null,
+    ): Loaded {
         val (layout, manifestIssues) = layout(manifest)
         val roots = roots(manifest)
-        val result = load(roots, layout)
+        val result = load(roots, layout, written)
         val report = requireNotNull(result.report)
-        return Loaded(result, report.copy(issues = manifestIssues + report.issues), roots)
+        val shared =
+            sharedQueryNames(result.files).map { (name, found) ->
+                val (_, last) = found.last()
+                LoadReportIssue(
+                    last.source.file,
+                    last.source.line,
+                    "duplicate-query",
+                    LoadIssue.Severity.ERROR,
+                    "the packages ${found.map { "`${it.first}`" }.distinct().joinToString(
+                        " and ",
+                    )} each have a query " +
+                        "`$name`, and a recipe names a query without its package; give one of them another name",
+                    last.source.column + 1,
+                )
+            }
+        return Loaded(result, report.copy(issues = manifestIssues + report.issues + shared), roots)
     }
 
     /** [roots] (existing directories) plus the stock roles, every root a peer, reported under [layout]. */
     fun load(
         roots: List<Path>,
         layout: PackageLayout,
+        written: WrittenNames? = null,
     ): LoadResult =
         MetadataLoader(
             listOf(BuiltinStockSource()) +
@@ -69,7 +91,23 @@ object ProjectModel {
                         storage = LocalFsStorage(id = id, rootPath = root),
                     )
                 },
-        ).load(LoadOptions(strict = true, packageLayout = layout))
+        ).load(LoadOptions(strict = true, packageLayout = layout, written = written))
+
+    /**
+     * The queries of one name in more than one package, each with its package. A query's name in the model has no package,
+     * so the loader keeps one of them; two in one package are a duplicate that it reports.
+     */
+    internal fun sharedQueryNames(files: Collection<LoadedFile>): Map<String, List<Pair<String, QueryDef>>> =
+        files
+            .sortedBy { it.storageFile.path }
+            .flatMap { f ->
+                val space = if (f.schemaCode.equals("er", ignoreCase = true)) "er" else "${f.schemaCode}.${f.namespace}"
+                f.definitions.filterIsInstance<QueryDef>().map {
+                    (space.lowercase() to it.name) to ((f.declaredPackage ?: f.computedPackage) to it)
+                }
+            }.groupBy({ it.first }, { it.second })
+            .filterValues { found -> found.map { it.first }.distinct().size > 1 }
+            .mapKeys { it.key.second }
 
     /** The roots' priority: one for all, as the services give theirs, so a qname two roots define is a duplicate. */
     const val ROOT_PRIORITY = 100

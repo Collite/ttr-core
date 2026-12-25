@@ -5,12 +5,12 @@ import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.project.ProjectNames
 import org.tatrman.ttrp.project.TtrpManifestReader
 import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleLibrary
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.rules.RuleSetChecker
-import org.tatrman.ttrp.workflow.WorkflowNames
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -38,7 +38,17 @@ class RuleGoldenTests(
 
     private val projects = mutableMapOf<Path, Project>()
 
-    fun run(path: Path): Int {
+    /** The rule sets that a golden file under [path] is for. */
+    fun withCases(path: Path): Set<String> =
+        golden(path.toAbsolutePath().normalize())
+            .mapNotNull { runCatching { RuleGoldenFile.parse(Files.readString(it))?.ruleSet }.getOrNull() }
+            .toSet()
+
+    /** [only]: the cases of these rule sets, and of no other; null = of all. */
+    fun run(
+        path: Path,
+        only: Set<String>? = null,
+    ): Int {
         val start = path.toAbsolutePath().normalize()
         if (!Files.exists(start)) {
             out("ttrp test: no such file or directory: $path")
@@ -64,6 +74,7 @@ class RuleGoldenTests(
                     if (start == file || !Files.isRegularFile(start)) out("$file: skipped, it has no `rules:`")
                     continue
                 }
+                if (only != null && golden.ruleSet !in only) continue
                 val project = project(file.parent.parent)
                 val home = project.declared[golden.ruleSet]
                 if (Files.isRegularFile(start) && start != file && home != start) continue
@@ -192,7 +203,7 @@ class RuleGoldenTests(
                             .map { it.name to s.path }
                     }.toMap(),
                 sources.flatMap { it.diagnostics } + library.diagnostics +
-                    (index?.let { WorkflowNames.check(root, it) } ?: emptyList()),
+                    (index?.let { ProjectNames.check(root, it) } ?: emptyList()),
             )
         }
     }

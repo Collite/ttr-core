@@ -72,6 +72,7 @@ internal object AutomationBuilder {
                     sourceLocation = def.source,
                     type = b.type?.name,
                     value = b["value"],
+                    scale = b.type?.precision,
                 )
             "action" ->
                 AutomationAction(

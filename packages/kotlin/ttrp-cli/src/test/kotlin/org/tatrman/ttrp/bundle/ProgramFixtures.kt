@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
-import io.kotest.core.test.Enabled
-import io.kotest.core.test.TestCase
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -11,15 +9,6 @@ import java.nio.file.Path
  * a spec that reads the loaded shapes adds them to its own copy of a model.
  */
 object ProgramFixtures {
-    /**
-     * A bundle or an export of a program's deployment: since grammar 0.23 the model check refuses the program first
-     * (TTRP-CUT-019, TTRP-CUT-020), so these cases have no input until a workflow's deployment compiles. The code they
-     * cover stays; [org.tatrman.ttrp.cli.ProcessEngineDeploySpec] proves the refusal.
-     */
-    val needsWorkflowExport: (TestCase) -> Enabled = {
-        Enabled.disabled("grammar 0.23 refuses programs; needs the export of a workflow's deployment")
-    }
-
     private fun locate(rel: String): Path =
         generateSequence(Path.of("").toAbsolutePath()) { it.parent }
             .map { it.resolve(rel) }

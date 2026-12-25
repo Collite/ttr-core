@@ -15,6 +15,10 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // What the live specs run on: a change of it is a reason to run again, and no `--rerun` is needed.
+    for (name in listOf("TTRP_CONFORM_PG", "TTR_CONN_ERP_PG")) {
+        inputs.property(name, providers.environmentVariable(name).orElse(""))
+    }
     inputs.dir("../ttr-metadata/src/test/resources/md-hop")
     inputs.dir("../../../tests/conformance/cn-hygiene")
     // CN-P3 S3.7 — the goldens (`ConceptGoldenSpec`): every case runs in `check` (S3.8 removed the stage switch).

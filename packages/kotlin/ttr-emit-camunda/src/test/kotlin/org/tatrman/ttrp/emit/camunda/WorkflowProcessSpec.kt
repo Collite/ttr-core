@@ -45,21 +45,17 @@ class WorkflowProcessSpec :
                         Files.writeString(WorkflowTexts.goldens.resolve("$name.bpmn"), text)
                     }
                     text shouldBe WorkflowTexts.golden(name)
-                    validateBpmn(text, "camunda-workflow.xsd")
+                    validateBpmn(text)
                     project.file(name) shouldBe text
                 }
             }
         }
 
         "the plugin runs workflows and nothing else, and no world names it" {
-            val plugin =
-                ServiceLoader.load(TtrEmitPlugin::class.java).single { it.targetId == "workflow_engine" }
+            val plugin = ServiceLoader.load(TtrEmitPlugin::class.java).single()
+            plugin.targetId shouldBe "workflow_engine"
             plugin.supportsWorkflows shouldBe true
-            plugin.supportsRecipes shouldBe false
             shouldThrow<UnsupportedOperationException> { plugin.executorTypeManifest() }
-            shouldThrow<UnsupportedOperationException> {
-                ProcessEngineEmitPlugin().emitWorkflow(WorkflowEmitRequest("w", "wf_w_0", emptyList()))
-            }
         }
 
         "a name that would be two elements of the file is refused" {

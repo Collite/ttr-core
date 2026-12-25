@@ -237,8 +237,8 @@ class TtrpChecker(
         if (!rulesOnly) diags += selection.diagnostics
         modelIndex?.let {
             diags +=
-                org.tatrman.ttrp.workflow.WorkflowNames
-                    .check(manifest.manifestDir, it, doc)
+                org.tatrman.ttrp.project.ProjectNames
+                    .check(manifest.manifestDir, it, doc, fileName)
         }
         diags +=
             org.tatrman.ttrp.yaml.PieceForms

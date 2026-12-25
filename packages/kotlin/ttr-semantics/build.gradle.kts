@@ -15,6 +15,8 @@ kotlin {
 
 tasks.test {
     inputs.dir("../../../tests/conformance/fixtures")
+    // AutomationValidatorSpec validates the recipes' model.
+    inputs.dir("../ttrp-graph/src/test/resources/fixtures/recipes/model")
     useJUnitPlatform()
 }
 

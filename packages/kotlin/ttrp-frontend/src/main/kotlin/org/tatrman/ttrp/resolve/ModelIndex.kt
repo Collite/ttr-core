@@ -32,8 +32,12 @@ data class ImportScope(
  */
 class ModelIndex(
     val snapshot: RegistrySnapshot,
+    /** The query names that more than one package has, each with those packages; the model holds one query of a name. */
+    val sharedQueryNames: Map<String, List<String>>,
     private val packageOf: (ModelObject) -> String,
 ) {
+    constructor(snapshot: RegistrySnapshot, packageOf: (ModelObject) -> String) : this(snapshot, emptyMap(), packageOf)
+
     private val query = MetadataQuery(snapshot)
     val objectsByQname = snapshot.model.objectByQname()
     private val objects: List<ModelObject> = objectsByQname.values.toList()
@@ -202,7 +206,6 @@ class ModelIndex(
                 }
             },
             objects.filterIsInstance<Entity>().filter(::isAutomationStdlib),
-            imports.filterNot { packageExists(it.pkg) }.map { it.raw },
         ) { entity, prefix ->
             inPackage(entity, prefix)
         }

@@ -135,7 +135,7 @@ keeps its class.
 
 A workflow says nothing about identities. A deployment in the world runs it and a grant allows it, both by name; see
 [Automation](19-automation.md). In a project with a `modeler.toml`, a deployment or a grant of a workflow that no document writes
-is an error (`TTRP-WF-027`).
+is an error (`TTRP-WF-027`), and so is a grant of a recipe that no document writes.
 
 ## The bundle
 
@@ -201,7 +201,7 @@ Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. 
 | `TTRP-WF-024` | a write inside a `do` depends on what this workflow hands over, and one of the two does not allow it |
 | `TTRP-WF-025` | a write inside a `do` would need an approval that its own workflow does not ask for |
 | `TTRP-WF-026` | warning: a deployment on behalf of a user runs a workflow that writes |
-| `TTRP-WF-027` | a deployment or a grant names a workflow that no document writes |
+| `TTRP-WF-027` | a deployment or a grant names a workflow, or a grant a recipe, that no document writes |
 | `TTRP-WF-028` | a `timeout` or a `retry` is no such value, or this step cannot have it |
 | `TTRP-WF-029` | a set is read as a whole, and its step may not have run |
 | `TTRP-WF-030` | warning: a value that may be missing is given where one is required |

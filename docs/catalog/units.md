@@ -2,7 +2,7 @@
 
 # Units of Tatrman Core
 
-56 units. Provides and consumes are API names; depends on are component names (`<repo>/<name>` for another repository).
+54 units. Provides and consumes are API names; depends on are component names (`<repo>/<name>` for another repository).
 
 | unit | type | provides | consumes | depends on | README |
 |---|---|---|---|---|---|
@@ -16,8 +16,6 @@
 | `packages/kotlin/ttr-emit-bash` | library | — | — | `ttrp-emit-spi` | none |
 | `packages/kotlin/ttr-emit-camunda` | library | — | — | `ttrp-emit-spi`, `ttrp-graph` | [README](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttr-emit-camunda/README.md) |
 | `packages/kotlin/ttr-emit-kestra` | library | — | — | `ttrp-emit-spi` | none |
-| `packages/kotlin/ttr-emit-n8n` | library | — | — | `ttrp-emit-spi` | none |
-| `packages/kotlin/ttr-emit-python` | library | — | — | `ttrp-emit-spi` | [README](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttr-emit-python/README.md) |
 | `packages/kotlin/ttr-emit-sql-job` | library | — | — | `ttrp-emit-spi` | none |
 | `packages/kotlin/ttr-import` | library | — | — | `ttr-metadata`, `ttr-profile`, `ttr-writer` | none |
 | `packages/kotlin/ttr-import-schema` | library | — | — | `ttr-metadata`, `ttr-parser`, `ttr-writer` | none |
@@ -41,7 +39,7 @@
 | `packages/kotlin/ttr-validator-spi` | library | — | — | — | none |
 | `packages/kotlin/ttr-writer` | library | — | — | `ttr-parser` | none |
 | `packages/kotlin/ttr-yaml` | library | — | — | `ttr-parser` | none |
-| `packages/kotlin/ttrp-cli` | tool | — | — | `ttr-emit-airflow3`, `ttr-emit-bash`, `ttr-emit-camunda`, `ttr-emit-kestra`, `ttr-emit-n8n`, `ttr-emit-python`, `ttr-emit-sql-job`, `ttr-metadata`, `ttr-snapshot`, `ttrp-conform`, `ttrp-doc`, `ttrp-emit`, `ttrp-emit-spi`, `ttrp-frontend`, `ttrp-graph` | none |
+| `packages/kotlin/ttrp-cli` | tool | — | — | `ttr-emit-airflow3`, `ttr-emit-bash`, `ttr-emit-camunda`, `ttr-emit-kestra`, `ttr-emit-sql-job`, `ttr-metadata`, `ttr-snapshot`, `ttrp-conform`, `ttrp-doc`, `ttrp-emit`, `ttrp-emit-spi`, `ttrp-frontend`, `ttrp-graph` | none |
 | `packages/kotlin/ttrp-conform` | library | — | — | `ttrp-emit`, `ttrp-emit-spi` | none |
 | `packages/kotlin/ttrp-doc` | library | — | — | `ttr-metadata`, `ttrp-emit` | none |
 | `packages/kotlin/ttrp-emit` | library | — | — | `ttr-md-resolver`, `ttr-metadata`, `ttr-semantics`, `ttr-translator`, `ttrp-emit-spi`, `ttrp-graph` | none |

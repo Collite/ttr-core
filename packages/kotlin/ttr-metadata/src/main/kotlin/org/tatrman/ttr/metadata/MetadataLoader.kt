@@ -63,7 +63,7 @@ class MetadataLoader(
             // Order is the caller's: the reconciler resolves by priority, and the stock source
             // registers ahead of user sources exactly as it does at the service's boot.
             val snapshots = sources.map { it.load() }
-            val result = ModelReconciler(descriptor, policy).reconcile(snapshots)
+            val result = ModelReconciler(descriptor, policy, options.written).reconcile(snapshots)
             val issues =
                 result.errors.map { LoadIssue.from(it, LoadIssue.Severity.ERROR) } +
                     result.warnings.map { LoadIssue.from(it, LoadIssue.Severity.WARNING) } +

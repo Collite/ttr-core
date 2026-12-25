@@ -56,11 +56,11 @@ data class RecipeManifest(
     val actions: Map<String, RecipeAction>? = null,
     /**
      * Start permissions for deployments of this recipe's programs (D-161).
-     * This is a build-time copy for exporters. No bundle fingerprint covers deployments, so the start check
+     * Read from older bundles only; no toolchain writes it now. No bundle fingerprint covers deployments, so the start check
      * reads `startable_by` from the live world, never from a bundle.
      */
     val deployments: Map<String, RecipeDeployment>? = null,
-    /** Egress endpoints of the executors those deployments target (D-158). */
+    /** Egress endpoints of the executors those deployments target (D-158). Read from older bundles only. */
     val executors: Map<String, RecipeExecutor>? = null,
     /** The versioned inner preimage and body/schema/edge commitments of a recipe with a foreign island. */
     val foreignEvidence: kotlinx.serialization.json.JsonObject? = null,

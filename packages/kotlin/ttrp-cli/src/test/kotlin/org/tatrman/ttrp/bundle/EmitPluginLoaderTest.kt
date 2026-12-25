@@ -36,7 +36,7 @@ class EmitPluginLoaderTest :
         "a Java SPI v1 plugin needs no v2 methods and the host accepts it" {
             val plugin = EmitPluginLoader.builtin("legacy-v1")
             plugin.spiVersion shouldBe 1
-            plugin.supportsRecipes shouldBe false
+            plugin.supportsWorkflows shouldBe false
         }
 
         "the v2 host still refuses an unsupported future SPI major" {

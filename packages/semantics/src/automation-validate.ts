@@ -108,16 +108,23 @@ export function automationStdlibNeeded(docs: readonly Document[]): boolean {
  * @param stdlib  the parsed automation stdlib; joins the project when given and the project needs it
  * @param workflows  the names of the project's workflows, which no model file holds: a deployment or a grant of any
  *   other is an error. Absent when the caller cannot know them; then a name is an information
+ * @param recipes  the names of the project's recipes, in the same way for a grant; a recipe that a model file defines is
+ *   known besides
  */
 export function validateAutomationProject(
   docs: readonly Document[],
-  options: { stdlib?: Document; includeStdlib?: boolean; workflows?: ReadonlySet<string> } = {},
+  options: {
+    stdlib?: Document;
+    includeStdlib?: boolean;
+    workflows?: ReadonlySet<string>;
+    recipes?: ReadonlySet<string>;
+  } = {},
 ): AutomationDiagnostic[] {
   const include = options.includeStdlib ?? automationStdlibNeeded(docs);
   // The stdlib goes in FIRST so a project's own `obligation` / `state_history` / `approvals` wins
   // (review-114 M7 — the metadata loader's precedence).
   const all = include && options.stdlib ? [options.stdlib, ...docs] : [...docs];
-  const ctx = new Ctx(new Index(all), options.workflows);
+  const ctx = new Ctx(new Index(all), options.workflows, options.recipes);
   for (const doc of docs) {
     const automationFile = doc.modelDirective?.modelCode === 'automation';
     for (const def of doc.definitions) {
@@ -282,6 +289,7 @@ class Ctx {
   constructor(
     private readonly ix: Index,
     private readonly workflows?: ReadonlySet<string>,
+    private readonly recipes?: ReadonlySet<string>,
   ) {
     this.operations = new AutomationOperations(ix, this);
   }
@@ -621,9 +629,10 @@ class Ctx {
   }
 
   private recipeRef(what: string, v: Extract<AutoValue, { kind: 'id' }>): void {
-    if (!this.ix.has('recipe', v.path)) {
+    if (this.ix.has('recipe', v.path)) return;
+    if (!this.recipes) {
       this.report('ttr/automation-recipe-precatalog', `${what}: recipe '${v.path}' is not in the catalog yet (accepted by name)`, v.source, 'info');
-    }
+    } else if (!this.recipes.has(v.path)) this.unknownRef(what, 'recipe', 'recipe', v.path, v.source);
   }
 
   /** `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. */

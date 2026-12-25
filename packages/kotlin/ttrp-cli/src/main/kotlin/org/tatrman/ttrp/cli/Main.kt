@@ -33,23 +33,25 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /** The `ttrp` command (S2): `build` / `run` / `explain` / `conform` / `deploy` (+ the legacy `check`). */
-fun main(args: Array<String>) {
+fun main(args: Array<String>) = ttrp().main(args)
+
+/** The command with everything below it. */
+fun ttrp(): TtrpCommand =
     TtrpCommand()
         .subcommands(
             BuildCommand(),
-            EmitCommand(),
             RunCommand(),
             ExplainCommand(),
             CheckCommand(),
             PrintCommand(),
             TestCommand(),
+            ImpactCommand(),
             ConformCommand(),
             EmitDeterminismCommand(),
             EvalCommand(),
             FetchCommand(),
             DeployCommand(),
-        ).main(args)
-}
+        )
 
 class TtrpCommand : CliktCommand(name = "ttrp") {
     init {
@@ -63,7 +65,10 @@ class TtrpCommand : CliktCommand(name = "ttrp") {
     override fun run() = Unit
 }
 
-/** `ttrp build <file>.ttrp [--out <dir>]` → assemble the bundle; exit ≠ 0 on error diagnostics. */
+/**
+ * `ttrp build <file>.ttrp [--out <dir>]` → assemble the bundle; exit ≠ 0 on error diagnostics. `ttrp build <project>`
+ * assembles the bundle of every document of the project, or none when any text of it has an error ([ModelRepository]).
+ */
 class BuildCommand : CliktCommand(name = "build") {
     private val file by argument()
     private val out by option("--out")
@@ -123,6 +128,7 @@ class BuildCommand : CliktCommand(name = "build") {
 
     override fun run() {
         val abs = Path.of(file).toAbsolutePath()
+        if (Files.isDirectory(abs)) return project()
         if (!Files.isRegularFile(abs)) {
             echo("ttrp build: no such file: $file", err = true)
             throw ProgramResult(2)
@@ -191,14 +197,75 @@ class BuildCommand : CliktCommand(name = "build") {
         }
     }
 
+    /** Every piece of a project, or nothing: an error in any of its texts leaves [out] as it was. */
+    private fun project() {
+        if (deriveOnly) {
+            echo("ttrp build: --derive-only requires a Markdown document", err = true)
+            throw ProgramResult(2)
+        }
+        withBuildErrors {
+            val repository = ModelRepository.open(Path.of(file), "ttrp build")
+            EmitPluginLoader.signaturePolicy(repository.manifest.requireSignedPlugins) {
+                echo("ttrp build: $it", err = true)
+            }
+            val members = connected?.let { ConnectedMemberCatalog.forUrl(it) }
+            val built =
+                if (check) {
+                    ModelRepository.inDirectory { work ->
+                        ModelRepository.Built(repository.compile(work, language, members), emptyList(), emptyList())
+                    }
+                } else {
+                    repository.build(Path.of(out ?: "."), language, members)
+                }
+            val findings = built.compiled.findings.filter { it.severity != Severity.INFO }
+            if (json) {
+                echo(BuildJson.project(built))
+            } else {
+                findings.forEach { f ->
+                    echo(f.render(), err = true)
+                    f.suggestion?.let { echo("  ↳ suggested: $it", err = true) }
+                }
+                built.bundles.forEach { echo(it.toString()) }
+            }
+            built.left.forEach { echo("ttrp build: no piece of the project makes $it", err = true) }
+            val errors = built.compiled.errors.size
+            if (errors > 0) {
+                val none = if (check) "" else "; no bundle is written"
+                echo("ttrp build: the project has $errors error${if (errors == 1) "" else "s"}$none", err = true)
+                throw ProgramResult(1)
+            }
+            if (built.compiled.pieces.isEmpty()) {
+                echo("ttrp build: no document of the project makes a bundle", err = true)
+                throw ProgramResult(2)
+            }
+        }
+    }
+
     /** The same failure contract applies to Markdown and canonical sources, including read-only checks. */
     private fun withBuildErrors(action: () -> Unit) {
         try {
             action()
         } catch (e: org.tatrman.ttr.md.resolve.CatalogUnavailable) {
             if (json) echo(BuildJson.failure(emptyList()))
-            echo("ttrp build: ${e.message} — start the server, or omit --connected to compile disconnected", err = true)
+            val reason =
+                e.cause
+                    ?.message
+                    ?.let { ": $it" }
+                    .orEmpty()
+            echo(
+                "ttrp build: ${e.message}$reason — start the server, or omit --connected to compile disconnected",
+                err = true,
+            )
             throw ProgramResult(1)
+        } catch (e: NoProject) {
+            if (json) echo(BuildJson.failure(emptyList()))
+            echo(e.message ?: "no project", err = true)
+            throw ProgramResult(2)
+        } catch (e: java.io.IOException) {
+            val message = refusal(e)
+            if (json) echo(BuildJson.failure(file, message))
+            echo("ttrp build: $message", err = true)
+            throw ProgramResult(DISK)
         } catch (e: BundleAssembler.BundleRefused) {
             if (json) echo(BuildJson.failure(e.diagnostics))
             echo(e.message ?: "build failed", err = true)
@@ -261,24 +328,49 @@ class ExplainCommand : CliktCommand(name = "explain") {
 class CheckCommand : CliktCommand(name = "check") {
     private val file by argument()
 
-    override fun run(): Unit = throw ProgramResult(TtrpCli.runCheck(Path.of(file), ::echo))
+    override fun run() {
+        val code =
+            try {
+                TtrpCli.runCheck(Path.of(file), ::echo)
+            } catch (e: java.io.IOException) {
+                echo("ttrp check: ${refusal(e)}")
+                DISK
+            }
+        throw ProgramResult(code)
+    }
 }
 
 /**
  * `ttrp test <path>` — runs the golden cases of the rule sets under a path (the `tests` directory beside a rule set) on an
  * embedded DuckDB. Exits 0 all pass · 1 a case failed or a rule set is wrong · 2 nothing to run.
+ * `ttrp test <project> --impact-of <piece>` runs those of the rule sets that a change of the piece reaches.
  */
 class TestCommand : CliktCommand(name = "test") {
     private val path by argument(help = "a directory, a .ttrp document or one golden file").default(".")
 
+    private val impactOf by option(
+        "--impact-of",
+        metavar = "piece",
+        help = "over a project: only the cases of this piece and of the pieces that use it",
+    )
+
     override fun help(context: com.github.ajalt.clikt.core.Context) = "Run the golden cases of rule sets."
 
-    override fun run(): Unit =
-        throw ProgramResult(
+    override fun run() {
+        val tests =
             org.tatrman.ttrp.conform.rules
                 .RuleGoldenTests(out = ::echo)
-                .run(Path.of(path)),
-        )
+        val piece = impactOf ?: throw ProgramResult(tests.run(Path.of(path)))
+        val impact = impact(piece, path, "ttrp test").second
+        val reached = listOf(impact.piece) + impact.users.map { it.piece }
+        val (ruleSets, others) = reached.partition { it.kind == "rule_set" }
+        val withCases = tests.withCases(Path.of(path))
+        val (run, without) = ruleSets.partition { it.name in withCases }
+        run.forEach { echo("$it: its cases run") }
+        without.forEach { echo("$it: it has no golden cases") }
+        others.forEach { echo("$it: no golden cases that this command runs") }
+        throw ProgramResult(tests.run(Path.of(path), run.map { it.name }.toSet()))
+    }
 }
 
 /**
@@ -288,21 +380,7 @@ class TestCommand : CliktCommand(name = "test") {
  * (AU-core-P2 · S2.4) conforms across `--engines` over `--fixture` scripts at `--as-of` ([RecipeConformCli]).
  */
 class ConformCommand : CliktCommand(name = "conform") {
-    private val files by argument("FILE").multiple()
-    private val replay by option("--replay", help = "golden or replay YAML fixture")
-    private val cells by option(
-        "--cells",
-        help = "cell names, comma-separated or followed by positional cell names",
-    ).multiple()
-    private val server by option("--server")
-    private val tokenEnv by option("--token-env")
-    private val replayDriver by option("--driver", help = "python-client: shorthand for --cells python-client.on-event")
-    private val world by option("--world")
-    private val replayExports by option(
-        "--export",
-        help = "rendered export directory for n8n, Python or BPMN replay; repeat per recipe/mode",
-    ).multiple()
-    private val reportOut by option("--out", help = "replay JSON report")
+    private val file by argument("FILE")
     private val tolerance by option("--tolerance", help = "per-column float64 tolerance, <col>=<eps>").multiple()
     private val engines by option(
         "--engines",
@@ -321,44 +399,6 @@ class ConformCommand : CliktCommand(name = "conform") {
     ).multiple()
 
     override fun run() {
-        if (replay != null) {
-            if (replayDriver != null && replayDriver != "python-client") {
-                echo("ttrp conform: unsupported replay driver", err = true)
-                throw ProgramResult(2)
-            }
-            val selectedCells = cells.flatMap { it.split(',') } + files
-            if (replayDriver != null &&
-                selectedCells.any { it.substringBefore('.').replace('_', '-') != "python-client" }
-            ) {
-                echo("ttrp conform: --driver conflicts with --cells", err = true)
-                throw ProgramResult(2)
-            }
-            throw ProgramResult(
-                ReplayConformCli.run(
-                    replay!!,
-                    selectedCells.ifEmpty {
-                        if (replayDriver !=
-                            null
-                        ) {
-                            listOf("python-client.on-event")
-                        } else {
-                            emptyList()
-                        }
-                    },
-                    server,
-                    tokenEnv,
-                    world,
-                    reportOut,
-                    exports = replayExports,
-                ) { echo(it) },
-            )
-        }
-        val file =
-            files.singleOrNull()
-                ?: run {
-                    echo("ttrp conform: expected one program file or --replay", err = true)
-                    throw ProgramResult(2)
-                }
         val abs = Path.of(file).toAbsolutePath()
         if (!Files.isRegularFile(abs)) {
             echo("ttrp conform: no such file: $file", err = true)
@@ -722,12 +762,43 @@ object TtrpCli {
         return plan.recipe to findings
     }
 
+    /** Every text of the project at [directory]: what its build would refuse, and what it would say. */
+    private fun checkProject(
+        directory: Path,
+        out: (String) -> Unit,
+    ): Int {
+        val compiled =
+            try {
+                val repository = ModelRepository.open(directory, "ttrp check")
+                ModelRepository.inDirectory { repository.compile(it) }
+            } catch (e: NoProject) {
+                out(e.message.orEmpty())
+                return 2
+            }
+        for (f in compiled.findings) {
+            out(f.render())
+            f.suggestion?.let { out("  ↳ suggested: $it") }
+        }
+        val errors = compiled.errors.size
+        out(
+            "${count(compiled.pieces.size, "piece")}; read ${count(compiled.documents, "document")} and " +
+                "${count(compiled.modelTexts, "model text")}, ${count(errors, "error")}",
+        )
+        return if (errors == 0) 0 else 1
+    }
+
+    private fun count(
+        n: Int,
+        what: String,
+    ) = if (n == 1) "1 $what" else "$n ${what}s"
+
     fun runCheck(
         file: Path,
         out: (String) -> Unit,
         modelsRootOverride: Path? = null,
     ): Int {
         val abs = file.toAbsolutePath()
+        if (Files.isDirectory(abs)) return checkProject(file, out)
         if (!Files.isRegularFile(abs)) {
             out("ttrp check: no such file: $file")
             return 2

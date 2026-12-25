@@ -41,7 +41,6 @@ object RecipeCatalogEmitter {
         detailColumns: List<OutputColumn>,
         document: String?,
         fingerprints: RecipeFingerprints,
-        engine: RecipeEngineMetadata = RecipeEngineMetadata(),
         verdictOptional: Set<String> = emptySet(),
         detailOptional: Set<String> = emptySet(),
     ): Catalog {
@@ -63,22 +62,6 @@ object RecipeCatalogEmitter {
                 append("    kinds: ${list(model.kinds.map { str(it) })},\n")
                 append("    mode: ${str(model.mode.spelling)},\n")
                 document?.let { append("    document: ${str(it)},\n") }
-                engine.deployments?.let { deployments ->
-                    append("    deployments: ")
-                    append(
-                        deployments.entries.joinToString(", ", "{ ", " },\n") { (name, deployment) ->
-                            "$name: { startable_by: ${list(deployment.startableBy)} }"
-                        },
-                    )
-                }
-                engine.executors?.let { executors ->
-                    append("    executors: ")
-                    append(
-                        executors.entries.joinToString(", ", "{ ", " },\n") { (name, executor) ->
-                            "$name: { egress_url: ${str(executor.egressUrl)} }"
-                        },
-                    )
-                }
                 append(
                     "    fingerprints: { text: ${str(fingerprints.text)}, values: ${str(fingerprints.values)}, " +
                         "labels: ${str(fingerprints.labels)} }\n",
