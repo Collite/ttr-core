@@ -139,6 +139,38 @@ class ImpactReferencesSpec :
             )
         }
 
+        /** A workflow that calls an operation with an LLM call of its own. */
+        fun ModelProject.typed() {
+            append(
+                operations,
+                """
+                def closed_list remark_kinds { items: { praise: { description: "thanks" } } }
+                def llm_call remark_kind {
+                    model: "typing-small", prompt: "What is {remark}", params: { remark: text },
+                    returns: { remark_type: closed_list.remark_kinds }, timeout: 20 seconds
+                }
+                def operation kind_of_remark {
+                    kind: llm, write: false, request: remark_in, response: remark_typed, llm_call: remark_kind
+                }
+                """,
+            )
+            write(
+                "hartland/workflows/typed.ttrp",
+                """
+                uses world "hartland.worlds.hero"
+                import hartland.*
+                import hartland.automation.*
+
+                workflow typed {
+                    request: remark_in
+                    result:  remark_typed
+                    typing := call kind_of_remark(remark: request.remark)
+                    return { remark_type: typing.remark_type }
+                }
+                """.trimIndent(),
+            )
+        }
+
         fun ModelProject.program(target: String = "x = load(er.entity.open_invoice)") =
             write(
                 "hartland/programs/p.ttrp",
@@ -310,6 +342,14 @@ class ImpactReferencesSpec :
                     "release_payment_block",
                     listOf("workflow release_blocked_order"),
                 ),
+                Row("a workflow calls an operation with an LLM call", "remark_kinds", listOf("workflow typed")) {
+                    typed()
+                },
+                Row(
+                    "a workflow has the LLM call of its operation",
+                    "remark_kind",
+                    listOf("workflow typed"),
+                ) { typed() },
                 Row("a workflow runs a workflow", "format_release", listOf("workflow release_blocked_order")),
                 Row("the request of a workflow is typed by a list", "order_remark_types", listOf("workflow kinds")) {
                     write("hartland/workflows/kinds.ttrp", kinds("closed_list.order_remark_types", "text"))
@@ -364,6 +404,31 @@ class ImpactReferencesSpec :
                 r.stdout shouldNotContain "p.ttrp"
                 val other = run("impact", "block_state", "--project", "$root")
                 other.stderr shouldNotContain "passed over"
+            }
+        }
+
+        "a shared query that cannot be read and that no recipe reads: said, for what it reads is not known" {
+            ModelProject.with {
+                stacked("large_invoice", "er.entity.nowhere")
+                val r = run("impact", "open_invoices", "--project", "$root")
+                r.ends(0)
+                r.stderr shouldContain "passed over: the query `large_invoices` cannot be read"
+            }
+        }
+
+        "a schema of the model that is typed by a list is refused where a workflow is asked with it" {
+            ModelProject.with {
+                append(
+                    operations,
+                    "def schema kind_in { columns: [def column kind { type: closed_list.order_remark_types }] }",
+                )
+                write(
+                    "hartland/workflows/kinds.ttrp",
+                    kinds("text", "text").replace("def schema kind_in  { kind: text }", ""),
+                )
+                val r = run("check", "$root")
+                r.ends(1)
+                r.output shouldContain "kind_in"
             }
         }
 
