@@ -158,7 +158,8 @@ object TtrpParser {
 
     /**
      * A comment to the end of its line, or a text in another language, whose lines YAML has joined: in the text it has
-     * fewer line breaks than in the file, so it holds what stood on a line of its own.
+     * fewer line breaks than in the file, so it holds what stood on a line of its own. A break written as an escape does
+     * not make up for one that is gone.
      */
     private fun joined(
         tokens: CommonTokenStream,
@@ -169,7 +170,7 @@ object TtrpParser {
         val token =
             tokens.tokens.firstOrNull {
                 (it.type == TTRPLexer.LINE_COMMENT || it.type == TTRPLexer.TAGGED_BLOCK) &&
-                    places.breaks(it.startIndex, it.stopIndex + 1) > own.breaks(it.startIndex, it.stopIndex + 1)
+                    places.breaks(it.startIndex, it.stopIndex + 1) > places.kept(own, it.startIndex, it.stopIndex + 1)
             } ?: return null
         return TtrpDiagnostic(
             id = TtrpDiagnosticId.PRS_001,

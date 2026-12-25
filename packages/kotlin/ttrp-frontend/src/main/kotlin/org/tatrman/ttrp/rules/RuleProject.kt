@@ -27,8 +27,45 @@ object RuleProject {
         val path: Path,
     )
 
-    fun sources(root: Path): List<Source> =
-        sources(root, WORD).filter { it.document.statements.any { s -> s is RulesDecl } }
+    fun sources(root: Path): List<Source> = documents(root).sources
+
+    /** The documents of the project that hold rule sets, and those that may but cannot be read for an error. */
+    class Documents internal constructor(
+        found: List<Source>,
+    ) {
+        val sources: List<Source> = found.filter { it.document.statements.any { s -> s is RulesDecl } }
+        private val misread = found.filter(::isMisread)
+        private val texts by lazy { misread.associate { it.path to Files.readString(it.path) } }
+
+        /** The files of [sources] in which the parser found an error. */
+        val misreadFiles: Set<String> = misread.map { it.document.location.file }.toSet()
+
+        /**
+         * The files besides [file] that the rule set [name] is written in as well, for all one can tell without reading them:
+         * the other form beside it, whatever it holds, and a document with an error that begins a rule set of that name.
+         */
+        fun alsoIn(
+            name: String,
+            file: String,
+        ): List<String> {
+            val own = pathOf(file)
+            val head = Regex("^[\"']?rules\\s+${Regex.escape(name)}(?![\\w-])", RegexOption.MULTILINE)
+            val beside = PieceFiles.other(own).takeIf { PieceFiles.isDocument(file) && Files.isRegularFile(it) }
+            val begun = texts.filter { (path, text) -> !isSame(path, own) && head.containsMatchIn(text) }.keys
+            return (listOfNotNull(beside) + begun).distinct().map { it.toString() }
+        }
+    }
+
+    /** The project's documents of rule sets, without [openFile], whose text an editor may not have saved. */
+    fun documents(
+        root: Path,
+        openFile: String? = null,
+    ): Documents {
+        val own = openFile?.let { pathOf(it) }
+        return Documents(sources(root, WORD).filterNot { own != null && isSame(it.path, own) })
+    }
+
+    fun isMisread(source: Source): Boolean = source.diagnostics.any { it.severity == Severity.ERROR }
 
     /** Every document of the project whose text has [word] in it, of those whose path [among] takes. */
     fun sources(
@@ -42,22 +79,6 @@ object RuleProject {
             val parsed = TtrpParser.parseString(text, path.toString())
             Source(parsed.document, parsed.diagnostics, path)
         }
-
-    /** The project's documents but [openFile], whose text an editor may not have saved. */
-    fun others(
-        root: Path,
-        openFile: String,
-    ): List<Source> {
-        val own = pathOf(openFile)
-        return sources(root).filterNot { isSame(it.path, own) }
-    }
-
-    /** The files of [sources] in which the parser found an error. */
-    fun misread(sources: List<Source>): Set<String> =
-        sources
-            .filter { s -> s.diagnostics.any { it.severity == Severity.ERROR } }
-            .map { it.document.location.file }
-            .toSet()
 
     /**
      * The file of [address], a path or the `file:` address an editor hands over, in which a space is `%20`. An address

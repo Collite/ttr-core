@@ -14,6 +14,7 @@ import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.recipe.RecipeCatalog
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.rules.RuleProject
+import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttrp.yaml.PieceForms
 import java.nio.file.Files
 import java.nio.file.Path
@@ -41,6 +42,16 @@ class WorkflowProject(
             }.groupBy({ it.first }, { it.second })
     }
 
+    /** The documents with an error that begin a recipe and hold none, by the name of their file. */
+    private val misread: Map<String, List<Path>> by lazy {
+        val head = Regex("^[\"']?recipe\\b", RegexOption.MULTILINE)
+        RuleProject
+            .sources(root, "recipe")
+            .filter { RuleProject.isMisread(it) && it.document.statements.none { s -> s is RecipeDecl } }
+            .filter { head.containsMatchIn(Files.readString(it.path)) }
+            .groupBy({ PieceFiles.nameOf(it.path.toString()) }, { it.path })
+    }
+
     /** The workflows of [open], the text of [openFile], and of every document of the project they run. */
     fun check(
         open: TtrpDocument,
@@ -66,7 +77,7 @@ class WorkflowProject(
 
     private fun recipe(name: String): RecipeLookup? =
         recipes.getOrPut(name) {
-            val written = files[name].orEmpty()
+            val written = files[name]?.let { (it + misread[name].orEmpty()).sorted() }.orEmpty()
             if (written.size > 1) return@getOrPut RecipeLookup.Doubled(written.map { it.toString() })
             written.firstOrNull()?.let { path ->
                 val plan = compile(Files.readString(path), path.toString())

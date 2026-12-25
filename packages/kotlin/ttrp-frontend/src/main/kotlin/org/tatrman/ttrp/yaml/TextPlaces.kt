@@ -75,6 +75,13 @@ internal class TextPlaces private constructor(
         to: Int,
     ): Int = if (to <= from) 0 else file.breaks(at[from], at[to - 1] + 1)
 
+    /** The line breaks of the text among its code points [from] until [to] that are line breaks of the file, not escapes. */
+    fun kept(
+        text: FileText,
+        from: Int,
+        to: Int,
+    ): Int = (from until to).count { text.breaks(it, it + 1) > 0 && file.points.getOrNull(at[it]) != '\\'.code }
+
     /** The places of the text without its first [count] code points. */
     fun drop(count: Int): TextPlaces = TextPlaces(file, at.copyOfRange(count, at.size))
 

@@ -87,6 +87,15 @@ class PieceFoldSpec :
             found(statement(folded)).size shouldBe 1
         }
 
+        "an escaped line break does not make up for a joined line" {
+            for (join in listOf("\n    ", "\r\n    ", " \\\n    ")) {
+                val text =
+                    "\"container pick(out rows) target erp \\\"\\\"\\\"sql\\n SELECT id -- the order${join}WHERE a = 1\\\"\\\"\\\"\""
+                found(statement(text)) shouldBe
+                    listOf("6:45 YAML joins the lines of this `\"\"\"` text; write it after `|`")
+            }
+        }
+
         "texts that lose nothing are read" {
             listOf(
                 "|\n        a = 1 // one\n        and b = 2",

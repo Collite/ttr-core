@@ -166,7 +166,8 @@ class RuleGoldenTests(
         val manifest = TtrpManifestReader.resolve(directory)
         val root = if (manifest.found) manifest.manifest.manifestDir else directory
         return projects.getOrPut(root) {
-            val sources = RuleProject.sources(root)
+            val documents = RuleProject.documents(root)
+            val sources = documents.sources
             val index =
                 if (manifest.found) {
                     ModelRepo.indexOf(
@@ -176,7 +177,12 @@ class RuleGoldenTests(
                 } else {
                     null
                 }
-            val library = RuleSetChecker(index).check(sources.map { it.document }, RuleProject.misread(sources))
+            val library =
+                RuleSetChecker(index).check(
+                    sources.map { it.document },
+                    documents.misreadFiles,
+                    documents::alsoIn,
+                )
             Project(
                 library,
                 sources

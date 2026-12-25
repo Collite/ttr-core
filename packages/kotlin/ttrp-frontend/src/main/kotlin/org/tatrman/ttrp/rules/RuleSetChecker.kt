@@ -20,6 +20,7 @@ import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
+import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttr.metadata.model.AutomationClosedList
 import java.math.BigDecimal
 
@@ -64,11 +65,13 @@ class RuleSetChecker(
     /**
      * Checks the rule sets of [documents]. One in a document of [misread], the files in which the parser found an error,
      * is checked like the others and then given to nobody: what is left of it is not what was written. So is one that is
-     * written twice, for nothing says which of the two is meant.
+     * written twice, for nothing says which of the two is meant; [alsoIn] tells the files that a rule set of a document is
+     * written in as well and that gave no rule set, because they cannot be read.
      */
     fun check(
         documents: List<TtrpDocument>,
         misread: Set<String> = emptySet(),
+        alsoIn: (name: String, file: String) -> List<String> = { _, _ -> emptyList() },
     ): RuleLibrary {
         this.misread = misread
         for (doc in documents) {
@@ -89,6 +92,14 @@ class RuleSetChecker(
                     }
                     else -> declared[decl.name] = doc to decl
                 }
+            }
+        }
+        for ((name, written) in declared) {
+            val at = written.second.nameLocation
+            val files = doubled[name].orEmpty()
+            for (file in alsoIn(name, at.file).filterNot { it in files }) {
+                doubled.getOrPut(name) { linkedSetOf(at.file) } += file
+                report(TtrpDiagnosticId.RUL_001, "the rule set `$name` is also written in $file", at)
             }
         }
         declared.keys.toList().forEach { ruleSet(it) }
@@ -194,7 +205,9 @@ class RuleSetChecker(
                         rows += CheckedRow(tests, outcomes.check(row.outcome), row.location)
                     }
                     otherwise = decision.otherwise?.let { outcomes.check(it) }
-                    if (sound) {
+                    // A table of a YAML text with an error has cells and rows that are not what was written.
+                    val asWritten = !(decl.nameLocation.file in misread && PieceFiles.isYaml(decl.nameLocation.file))
+                    if (sound && asWritten) {
                         val seen = columns.mapIndexed { i, c -> RuleCoverage.Column(names[i], c!!) }
                         for (f in RuleCoverage(
                             decl.name,

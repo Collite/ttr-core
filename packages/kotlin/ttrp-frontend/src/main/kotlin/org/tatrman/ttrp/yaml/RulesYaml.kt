@@ -88,8 +88,8 @@ internal class RulesYaml(
     }
 
     /**
-     * A cell with an error, which has been reported. It keeps its place, so the cells after it test their own columns, and
-     * takes only a missing value, so no row below it looks as if it could never be reached.
+     * A cell with an error, which has been reported. It keeps its place, so the cells after it test their own columns. The
+     * table is not checked for gaps and rows that never fire.
      */
     private fun unread(f: Field) = PieceShapes.Cell(null, source.at(f)) { listOf(CellTest.Missing(source.at(f))) }
 

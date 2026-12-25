@@ -191,15 +191,15 @@ class TtrpChecker(
         if (namesRules || doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
             val others =
                 org.tatrman.ttrp.rules.RuleProject
-                    .others(manifest.manifestDir, fileName)
-            // An error in the open text is in this report already, and nothing is built from it.
+                    .documents(manifest.manifestDir, fileName)
+            val misread = parsed.diagnostics.any { it.severity == Severity.ERROR }
             val library =
                 org.tatrman.ttrp.rules
                     .RuleSetChecker(modelIndex)
                     .check(
-                        listOf(doc) + others.map { it.document },
-                        org.tatrman.ttrp.rules.RuleProject
-                            .misread(others),
+                        listOf(doc) + others.sources.map { it.document },
+                        if (misread) others.misreadFiles + fileName else others.misreadFiles,
+                        others::alsoIn,
                     )
             val missing =
                 doc.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->

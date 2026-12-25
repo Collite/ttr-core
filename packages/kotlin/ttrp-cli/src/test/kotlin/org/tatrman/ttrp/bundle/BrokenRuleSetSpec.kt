@@ -101,6 +101,98 @@ class BrokenRuleSetSpec :
             }
         }
 
+        for ((form, what, before, after) in listOf(
+            listOf(yaml, "a tab", "  inputs:", "\tinputs:"),
+            listOf(yaml, "a second document", "def schema remark:", "a: 1\n---\ndef schema remark:"),
+            listOf(
+                ttr,
+                "a head that does not parse",
+                "rules comment_block(state: text,",
+                "rules comment_block(state text,",
+            ),
+        )) {
+            "a rule set in both forms is not used when one cannot be read: $what in $form" {
+                val hartland = project(ttr, yaml)
+                change(hartland.resolve(form), before, after)
+                val twice = "TTRP-REC-100 the rule set `comment_block` is written twice, in "
+                val other = if (form == ttr) yaml else ttr
+                findings(hartland, recipe) shouldBe listOf("$twice$other and in $form")
+                findings(hartland, "workflows/release_blocked_order.ttrp") shouldBe
+                    listOf("TTRP-WF-006 the recipe `release_comment_block` has an error of its own, in $recipe")
+                // Also in another folder, under another name.
+                Files.createDirectories(hartland.resolve("old"))
+                val moved = "old/kept" + form.removePrefix("rules/comment_block")
+                Files.move(hartland.resolve(form), hartland.resolve(moved))
+                findings(hartland, recipe) shouldBe listOf("$twice$other and in $moved")
+                findings(hartland, other) shouldBe
+                    listOf("TTRP-RUL-001 the rule set `comment_block` is also written in $moved")
+            }
+        }
+
+        "the other form beside a rule set counts, whatever it holds" {
+            val hartland = project(ttr)
+            Files.writeString(hartland.resolve(yaml), "rulez comment_block: {}\n# rules\n")
+            findings(hartland, recipe) shouldBe
+                listOf("TTRP-REC-100 the rule set `comment_block` is written twice, in $ttr and in $yaml")
+        }
+
+        "a rule set that another one uses is written twice, once so that it cannot be read" {
+            val hartland = project(ttr)
+            Files.writeString(
+                hartland.resolve("rules/block_state.ttrp.yaml"),
+                "rules block_state:\n\tswitch: [state]\n",
+            )
+            findings(hartland, ttr) shouldBe
+                listOf("TTRP-RUL-019 `block_state` does not pass its checks — see rules/block_state.ttrp:3")
+            findings(hartland, recipe) shouldBe
+                listOf("TTRP-REC-100 the rule set `comment_block` has an error of its own, in $ttr")
+        }
+
+        "a file that cannot be read and only uses the rule set, or has another, is no second one" {
+            val hartland = project(ttr)
+            Files.createDirectories(hartland.resolve("old"))
+            Files.writeString(
+                hartland.resolve("old/comment_block.ttrp"),
+                "recipe {{\n    decide rules comment_block(\n",
+            )
+            Files.writeString(hartland.resolve("old/a.ttrp.yaml"), "rules comment_block_2:\n\tinputs: {}\n")
+            Files.writeString(hartland.resolve("old/b.ttrp.yaml"), "# rules comment_block:\nrules b:\n\tinputs: {}\n")
+            findings(hartland, recipe).shouldBeEmpty()
+        }
+
+        "a recipe is written twice, once so that it cannot be read" {
+            val hartland = project(ttr)
+            val from = fixtures.resolve("hero-yaml/hartland/$recipe.yaml")
+            val to = "old/release_comment_block.ttrp.yaml"
+            Files.createDirectories(hartland.resolve("old"))
+            Files.writeString(hartland.resolve(to), Files.readString(from) + "\tx: 1\n")
+            findings(hartland, "workflows/release_blocked_order.ttrp") shouldBe
+                listOf("TTRP-WF-006 the recipe `release_comment_block` is written twice, in $to and in $recipe")
+        }
+
+        "a cell that cannot be read brings no second finding, in a table of any mode" {
+            for (table in listOf(
+                "mode: first\n  cases:\n    - {case: ['\"x'], then: x}\n    - {case: ['-'], then: y}",
+                "mode: first\n  cases:\n    - {case: [True], then: x}\n    - {case: ['-'], then: y}",
+                "mode: exclusive\n  cases:\n    - {case: [True], then: x}\n    - {case: ['false'], then: y}",
+            )) {
+                val hartland = project(ttr)
+                val file = hartland.resolve("rules/cells.ttrp.yaml")
+                Files.writeString(
+                    file,
+                    "rules cells:\n  inputs: {b: bool}\n  values: {a: 'coalesce(b, false)'}\n  switch: [a]\n  $table\n",
+                )
+                val dir = hartland.parent
+                withClue(table) {
+                    TtrpPipeline(TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir), dir)
+                        .plan(Files.readString(file), file.toString())
+                        .diagnostics
+                        .map { it.id.id }
+                        .distinct() shouldBe listOf("TTRP-PRS-001")
+                }
+            }
+        }
+
         "a rule set written twice in one document is not used" {
             val hartland = project(ttr)
             val file = hartland.resolve(ttr)
