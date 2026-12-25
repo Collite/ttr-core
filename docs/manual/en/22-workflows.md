@@ -36,7 +36,7 @@ workflow release_blocked_order {
 A workflow is a block of a `.ttrp` document (TTR-P 0.10). Its document holds workflows, their schemas, its imports and its
 `uses world`, and nothing else. A workflow's name is its own in the whole project.
 
-> **Status.** `ttrp check` checks workflows and `ttrp build` writes their bundles. Their export to BPMN is not here yet.
+> **Status.** `ttrp check` checks workflows and `ttrp build` writes their bundles, each with the process that runs the workflow.
 
 ## The head
 
@@ -64,8 +64,8 @@ A schema is a `def schema` of the document or of the model that the document's i
 | `fail "<message>"` | ends the run as failed |
 
 A name is written once, in the whole workflow. An `if`, a `switch` and a `for each` may have a name too
-(`by_type := switch …`); without one the compiler makes it: `if_1`, `switch_1`, `for_each_1`. `request` and every name that begins
-with `ttr` are taken.
+(`by_type := switch …`); without one the compiler makes it: `if_1`, `switch_1`, `for_each_1`. `request`, every name that begins
+with `ttr` and every step name that holds `__` are taken.
 
 **An argument is a reference**, never an expression: a field of the request, an output of an earlier step, or the item of the
 loop. Give a computed value a name with `let` first. The parameter that takes the idempotency key of a write, and the
@@ -124,6 +124,26 @@ is an error (`TTRP-WF-027`).
 - `fingerprints` covers the workflow's text and the operations it calls. A recipe or a workflow it names has its own
   fingerprint, in `uses`.
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
+- `workflow.bpmn` names the process file, `bpmn/<workflow>.bpmn`, with its checksum, its form (`binding: 1`) and its `processKey`.
+
+## The process
+
+The process file is BPMN for the engine inside the automation service. It is made for that service, not for a modeler: it has
+the names of the steps, their order and their branches, and no value, no SQL and no diagram. The service takes everything else
+from the manifest.
+
+- **A step** is a task, and a gateway after it leads to the next step, or to the end of the run when the step failed.
+- **An `if` or a `switch`** is a task that computes the value; the gateway after it leads to the branch.
+- **A `for each`** calls a process of its own, once for each row and one after another. That process is in the same file, and the
+  loop's step has its key as `bodyProcessKey`.
+- **A `do`** calls the process of the other workflow. The file does not name it: the service reads its `processKey` from the
+  step in the manifest. So a change of the other workflow changes no file but its own.
+- **A call of an operation with `mode: async`** sends the request and then waits for the completion, without holding a thread.
+- **The deadline** is one timer on all steps. It ends the run wherever it is, with every workflow the run started.
+- **Each `return` and each `fail`** is an end of its own: `ttr_return_1`, `ttr_fail_1` and so on, in the order of the text.
+
+The process key is `wf_<workflow>_` and twelve digits, which are computed from the file. So one key always means one file, and
+a change that leaves the file as it was, such as another message of a `fail`, keeps the key. A key has at most 255 characters.
 
 ## Diagnostics
 

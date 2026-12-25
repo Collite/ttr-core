@@ -434,6 +434,22 @@ class WorkflowBundleSpec :
             ).diagnostics.shouldBeEmpty()
         }
 
+        "a process whose key the engine's tables do not take is refused: a workflow's own, and a loop's" {
+            val file = "$workflows/release_order.ttrp"
+
+            fun named(
+                before: String,
+                length: Int,
+            ) = project(Triple(file, before, before.replace(Regex("release_order|per_block"), "a".repeat(length))))
+            for ((before, most) in listOf("workflow release_order {" to 228, "per_block := for each" to 224)) {
+                build(named(before, most), file).diagnostics.shouldBeEmpty()
+                shouldThrow<BundleAssembler.BundleRefused> { build(named(before, most + 1), file) }
+                    .diagnostics
+                    .single()
+                    .message shouldContain "would have a key of 256 characters; 255 is the most"
+            }
+        }
+
         "a document of two workflows checks and does not build" {
             val dir = project()
             val both =

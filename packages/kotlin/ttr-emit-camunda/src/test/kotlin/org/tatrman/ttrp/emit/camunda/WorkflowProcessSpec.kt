@@ -17,6 +17,7 @@ import org.tatrman.ttrp.emit.spi.WorkflowEmitRequest
 import org.tatrman.ttrp.emit.spi.WorkflowNode
 import org.w3c.dom.Element
 import java.nio.file.Files
+import java.security.MessageDigest
 import java.util.ServiceLoader
 import javax.xml.parsers.DocumentBuilderFactory
 
@@ -36,9 +37,9 @@ class WorkflowProcessSpec :
         for (project in projects) {
             for (name in project.names) {
                 "$name: its file is the reviewed one, valid BPMN, and the same bytes each time" {
-                    val request = project.request(name)
-                    val text = WorkflowTexts.emit(request)
-                    WorkflowEnginePlugin().emitWorkflow(request).files.keys shouldBe setOf("bpmn/$name.bpmn")
+                    val process = project.process(name)
+                    val text = process.file
+                    process.path shouldBe "bpmn/$name.bpmn"
                     if (System.getProperty("updateGolden") == "true") {
                         Files.createDirectories(WorkflowTexts.goldens)
                         Files.writeString(WorkflowTexts.goldens.resolve("$name.bpmn"), text)
@@ -78,57 +79,59 @@ class WorkflowProcessSpec :
         val acme = WorkflowTexts.acme
         val shipping = "acme/automation/shipping.ttrm"
         val label = "acme/workflows/label_parcel.ttrp"
+        val renamed = Change(label, "booked := call", "posted := call")
+        val sync =
+            Change(
+                shipping,
+                "    mode: async, accepted: [7], reference: job_no, completion_timeout: 1 hours,\n" +
+                    "    completion: poll, status: read_job, poll_every: 30 seconds\n",
+                "    timeout: 30 seconds\n",
+            )
 
-        "the key has the name of the workflow and twelve digits" {
+        "the key has the name of the workflow and the start of a hash over the file with zeros in its place" {
             for (project in projects) {
                 for (name in project.names) {
-                    project.request(name).processKey shouldMatch Regex("wf_${name}_[0-9a-f]{12}")
+                    val process = project.process(name)
+                    process.key shouldMatch Regex("wf_${name}_[0-9a-f]{12}")
+                    val digits = process.key.takeLast(12)
+                    val unnamed = process.file.replace("wf_${name}_$digits", "wf_${name}_" + "0".repeat(12))
+                    val hash = MessageDigest.getInstance("SHA-256").digest(unnamed.toByteArray())
+                    digits shouldBe hash.joinToString("") { "%02x".format(it) }.take(12)
                 }
             }
         }
 
-        "the key moves with the text and with the mode of an operation it calls, in a loop too, and with nothing else" {
-            val sync =
-                Change(
-                    shipping,
-                    "    mode: async, accepted: [7], reference: job_no, completion_timeout: 1 hours,\n" +
-                        "    completion: poll, status: read_job, poll_every: 30 seconds\n",
-                    "    timeout: 30 seconds\n",
-                )
+        "the key moves exactly when the file does: a step's name, an operation's mode, a loop's body" {
             val slower = Change(shipping, "poll_every: 30 seconds", "poll_every: 60 seconds")
-            val text = Change(label, "\"no label\"", "\"nothing\"")
+            val value = Change(label, "\"no label\"", "\"nothing\"")
             val remark = Change(label, "// The printer answers later", "// A printer answers later")
 
             fun moved(
                 name: String,
                 change: Change,
-            ) = acme.request(name, change).processKey != acme.request(name).processKey
-            moved("label_parcel", text) shouldBe true
+            ) = acme.process(name, change).key != acme.process(name).key
+            moved("label_parcel", renamed) shouldBe true
             moved("label_parcel", sync) shouldBe true
             moved("ship_order", sync) shouldBe true
-            moved("label_parcel", slower) shouldBe false
-            moved("label_parcel", remark) shouldBe false
+            // the manifest has these, and the process does not
+            for (change in listOf(slower, value, remark)) {
+                moved("label_parcel", change) shouldBe false
+                acme.file("label_parcel", change) shouldBe acme.file("label_parcel")
+            }
         }
 
         "a file does not change with the workflow it runs, whose own key does" {
-            val text = Change(label, "\"no label\"", "\"nothing\"")
-            acme.request("label_parcel", text).processKey shouldNotBe acme.request("label_parcel").processKey
-            acme.file("ship_parcel", text) shouldBe acme.file("ship_parcel")
+            acme.process("label_parcel", renamed).key shouldNotBe acme.process("label_parcel").key
+            acme.file("ship_parcel", renamed) shouldBe acme.file("ship_parcel")
 
-            val format = Change("hartland/workflows/format_release.ttrp", "\"resolved\"", "\"done\"")
+            val step = "    let message := coalesce("
+            val format = Change("hartland/workflows/format_release.ttrp", step, "    let more := \"\"\n$step")
             val hero = WorkflowTexts.hero
-            hero.request("format_release", format).processKey shouldNotBe hero.request("format_release").processKey
+            hero.process("format_release", format).key shouldNotBe hero.process("format_release").key
             hero.file("release_blocked_order", format) shouldBe hero.file("release_blocked_order")
         }
 
         "one key is one file: a call that waits and one that does not have other shapes and other keys" {
-            val sync =
-                Change(
-                    shipping,
-                    "    mode: async, accepted: [7], reference: job_no, completion_timeout: 1 hours,\n" +
-                        "    completion: poll, status: read_job, poll_every: 30 seconds\n",
-                    "    timeout: 30 seconds\n",
-                )
             val file = acme.file("label_parcel", sync)
             for (word in listOf("receiveTask", "__wait", "__done", "ttr_done", "'wait'")) file shouldNotContain word
         }
@@ -350,8 +353,8 @@ class WorkflowProcessSpec :
                 mapOf(
                     "ttr_return_1" to "\${ttrRuns.done(execution)}",
                     "ttr_return_2" to "\${ttrRuns.done(execution)}",
-                    "ttr_fail_1" to "\${ttrRuns.end(execution, 'fail', '')}",
-                    "ttr_fail_2" to "\${ttrRuns.end(execution, 'fail', '')}",
+                    "ttr_fail_1" to "\${ttrRuns.end(execution, 'fail', 'ttr_fail_1')}",
+                    "ttr_fail_2" to "\${ttrRuns.end(execution, 'fail', 'ttr_fail_2')}",
                     "ttr_end" to "\${ttrRuns.done(execution)}",
                     "ttr_too_late" to "\${ttrRuns.end(execution, 'deadline', '')}",
                     "ttr_finish" to null,

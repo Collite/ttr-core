@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions targetNamespace="http://tatrman.org/ttr-w" xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <message id="ttr_done" name="ttr_done" />
-  <process camunda:historyTimeToLive="P30D" id="wf_ship_order_672f4c968a12" isExecutable="true">
+  <process camunda:historyTimeToLive="P30D" id="wf_ship_order_a3d4a204a7b0" isExecutable="true">
     <startEvent id="ttr_begin" />
     <sequenceFlow id="ttr_f_begin" sourceRef="ttr_begin" targetRef="ttr_steps" />
     <subProcess id="ttr_steps">
@@ -22,7 +22,7 @@
           <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'step', 'parcels')}" />
         </extensionElements>
       </endEvent>
-      <callActivity calledElement="wf_ship_order_672f4c968a12__for_each_1" camunda:variableMappingDelegateExpression="${ttrRound}" id="for_each_1">
+      <callActivity calledElement="wf_ship_order_a3d4a204a7b0__for_each_1" camunda:variableMappingDelegateExpression="${ttrRound}" id="for_each_1">
         <extensionElements>
           <camunda:in businessKey="${execution.processBusinessKey}" />
         </extensionElements>
@@ -84,7 +84,7 @@
       </extensionElements>
     </endEvent>
   </process>
-  <process camunda:historyTimeToLive="P30D" id="wf_ship_order_672f4c968a12__for_each_1" isExecutable="true">
+  <process camunda:historyTimeToLive="P30D" id="wf_ship_order_a3d4a204a7b0__for_each_1" isExecutable="true">
     <startEvent id="for_each_1__start" />
     <sequenceFlow id="for_each_1__f_start" sourceRef="for_each_1__start" targetRef="if_1" />
     <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="if_1" />
@@ -107,7 +107,7 @@
     </endEvent>
     <endEvent id="ttr_fail_1">
       <extensionElements>
-        <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'fail', '')}" />
+        <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'fail', 'ttr_fail_1')}" />
       </extensionElements>
     </endEvent>
     <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="booked" />
@@ -140,7 +140,7 @@
         <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'step', 'same')}" />
       </extensionElements>
     </endEvent>
-    <callActivity calledElement="wf_ship_order_672f4c968a12__again" camunda:variableMappingDelegateExpression="${ttrRound}" id="again">
+    <callActivity calledElement="wf_ship_order_a3d4a204a7b0__again" camunda:variableMappingDelegateExpression="${ttrRound}" id="again">
       <extensionElements>
         <camunda:in businessKey="${execution.processBusinessKey}" />
       </extensionElements>
@@ -168,7 +168,7 @@
       </extensionElements>
     </endEvent>
   </process>
-  <process camunda:historyTimeToLive="P30D" id="wf_ship_order_672f4c968a12__again" isExecutable="true">
+  <process camunda:historyTimeToLive="P30D" id="wf_ship_order_a3d4a204a7b0__again" isExecutable="true">
     <startEvent id="again__start" />
     <sequenceFlow id="again__f_start" sourceRef="again__start" targetRef="label" />
     <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="label" />

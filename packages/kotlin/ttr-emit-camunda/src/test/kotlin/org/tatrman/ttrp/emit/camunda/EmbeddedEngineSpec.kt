@@ -91,7 +91,7 @@ class EmbeddedEngineSpec :
         fun files(
             texts: WorkflowTexts,
             vararg names: String,
-        ): Map<String, String> = names.associate { texts.request(it).run { processKey to WorkflowTexts.emit(this) } }
+        ): Map<String, String> = names.associate { texts.process(it).run { key to file } }
 
         fun Map<String, String>.key(name: String) = keys.single { it.startsWith("wf_${name}_") }
 
@@ -211,9 +211,9 @@ class EmbeddedEngineSpec :
                     .run(files, mapOf(*answers), called = mapOf("labelled" to files.key("label_parcel")))
                     .dropLast(1)
                     .last()
-            ends("if_1" to "branch then") shouldBe "ttr_fail_1: fail ''"
+            ends("if_1" to "branch then") shouldBe "ttr_fail_1: fail 'ttr_fail_1'"
             ends("if_1" to "branch else", "by_outcome" to "branch case_2") shouldBe "ttr_return_1: done"
-            ends("if_1" to "branch else", "by_outcome" to "branch else") shouldBe "ttr_fail_2: fail ''"
+            ends("if_1" to "branch else", "by_outcome" to "branch else") shouldBe "ttr_fail_2: fail 'ttr_fail_2'"
             ends("if_1" to "branch else", "by_outcome" to "branch case_1") shouldBe "ttr_return_2: done"
             ends("if_1" to "branch else", "labelled/booked" to "failed") shouldBe "labelled__failed: step 'labelled'"
         }
@@ -270,7 +270,7 @@ class EmbeddedEngineSpec :
                 listOf(
                     "parcels",
                     "for_each_1[0]/if_1",
-                    "for_each_1[0]/ttr_fail_1: fail ''",
+                    "for_each_1[0]/ttr_fail_1: fail 'ttr_fail_1'",
                     "for_each_1[1]/if_1",
                     "for_each_1[1]/booked",
                     "for_each_1[1]/same",

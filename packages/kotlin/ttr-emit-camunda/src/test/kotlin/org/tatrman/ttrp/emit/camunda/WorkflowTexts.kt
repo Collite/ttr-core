@@ -2,7 +2,7 @@
 package org.tatrman.ttrp.emit.camunda
 
 import org.tatrman.ttrp.emit.spi.WorkflowEmitRequest
-import org.tatrman.ttrp.emit.workflow.WorkflowPieces
+import org.tatrman.ttrp.emit.workflow.WorkflowProcess
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
@@ -22,10 +22,10 @@ internal class WorkflowTexts private constructor(
     private val workflows: String,
     val names: List<String>,
 ) {
-    fun request(
+    fun process(
         name: String,
         vararg changes: Change,
-    ): WorkflowEmitRequest {
+    ): WorkflowProcess {
         val dir = Files.createTempDirectory("workflows")
         try {
             source.toFile().copyRecursively(dir.toFile(), overwrite = true)
@@ -40,9 +40,7 @@ internal class WorkflowTexts private constructor(
                 TtrpPipeline(TtrpManifest(world = world, manifestDir = dir), dir)
                     .plan(Files.readString(file), file.toString())
             check(plan.ok) { plan.diagnostics.joinToString("\n") { "${it.location.line}: ${it.message}" } }
-            val index = requireNotNull(requireNotNull(plan.frontendReport).modelIndex)
-            return WorkflowPieces(index) { error("a process holds no fingerprint of a recipe") }
-                .process(plan.workflows.single())
+            return WorkflowProcess.of(plan.workflows.single(), WorkflowEnginePlugin())
         } finally {
             dir.toFile().deleteRecursively()
         }
@@ -51,7 +49,7 @@ internal class WorkflowTexts private constructor(
     fun file(
         name: String,
         vararg changes: Change,
-    ): String = emit(request(name, *changes))
+    ): String = process(name, *changes).file
 
     companion object {
         fun emit(request: WorkflowEmitRequest): String =

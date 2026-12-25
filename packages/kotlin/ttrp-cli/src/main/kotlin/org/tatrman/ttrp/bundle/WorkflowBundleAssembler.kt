@@ -5,6 +5,7 @@ import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.emit.workflow.WorkflowPieces
+import org.tatrman.ttrp.emit.workflow.WorkflowProcess
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.workflow.CheckedStep
 import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
@@ -88,7 +89,16 @@ class WorkflowBundleAssembler(
                     "`${it.name}` cannot name a step",
                     it.location,
                 )
-            }
+            } +
+                WorkflowProcess.tooLong(w).map { (loop, length) ->
+                    TtrpDiagnostic(
+                        TtrpDiagnosticId.WF_004,
+                        Severity.ERROR,
+                        "the process of `${loop?.name ?: w.name}` would have a key of $length characters; " +
+                            "${WorkflowProcess.LONGEST_KEY} is the most",
+                        loop?.location ?: w.decl.nameLocation,
+                    )
+                }
 
         private fun recipes(w: CheckedWorkflow): List<TtrpDiagnostic> =
             w.allSteps.filterIsInstance<CheckedStep.Decide>().distinctBy { it.recipe.fileName }.flatMap { s ->

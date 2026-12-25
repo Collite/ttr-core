@@ -25,7 +25,6 @@ import org.tatrman.ttrp.bundle.WorkflowInputEntry
 import org.tatrman.ttrp.bundle.WorkflowManifest
 import org.tatrman.ttrp.bundle.WorkflowStepEntry
 import org.tatrman.ttrp.emit.rules.RuleSetSql
-import org.tatrman.ttrp.emit.spi.WorkflowEmitRequest
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.workflow.CheckedStep
 import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
@@ -74,9 +73,6 @@ class WorkflowPieces(
                 }
         return RecipeFingerprints(sha256(text), sha256(values), sha256(listOf("ttrp-workflow-labels/1")))
     }
-
-    /** What the process of [w] is generated from. */
-    fun process(w: CheckedWorkflow): WorkflowEmitRequest = WorkflowProcess.request(w, fingerprints(w).text)
 
     fun uses(w: CheckedWorkflow): List<UsedPiece> =
         w.allSteps

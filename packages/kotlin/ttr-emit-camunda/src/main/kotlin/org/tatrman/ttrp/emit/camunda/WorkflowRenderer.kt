@@ -136,7 +136,7 @@ internal class WorkflowRenderer(
                     bodies += body(node)
                 }
                 is WorkflowNode.Return -> elements += end(name, DONE)
-                is WorkflowNode.Fail -> elements += end(name, failed("fail", ""))
+                is WorkflowNode.Fail -> elements += end(name, failed("fail", name))
             }
         }
 

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <definitions targetNamespace="http://tatrman.org/ttr-w" xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
   <message id="ttr_done" name="ttr_done" />
-  <process camunda:historyTimeToLive="P30D" id="wf_label_parcel_3dbcc9c7726f" isExecutable="true">
+  <process camunda:historyTimeToLive="P30D" id="wf_label_parcel_2a0d805e7733" isExecutable="true">
     <startEvent id="ttr_begin" />
     <sequenceFlow id="ttr_f_begin" sourceRef="ttr_begin" targetRef="ttr_steps" />
     <subProcess id="ttr_steps">
