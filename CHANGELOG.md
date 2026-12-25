@@ -29,14 +29,16 @@ where it is; these get no new version. **Stay on the 0.22 toolchain if you need 
 
 - **`ttrp build <directory>` and `ttrp check <directory>`** take the directory of a `modeler.toml`. The build writes one folder
   per recipe, workflow and program, or no bundle at all when any text of the project, a model text included, has an error.
-  A project with no document and none of its model directories is an error that names them, not "0 errors": a model outside
-  `models/` needs `extra-model-roots` in the `modeler.toml`.
+  A project in which nothing is read is an error, not "0 errors": a model outside `models/` needs `extra-model-roots` in the
+  `modeler.toml`. The last line of a check says how much was read, and a text that is passed over is named.
+- A build replaces earlier bundles and nothing else, and it follows no link when it clears one. Exit code 3 says that the
+  disk refused.
 - **`ttrp impact <piece>`** lists every piece that uses one, directly or through others (`--json`), and
   **`ttrp test --impact-of <piece>`** runs their golden cases. See `docs/manual/en/23-projects.md`.
 - A table of a rule set that is too large to check says so in about a second (`TTRP-RUL-024`). Rows compared in pairs count
   too; before, such a table could run until the memory was used up.
 
-### Changed — five things are errors now (breaking)
+### Changed — six things are errors now (breaking)
 
 A project that checked before may meet one of these with this version:
 
@@ -44,12 +46,15 @@ A project that checked before may meet one of these with this version:
   `type: { type: decimal, length: 12, precision: 2 }`.
 - **A parameter's value with more digits after the point than its scale**, where a rule set takes it (`TTRP-REC-103`). Before,
   it was rounded.
+- **A parameter whose scale is larger than the one of the rule set's input** (`TTRP-REC-103`), such as `precision: 3` for a
+  `decimal(12,2)`, whatever its value is. Give it the input's scale or a smaller one.
 - **A query name that two packages have** (`duplicate-query`, and `TTRP-REC-105` in a recipe that names it). Give one of the
-  queries another name. Before, one of the two was read, and nothing said which.
+  queries another name. Before, one of the two was read and nothing said which, or the recipe was refused for another reason.
 - **A grant of a recipe that no document writes** (`TTRP-WF-027`, and `ttr/automation-unknown-reference` in a check of the
   project). `AutomationValidator.validate` and `validateAutomationProject` take the recipes' names beside the workflows'.
 - **A shared query without a column that its entity has, and an entity whose query cannot be read** (`TTRP-REC-105`). Before,
-  the first failed when the recipe ran, and the second left a gap in `recipe.objectsRead`.
+  the first failed when the recipe ran, and the second left a gap in `recipe.objectsRead`. This holds for a query behind another
+  query too.
 
 A refused parameter that an input takes by its name alone is now reported; it ended the command with a stack trace.
 

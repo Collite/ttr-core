@@ -13,9 +13,13 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import org.tatrman.ttr.metadata.model.AutomationLlmCall
+import org.tatrman.ttr.metadata.model.AutomationOperation
+import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.rules.RuleSetChecker
+import java.io.IOException
 import java.nio.file.Path
 
 /** A piece of a project by what it is and its name, as `uses` of a bundle has it. */
@@ -31,14 +35,18 @@ class Impact(
     val piece: PieceRef,
     val users: List<User>,
 ) {
-    /** [through] is the piece on the way there, null when this one names the piece itself. */
+    /**
+     * [through] is the piece on the way there, null when this one names the piece itself. [readsEntity] is the entity of a
+     * shared query, for a piece that reads it as it reads any other and does not name the query.
+     */
     class User(
         val piece: PieceRef,
         val through: PieceRef?,
+        val readsEntity: String? = null,
     )
 
     companion object {
-        private val KINDS = listOf("rule_set", "context", "recipe", "workflow", "program")
+        private val KINDS = listOf("llm_call", "operation", "rule_set", "context", "recipe", "workflow", "program")
 
         /** The kinds of piece that the model's texts hold. */
         private val MODEL = setOf("operation", "llm_call", "closed_list", "template_list")
@@ -64,16 +72,60 @@ class Impact(
                         PieceRef("rule_set", r.name)
                 }
             }
+            val model = index?.automationAll().orEmpty()
+            for (r in ruleSets) {
+                val types =
+                    r.inputs.flatMap { i -> listOfNotNull(i.type) + i.columns?.values.orEmpty() } + r.values.values
+                for (list in types.mapNotNull { it.closedList }.toSet()) {
+                    edges.getOrPut(PieceRef("closed_list", list)) { linkedSetOf() } += PieceRef("rule_set", r.name)
+                }
+            }
+            // An operation and an LLM call make no bundle; what they name is in the model.
+            for (o in model) {
+                val names =
+                    when (o) {
+                        is AutomationOperation -> listOfNotNull(o.llmCall?.let { PieceRef("llm_call", it) })
+                        is AutomationLlmCall ->
+                            o.returns?.fields?.values.orEmpty().mapNotNull {
+                                when (it) {
+                                    is LlmFieldClass.ClosedList -> PieceRef("closed_list", it.name)
+                                    is LlmFieldClass.TemplateList -> PieceRef("template_list", it.name)
+                                    LlmFieldClass.FreeText -> null
+                                }
+                            }
+                        else -> emptyList()
+                    }
+                for (n in names) edges.getOrPut(n) { linkedSetOf() } += PieceRef(o.kind, o.qname.name)
+            }
             val known =
                 edges.keys + compiled.pieces.map { PieceRef(it.kind, it.name) } +
                     ruleSets.map { PieceRef("rule_set", it.name) } +
-                    index
-                        ?.automationAll()
-                        .orEmpty()
+                    model
                         .filter { it.kind in MODEL }
                         .map { PieceRef(it.kind, it.qname.name) }
             val piece = find(wanted, known)
-            return Impact(piece, users(piece, edges))
+            return Impact(piece, users(piece, edges, readers(piece, compiled)))
+        }
+
+        /** Who reads the entity of a shared query: a recipe's bundle lists every entity it reads, and which one it shares. */
+        private fun readers(
+            piece: PieceRef,
+            compiled: ModelRepository.Compiled,
+        ): List<User> {
+            if (piece.kind != "context") return emptyList()
+            val recipes =
+                compiled.pieces.mapNotNull { p ->
+                    p.bundle.manifest.recipe
+                        ?.let { p to it }
+                }
+            val entity =
+                recipes
+                    .flatMap { (_, r) -> r.roles.contexts.mapNotNull { it.shared } }
+                    .firstOrNull { it.query == piece.name }
+                    ?.entity ?: return emptyList()
+            return recipes
+                .filter { (_, r) -> "er.entity.$entity" in r.objectsRead }
+                .map { (p, _) -> User(PieceRef(p.kind, p.name), null, entity) }
         }
 
         private fun find(
@@ -92,11 +144,13 @@ class Impact(
         private fun users(
             piece: PieceRef,
             edges: Map<PieceRef, Set<PieceRef>>,
+            readers: List<User>,
         ): List<User> {
             val order = compareBy<User>({ KINDS.indexOf(it.piece.kind) }, { it.piece.name })
             val seen = mutableSetOf(piece)
             val found = mutableListOf<User>()
             var level = listOf(User(piece, null))
+            var more = readers
             while (level.isNotEmpty()) {
                 level =
                     level
@@ -104,7 +158,9 @@ class Impact(
                             edges[u.piece].orEmpty().filter(seen::add).map {
                                 User(it, u.piece.takeIf { p -> p != piece })
                             }
-                        }.sortedWith(order)
+                        }.plus(more.filter { seen.add(it.piece) })
+                        .sortedWith(order)
+                more = emptyList()
                 found += level
             }
             return found
@@ -135,8 +191,11 @@ class ImpactCommand : CliktCommand(name = "impact") {
                 else -> "$n pieces"
             }
         echo("${impact.piece} is used by $users")
-        impact.users.forEach { u -> echo("  ${u.piece}" + u.through?.let { "  through $it" }.orEmpty()) }
+        impact.users.forEach { u -> echo("  ${u.piece}" + how(u)) }
     }
+
+    private fun how(u: Impact.User): String =
+        u.through?.let { "  through $it" } ?: u.readsEntity?.let { "  reads its entity $it" }.orEmpty()
 
     private fun json(impact: Impact): String {
         fun ref(p: PieceRef) =
@@ -149,8 +208,9 @@ class ImpactCommand : CliktCommand(name = "impact") {
                 buildJsonObject {
                     put("kind", u.piece.kind)
                     put("name", u.piece.name)
-                    put("direct", u.through == null)
+                    put("direct", u.through == null && u.readsEntity == null)
                     u.through?.let { put("through", ref(it)) }
+                    u.readsEntity?.let { put("readsEntity", it) }
                 }
             }
         return Json { prettyPrint = true }.encodeToString(
@@ -181,4 +241,7 @@ internal fun CliktCommand.impact(
     } catch (e: NoProject) {
         echo(e.message.orEmpty(), err = true)
         throw ProgramResult(2)
+    } catch (e: IOException) {
+        echo("$command: ${refusal(e)}", err = true)
+        throw ProgramResult(DISK)
     }

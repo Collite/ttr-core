@@ -24,8 +24,28 @@ internal class RecipeReads(
 
     /** The entities behind [entity], through queries on queries, as `er.entity.<name>`; none for one on a table. */
     fun behind(entity: Entity): Set<String> {
-        val plan = plan(entity) ?: return emptySet()
-        return sortedSetOf<String>().also { visit(plan, it) }
+        val found = sortedSetOf<String>()
+        val open = ArrayDeque(listOf(entity))
+        val seen = mutableSetOf(entity.qname)
+        while (open.isNotEmpty()) {
+            val next = open.removeFirst()
+            val plan =
+                try {
+                    plan(next) ?: continue
+                } catch (e: IllegalArgumentException) {
+                    if (next === entity) throw e
+                    // The translator leaves an entity as it stands when its own query cannot be read, and says nothing.
+                    val query = index.bindingTarget(next)?.qname?.name
+                    throw IllegalArgumentException("the query `$query` behind `${next.qname.name}`: ${e.message}")
+                }
+            val reads = sortedSetOf<String>().also { visit(plan, it) }
+            found += reads
+            open +=
+                index.objectsByQname.values.filterIsInstance<Entity>().filter {
+                    "er.entity.${it.qname.name}" in reads && seen.add(it.qname)
+                }
+        }
+        return found
     }
 
     /** The attributes of [entity] whose column its query of the entity level does not return, each with that column. */
@@ -64,6 +84,7 @@ internal class RecipeReads(
     private fun plan(entity: Entity): PlanNode? {
         val query = index.bindingTarget(entity) as? Query ?: return null
         if (query.qname.schemaCode != SchemaCode.ER) return null
+        handle.refused = null
         val parsed =
             Translator(handle).parseToRelNode(
                 query.sourceText,
@@ -75,7 +96,7 @@ internal class RecipeReads(
             )
         return when (parsed) {
             is ParseResult.Success -> parsed.plan
-            is ParseResult.Failure -> throw IllegalArgumentException(parsed.message)
+            is ParseResult.Failure -> throw IllegalArgumentException(handle.refused ?: parsed.message)
         }
     }
 

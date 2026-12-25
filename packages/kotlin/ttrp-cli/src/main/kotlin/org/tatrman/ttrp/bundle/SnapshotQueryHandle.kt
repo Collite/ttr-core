@@ -56,13 +56,21 @@ internal class SnapshotQueryHandle(
     private val plans = mutableMapOf<QualifiedName, PlanNode>()
     private val compiling = mutableSetOf<QualifiedName>()
 
+    /** Why a query was refused, in its own words: the translator repeats them for every query around it. */
+    var refused: String? = null
+
+    private fun refuse(message: String): Nothing {
+        refused = message
+        throw IllegalArgumentException(message)
+    }
+
     fun plan(query: Query): PlanNode {
         plans[query.qname]?.let { return it }
         if (!compiling.add(
                 query.qname,
             )
         ) {
-            throw IllegalArgumentException("cyclic saved query '${query.qname.dotted()}'")
+            refuse("cyclic saved query '${query.qname.dotted()}'")
         }
         try {
             val language =
@@ -94,7 +102,7 @@ internal class SnapshotQueryHandle(
             return when (result) {
                 is ParseResult.Success -> result.plan.also { plans[query.qname] = it }
                 is ParseResult.Failure -> throw IllegalArgumentException(
-                    "${result.code}: ${result.message}",
+                    refused ?: "${result.code}: ${result.message}",
                 )
             }
         } finally {
@@ -185,9 +193,7 @@ internal class SnapshotQueryHandle(
         if (found.size !=
             1
         ) {
-            throw IllegalArgumentException(
-                "saved query '${queryQname.name}' must identify one program",
-            )
+            refuse("saved query '${queryQname.name}' must identify one program")
         }
         val q = found.single()
         return SavedQueryBody(

@@ -62,5 +62,5 @@ internal object RecipeReadCheck {
     private fun error(
         message: String,
         at: SourceLocation,
-    ) = TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)
+    ) = TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at, suggestedAlternative = null)
 }

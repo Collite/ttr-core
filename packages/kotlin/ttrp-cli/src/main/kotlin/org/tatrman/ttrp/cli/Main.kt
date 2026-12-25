@@ -260,6 +260,11 @@ class BuildCommand : CliktCommand(name = "build") {
             if (json) echo(BuildJson.failure(emptyList()))
             echo(e.message ?: "no project", err = true)
             throw ProgramResult(2)
+        } catch (e: java.io.IOException) {
+            val message = refusal(e)
+            if (json) echo(BuildJson.failure(file, message))
+            echo("ttrp build: $message", err = true)
+            throw ProgramResult(DISK)
         } catch (e: BundleAssembler.BundleRefused) {
             if (json) echo(BuildJson.failure(e.diagnostics))
             echo(e.message ?: "build failed", err = true)
@@ -322,7 +327,16 @@ class ExplainCommand : CliktCommand(name = "explain") {
 class CheckCommand : CliktCommand(name = "check") {
     private val file by argument()
 
-    override fun run(): Unit = throw ProgramResult(TtrpCli.runCheck(Path.of(file), ::echo))
+    override fun run() {
+        val code =
+            try {
+                TtrpCli.runCheck(Path.of(file), ::echo)
+            } catch (e: java.io.IOException) {
+                echo("ttrp check: ${refusal(e)}")
+                DISK
+            }
+        throw ProgramResult(code)
+    }
 }
 
 /**
@@ -765,10 +779,17 @@ object TtrpCli {
             f.suggestion?.let { out("  ↳ suggested: $it") }
         }
         val errors = compiled.errors.size
-        val pieces = compiled.pieces.size
-        out("$pieces piece${if (pieces == 1) "" else "s"}, $errors error${if (errors == 1) "" else "s"}")
+        out(
+            "${count(compiled.pieces.size, "piece")}; read ${count(compiled.documents, "document")} and " +
+                "${count(compiled.modelTexts, "model text")}, ${count(errors, "error")}",
+        )
         return if (errors == 0) 0 else 1
     }
+
+    private fun count(
+        n: Int,
+        what: String,
+    ) = if (n == 1) "1 $what" else "$n ${what}s"
 
     fun runCheck(
         file: Path,

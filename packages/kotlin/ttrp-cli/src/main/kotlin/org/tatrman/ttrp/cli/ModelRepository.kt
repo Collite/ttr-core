@@ -20,10 +20,14 @@ import org.tatrman.ttrp.project.ProjectNames
 import org.tatrman.ttrp.project.TtrpManifest
 import org.tatrman.ttrp.project.TtrpManifestReader
 import org.tatrman.ttrp.rules.RuleProject
+import java.io.IOException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 
 /** What a command over a project says of one place: a finding of the compiler, or of the model's own checks. */
 data class Finding(
@@ -86,6 +90,9 @@ class ModelRepository private constructor(
     class Compiled(
         val pieces: List<Piece>,
         val findings: List<Finding>,
+        /** How many documents and how many model texts were read. */
+        val documents: Int = 0,
+        val modelTexts: Int = 0,
     ) {
         val errors: List<Finding> get() = findings.filter { it.severity == Severity.ERROR }
     }
@@ -98,7 +105,28 @@ class ModelRepository private constructor(
     ): Compiled {
         val findings = linkedSetOf<Finding>()
         findings += manifestFindings
+        findings +=
+            manifest.extraModelRoots
+                .zip(
+                    manifest.extraModelRootPaths(),
+                ).filterNot { Files.isDirectory(it.second) }
+                .map {
+                    Finding(
+                        "no-model-root",
+                        Severity.ERROR,
+                        "`extra-model-roots` names `${it.first}`, and there is no such directory",
+                        "${root.resolve("modeler.toml")}",
+                        1,
+                        0,
+                    )
+                }
+        findings += NotRead.of(root, ProjectModel.roots(manifest))
+        // What the rest says would be about a part of the project only.
+        if (findings.any { it.id == NotRead.ID && it.severity == Severity.ERROR }) {
+            return Compiled(emptyList(), findings.sortedWith(ORDER))
+        }
         val model = ProjectModel.load(manifest, ProjectNames.of(root))
+        val modelTexts = model.result.files.count { f -> f.storageFile.rootPath in model.roots }
         for (issue in model.report.issues) {
             findings +=
                 Finding(
@@ -112,10 +140,10 @@ class ModelRepository private constructor(
         }
         val sources = RuleProject.sources(root, "")
         // Nothing read is nothing checked, and an empty list of errors would say the opposite.
-        if (model.roots.isEmpty() && sources.isEmpty()) {
+        if (modelTexts == 0 && sources.isEmpty() && model.report.ok) {
             val looked = (listOf(manifest.modelsRoot()) + manifest.extraModelRootPaths()).joinToString(" and ")
             throw NoProject(
-                "$root has no document, and no model text is read: there is no directory $looked; the `modeler.toml` " +
+                "$root has no document, and there is no model text in $looked; the `modeler.toml` " +
                     "names the directories of a model as `extra-model-roots` under `[ttrp]`",
             )
         }
@@ -181,6 +209,8 @@ class ModelRepository private constructor(
             pieces.sortedBy { it.folder },
             // The model's checks have the names of the workflows and the recipes, so an unknown one is found there.
             findings.filter { it.id != TtrpDiagnosticId.WF_027.id }.sortedWith(ORDER),
+            sources.size,
+            modelTexts,
         )
     }
 
@@ -206,6 +236,7 @@ class ModelRepository private constructor(
             val compiled = compile(work, language, members)
             if (compiled.errors.isNotEmpty()) return@inDirectory Built(compiled, emptyList(), emptyList())
             Files.createDirectories(target)
+            compiled.pieces.map { target.resolve(it.folder) }.forEach(::replaceable)
             install(compiled.pieces, target, work.resolve("replaced"))
             val own = compiled.pieces.map { it.folder }.toSet()
             val left =
@@ -223,6 +254,21 @@ class ModelRepository private constructor(
         val left: List<Path>,
     )
 
+    /** A build replaces an earlier bundle or an empty directory, and nothing else that someone put there. */
+    private fun replaceable(place: Path) {
+        if (!Files.exists(place, LinkOption.NOFOLLOW_LINKS)) return
+        val why =
+            when {
+                Files.isSymbolicLink(place) -> "a link"
+                !Files.isDirectory(place) -> "a file"
+                Files.exists(place.resolve("manifest.json")) || Files.list(place).use { it.findAny().isEmpty } -> return
+                else -> "a directory without a `manifest.json`"
+            }
+        throw NoProject(
+            "$place is $why and no bundle, so the build does not replace it; move it, or give another --out",
+        )
+    }
+
     private fun install(
         pieces: List<Piece>,
         target: Path,
@@ -239,9 +285,9 @@ class ModelRepository private constructor(
                 moved += p
                 Files.move(p.bundle.dir, place, StandardCopyOption.ATOMIC_MOVE)
             }
-        } catch (e: java.io.IOException) {
+        } catch (e: IOException) {
             for (p in moved) {
-                target.resolve(p.folder).toFile().deleteRecursively()
+                remove(target.resolve(p.folder))
                 val old = replaced.resolve(p.folder)
                 if (Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, target.resolve(p.folder))
             }
@@ -284,8 +330,38 @@ class ModelRepository private constructor(
             try {
                 action(directory)
             } finally {
-                directory.toFile().deleteRecursively()
+                remove(directory)
             }
+
+        /** Removes [path] and what is below it. A link goes, and what it names stays. */
+        private fun remove(path: Path) {
+            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+            Files.walkFileTree(
+                path,
+                object : SimpleFileVisitor<Path>() {
+                    override fun visitFile(
+                        file: Path,
+                        attrs: BasicFileAttributes,
+                    ): FileVisitResult = gone(file)
+
+                    override fun visitFileFailed(
+                        file: Path,
+                        exc: IOException,
+                    ): FileVisitResult = gone(file)
+
+                    override fun postVisitDirectory(
+                        dir: Path,
+                        exc: IOException?,
+                    ): FileVisitResult = gone(dir)
+
+                    // What cannot be removed stays: the bundles are in their places by then.
+                    private fun gone(file: Path): FileVisitResult {
+                        runCatching { Files.deleteIfExists(file) }
+                        return FileVisitResult.CONTINUE
+                    }
+                },
+            )
+        }
 
         /** Where [path] is, links resolved as far as it exists. */
         private fun real(path: Path): Path {

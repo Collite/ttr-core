@@ -281,6 +281,17 @@ internal class DecisionRules(
                 "`${input.name}` is $type, and the parameter `$name` is a decimal without a scale, so its value " +
                     "could be rounded; give its type one: `{ type: decimal, length: 12, precision: 2 }`",
                 at,
+                hint = null,
+            )
+        }
+        val scale = (given as? TtrpType.Decimal)?.scale
+        val most = type.column.scale
+        if (type.column.kind == ColumnType.Kind.DECIMAL && scale != null && most != null && scale > most) {
+            return wrong(
+                "`${input.name}` is $type, and the parameter `$name` has the scale $scale, so its value could be " +
+                    "rounded; give its type a scale of $most or less",
+                at,
+                hint = null,
             )
         }
         if (!fits(given, type)) return wrongType("`${input.name}`", type, given, at)
@@ -291,6 +302,7 @@ internal class DecisionRules(
                 "the value ${value.toPlainString()} of the parameter `$name` has more digits after the point than " +
                     "its type, whose scale is ${given.scale}, so it would be rounded",
                 at,
+                hint = null,
             )
         }
         return RecipeRuleInput.Parameter(name)
@@ -337,11 +349,13 @@ internal class DecisionRules(
         at: SourceLocation,
     ) = wrong("$what is $wanted, and it is given ${given?.toString() ?: "a value whose type is not known"}", at)
 
+    /** [hint] is null where the message itself says what to write. */
     private fun wrong(
         message: String,
         at: SourceLocation,
+        hint: String? = TtrpDiagnosticId.REC_103.suggestedAlternative,
     ): RecipeRuleInput? {
-        fail(TtrpDiagnosticId.REC_103, message, at)
+        fail(TtrpDiagnosticId.REC_103, message, at, hint)
         return null
     }
 
@@ -349,8 +363,9 @@ internal class DecisionRules(
         id: TtrpDiagnosticId,
         message: String,
         at: SourceLocation,
+        hint: String? = id.suggestedAlternative,
     ) {
-        diagnostics += TtrpDiagnostic(id, Severity.ERROR, message, at)
+        diagnostics += TtrpDiagnostic(id, Severity.ERROR, message, at, hint)
     }
 
     companion object {

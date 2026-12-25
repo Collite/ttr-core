@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 
 /**
@@ -32,6 +33,21 @@ object BuildJson {
         pretty.encodeToString(
             JsonObject.serializer(),
             buildJsonObject { put("diagnostics", JsonArray(diagnostics.map { diagnostic(it) })) },
+        )
+
+    /** What is no finding of a text: the disk refused. */
+    fun failure(
+        file: String,
+        message: String,
+    ): String =
+        pretty.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject {
+                put(
+                    "diagnostics",
+                    JsonArray(listOf(diagnostic(Finding("disk", Severity.ERROR, message, file, 0, 0)))),
+                )
+            },
         )
 
     /** An emit failure (no checker id): its TTRP-EMT code, at its location when it has one. */

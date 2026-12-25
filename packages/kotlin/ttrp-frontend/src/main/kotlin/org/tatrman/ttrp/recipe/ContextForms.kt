@@ -155,6 +155,7 @@ object ContextForms {
                         " and ",
                     ) { "`$it`" }}; " +
                         "give one of them another name",
+                    hint = null,
                 )
             }
             val query =
@@ -306,9 +307,11 @@ object ContextForms {
             vararg args: Expression,
         ): Expression = FunctionCall(CatalogId(function), args.toList(), at)
 
-        private fun fail(message: String): Nothing? {
-            found +=
-                TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)
+        private fun fail(
+            message: String,
+            hint: String? = TtrpDiagnosticId.REC_105.suggestedAlternative,
+        ): Nothing? {
+            found += TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at, hint)
             return null
         }
     }
