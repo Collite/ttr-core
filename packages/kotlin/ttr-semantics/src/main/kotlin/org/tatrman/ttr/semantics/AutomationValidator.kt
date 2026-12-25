@@ -110,16 +110,19 @@ object AutomationValidator {
      *
      * @param results       every parsed document of the project
      * @param includeStdlib add the automation stdlib's entities (default: when the project needs it)
+     * @param workflows     the names of the project's workflows, which no model file holds: a deployment or a grant of
+     *                      any other is an error. Null when the caller cannot know them; then a name is an information
      */
     @JvmOverloads
     fun validate(
         results: List<ParseResult>,
         includeStdlib: Boolean = AutomationStdlib.isNeededBy(results),
+        workflows: Set<String>? = null,
     ): List<AutomationDiagnostic> {
         // The stdlib goes in FIRST so a project's own `obligation` / `state_history` / `approvals` wins
         // (review-114 M7 — the metadata loader's precedence).
         val docs = if (includeStdlib) listOf(AutomationStdlib.result) + results else results
-        val ctx = Ctx(Index(docs))
+        val ctx = Ctx(Index(docs), workflows)
         for (r in results) {
             val automationFile = r.modelDirective?.modelCode == "automation"
             for (def in r.definitions) {
@@ -181,6 +184,7 @@ object AutomationValidator {
 
     internal class Ctx(
         val ix: Index,
+        private val workflows: Set<String>?,
     ) {
         val out = mutableListOf<AutomationDiagnostic>()
 
@@ -709,12 +713,17 @@ object AutomationValidator {
             what: String,
             v: AutoValue.Id,
         ) {
-            report(
-                "ttr/automation-workflow-by-name",
-                "$what: workflow '${v.ref.path}' is accepted by name",
-                v.source,
-                "info",
-            )
+            val name = v.ref.path
+            if (workflows == null) {
+                report(
+                    "ttr/automation-workflow-by-name",
+                    "$what: workflow '$name' is accepted by name",
+                    v.source,
+                    "info",
+                )
+            } else if (name !in workflows) {
+                unknownRef(what, "workflow", "workflow", name, v.source)
+            }
         }
 
         private fun recipeRef(

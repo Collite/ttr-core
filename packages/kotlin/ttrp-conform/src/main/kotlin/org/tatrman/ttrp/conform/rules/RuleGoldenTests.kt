@@ -9,6 +9,7 @@ import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleLibrary
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.rules.RuleSetChecker
+import org.tatrman.ttrp.workflow.WorkflowNames
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -180,7 +181,8 @@ class RuleGoldenTests(
                             .filterIsInstance<RulesDecl>()
                             .map { it.name to s.path }
                     }.toMap(),
-                sources.flatMap { it.diagnostics } + library.diagnostics,
+                sources.flatMap { it.diagnostics } + library.diagnostics +
+                    (index?.let { WorkflowNames.check(root, it) } ?: emptyList()),
             )
         }
     }

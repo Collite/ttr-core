@@ -298,7 +298,7 @@ internal class AutomationOperations(
         val prompt = body["prompt"] as? AutoValue.Str ?: return
         val params = body["params"]
         if (params != null && params !is AutoValue.Obj) return
-        val known = (params as? AutoValue.Obj)?.entries.orEmpty().map { it.key }
+        val known = params?.entries.orEmpty().map { it.key }
         for (name in PLACEHOLDER
             .findAll(prompt.raw)
             .map { it.groupValues[1] }

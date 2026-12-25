@@ -304,6 +304,25 @@ class WorkflowBundleSpec :
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"ttr_block\"") shouldNotBe emptyList<String>()
         }
 
+        "a deployment and a grant name a workflow that the project writes, whatever document is checked" {
+            val world = "hartland/worlds/hero.ttrm"
+            val dir =
+                project(
+                    Triple(world, "workflow: release_blocked_order, as:", "workflow: release_block, as:"),
+                    Triple(world, "        workflow: release_blocked_order,\n", "        workflow: release_blocks,\n"),
+                )
+            Files.delete(dir.resolve("hartland/worlds/hero.yaml"))
+            for (file in listOf("$workflows/format_release.ttrp", "hartland/recipes/release_stock_block.ttrp")) {
+                val out = mutableListOf<String>()
+                TtrpCli.runCheck(dir.resolve(file), { out += it }, dir) shouldBe 1
+                val found = out.filter { "TTRP-WF-027" in it }
+                found.size shouldBe 2
+                found[0] shouldContain
+                    "a grant of `hero` names the workflow `release_block`, and no document of this project writes it"
+                found[1] shouldContain "names the workflow `release_blocks`"
+            }
+        }
+
         "what only an export can say is not in the manifest yet" {
             val keys = mutableSetOf<String>()
 

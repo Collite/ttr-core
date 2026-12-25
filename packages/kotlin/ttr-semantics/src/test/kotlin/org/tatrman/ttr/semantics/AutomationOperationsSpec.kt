@@ -28,6 +28,7 @@ class AutomationOperationsSpec :
                     files.map { (name, source) ->
                         TtrLoader.parseString(source, "$name.ttrm").also { it.errors shouldBe emptyList() }
                     },
+                    workflows = setOf("release_order", "my_orders"),
                 ).filter { it.severity != "info" }
 
         "the project as written has no finding" { findings(base) shouldBe emptyList() }

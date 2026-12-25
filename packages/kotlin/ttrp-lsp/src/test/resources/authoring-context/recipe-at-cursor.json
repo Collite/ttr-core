@@ -4634,6 +4634,11 @@
       "suggestedAlternative": "make sure that every user who may ask for it has the right to the write"
     },
     {
+      "id": "TTRP-WF-027",
+      "area": "WF",
+      "suggestedAlternative": "name a workflow that a document of this project writes"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"

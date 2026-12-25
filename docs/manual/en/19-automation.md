@@ -201,7 +201,8 @@ The values in these objects are checked by the validator (`ttr/automation-*`, `t
 properties, enumerated values, which property belongs to which kind of operation, references (an operation's schemas,
 their columns and its query, the lists of an LLM call, a grant's identity), duration units, and duplicate grants. A
 [workflow](22-workflows.md) is written in a `.ttrp` document, so a validator that reads model files only takes it by its name
-(`ttr/automation-workflow-by-name`, an information).
+(`ttr/automation-workflow-by-name`, an information). The `ttrp` commands read the whole project, and there a deployment or a
+grant that names no workflow is an error (`TTRP-WF-027`).
 
 ## Removed in grammar 0.23
 

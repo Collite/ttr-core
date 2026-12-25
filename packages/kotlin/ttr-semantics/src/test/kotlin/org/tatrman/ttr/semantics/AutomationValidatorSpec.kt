@@ -142,13 +142,13 @@ class AutomationValidatorSpec :
             cuts.map { it.source.line } shouldContainExactly listOf(5, 6, 7)
         }
 
-        "the Core fixture model as cut validates clean: only the by-name workflow INFO" {
+        "the Core fixture model as cut validates clean: only the by-name recipe INFO" {
             val root = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/model/hartland")
             val files =
                 Files.walk(root).use { s -> s.filter { it.toString().endsWith(".ttrm") }.sorted().toList() }
             val diags = AutomationValidator.validate(files.map { parse(it) })
             diags.filter { it.severity != "info" } shouldBe emptyList()
-            diags.map { it.code }.toSet() shouldBe setOf("ttr/automation-workflow-by-name")
+            diags.map { it.code }.toSet() shouldBe setOf("ttr/automation-recipe-precatalog")
         }
 
         "the stdlib joins a project that declares `model automation` (obligation.state resolves)" {

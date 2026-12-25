@@ -137,11 +137,11 @@ describe('validateAutomationProject (grammar 0.16)', () => {
     expect(cuts.map((d) => d.source.line)).toEqual([5, 6, 7]);
   });
 
-  it('the Core fixture model as cut validates clean: only the by-name workflow INFO', async () => {
+  it('the Core fixture model as cut validates clean: only the by-name recipe INFO', async () => {
     const root = join(KOTLIN, 'ttrp-graph/src/test/resources/fixtures/recipes/model/hartland');
     const diags = validateAutomationProject(ttrmFiles(root).map(parse), { stdlib: await loadAutomationStdlib() });
     expect(diags.filter((d) => d.severity !== 'info')).toEqual([]);
-    expect(new Set(diags.map((d) => d.code))).toEqual(new Set(['ttr/automation-workflow-by-name']));
+    expect(new Set(diags.map((d) => d.code))).toEqual(new Set(['ttr/automation-recipe-precatalog']));
   });
 
   it('the stdlib joins a project that declares `model automation` (obligation.state resolves)', () => {

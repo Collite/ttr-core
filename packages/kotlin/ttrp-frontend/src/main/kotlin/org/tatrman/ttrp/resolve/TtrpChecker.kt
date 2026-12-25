@@ -217,6 +217,11 @@ class TtrpChecker(
                     it is org.tatrman.ttrp.ast.RulesDecl || it is org.tatrman.ttrp.ast.SchemaDecl || it is ImportDecl
                 }
         if (!rulesOnly) diags += selection.diagnostics
+        modelIndex?.let {
+            diags +=
+                org.tatrman.ttrp.workflow.WorkflowNames
+                    .check(manifest.manifestDir, it, doc)
+        }
         val world = selection.world
 
         // ---- imports (RES-006) ----

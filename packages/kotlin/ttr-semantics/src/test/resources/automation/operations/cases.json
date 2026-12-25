@@ -1433,5 +1433,29 @@
         "approval 'operation': an approval is named by its kind (recipe, values, deployment, workflow, rule_set, context, llm_call, personal)"
       ]
     ]
+  },
+  {
+    "name": "a deployment names a workflow of the project",
+    "file": "world",
+    "replace": "workflow: my_orders",
+    "by": "workflow: your_orders",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "deployment 'my_orders': workflow names no workflow 'your_orders'"
+      ]
+    ]
+  },
+  {
+    "name": "a grant names a workflow of the project",
+    "file": "world",
+    "replace": "def grant { who: role.ops, workflow: release_order,",
+    "by": "def grant { who: role.ops, workflow: release_orders,",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "grant: workflow names no workflow 'release_orders'"
+      ]
+    ]
   }
 ]

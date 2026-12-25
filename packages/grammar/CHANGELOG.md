@@ -25,7 +25,7 @@ Workflows: `workflow <name> { … }`, the steps around a decision. `TTRP.g4` onl
 - The validators look up the names inside a `def operation` and the parameters of a prompt (`ttr/automation-unknown-column`).
   `def approval` takes `workflow`, `rule_set`, `context` and `llm_call`, and refuses `program` (`TTRP-CUT-026`).
 
-The steps and the diagnostics `TTRP-WF-001…026` are in `docs/manual/en/22-workflows.md`.
+The steps and the diagnostics `TTRP-WF-001…027` are in `docs/manual/en/22-workflows.md`.
 
 ## TTR-P 0.9 — 2026-12-24
 
