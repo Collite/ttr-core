@@ -59,10 +59,17 @@ internal class RuleCoverage(
         val label by lazy(LazyThreadSafetyMode.NONE, label)
     }
 
-    /** The table has more to look at than [MOST_STEPS]. */
+    /** The table has more to look at than [MOST_STEPS], or more to compare than [MOST_CELLS]. */
     private class TooLarge : RuntimeException(null, null, false, false)
 
     private var steps = 0
+    private var cells = 0
+
+    /** Counts [n] values held against a cell, or against the cells of two rows. */
+    private fun compare(n: Int) {
+        cells += n
+        if (cells > MOST_CELLS) throw TooLarge()
+    }
 
     /** One way the unknown limits can lie. */
     private inner class Case(
@@ -75,6 +82,7 @@ internal class RuleCoverage(
             rows.map { row ->
                 columns.mapIndexed { c, column ->
                     val cell = cell(row, column)
+                    compare(points[c].size)
                     BooleanArray(points[c].size) { p ->
                         cell == null || any(cell.any, points[c][p].value, unknowns) == true
                     }
@@ -89,6 +97,7 @@ internal class RuleCoverage(
             b: Int,
         ): List<Point>? =
             columns.indices.map { c ->
+                compare(points[c].size)
                 val both = points[c].indices.filter { passes[a][c][it] && passes[b][c][it] }
                 points[c][both.firstOrNull { points[c][it].value != null } ?: both.firstOrNull() ?: return null]
             }
@@ -144,12 +153,14 @@ internal class RuleCoverage(
         }
 
     fun findings(): List<Finding> {
-        val cases =
-            cases() ?: return listOf(
-                undecided("`$table` tests against too many inputs to check it for gaps and overlaps", at),
-            )
-        val overlaps = if (mode == RuleMode.EXCLUSIVE) overlaps(cases) else emptyList()
+        // What was found before it proved too large holds all the same.
+        val overlaps = mutableListOf<Finding>()
         return try {
+            val cases =
+                cases() ?: return listOf(
+                    undecided("`$table` tests against too many inputs to check it for gaps and overlaps", at),
+                )
+            if (mode == RuleMode.EXCLUSIVE) overlaps(cases, overlaps)
             neverFire(cases) + overlaps + if (mode == RuleMode.EXCLUSIVE) gaps(cases) else emptyList()
         } catch (_: TooLarge) {
             overlaps + undecided("`$table` has too many columns and rows to check it whole", at)
@@ -174,8 +185,11 @@ internal class RuleCoverage(
             )
         }
 
-    private fun overlaps(cases: List<Case>) =
-        rows.indices.flatMap { b -> (0 until b).map { a -> a to b } }.mapNotNull { (a, b) ->
+    private fun overlaps(
+        cases: List<Case>,
+        found: MutableList<Finding>,
+    ) {
+        rows.indices.flatMap { b -> (0 until b).map { a -> a to b } }.mapNotNullTo(found) { (a, b) ->
             val shared = cases.filter { it.lacking.isEmpty() }.map { it.shared(a, b) }
             val lacking =
                 cases.filter { it.lacking.isNotEmpty() }.firstNotNullOfOrNull { c ->
@@ -202,6 +216,7 @@ internal class RuleCoverage(
                 else -> null
             }
         }
+    }
 
     private fun gaps(cases: List<Case>): List<Finding> {
         if (hasElse) return emptyList()
@@ -533,6 +548,9 @@ internal class RuleCoverage(
 
         /** Values looked at in all; a table a person writes needs some hundreds, one with three inputs some thousands. */
         private const val MOST_STEPS = 1_000_000
+
+        /** Values held against cells in all: five hundred rows of ten columns, each compared with every other. */
+        private const val MOST_CELLS = 20_000_000
         private val A_DAY = BigDecimal(86_400)
 
         /** Where an unknown limit lies when nothing is beside it: well above zero, and a whole step of every type. */

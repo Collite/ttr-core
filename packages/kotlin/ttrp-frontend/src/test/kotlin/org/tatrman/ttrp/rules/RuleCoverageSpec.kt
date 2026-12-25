@@ -193,6 +193,31 @@ class RuleCoverageSpec :
             ).last() shouldBe "WARNING 024 `r` has too many columns and rows to check it whole"
         }
 
+        "comparing the rows in pairs is work too, and a table that is too large for it is said so soon" {
+            val columns = List(12) { "c$it" }
+            val rows =
+                (0 until 60).map { n ->
+                    val cells =
+                        columns.indices.map { c ->
+                            when {
+                                c < 11 -> "(${n + c}..${n + c + 90})"
+                                n == 58 -> "< low"
+                                n == 59 -> ">= high"
+                                else -> "$n"
+                            }
+                        }
+                    "case ${cells.joinToString("; ")} : r$n"
+                }
+            val started = System.nanoTime()
+            table(
+                (columns + listOf("low", "high")).joinToString(", ") { "$it: int" },
+                columns.joinToString("; "),
+                *rows.toTypedArray(),
+                "else : other",
+            ).last() shouldBe "WARNING 024 `r` has too many columns and rows to check it whole"
+            ((System.nanoTime() - started) / 1_000_000_000 < 5) shouldBe true
+        }
+
         // ---- rows that never fire ----
 
         "first: rows above cover a row, one of them alone or several together" {
