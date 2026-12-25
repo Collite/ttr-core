@@ -6,6 +6,51 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Removed — the exporters of recipes (breaking)
+
+A workflow's bundle holds its process, so nothing is exported to another engine any more. What is published already stays
+where it is; these get no new version. **Stay on the 0.22 toolchain if you need an export.**
+
+- **Two artifacts are no longer published: `org.tatrman:ttr-emit-n8n` and `org.tatrman:ttr-emit-python`.** Remove the
+  dependency; `ttrp-cli` does not bring them along.
+- **The command `ttrp emit`** with all its options, `--deploy` included, and **`ttrp conform --replay`** with `--cells`,
+  `--server`, `--export` and `--driver`. `ttrp conform` for programs and recipes stays.
+- `ttr-emit-camunda` stays with the target `workflow_engine` alone. The targets `camunda_7`, `camunda_8` and `process_engine`, the
+  element templates and the DMN skeletons are gone. The names are still valid in a world.
+- `ttrp-emit-spi`: `TtrEmitPlugin.supportsRecipes` and `emitRecipe`, `RecipeGraph` and the types beside it. A plugin for programs
+  or workflows that was built against the last revision still loads.
+- `ttrp-emit`: `RecipeGraphProjector`. `ttrp-graph`: `RegistryGrid`, `RegistryRecipe`, `RecipeExecutorManifest` and
+  `ExecutorManifestGate.checkRecipe`. `ttrp-conform`: the package `conform.replay`, the drivers for n8n, Python and Camunda, and
+  `EmitDeterminismKit.checkRecipes`.
+- The diagnostics `TTRP-TGT-001…005`. `TTRP-TGT-006` stays.
+- A bundle has no `recipe.deployments` and no `recipe.executors`; `RunManifest` still reads them in an older one.
+
+### Added — commands over a whole project
+
+- **`ttrp build <directory>` and `ttrp check <directory>`** take the directory of a `modeler.toml`. The build writes one folder
+  per recipe, workflow and program, or no bundle at all when any text of the project, a model text included, has an error.
+- **`ttrp impact <piece>`** lists every piece that uses one, directly or through others (`--json`), and
+  **`ttrp test --impact-of <piece>`** runs their golden cases. See `docs/manual/en/23-projects.md`.
+- A table of a rule set that is too large to check says so in about a second (`TTRP-RUL-024`). Rows compared in pairs count
+  too; before, such a table could run until the memory was used up.
+
+### Changed — five things are errors now (breaking)
+
+A project that checked before may meet one of these with this version:
+
+- **A `decimal` parameter without a scale that a rule set takes as a decimal** (`TTRP-REC-103`). Write the scale:
+  `type: { type: decimal, length: 12, precision: 2 }`.
+- **A parameter's value with more digits after the point than its scale**, where a rule set takes it (`TTRP-REC-103`). Before,
+  it was rounded.
+- **A query name that two packages have** (`duplicate-query`, and `TTRP-REC-105` in a recipe that names it). Give one of the
+  queries another name. Before, one of the two was read, and nothing said which.
+- **A grant of a recipe that no document writes** (`TTRP-WF-027`, and `ttr/automation-unknown-reference` in a check of the
+  project). `AutomationValidator.validate` and `validateAutomationProject` take the recipes' names beside the workflows'.
+- **A shared query without a column that its entity has, and an entity whose query cannot be read** (`TTRP-REC-105`). Before,
+  the first failed when the recipe ran, and the second left a gap in `recipe.objectsRead`.
+
+A refused parameter that an input takes by its name alone is now reported; it ended the command with a stack trace.
+
 ### Added — workflows (TTR-P 0.11)
 
 - A `.ttrp` document may hold workflows: `workflow <name> { request: … result: … }` with steps that call operations, ask
@@ -38,8 +83,6 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   `program:`, or a recipe with a `call` island no longer checks.** Each is refused once with `TTRP-CUT-017…023`, which
   names what to write instead. They still parse and load (`AutomationProgram`, `AutomationService`), and no public class
   was removed.
-- **`ttrp emit` has nothing to export with this grammar:** it exports the deployment of a program, and does not export a
-  workflow yet. Stay on the 0.22 toolchain for exports.
 - Canonical YAML documents need `ttr: "0.23"` (`migrate-yaml --from 0.22 --to 0.23`).
 
 ### Changed — a recipe ends with its decision (TTR-P 0.9, breaking)
@@ -49,8 +92,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **The compiler writes one bundle manifest, `schemaVersion: 5` with `kind: recipe`** (`bundle-manifest-v5.schema.json`), with a
   foreign island too. Its head has `name`, `fingerprints`, `uses`, `tests` and `files` as a list; `recipe.wiring`,
   `recipe.actions` and `recipe.approvalDependencies` are gone, and so is the writer inside `recipe.foreignEvidence`.
-  `RunManifest.fromJson` reads versions 3 and 4 as before, and `ttrp emit --bundle` takes version 3 only. A reader of
-  bundles needs an update before it loads a new one.
+  `RunManifest.fromJson` reads versions 3 and 4 as before. A reader of bundles needs an update before it loads a new one.
 - **The text fingerprint of every recipe moves once** (byte recipes `ttrp-recipe-text/4`, and `/5` with a foreign island).
 - `RecipeModel` has no `wirings`, `dryRuns` or `actionObjectsRead`; `RecipeManifest.wiring` may be null.
 

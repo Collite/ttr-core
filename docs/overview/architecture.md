@@ -77,7 +77,7 @@ The edges are a simplified reading of [Units](../catalog/units.md), which lists 
   `ttr-translator` turns SQL islands into Calcite relational trees and back into SQL or `plan.v1`.
 - **TTR-P toolchain.** `ttrp-frontend` parses, resolves and type-checks `.ttrp`; `ttrp-graph` builds and normalizes
   the dataflow graph; `ttrp-emit` lowers it to plans and assembles bundles; the emit plugins render orchestration
-  files (bash, Kestra, Airflow 3, n8n, Camunda, Python, SQL jobs) behind the `ttrp-emit-spi` interface; `ttrp-cli`
+  files (bash, Kestra, Airflow 3, SQL jobs) and the process of a workflow behind the `ttrp-emit-spi` interface; `ttrp-cli`
   drives build, run, explain and conform; `ttrp-lsp` is the TTR-P language server.
 - **Conceptual model.** `ttr-concept` validates and lowers conceptual statements and assertions to plans and E-R rows.
 - **Applications.** `ttr-designer-server` (WebSocket metadata protocol and the TTR-P LSP mount for graphical hosts)

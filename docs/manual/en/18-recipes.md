@@ -52,7 +52,7 @@ recipe {
 |---|---|
 | `key: order.order_number` | the attribute that identifies a candidate; `[a.x, a.y]` for a composite key |
 | `as of: now` | the instant the run reads the world at — `now`, or a literal instant (`"2026-10-01T06:00:00+02:00"`) for replays; it is bound to `:as_of` |
-| `parameters: [tolerance, …]` | the `def parameter`s the recipe uses (values live in TTR-M, so a change is reviewed) |
+| `parameters: [tolerance, …]` | the `def parameter`s the recipe uses (values live in TTR-M, so a change is reviewed); one that a rule set takes as a decimal needs a [scale](19-automation.md#parameters) |
 | `document: "…"` | the literate document the recipe is written in |
 | `write_may_follow_typing: true` | a workflow may write on this verdict although an LLM call typed its input; only when every answer the decision reads is an item of a closed list (`TTRP-REC-109`) |
 | `protocol: always \| on_route` | write the run protocol for every candidate, or only for the routed ones |
@@ -251,4 +251,5 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
   its answer must fit.
 
-Versions 3 and 4 are what older toolchains wrote. `ttrp emit --bundle` still reads version 3.
+Versions 3 and 4 are what older toolchains wrote. `ttrp build` with a [project](23-projects.md) writes the bundles of all its
+documents.

@@ -16,7 +16,6 @@ applications and command-line tools below.
 | `TTR_CONN_<NAME>` | `conform` | connection URLs, one per engine or connection name (for example `TTR_CONN_ERP_PG=postgresql://…`), passed to the bundles the conformance runner invokes; emitted `run.sh` bundles read the same variables |
 | `TTR_METADATA_TOKEN` | `fetch` | bearer token for the metadata server, when the manifest names none |
 | `TTR_DEPLOY_TOKEN` | `deploy` | bearer token for the deploy door, when `--token` is not given |
-| `TTR_BEARER` | `emit --deploy` | the engine bearer; `--token-env <variable>` names another variable |
 
 Source: `packages/kotlin/ttrp-cli/src/main/kotlin/org/tatrman/ttrp/cli/`.
 
@@ -35,7 +34,6 @@ These tools read a variable whose name you pass, so no secret appears in the com
 |---|---|
 | `ttr import-schema` | `--password-env <variable>`: the database password |
 | `ttr-metadata snapshot` | `--token-env <variable>`: the OpenMetadata bearer token |
-| `ttrp-cli emit --deploy` | `--token-env <variable>`: the engine bearer |
 
 ## Other
 

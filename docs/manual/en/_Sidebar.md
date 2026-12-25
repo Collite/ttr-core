@@ -27,6 +27,7 @@
 - [Rule sets](21-rule-sets.md)
 - [Workflows](22-workflows.md)
 - [Automation](19-automation.md)
+- [Projects](23-projects.md)
 
 **Tooling**
 - [VS Code experience](13-vscode.md)
