@@ -1,114 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-package org.tatrman.ttrp.cli
+package org.tatrman.ttrp.bundle
 
-import org.tatrman.ttr.metadata.model.*
-import org.tatrman.ttrp.emit.spi.*
-import org.tatrman.translator.framework.*
-import org.tatrman.translator.orchestrator.Translator
-import org.tatrman.translator.orchestrator.ParseResult
-import org.tatrman.translator.params.SqlParam
-import org.tatrman.translator.wire.PlanNodeDecoder
 import org.tatrman.plan.v1.PlanNode
+import org.tatrman.translate.v1.Language
+import org.tatrman.translator.framework.*
+import org.tatrman.translator.orchestrator.ParseResult
+import org.tatrman.translator.orchestrator.Translator
+import org.tatrman.translator.params.SqlParam
+import org.tatrman.ttr.metadata.model.*
 import org.tatrman.plan.v1.QualifiedName as WireName
 import org.tatrman.plan.v1.SchemaCode as WireSchema
-import org.tatrman.translate.v1.Language
 
-/** Host-only compiler edge over one metadata snapshot. No execution or server access. */
-internal object WorldChoicesProjector {
-    fun project(
-        model: Model,
-        world: World,
-        parameters: (AutomationProgram) -> List<ParameterMeta>,
-    ): WorldChoices {
-        val objects = model.objectByQname().values
-        val programs =
-            world.deployments.map { it.program }.distinct().sorted().map { name ->
-                val program =
-                    requireNotNull(
-                        objects.filterIsInstance<AutomationProgram>().singleOrNull {
-                            it.qname.name ==
-                                name
-                        },
-                    ) {
-                        "TTRP-EXPORT-REF: unknown or ambiguous world program $name"
-                    }
-                val params =
-                    try {
-                        parameters(program)
-                    } catch (e: Exception) {
-                        throw IllegalArgumentException("TTRP-EXPORT-REF: cannot resolve program $name: ${e.message}", e)
-                    }
-                ProgramChoice(
-                    name,
-                    requireNotNull(program.recipe) { "TTRP-EXPORT-REF: program $name has no recipe" },
-                    program.port,
-                    params.also { declared ->
-                        declared.forEach { ExportTypes.family(it.type) }
-                    },
-                )
-            }
-        val handles = mutableMapOf<SchemaCode, SnapshotQueryHandle>()
-        val omitted = mutableListOf<OmittedQuery>()
-        val queries =
-            model.queries.values.sortedBy { it.qname.dotted() }.mapNotNull { query ->
-                try {
-                    val handle =
-                        handles.getOrPut(
-                            query.qname.schemaCode,
-                        ) { SnapshotQueryHandle(model, query.qname.schemaCode) }
-                    val rel = PlanNodeDecoder.decode(handle.plan(query), TranslatorFramework(handle))
-                    val columns =
-                        rel.rowType.fieldList.map {
-                            ColumnMeta(
-                                it.name,
-                                ExportTypes.family(it.type.sqlTypeName.name),
-                            )
-                        }
-                    require(
-                        columns.isNotEmpty() &&
-                            columns.map { it.name }.distinct().size == columns.size &&
-                            columns.none { it.name == "row_count" },
-                    ) {
-                        "TTRP-EXPORT-COLUMNS: ${query.qname.dotted()} needs unique named columns, excluding reserved row_count"
-                    }
-                    QueryMeta(
-                        query.qname.dotted(),
-                        query.parameters.map {
-                            ExportTypes.family(it.type)
-                            ParameterMeta(it.name, it.type, it.defaultValue)
-                        },
-                        columns,
-                    )
-                } catch (e: Exception) {
-                    val reason = "TTRP-EXPORT-QUERY: ${query.qname.dotted()}: ${e.message ?: e.javaClass.simpleName}"
-                    omitted += OmittedQuery(query.qname.dotted(), reason)
-                    null
-                }
-            }
-        return WorldChoices(programs, queries, omitted)
-    }
-}
-
-internal object ExportTypes {
-    fun family(type: String): String =
-        when (type.lowercase().substringBefore('(')) {
-            "text", "string", "varchar", "char", "nvarchar", "nchar" -> "string"
-            "decimal", "numeric", "float", "double", "real", "int", "integer",
-            "bigint", "smallint", "tinyint", "days", "working_days",
-            -> "number"
-            "bool", "boolean", "bit" -> "boolean"
-            "date" -> "date"
-            "time" -> "time"
-            "datetime", "datetime2", "timestamp", "timestamp_with_local_time_zone" -> "dateTime"
-            else -> error("TTRP-EXPORT-TYPE: unsupported template/DMN type $type")
-        }
-}
-
+/** A model snapshot as the translator reads it: its tables, its entities and the queries of one [lane]. */
 internal class SnapshotQueryHandle(
     private val model: Model,
     private val lane: SchemaCode,
-    /** A type the export knows no family for is text: enough to see what a query reads, not to type its rows. */
-    private val anyType: Boolean = false,
 ) : ModelHandle {
     private val db = model.schemas.values.filterIsInstance<DbSchema>()
     private val er = model.schemas.values.filterIsInstance<ErSchema>()
@@ -156,7 +62,7 @@ internal class SnapshotQueryHandle(
                 query.qname,
             )
         ) {
-            throw IllegalArgumentException("TTRP-EXPORT-REF: cyclic saved query '${query.qname.dotted()}'")
+            throw IllegalArgumentException("cyclic saved query '${query.qname.dotted()}'")
         }
         try {
             val language =
@@ -165,7 +71,7 @@ internal class SnapshotQueryHandle(
                     "TRANSFORMATION_DSL", "TRANSDSL" -> Language.TRANSFORMATION_DSL
                     "DATAFRAME_DSL", "DFDSL" -> Language.DATAFRAME_DSL
                     else -> throw IllegalArgumentException(
-                        "TTRP-EXPORT-REF: unsupported query language '${query.sourceLanguage}'",
+                        "unsupported query language '${query.sourceLanguage}'",
                     )
                 }
             val lane = if (query.qname.schemaCode == SchemaCode.ER) WireSchema.ER else WireSchema.DB
@@ -280,7 +186,7 @@ internal class SnapshotQueryHandle(
             1
         ) {
             throw IllegalArgumentException(
-                "TTRP-EXPORT-REF: saved query '${queryQname.name}' must identify one program",
+                "saved query '${queryQname.name}' must identify one program",
             )
         }
         val q = found.single()
@@ -327,18 +233,14 @@ internal class SnapshotQueryHandle(
             .setName(name)
             .build()
 
+    /** A type that has no family here is text: enough to see what a query reads, not to type its rows. */
     private fun surface(type: String): SurfaceType =
-        when (runCatching { ExportTypes.family(type) }.getOrElse { if (anyType) "string" else throw it }) {
-            "number" ->
-                if (type.lowercase() in
-                    setOf("int", "integer", "bigint", "smallint")
-                ) {
-                    SurfaceType.INT
-                } else {
-                    SurfaceType.FLOAT
-                }
-            "boolean" -> SurfaceType.BOOL
-            "date", "time", "dateTime" -> SurfaceType.DATETIME
+        when (type.lowercase().substringBefore('(')) {
+            "int", "integer", "bigint", "smallint" -> SurfaceType.INT
+            "decimal", "numeric", "float", "double", "real", "tinyint", "days", "working_days" -> SurfaceType.FLOAT
+            "bool", "boolean", "bit" -> SurfaceType.BOOL
+            "date", "time", "datetime", "datetime2", "timestamp", "timestamp_with_local_time_zone" ->
+                SurfaceType.DATETIME
             else -> SurfaceType.TEXT
         }
 }

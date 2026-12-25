@@ -33,11 +33,13 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /** The `ttrp` command (S2): `build` / `run` / `explain` / `conform` / `deploy` (+ the legacy `check`). */
-fun main(args: Array<String>) {
+fun main(args: Array<String>) = ttrp().main(args)
+
+/** The command with everything below it. */
+fun ttrp(): TtrpCommand =
     TtrpCommand()
         .subcommands(
             BuildCommand(),
-            EmitCommand(),
             RunCommand(),
             ExplainCommand(),
             CheckCommand(),
@@ -47,8 +49,7 @@ fun main(args: Array<String>) {
             EvalCommand(),
             FetchCommand(),
             DeployCommand(),
-        ).main(args)
-}
+        )
 
 class TtrpCommand : CliktCommand(name = "ttrp") {
     init {

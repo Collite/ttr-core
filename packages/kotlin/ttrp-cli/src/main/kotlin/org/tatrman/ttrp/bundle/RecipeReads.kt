@@ -10,7 +10,6 @@ import org.tatrman.translator.orchestrator.Translator
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttr.metadata.model.SchemaCode
-import org.tatrman.ttrp.cli.SnapshotQueryHandle
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.plan.v1.SchemaCode as WireSchema
 
@@ -21,7 +20,7 @@ import org.tatrman.plan.v1.SchemaCode as WireSchema
 internal class RecipeReads(
     private val index: ModelIndex,
 ) {
-    private val handle by lazy { SnapshotQueryHandle(index.snapshot.model, SchemaCode.ER, anyType = true) }
+    private val handle by lazy { SnapshotQueryHandle(index.snapshot.model, SchemaCode.ER) }
 
     /** The entities behind [entity], through queries on queries, as `er.entity.<name>`; none for one on a table. */
     fun behind(entity: Entity): Set<String> {

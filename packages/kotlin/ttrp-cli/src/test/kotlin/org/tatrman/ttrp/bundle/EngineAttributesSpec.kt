@@ -5,15 +5,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import org.tatrman.ttrp.bundle.ProgramFixtures.needsWorkflowExport
 import org.tatrman.ttrp.graph.TtrpPipeline
-import org.tatrman.ttrp.graph.capability.ExecutorManifestGate
-import org.tatrman.ttrp.graph.capability.RecipeExecutorManifest
-import org.tatrman.ttrp.graph.capability.RegistryRecipe
 import org.tatrman.ttrp.project.TtrpManifestReader
 import java.nio.file.Files
 import java.nio.file.Path
@@ -124,20 +116,6 @@ class EngineAttributesSpec :
                 worldModel(checked).deployment("release_event")!!.startableBy shouldBe expected
             }
         }
-        "an empty startable_by list is preserved in the manifest".config(enabledOrReasonIf = needsWorkflowExport) {
-            val dir = programProject()
-            edit(dir, world, "startable_by: role.sales_manager", "startable_by: []")
-            val manifest = Json.parseToJsonElement(build(dir).manifest.toJson()).jsonObject
-            manifest
-                .getValue("recipe")
-                .jsonObject
-                .getValue("deployments")
-                .jsonObject
-                .getValue("release_event")
-                .jsonObject
-                .getValue("startableBy")
-                .jsonArray.size shouldBe 0
-        }
         "egress_url must be a string" {
             val dir = project()
             edit(dir, world, "egress_url: \"http://process-engine-egress/automation\"", "egress_url: 42")
@@ -170,172 +148,15 @@ class EngineAttributesSpec :
                 result.diagnostics.any { it.id.id == "TTRP-ACT-003" } shouldBe true
             }
         }
-        "the four engine recipes check and bundle against the data-only process_engine manifest" {
-            val type =
-                RecipeExecutorManifest.parse(
-                    requireNotNull(
-                        javaClass.getResourceAsStream("/manifests/process_engine.ttrm"),
-                    ).bufferedReader().use { it.readText() },
-                )
-            type.values("ports") shouldBe listOf("none", "key", "keys")
-            type
-                .entries("sinks")
-                .keys
-                .intersect(setOf("task", "ask", "start", "wait"))
-                .shouldBeEmpty()
-            type.entries("sinks")["user"] shouldBe "user task"
-            type.entries("sinks")["call"] shouldBe "call activity"
+        "the four engine recipes check clean and bundle" {
             for (name in listOf("release_order", "decide_return", "monitor_inbound", "settle")) {
                 val dir = project()
                 val checked = plan(dir, name)
                 checked.diagnostics.shouldBeEmpty()
                 checked.ok shouldBe true
-                val worldModel =
-                    (
-                        checked.frontendReport!!
-                            .modelIndex!!
-                            .snapshot.model.schemas["world"] as org.tatrman.ttr.metadata.model.WorldSchema
-                    ).worlds.values.single {
-                        it.qname ==
-                            checked.bound!!.world.qname
-                    }
-                val programs =
-                    checked.frontendReport!!
-                        .modelIndex!!
-                        .automationAll()
-                        .filterIsInstance<org.tatrman.ttr.metadata.model.AutomationProgram>()
-                        .associateBy { it.qname.name }
-                for (deployment in worldModel.deployments.filter {
-                    it.target == "engine" &&
-                        programs[it.program]?.recipe == name
-                }) {
-                    ExecutorManifestGate
-                        .checkRecipe(
-                            type,
-                            programs.getValue(deployment.program),
-                            deployment,
-                            RegistryRecipe(
-                                checked.recipe!!.kinds,
-                                emptyMap(),
-                            ),
-                        ).shouldBeEmpty()
-                }
                 val bundled = build(dir, name)
                 bundled.manifest.schemaVersion shouldBe 5
                 RunManifest.fromJson(bundled.manifest.toJson()) shouldBe bundled.manifest
             }
-        }
-        "only this recipe's deployments and their targeted executors enter its bundle".config(
-            enabledOrReasonIf = needsWorkflowExport,
-        ) {
-            val dir = programProject()
-            edit(
-                dir,
-                world,
-                "program: decide_on_request,  target: engine, run_as: identity.automation_decider",
-                "program: decide_on_request,  target: engine, run_as: identity.automation_decider, startable_by: role.customer_care",
-            )
-            edit(
-                dir,
-                world,
-                "def executor py",
-                "def executor spare { extends: n8n_l1, egress_url: \"http://spare\" }\n    def executor py",
-            )
-            val release = build(dir)
-            release.manifest.recipe!!
-                .deployments!!
-                .keys shouldBe setOf("release_event")
-            release.manifest.recipe!!
-                .executors!!
-                .keys shouldBe setOf("engine")
-            val catalog = Files.readString(release.dir.resolve("catalog/release_order.ttrm"))
-            catalog shouldContain "deployments: { release_event:"
-            catalog shouldContain "executors: { engine:"
-            ("decide_event" in catalog) shouldBe false
-            ("spare" in catalog) shouldBe false
-            val decide = build(dir, "decide_return")
-            decide.manifest.recipe!!
-                .deployments!!
-                .getValue("decide_event")
-                .startableBy shouldBe
-                listOf("role.customer_care")
-            Files.readString(decide.dir.resolve("catalog/decide_return.ttrm")) shouldContain
-                "decide_event: { startable_by: [role.customer_care] }"
-        }
-        "triple-quoted egress_url checks and reaches manifest and SPI".config(enabledOrReasonIf = needsWorkflowExport) {
-            val dir = programProject()
-            val url = "http://process-engine-egress/automation"
-            val triple = "\"\"\""
-            edit(dir, world, "egress_url: \"$url\"", "egress_url: $triple$url$triple")
-            val checked = plan(dir)
-            checked.ok shouldBe true
-            val model = worldModel(checked)
-            model.executors.single { it.qname.name == "engine" }.egressUrl shouldBe url
-            val bundled = build(dir)
-            bundled.manifest.recipe!!
-                .executors!!
-                .getValue("engine")
-                .egressUrl shouldBe url
-            val deployment = model.deployment("release_event")!!
-            val program =
-                checked.frontendReport!!
-                    .modelIndex!!
-                    .automationAll()
-                    .filterIsInstance<org.tatrman.ttr.metadata.model.AutomationProgram>()
-                    .single { it.qname.name == deployment.program }
-            val graph =
-                org.tatrman.ttrp.emit.recipe.RecipeGraphProjector.project(
-                    bundled.manifest,
-                    model,
-                    program,
-                    deployment,
-                    emptyList(),
-                )
-            graph.deployment.egressUrl shouldBe url
-        }
-        "startable_by and egress_url survive catalog and manifest round-trips".config(
-            enabledOrReasonIf = needsWorkflowExport,
-        ) {
-            val dir = programProject()
-            edit(dir, world, "startable_by: role.sales_manager", "startable_by: [role.sales_manager, role.ops]")
-            val bundled = build(dir)
-            val recipe =
-                Json
-                    .parseToJsonElement(bundled.manifest.toJson())
-                    .jsonObject
-                    .getValue("recipe")
-                    .jsonObject
-            recipe
-                .getValue("deployments")
-                .jsonObject
-                .getValue("release_event")
-                .jsonObject
-                .getValue("startableBy")
-                .jsonArray
-                .map { it.jsonPrimitive.content } shouldBe listOf("role.sales_manager", "role.ops")
-            recipe
-                .getValue(
-                    "executors",
-                ).jsonObject
-                .getValue("engine")
-                .jsonObject
-                .getValue("egressUrl")
-                .jsonPrimitive.content shouldBe
-                "http://process-engine-egress/automation"
-            com.networknt.schema.JsonSchemaFactory
-                .getInstance(com.networknt.schema.SpecVersion.VersionFlag.V202012)
-                .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!)
-                .validate(
-                    com.fasterxml.jackson.databind
-                        .ObjectMapper()
-                        .readTree(bundled.manifest.toJson()),
-                ).shouldBeEmpty()
-            val catalog = Files.readString(bundled.dir.resolve("catalog/release_order.ttrm"))
-            catalog shouldContain "startable_by: [role.sales_manager, role.ops]"
-            catalog shouldContain "egress_url: \"http://process-engine-egress/automation\""
-            org.tatrman.ttr.parser.loader.TtrLoader
-                .parseString(catalog)
-                .errors
-                .shouldBeEmpty()
         }
     })
