@@ -93,6 +93,7 @@ class WorkflowProcessSpec :
                 for (name in project.names) {
                     val process = project.process(name)
                     process.key shouldMatch Regex("wf_${name}_[0-9a-f]{12}")
+                    Bpmn(process.file).processes.first().id shouldBe process.key
                     val digits = process.key.takeLast(12)
                     val unnamed = process.file.replace("wf_${name}_$digits", "wf_${name}_" + "0".repeat(12))
                     val hash = MessageDigest.getInstance("SHA-256").digest(unnamed.toByteArray())
