@@ -11,7 +11,7 @@ import org.tatrman.ttrp.ast.SchemaDecl
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.UsesWorld
 import org.tatrman.ttrp.bundle.BundleAssembler
-import org.tatrman.ttrp.bundle.RecipeFingerprints
+import org.tatrman.ttrp.bundle.RecipeTwins
 import org.tatrman.ttrp.bundle.RunManifest
 import org.tatrman.ttrp.bundle.UsedPiece
 import org.tatrman.ttrp.diagnostics.Severity
@@ -93,7 +93,6 @@ class ModelRepository private constructor(
 
         /** Whether it is a recipe that a Markdown text derived; the text of another language may derive it as well. */
         internal val isDerived: Boolean get() = kind == "recipe" && PieceForms.isDerived(document)
-        internal val fingerprints: RecipeFingerprints? get() = manifest.recipe?.fingerprints
         val uses: List<UsedPiece> = manifest.uses.orEmpty()
     }
 
@@ -208,11 +207,12 @@ class ModelRepository private constructor(
         }
         for (same in pieces.groupBy { it.name }.values.filter { it.size > 1 && it.all(Piece::isDerived) }) {
             val first = same.first()
-            val differing = same.drop(1).filter { it.fingerprints != first.fingerprints }
+            val differing = same.drop(1).filterNot { RecipeTwins.isOne(first.bundle.manifest, it.bundle.manifest) }
             findings +=
                 differing.map {
                     val at = SourceLocation.UNKNOWN.copy(file = "${it.document}", line = 1)
-                    Finding.of(PieceForms.differ(it.document, first.document, it.name, at))
+                    val where = RecipeTwins.where(first.bundle.manifest, it.bundle.manifest)
+                    Finding.of(PieceForms.differ(it.document, first.document, it.name, at, where))
                 }
             pieces -= same.drop(1).toSet()
         }

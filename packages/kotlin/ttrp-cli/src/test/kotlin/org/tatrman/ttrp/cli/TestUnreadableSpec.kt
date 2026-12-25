@@ -26,6 +26,9 @@ class TestUnreadableSpec :
                 "rules lonely:\n  inputs: [\n",
                 "rules lonely:\n  inputs:\n    a: int\n    a: int\n",
                 "rules lonely:\n\tinputs: {}\n",
+                "  rules lonely:\n    inputs: [\n",
+                "# Alone.\n---\n{rules lonely: {inputs: [}\n",
+                "{ \"rules lonely\": {inputs: [}\n",
             )) {
                 ModelProject.with {
                     write("alone/lonely.ttrp.yaml", text)
@@ -40,8 +43,13 @@ class TestUnreadableSpec :
 
         "a document in YAML that cannot be read and holds no rule set is not what the command looks for" {
             ModelProject.with {
-                write("alone/lonely.ttrp.yaml", "# It has no rules.\nworkflow lonely:\n  steps: [\n")
-                run("test", "$root").ends(0)
+                for (text in listOf(
+                    "# It has no rules.\nworkflow lonely:\n  steps: [\n",
+                    "recipe lonely:\n  decision:\n    rules block_state: [\n",
+                )) {
+                    write("alone/lonely.ttrp.yaml", text)
+                    run("test", "$root").ends(0)
+                }
             }
         }
 
@@ -108,6 +116,28 @@ class TestUnreadableSpec :
                         r.statusCode shouldBe (if (args[1].endsWith(file)) 3 else 1)
                         r.output shouldContain "latin.ttrp"
                         r.output shouldNotContain "Input length"
+                    }
+                }
+            }
+        }
+
+        "a model text that is no UTF-8 is named" {
+            ModelProject.with {
+                val file = "hartland/model/latin.ttrm"
+                Files.write(root.resolve(file), latin)
+                for ((args, code) in listOf(
+                    listOf("check", "$root") to 1,
+                    listOf("build", "$root", "--out", "$bundles") to 1,
+                    listOf("impact", "block_state", "--project", "$root") to 1,
+                    listOf("build", "$root", "--check") to 1,
+                )) {
+                    val r = run(*args.toTypedArray())
+                    withClue("$args: ${r.output}") {
+                        r.statusCode shouldBe code
+                        r.output shouldContain "latin.ttrm"
+                        // Not what follows from a model that is not there.
+                        r.output shouldNotContain "TTRP-RES"
+                        r.output shouldContain "no UTF-8"
                     }
                 }
             }

@@ -21,10 +21,11 @@ class OnePieceSpec :
         fun markdown(
             canonical: String,
             title: String,
+            name: String = "still_blocked",
         ): String {
             val at = Regex("(?m)^recipe\\b").find(canonical)!!.range.first
             return "# $title\n\n```ttrp preamble\n${canonical.substring(0, at)}\n```\n\n$title.\n\n" +
-                "```ttrp\nrecipe: still_blocked\n${canonical.substring(at)}\n```\n"
+                "```ttrp\nrecipe: $name\n${canonical.substring(at)}\n```\n"
         }
 
         /** The project without its recipe, which two texts in [folder] derive instead. */
@@ -163,6 +164,185 @@ class OnePieceSpec :
             }
         }
 
+        /** The hero's LLM call and parameters once more, in a package of their own: the names mean something else there. */
+        fun ModelProject.elsewhere() {
+            val automation = Files.readString(root.resolve("hartland/automation/operations.ttrm"))
+            val head = "def llm_call order_remark_type {"
+            val again =
+                (head + automation.substringAfter(head))
+                    .replace("wrote this remark", "left this note")
+                    .replace("value: 50.00", "value: 60.00")
+            write("hartland/typing/typing.ttrm", "package hartland.typing\nmodel automation\n\n$again")
+        }
+
+        /** What one text says otherwise than the other. */
+        class Other(
+            val what: String,
+            val isSame: Boolean,
+            val recipe: String,
+            val before: String,
+            val after: String,
+            val base: (String) -> String = { it },
+        )
+        val still = "still_blocked"
+        val switch = { text: String ->
+            text.substringBefore("        rules block_state") +
+                "        blocks -> switch {\n            mode: exclusive\n" +
+                "            release: block_id > 5 because: \"released\"\n            else: none\n        }\n    }\n}\n"
+        }
+        // With `import hartland.*` both objects of a name are in reach, whatever else is imported.
+        val narrow = { text: String -> text.replace("import hartland.*\n", "") }
+        val payment = "release_payment_block"
+        val others =
+            listOf(
+                Other("nothing", true, still, "SELECT b.block_id", "SELECT b.block_id"),
+                Other(
+                    "a comment in the SQL",
+                    true,
+                    still,
+                    "SELECT b.block_id",
+                    "-- stav bloku\n        SELECT b.block_id",
+                ),
+                Other(
+                    "spaces in the SQL",
+                    true,
+                    still,
+                    "FROM   er.entity.order_block b",
+                    "FROM er.entity.order_block   b  ",
+                ),
+                Other("a blank at a line's end", true, still, "b.state\n", "b.state \n"),
+                Other("an indent of the SQL", true, still, "        SELECT b.block_id", "      SELECT b.block_id"),
+                Other("a word of the SQL in small letters", true, still, "SELECT b.block_id", "select b.block_id"),
+                Other("the line ends in the SQL", true, still, "b.state\n", "b.state\r\n"),
+                Other(
+                    "the order of the imports",
+                    true,
+                    still,
+                    "import hartland.automation.*\nimport hartland.model.*",
+                    "import hartland.model.*\nimport hartland.automation.*",
+                ),
+                Other(
+                    "an import that is not used",
+                    true,
+                    still,
+                    "import hartland.model.*",
+                    "import hartland.model.*\nimport hartland.typing.*",
+                ),
+                Other(
+                    "a condition in the SQL",
+                    false,
+                    still,
+                    "er.entity.order_block b",
+                    "er.entity.order_block b WHERE b.block_id > 0",
+                ),
+                Other("a route's condition", false, still, "block_id > 5", "block_id > 6", switch),
+                Other("a reason", false, still, "\"released\"", "\"uvolneno\"", switch),
+                Other("a shared query", false, payment, "query open_invoices", "query late_invoices"),
+                Other(
+                    "the parameter an import gives a name",
+                    false,
+                    payment,
+                    "import hartland.automation.*",
+                    "import hartland.typing.*",
+                    narrow,
+                ),
+                Other(
+                    "the LLM call an import gives a name",
+                    false,
+                    "release_comment_block",
+                    "import hartland.automation.*",
+                    "import hartland.typing.*",
+                    narrow,
+                ),
+            )
+
+        for (o in others) {
+            val said = if (o.isSame) "one recipe" else "two recipes"
+            "texts that differ in ${o.what} are $said, and every command says so" {
+                fun project(action: ModelProject.(en: String, cs: String) -> Unit) =
+                    ModelProject.with {
+                        val file = "hartland/recipes/${o.recipe}.ttrp"
+                        val text = o.base(Files.readString(root.resolve(file)))
+                        Files.delete(root.resolve(file))
+                        elsewhere()
+                        val model = Files.readString(root.resolve(ModelProject.MODEL))
+                        val shared = model.substring(model.indexOf("def query open_invoices"))
+                        write(
+                            "hartland/model/late.ttrm",
+                            "package hartland.model\nmodel er\n\n" +
+                                shared.replace("open_invoice", "late_invoice").replace("= 'open'", "= 'late'"),
+                        )
+                        check(text.split(o.before).size == 2) { text }
+                        action(text, text.replace(o.before, o.after))
+                    }
+
+                fun CliktCommandTestResult.answers(command: String) =
+                    withClue("$command: $output") {
+                        statusCode shouldBe if (o.isSame) 0 else 1
+                        if (!o.isSame) output shouldContain "different recipes"
+                    }
+                for (mode in listOf(emptyList(), listOf("--derive-only"))) {
+                    project { en, cs ->
+                        write("text/blocked.md", markdown(en, "Blocked", o.recipe))
+                        write("text/blocked.cs.md", markdown(cs, "Blokovano", o.recipe))
+                        for (name in listOf("blocked.md", "blocked.cs.md", "blocked.md")) {
+                            run("build", "$root/text/$name", *mode.toTypedArray()).answers("build $mode of $name")
+                        }
+                    }
+                }
+                project { en, cs ->
+                    for ((language, text) in listOf("en" to en, "cs" to cs)) {
+                        write("text/$language/${o.recipe}.ttrp", text)
+                        write("text/$language/${o.recipe}.ttrd", "{}")
+                    }
+                    run("check", "$root").answers("check of the project")
+                    for (language in listOf("en", "cs")) {
+                        val file = "$root/text/$language/${o.recipe}.ttrp"
+                        run("check", file).answers("check of $language")
+                        run("build", file, "--check").answers("build --check of $language")
+                        run("build", file, "--out", "$bundles").answers("build of $language")
+                    }
+                    if (o.recipe != still) {
+                        run(
+                            "check",
+                            "$root/hartland/workflows/release_blocked_order.ttrp",
+                        ).answers("check of the workflow")
+                    }
+                }
+            }
+        }
+
+        "texts that differ in their reasons alone: the message says so, and what to do is shown" {
+            val reasons = "they differ only in the reasons after `because:`"
+            for ((before, after, alone) in listOf(
+                Triple("\"released\"", "\"uvolneno\"", true),
+                Triple("5 because: \"released\"", "6 because: \"uvolneno\"", false),
+            )) {
+                languages { text ->
+                    val en = switch(text)
+                    write("text/blocked.md", markdown(en, "Still blocked"))
+                    write("text/blocked.cs.md", markdown(en.replace(before, after), "Stale blokovano"))
+                    for (args in listOf(emptyList(), listOf("--json"), listOf("--derive-only"))) {
+                        val r = run("build", "$root/text/blocked.md", *args.toTypedArray())
+                        r.ends(1)
+                        withClue("$args: ${r.output}") {
+                            (reasons in r.output) shouldBe alone
+                            r.output shouldContain "make the texts say the same"
+                        }
+                    }
+                    for ((name, said) in listOf("en" to en, "cs" to en.replace(before, after))) {
+                        write("text/$name/still_blocked.ttrp", said)
+                        write("text/$name/still_blocked.ttrd", "{}")
+                    }
+                    for (path in listOf("", "/text/cs/still_blocked.ttrp")) {
+                        val r = run("check", "$root$path")
+                        r.ends(1)
+                        withClue("$path: ${r.output}") { (reasons in r.output) shouldBe alone }
+                    }
+                }
+            }
+        }
+
         /** The recipe with its decision in sentences. */
         fun sentences(
             text: String,
@@ -204,6 +384,22 @@ class OnePieceSpec :
             }
         }
 
+        "a text derived before its model is there: compared as written, and sentences in two languages not at all" {
+            for ((one, two, code) in listOf(
+                Triple("ttrb" to english, "ttrb-cs" to czech, 0),
+                Triple("ttrb" to english, "ttrb" to english, 0),
+                Triple("ttrb" to english, "ttrb" to english.replace("5", "6"), 1),
+            )) {
+                languages { text ->
+                    root.resolve("hartland/model").toFile().deleteRecursively()
+                    write("text/blocked.md", markdown(sentences(text, one.first, one.second), "Still blocked"))
+                    write("text/blocked.cs.md", markdown(sentences(text, two.first, two.second), "Stale blokovano"))
+                    run("build", "$root/text/blocked.md").ends(1)
+                    run("build", "$root/text/blocked.md", "--derive-only").ends(code)
+                }
+            }
+        }
+
         "a workflow over a recipe that two texts derive" {
             for (same in listOf(true, false)) {
                 ModelProject.with {
@@ -212,7 +408,7 @@ class OnePieceSpec :
                     val changed =
                         text.replaceFirst(
                             "er.entity.order_block b",
-                            "er.entity.order_block b, er.entity.stock s",
+                            "er.entity.order_block b JOIN er.entity.stock s ON s.item = b.block_id",
                         )
                     check(changed != text) { text }
                     write("text/en/release_payment_block.ttrp", text)

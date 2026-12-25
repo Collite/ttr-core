@@ -178,7 +178,9 @@ class BuildCommand : CliktCommand(name = "build") {
                         ) {
                             org.tatrman.ttrp.bundle.RecipeBundleCheck
                                 .inspect(plan)
-                                .diagnostics
+                                .diagnostics +
+                                org.tatrman.ttrp.bundle.RecipeTwins
+                                    .check(plan, project, project.modelsRoot(), members)
                         } else {
                             emptyList()
                         }
@@ -789,7 +791,9 @@ object TtrpCli {
         val refused =
             if (plan.ok) {
                 org.tatrman.ttrp.bundle.RecipeBundleCheck
-                    .check(plan)
+                    .check(plan) +
+                    org.tatrman.ttrp.bundle.RecipeTwins
+                        .check(plan, manifest, modelsRoot)
             } else {
                 emptyList()
             }

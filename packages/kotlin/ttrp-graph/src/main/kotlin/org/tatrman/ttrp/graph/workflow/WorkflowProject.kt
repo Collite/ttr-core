@@ -78,7 +78,7 @@ class WorkflowProject(
     private fun recipe(name: String): RecipeLookup? =
         recipes.getOrPut(name) {
             val written = files[name]?.let { (it + misread[name].orEmpty()).sorted() }.orEmpty()
-            if (written.size > 1 && !PieceForms.isOneDerived(written)) {
+            if (written.size > 1 && !PieceForms.areDerived(written)) {
                 return@getOrPut RecipeLookup.Doubled(written.map { it.toString() })
             }
             written.firstOrNull()?.let { path ->

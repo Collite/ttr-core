@@ -126,8 +126,15 @@ data class LoadReport(
                         )
                     }
                 }
+            // Of a schema it is an error already, and one name is not both.
+            val errors =
+                (reportIssues + duplicates)
+                    .filter { it.code == "duplicate-qname" && it.severity == LoadIssue.Severity.ERROR }
+                    .map { it.file to it.line }
+                    .toSet()
+            val again = snapshots.flatMap { twiceInOneText(it) }.filterNot { (it.file to it.line) in errors }
             return LoadReport(
-                issues = (reportIssues + duplicates + snapshots.flatMap { twiceInOneText(it) }).distinct(),
+                issues = (reportIssues + duplicates + again).distinct(),
                 droppedFiles = dropped,
                 sources =
                     snapshots

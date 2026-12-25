@@ -12,22 +12,28 @@ Three things are errors now, each where a command took one of two texts and did 
 
 - **Two Markdown documents that derive different recipes of one name**, such as a recipe in two languages (`TTRP-DOC-002`).
   `ttrp build` compares the documents and names both; `ttrp check` compares what stands derived. Before, the second build replaced
-  the first one's recipe and bundle. Documents that derive the same recipe stay one piece, now also when each has a directory of
-  its own for it, and a workflow may decide by it.
+  the first one's recipe and bundle. Documents whose recipes have the same fingerprints and use the same pieces stay one piece,
+  now also when each has a directory of its own for it, and a workflow may decide by it: a comment in the SQL may be translated,
+  a reason may not. **Not seen:** two documents in two directories with one `--out`, when the one built last is changed and built
+  again; it replaces the other's recipe and bundle until the other is built.
 - **A recipe written by hand beside a derived one of its name** (`TTRP-PRS-010`), also when the recipe is checked or built alone.
 - **A shared query that is written twice**, when a recipe that names it is checked or built alone (`TTRP-REC-105`). The check of
   the project refused it before.
 
 One thing is a warning, and will be an error in a later version:
 
-- **A name that one model text defines twice** (`duplicate-qname`), for every kind of definition. The model has one of the two. A
+- **A name that one model text defines twice** (`duplicate-qname`), for every kind of definition,
+  but not for what stands inside one, such as an attribute. The model has one of the two. A schema stays the error it is, and a
   query stays the error it is (`duplicate-query`). `ttrp check` and the strict load of `ttr-metadata` say it.
 
 The rest:
 
 - `ttrp test` names a rule set that cannot be read, also one without a golden file. A file or a directory that may not be read,
   and a text that is no UTF-8, is a line with its name and exit code 1; it was a stack trace. A project given through a link has
-  its golden cases. The other commands name a text that is no UTF-8 too.
+  its golden cases. `ttrp check`, `build` and `impact` of a project name a document or
+  a model text that is no UTF-8 too. A command given one document names that one; of a model text it says as before that there is
+  no model.
+- `ttrp build` of a Markdown document shows what to do beside what is wrong, with `--json` as `suggestion`.
 - `ttrp impact` of a shared query has a recipe that names its entity only in `key:`, and a query over tables whose text names
   `er.entity.<name>`.
 - `TTRP-WF-030` knows that a value is there in a `case` of a `switch` on it. `TTRP-WF-029` says that `<step>.<column>` alone is

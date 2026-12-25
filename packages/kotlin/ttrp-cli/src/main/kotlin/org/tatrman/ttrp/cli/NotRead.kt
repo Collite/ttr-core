@@ -58,7 +58,7 @@ internal class NotRead private constructor(
                         kind == PieceFiles.YML -> warn(file, "it is not read: ${PieceFiles.YML_SAID}")
                         !name.endsWith(kind) -> warn(file, "it is not read: a name ends with `$kind` in small letters")
                         !Files.isReadable(file) -> error(file, "it cannot be read")
-                        kind in DOCUMENT && !isText(file) -> error(file, "it cannot be read: it is no UTF-8 text")
+                        !isText(file) -> error(file, "it cannot be read: it is no UTF-8 text")
                     }
                     return FileVisitResult.CONTINUE
                 }

@@ -33,24 +33,28 @@ object PieceForms {
         val own = RuleProject.pathOf(openFile)
         val beside = PieceFiles.other(own).takeIf { Files.isRegularFile(it) }
         val (derived, written) = sameRecipe(root, open, openFile).partition { isDerived(it.path) }
-        val isDerived = isDerived(own)
         // A text without a file yet may be one that a build derives now, and then it is no text of its own.
-        val second = if (isDerived || !Files.isRegularFile(own)) written else written + derived
+        val second = if (isDerived(own) || !Files.isRegularFile(own)) written else written + derived
         val others = listOfNotNull(beside) + second.map { it.path }.filterNot { it == beside }
-        // What a build derives now is not what stands, and the build compares the Markdown texts themselves.
-        val stands = isDerived && derived.isNotEmpty() && isSameRecipe(open, TtrpParser.parseFile(own).document)
-        val differing = derived.filter { stands && !isSameRecipe(open, it.document) && !inTwoSkins(open, it.document) }
-        val twice =
-            others.map {
-                val what =
-                    if (PieceFiles.isYaml("$it") == PieceFiles.isYaml(openFile)) {
-                        "a recipe of this name too"
-                    } else {
-                        "this piece in its other form"
-                    }
-                TtrpDiagnostic(TtrpDiagnosticId.PRS_010, Severity.ERROR, "`$it` is $what; keep one of the two", at)
-            }
-        return twice + differing.map { differ(own, it.path, recipeName(open, openFile).orEmpty(), at) }
+        return others.map {
+            val what =
+                if (PieceFiles.isYaml("$it") == PieceFiles.isYaml(openFile)) {
+                    "a recipe of this name too"
+                } else {
+                    "this piece in its other form"
+                }
+            TtrpDiagnostic(TtrpDiagnosticId.PRS_010, Severity.ERROR, "`$it` is $what; keep one of the two", at)
+        }
+    }
+
+    /** The other recipes of the name of the one at [file], when all of them were derived from texts, as it was. */
+    fun derivedTwins(
+        root: Path,
+        file: Path,
+    ): List<RuleProject.Source> {
+        if (!isDerived(file)) return emptyList()
+        val open = TtrpParser.parseString(PieceFiles.read(file), "$file").document
+        return sameRecipe(root, open, "$file").filter { isDerived(it.path) }
     }
 
     /** Two texts, or what was derived from them, that say something else of one recipe. */
@@ -59,27 +63,34 @@ object PieceForms {
         other: Path,
         name: String,
         at: SourceLocation,
+        /** Where they are known to differ; empty when it is not said. */
+        where: String = "",
     ) = TtrpDiagnostic(
         TtrpDiagnosticId.DOC_002,
         Severity.ERROR,
-        "`$one` and `$other` are different recipes, and both are `$name`",
+        "`$one` and `$other` are different recipes, and both are `$name`$where",
         at,
         DIFFER,
     )
 
-    /** Whether the two hold one recipe; places, comments and the Markdown texts they name do not count. */
+    /**
+     * Whether the two are written alike; places, comments and the Markdown texts they name do not count. Two that are not
+     * may be one recipe still, and only what they compile to tells.
+     */
     fun isSameRecipe(
         one: TtrpDocument,
         other: TtrpDocument,
     ): Boolean = shape(one) == shape(other)
 
-    /** Whether the recipes at [files] are one: each derived from a text, and none of them says something else. */
-    fun isOneDerived(files: List<Path>): Boolean {
-        if (!files.all(::isDerived)) return false
-        val documents = files.map { TtrpParser.parseString(PieceFiles.read(it), "$it").document }
-        val first = documents.first()
-        return documents.all { isSameRecipe(first, it) || inTwoSkins(first, it) }
-    }
+    /** Whether each of [files] holds a recipe that a text derived. Whether they are one is compared where they compile. */
+    fun areDerived(files: List<Path>): Boolean =
+        files.all { file ->
+            isDerived(file) &&
+                TtrpParser
+                    .parseString(PieceFiles.read(file), "$file")
+                    .document.statements
+                    .any { it is RecipeDecl }
+        }
 
     /** Whether one has sentences in English where the other has them in Czech; what they say is known when they compile. */
     fun inTwoSkins(

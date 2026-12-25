@@ -122,6 +122,7 @@ class BundleAssembler(
         documentTitle: String? = null,
         language: String = "en",
         writeArtifacts: Boolean = true,
+        /** Given by a caller that builds several texts, and that compares the ones of one recipe itself. */
         pipeline: TtrpPipeline? = null,
     ): BundleResult {
         val plan =
@@ -132,6 +133,10 @@ class BundleAssembler(
                     memberCatalog = memberCatalog,
                 )
             ).plan(source, fileName, targetOverrides)
+        if (pipeline == null) {
+            val differing = RecipeTwins.check(plan, pipelineManifest, modelsRoot, memberCatalog)
+            if (differing.isNotEmpty()) throw BundleRefused(plan.diagnostics + differing)
+        }
         if (plan.ok && plan.workflows.isNotEmpty()) {
             return WorkflowBundleAssembler(toolchainVersion, writeArtifacts).assemble(plan, outDir)
         }

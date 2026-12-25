@@ -465,8 +465,16 @@ class ImpactReferencesSpec :
                         "binding: { target: { query: db.query.large_debts } }, " +
                         "attributes: [def attribute customer { type: int, isKey: true }] }\n",
                 )
+                val others = "hartland/model/others.ttrm"
+                write(others, Files.readString(root.resolve("hartland/model/debts.ttrm")))
+                change(others, "large_debts", "other_debts")
+                change(others, "erp.open_invoice i", "erp.invoice i")
+                write("hartland/model/other.ttrm", Files.readString(root.resolve("hartland/model/debt.ttrm")))
+                change("hartland/model/other.ttrm", "entity large_debt", "entity other_debt")
+                change("hartland/model/other.ttrm", "query.large_debts", "query.other_debts")
                 val r = run("impact", "open_invoices", "--project", "$root")
                 r.ends(0)
+                r.stderr shouldNotContain "other_debts"
                 r.stderr shouldContain "passed over: context large_debts"
                 r.stdout shouldNotContain "large_debts"
                 run("impact", "block_state", "--project", "$root").stderr shouldNotContain "large_debts"

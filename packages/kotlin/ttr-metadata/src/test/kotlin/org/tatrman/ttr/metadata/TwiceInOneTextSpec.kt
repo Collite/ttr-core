@@ -61,6 +61,16 @@ class TwiceInOneTextSpec :
                 setOf(LoadIssue.Severity.ERROR)
         }
 
+        "a schema is an error already, and gets no warning beside it" {
+            val schema = "def schema remark { columns: [def column note { type: text }] }"
+            val text = "package shop\nmodel automation\n$schema\n$schema"
+            val issues = report(mapOf("a.ttrm" to text)).issues
+            withClue("$issues") {
+                issues.filter { it.code == "duplicate-qname" }.map { it.severity } shouldBe
+                    listOf(LoadIssue.Severity.ERROR)
+            }
+        }
+
         "two kinds of one name are two definitions" {
             val item = "def entity item { attributes: [def attribute id { type: int }] }"
             twice(mapOf("er.ttrm" to "model er\n$item\ndef relation item { from: er.entity.item, to: er.entity.item }"))
@@ -85,7 +95,11 @@ class TwiceInOneTextSpec :
                     if (kind in kinds) continue
                     kinds += kind
                     val again = text + "\n" + text.substring(d.source.offsetStart, d.source.offsetEnd) + "\n"
-                    if (twice(mapOf("a.ttrm" to again)).none { "`${d.name}` is defined 2 times" in it.message }) {
+                    val said = report(mapOf("a.ttrm" to again)).issues.filter { it.code == "duplicate-qname" }
+                    val isWarned = said.any { "`${d.name}` is defined 2 times" in it.message }
+                    val isError = said.any { it.severity == LoadIssue.Severity.ERROR }
+                    // A schema is an error already; one of the two is said, and not both.
+                    if (isWarned == isError) {
                         missed += "$kind in $file"
                     }
                 }
