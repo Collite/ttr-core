@@ -12,6 +12,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.coroutines.runBlocking
 import org.h2.jdbcx.JdbcDataSource
 import org.tatrman.ttr.designer.server.DesignerServerDeps
@@ -77,7 +78,7 @@ class MdDegradationTest :
             }
 
         fun startServer(): EmbeddedServer<*, *> =
-            embeddedServer(CIO, port = 0) {
+            embeddedServer(CIO, port = 0, host = "127.0.0.1") {
                 designerServerModule(
                     DesignerServerDeps.forRepo(projectRoot, memberDataSource = memberDb()),
                     watch = false,
@@ -130,7 +131,8 @@ class MdDegradationTest :
             // Something else than a catalog: it hangs up on everyone.
             ServerSocket(0, 50, InetAddress.getLoopbackAddress()).use { other ->
                 thread(isDaemon = true) { runCatching { while (true) other.accept().close() } }
-                val url = "ws://127.0.0.1:${other.localPort}/ttrm"
+                val address = "127.0.0.1:${other.localPort}/ttrm"
+                val url = "ws://reader:secret@$address?token=secret"
                 val result =
                     TtrpCommand()
                         .subcommands(
@@ -138,7 +140,8 @@ class MdDegradationTest :
                         ).test("build $file --connected $url --out ${dir.resolve("out")}")
                 result.statusCode shouldBe 1
                 result.stderr shouldContain
-                    "member catalog unavailable at pass start: member catalog unreachable at $url: "
+                    "member catalog unavailable at pass start: member catalog unreachable at ws://$address: "
+                result.stderr shouldNotContain "secret"
             }
         }
 

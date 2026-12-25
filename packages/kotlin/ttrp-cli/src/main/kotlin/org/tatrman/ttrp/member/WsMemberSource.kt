@@ -4,7 +4,6 @@ package org.tatrman.ttrp.member
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.engine.cio.endpoint
-import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -49,9 +48,12 @@ class WsMemberSource internal constructor(
     private val client =
         HttpClient(CIO) {
             install(WebSockets)
-            // The engine's own connect limit is 5 s. The session's limit covers the connect, so it is the only one.
-            engine { endpoint { connectTimeout = HttpTimeoutConfig.INFINITE_TIMEOUT_MS } }
+            // The engine's own connect limit is 5 s. The session's limit covers the connect, so this one must never come first.
+            engine { endpoint { connectTimeout = 2 * sessionTimeoutMs } }
         }
+
+    /** [wsUrl] as a message may show it: without a user, a password or a query. */
+    private val address = wsUrl.substringBefore('?').replace(Regex("//[^/]*@"), "//")
     private val json = Json { ignoreUnknownKeys = true }
     private val ids = AtomicInteger()
 
@@ -106,7 +108,7 @@ class WsMemberSource internal constructor(
                 }
             }
         } catch (e: Exception) {
-            throw MemberSourceUnavailable("member catalog unreachable at $wsUrl: ${e.message}", e)
+            throw MemberSourceUnavailable("member catalog unreachable at $address: ${e.message}", e)
         }
 
     private suspend fun rpc(
