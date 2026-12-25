@@ -71,6 +71,13 @@ A refused parameter that an input takes by its name alone is now reported; it en
 - `AutomationValidator.validate` (and `validateAutomationProject` in `@tatrman/semantics`) takes an optional set of workflow
   names; with it, a deployment or a grant of an unknown workflow is an error.
 
+### Fixed — a slow connect to the member catalog
+
+- `ttrp build --connected` gives the member catalog its whole 30 s to answer. Until now a connection that took more than 5 s
+  failed the build. A host that never answers therefore fails it after 30 s, not 5 s. The 30 s hold for each reading: one for the list
+  of domains and one for each domain. When the catalog cannot be read, the message says why and names its address, without a user,
+  a password or a query.
+
 ### Changed — names in the automation model are looked up (breaking)
 
 - **A model whose operation names a column that its schemas lack no longer validates**, nor does a prompt that reads an

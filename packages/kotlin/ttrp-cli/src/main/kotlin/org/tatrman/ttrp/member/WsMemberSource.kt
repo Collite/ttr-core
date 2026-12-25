@@ -3,9 +3,11 @@ package org.tatrman.ttrp.member
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.endpoint
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.http.Url
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.runBlocking
@@ -37,17 +39,34 @@ import java.util.concurrent.atomic.AtomicInteger
  * snapshot + stale mid-session). Lives in ttrp-cli, not ttr-metadata (whose runtime classpath bans
  * io.ktor). One short-lived WS session per call over a shared client — [close] shuts the client down.
  */
-class WsMemberSource(
+class WsMemberSource internal constructor(
     private val wsUrl: String,
+    private val sessionTimeoutMs: Long,
 ) : MemberSource,
     AutoCloseable {
-    private val client = HttpClient(CIO) { install(WebSockets) }
+    constructor(wsUrl: String) : this(wsUrl, SESSION_TIMEOUT_MS)
+
+    private val client =
+        HttpClient(CIO) {
+            install(WebSockets)
+            // The engine's own connect limit is 5 s. The session's limit covers the connect, so this one must never come first.
+            engine { endpoint { connectTimeout = 2 * sessionTimeoutMs } }
+        }
+
+    /** [wsUrl] as a message may show it: without a user, a password or a query. Null when it is no URL. */
+    private val address =
+        runCatching { Url(wsUrl) }
+            .getOrNull()
+            ?.takeIf { SCHEME.containsMatchIn(wsUrl) }
+            ?.run { "${protocol.name}://$host:$port$encodedPath" }
     private val json = Json { ignoreUnknownKeys = true }
     private val ids = AtomicInteger()
 
     private companion object {
         /** Wall-clock ceiling for one member-catalog session (connect + all paged receives). */
         const val SESSION_TIMEOUT_MS = 30_000L
+
+        val SCHEME = Regex("^(ws|http)s?://", RegexOption.IGNORE_CASE)
     }
 
     override fun publishedDomains(): Set<QualifiedName> =
@@ -88,7 +107,7 @@ class WsMemberSource(
                 // the socket but never answers — a wedged pod, a half-open TCP, or an id-mismatch spin —
                 // fails the compile with MemberSourceUnavailable (→ the GI-19 ladder) instead of hanging
                 // `ttrp build --connected` forever with no timeout anywhere.
-                withTimeout(SESSION_TIMEOUT_MS) {
+                withTimeout(sessionTimeoutMs) {
                     var captured: T? = null
                     client.webSocket(wsUrl) { captured = block(this) }
                     @Suppress("UNCHECKED_CAST")
@@ -96,7 +115,11 @@ class WsMemberSource(
                 }
             }
         } catch (e: Exception) {
-            throw MemberSourceUnavailable("member catalog unreachable at $wsUrl: ${e.message}", e)
+            // Of an address that is no URL the engine's reason repeats the whole text, and that may hold a password.
+            val why =
+                address?.let { "member catalog unreachable at $it: ${e.message ?: e.javaClass.simpleName}" }
+                    ?: "the address of the member catalog is no URL of the form `ws://<host>:<port>/<path>`"
+            throw MemberSourceUnavailable(why, e)
         }
 
     private suspend fun rpc(
