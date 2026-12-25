@@ -164,34 +164,37 @@
                 },
                 "given": {},
                 "out": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "block_id"
-                  ],
-                  "properties": {
-                    "block_id": {
-                      "type": "integer"
-                    },
-                    "route": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "because": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "remarks_read": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "block_id"
+                    ],
+                    "properties": {
+                      "block_id": {
+                        "type": "integer"
+                      },
+                      "route": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "because": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "remarks_read": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
                     }
-                  }
+                  },
+                  "set": false
                 }
               }
             ]
@@ -213,34 +216,37 @@
                 },
                 "given": {},
                 "out": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "block_id"
-                  ],
-                  "properties": {
-                    "block_id": {
-                      "type": "integer"
-                    },
-                    "route": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "because": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "amount_owed": {
-                      "type": [
-                        "number",
-                        "null"
-                      ]
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "block_id"
+                    ],
+                    "properties": {
+                      "block_id": {
+                        "type": "integer"
+                      },
+                      "route": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "because": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "amount_owed": {
+                        "type": [
+                          "number",
+                          "null"
+                        ]
+                      }
                     }
-                  }
+                  },
+                  "set": false
                 }
               }
             ]
@@ -262,40 +268,43 @@
                 },
                 "given": {},
                 "out": {
-                  "type": "object",
-                  "additionalProperties": false,
-                  "required": [
-                    "block_id"
-                  ],
-                  "properties": {
-                    "block_id": {
-                      "type": "integer"
-                    },
-                    "route": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "because": {
-                      "type": [
-                        "string",
-                        "null"
-                      ]
-                    },
-                    "lines_missing": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
-                    },
-                    "pieces_short": {
-                      "type": [
-                        "integer",
-                        "null"
-                      ]
+                  "schema": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "block_id"
+                    ],
+                    "properties": {
+                      "block_id": {
+                        "type": "integer"
+                      },
+                      "route": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "because": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      },
+                      "lines_missing": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      },
+                      "pieces_short": {
+                        "type": [
+                          "integer",
+                          "null"
+                        ]
+                      }
                     }
-                  }
+                  },
+                  "set": false
                 }
               }
             ]

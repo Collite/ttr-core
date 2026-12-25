@@ -22,7 +22,7 @@ workflow release_blocks {
             else:           { other := do hand_over(block: block.block_id) }
         }
         if payment.route = "release" and block.block_id is not null {
-            release := call release_order_block(block_id: block.block_id)
+            release := call release_order_block(block_id: block.block_id) { retry: 2, timeout: 30 seconds }
         }
     }
     let outcome := case when how_many > 1 then "several" else "one" end

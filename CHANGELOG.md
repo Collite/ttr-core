@@ -6,11 +6,16 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Added — workflows (TTR-P 0.10)
+### Added — workflows (TTR-P 0.11)
 
 - A `.ttrp` document may hold workflows: `workflow <name> { request: … result: … }` with steps that call operations, ask
   recipes, run other workflows, branch and loop. `ttrp check` and the editor check them, `ttrp explain` prints their steps, and
-  `ttrp build` writes a bundle. Diagnostics `TTRP-WF-001…027`. See `docs/manual/en/22-workflows.md`.
+  `ttrp build` writes a bundle. Diagnostics `TTRP-WF-001…030`. See `docs/manual/en/22-workflows.md`.
+- A `call` may have its own `timeout` and `retry`; the manifest has the values in force. The `out` of a `decide` is `{ schema, set }`, as
+  that of a `call`.
+- A set is read as a whole only where its step has certainly run. A value that may be missing, given where one is required, is a
+  warning. A step's name holds no `__`; it and a workflow's name have at most 64 characters,
+  each of which an id in XML may hold.
 - The compiler follows an LLM's answer to every write: free text never reaches one, and a template needs an approval.
 - A workflow's bundle has its process, `bpmn/<workflow>.bpmn`, for the automation service (`binding: 1`). It is written by the new
   target `workflow_engine` of `ttr-emit-camunda`. `TtrEmitPlugin` has `supportsWorkflows` and `emitWorkflow`; a plugin built against

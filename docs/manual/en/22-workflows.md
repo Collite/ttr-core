@@ -33,7 +33,7 @@ workflow release_blocked_order {
 }
 ```
 
-A workflow is a block of a `.ttrp` document (TTR-P 0.10). Its document holds workflows, their schemas, its imports and its
+A workflow is a block of a `.ttrp` document (TTR-P 0.11). Its document holds workflows, their schemas, its imports and its
 `uses world`, and nothing else. A workflow's name is its own in the whole project.
 
 > **Status.** `ttrp check` checks workflows and `ttrp build` writes their bundles, each with the process that runs the workflow.
@@ -63,9 +63,20 @@ A schema is a `def schema` of the document or of the model that the document's i
 | `return { <column>: <reference>, … }` | ends the run with a result |
 | `fail "<message>"` | ends the run as failed |
 
+**A call may have its own time-out and retry**, both or one of them, in braces after its arguments. Each is written as a
+`def operation` writes it, and replaces the operation's:
+
+```ttrp
+release := call release_order_block(block_id: request.block) { timeout: 30 seconds, retry: 2 }
+```
+
+`retry` is `none` or a number of sends. A write whose operation has no `idempotency` is sent once, so its `call` takes no
+number (`TTRP-WF-028`). A `decide` and a `do` have no such values.
+
 A name is written once, in the whole workflow. An `if`, a `switch` and a `for each` may have a name too
-(`by_type := switch …`); without one the compiler makes it: `if_1`, `switch_1`, `for_each_1`. `request`, every name that begins
-with `ttr` and every step name that holds `__` are taken.
+(`by_type := switch …`); without one the compiler makes it: `if_1`, `switch_1`, `for_each_1`. `request` and every name that begins
+with `ttr` are taken. A step's name holds no `__`. A step's name and a workflow's name have at most 64 characters, each of which
+an id in XML may hold: `é` and `ř`, but not `×`, `÷` or `ș`.
 
 **An argument is a reference**, never an expression: a field of the request, an output of an earlier step, or the item of the
 loop. Give a computed value a name with `let` first. The parameter that takes the idempotency key of a write, and the
@@ -92,6 +103,16 @@ and with several rows the step that reads it fails.
 **A step that did not run gives missing values.** That is how the example picks the one verdict it has: `coalesce` over the
 steps of all branches. A branch cannot read a step of another branch, and nothing outside a loop reads a step inside it.
 Read the data again after the loop instead.
+
+**A set is read only where its step has certainly run.** A step that did not run returned no set, which is something else than
+an empty one. So a summary, a `for each` and a set given to a recipe name a step of the same block that stands before
+them, or of a block around it, and never one of an `if` or a `switch` that may not have run it (`TTRP-WF-029`). Put the two into one
+branch, or read the set before the branch. `<step>.<column>` may be read anywhere.
+
+**A value that may be missing** and is given where one is required is a warning (`TTRP-WF-030`): an optional column, the
+one value of a set, `refusedBy` and `reason` of a write, an output of a step that may not have run, and what `let` computes from
+them. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, or
+when a `let` gives a value for that case: `let remark := coalesce(block.remark, "none")`.
 
 Expressions are those of [rule sets](21-rule-sets.md), with the same meaning.
 
@@ -124,6 +145,8 @@ is an error (`TTRP-WF-027`).
 - `fingerprints` covers the workflow's text and the operations it calls. A recipe or a workflow it names has its own
   fingerprint, in `uses`.
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
+- A `call` has the `timeout` and the `retry` that hold for it: its own, or else its operation's. The `out` of a `call` and of a
+  `decide` is `{ schema, set }`, and `set` is true when the step may answer several rows.
 - `workflow.bpmn` names the process file, `bpmn/<workflow>.bpmn`, with its checksum, its form (`binding: 1`) and its `processKey`.
 
 ## The process
@@ -148,17 +171,17 @@ a change that leaves the file as it was, such as another message of a `fail`, ke
 
 ## Diagnostics
 
-Every finding is an error, except the warning `TTRP-WF-026`. An expression reports the findings of rule sets (`TTRP-RUL-…`).
+Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. An expression reports the findings of rule sets (`TTRP-RUL-…`).
 
 | id | what is wrong |
 |---|---|
 | `TTRP-WF-001` | another workflow has the name, or the document holds something else |
 | `TTRP-WF-002` | `request` or `result` is missing, unknown or written twice, or `llm:` is no choice |
 | `TTRP-WF-003` | a name is written twice, or is one the compiler makes |
-| `TTRP-WF-004` | the name is taken, holds `__`, or is too long for a process key |
+| `TTRP-WF-004` | the name is taken, holds `__` or a sign that no id in XML holds, or has more than 64 characters |
 | `TTRP-WF-005` | there is no such operation |
 | `TTRP-WF-006` | there is no such recipe, or it does not pass its own checks |
-| `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it |
+| `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it. An error inside another workflow of that document does not count |
 | `TTRP-WF-008` | an argument is missing, unknown, written twice or the service's own |
 | `TTRP-WF-009` | an argument is no reference |
 | `TTRP-WF-010` | a value has another type than the one declared |
@@ -179,3 +202,6 @@ Every finding is an error, except the warning `TTRP-WF-026`. An expression repor
 | `TTRP-WF-025` | a write inside a `do` would need an approval that its own workflow does not ask for |
 | `TTRP-WF-026` | warning: a deployment on behalf of a user runs a workflow that writes |
 | `TTRP-WF-027` | a deployment or a grant names a workflow that no document writes |
+| `TTRP-WF-028` | a `timeout` or a `retry` is no such value, or this step cannot have it |
+| `TTRP-WF-029` | a set is read as a whole, and its step may not have run |
+| `TTRP-WF-030` | warning: a value that may be missing is given where one is required |

@@ -25,6 +25,9 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.tatrman.ttrp.cli.TtrpCli
+import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.graph.workflow.CheckedStep
+import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
 import java.nio.file.Path
@@ -208,6 +211,107 @@ class WorkflowBundleSpec :
             m.step("begun").o("in").keys shouldContainExactly setOf("block_id")
         }
 
+        "a call has the time-out and the retry in force: the step's own, else its operation's" {
+            val step = "release := call release_order_block(block_id: request.block)"
+            val file = "$workflows/release_blocked_order.ttrp"
+
+            fun release(own: String) = json(build("release_blocked_order", Triple(file, step, step + own)))
+
+            fun inForce(m: JsonObject) =
+                m.step("release").let { s -> listOf("timeout", "retry", "retryable").map { s[it]?.toString() } }
+            val operation = """{"amount":30,"unit":"seconds"}"""
+            val minutes = """{"amount":5,"unit":"minutes"}"""
+            for ((own, expected) in mapOf(
+                "" to listOf(operation, null, "true"),
+                " { timeout: 5 minutes }" to listOf(minutes, null, "true"),
+                " { retry: 3 }" to listOf(operation, "3", "true"),
+                " { retry: none }" to listOf(operation, "\"none\"", "false"),
+                " { timeout: 5 minutes, retry: 3 }" to listOf(minutes, "3", "true"),
+            )) {
+                withClue(own) {
+                    val m = release(own)
+                    inForce(m) shouldBe expected
+                    problems(m.toString()).shouldBeEmpty()
+                }
+            }
+            // It is part of the text that is approved, however it is spelled, and no part of the operation's values.
+            val prints =
+                listOf(
+                    "",
+                    " { retry: 3, timeout: 5 minutes }",
+                    " { timeout: 5 minutes, retry: 3, }",
+                    " { retry: 4, timeout: 5 minutes }",
+                ).map { release(it).o("fingerprints") }
+            prints[1] shouldBe prints[2]
+            prints.map { it.s("text") }.distinct().size shouldBe 3
+            prints.map { it.s("values") }.distinct().size shouldBe 1
+        }
+
+        "a step's own retry replaces the operation's, also when the operation says none" {
+            val dir = project()
+            Files.copy(
+                locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/workflows/typings.ttrm"),
+                dir.resolve("hartland/automation/typings.ttrm"),
+            )
+            Files.writeString(
+                dir.resolve("$workflows/change_order.ttrp"),
+                """
+                uses world "hartland.worlds.hero"
+                import hartland.*
+                import hartland.automation.*
+                def schema change_request { block: int, remark: text }
+                def schema change_answer { effect: text }
+                workflow change_order {
+                    request: change_request
+                    result: change_answer
+                    once    := call change_order(block_id: request.block, change: request.remark)
+                    again   := call change_order(block_id: request.block, change: request.remark) { retry: 2 }
+                    noted   := call note_order(remark: request.remark) { timeout: 5 seconds }
+                    asked   := call read_order_block(block_id: request.block) { retry: none }
+                    return { effect: again.effect }
+                }
+                """.trimIndent(),
+            )
+            val b = build(dir, "$workflows/change_order.ttrp")
+            problems(text(b)).shouldBeEmpty()
+            listOf("once", "again", "noted", "asked").associateWith { step ->
+                json(b).step(step).let { listOf(it["retry"]?.toString(), it.s("retryable")) }
+            } shouldBe
+                mapOf(
+                    "once" to listOf("\"none\"", "false"),
+                    "again" to listOf("2", "true"),
+                    "noted" to listOf(null, "false"),
+                    "asked" to listOf("\"none\"", "true"),
+                )
+        }
+
+        "a build of what runs a workflow with a wrong name is refused, and does not break" {
+            val let = "let message := coalesce("
+            val dir = project(Triple("$workflows/format_release.ttrp", let, "let outcome__gate := 1\n    $let"))
+            for (name in names) {
+                withClue(name) {
+                    shouldThrow<BundleAssembler.BundleRefused> { build(dir, "$workflows/$name.ttrp") }
+                }
+            }
+        }
+
+        "a decision says whether it may answer several rows" {
+            val file = "$workflows/release_blocked_order.ttrp"
+            val keyed = "stock   := decide release_stock_block(block_id: request.block)"
+            val open =
+                json(build("release_blocked_order", Triple(file, keyed, "stock := decide release_stock_block()")))
+            open.step("stock").o("out").s("set") shouldBe "true"
+            val rules = "hartland/rules/overdue_invoice.ttrp"
+            val table = Files.readString(hero.resolve(rules)).lines().single { "mode: first" in it }
+            val all = json(build("release_blocked_order", Triple(rules, table, "        mode: all")))
+            all.step("payment").o("out").s("set") shouldBe "true"
+            all.step("stock").o("out").s("set") shouldBe "false"
+            // The schema takes no other form.
+            val out = all.step("payment").o("out")
+            problems(all.toString()).shouldBeEmpty()
+            problems(all.toString().replace(out.toString(), out.o("schema").toString())).isEmpty() shouldBe false
+        }
+
         "a decision: the fingerprint its recipe is approved on, its key and its verdict" {
             val dir = project()
             val comment = json(build(dir, "$workflows/release_blocked_order.ttrp")).step("comment")
@@ -216,7 +320,8 @@ class WorkflowBundleSpec :
             comment.o("recipe").s("fingerprint") shouldBe recipe.o("fingerprints").s("text")
             comment.getValue("key") shouldBe parsed("""{"block_id":"request.block"}""")
             comment.getValue("given") shouldBe parsed("{}")
-            comment.o("out", "properties").keys shouldContainAll setOf("block_id", "route", "because")
+            comment.o("out").s("set") shouldBe "false"
+            comment.o("out", "schema", "properties").keys shouldContainAll setOf("block_id", "route", "because")
         }
 
         "branches: each value, its name, its steps, and always the last one" {
@@ -367,6 +472,12 @@ class WorkflowBundleSpec :
             val keys = listOf("release_order", "wf_release_order", "wf_x_${digits}0_", "wf_${"a".repeat(240)}_$digits")
             val bodies =
                 listOf("wf_release_order_$digits", "release_order__per_block", "wf_x_${digits}__${"a".repeat(240)}")
+            for (binding in listOf(0, 2)) {
+                withClue("binding: $binding") {
+                    val other = manifest.with(bpmn) { it + ("binding" to JsonPrimitive(binding)) }
+                    problems(other.toString()).filter { "binding:" in it }.shouldNotBeEmpty()
+                }
+            }
             for ((owner, field, wrong) in listOf(
                 Triple(workflow, "bpmn", listOf()),
                 Triple(bpmn, "file", listOf("release_order.bpmn", "bpmn/a/b.bpmn", "bpmn/release_order.xml")),
@@ -528,7 +639,7 @@ class WorkflowBundleSpec :
                 out.single { "TTRP-WF-" in it } shouldContain
                     "TTRP-WF-004"
                 shouldThrow<BundleAssembler.BundleRefused> { build(dir, file) }.diagnostics.single().message shouldBe
-                    "`${after.substringBefore(" ")}` cannot name a step"
+                    "`${after.substringBefore(" ")}` cannot name a step, for it holds `__`"
             }
             build(
                 "release_order",
@@ -539,17 +650,36 @@ class WorkflowBundleSpec :
         "a process whose key the engine's tables do not take is refused: a workflow's own, and a loop's" {
             val file = "$workflows/release_order.ttrp"
 
-            fun named(
-                before: String,
-                length: Int,
-            ) = project(Triple(file, before, before.replace(Regex("release_order|per_block"), "a".repeat(length))))
-            for ((before, most) in listOf("workflow release_order {" to 228, "per_block := for each" to 224)) {
-                build(named(before, most), file).diagnostics.shouldBeEmpty()
-                shouldThrow<BundleAssembler.BundleRefused> { build(named(before, most + 1), file) }
-                    .diagnostics
-                    .single()
-                    .message shouldContain "would have a key of 256 characters; 255 is the most"
-            }
+            // The longest names a text can have are far below it.
+            val longest =
+                project(
+                    Triple(file, "workflow release_order {", "workflow ${"a".repeat(64)} {"),
+                    Triple(file, "per_block := for each", "${"b".repeat(64)} := for each"),
+                )
+            problems(text(build(longest, file))).shouldBeEmpty()
+
+            // So the limit is asked of a workflow that no text gives.
+            val dir = project()
+            val source = dir.resolve(file)
+            val plan =
+                TtrpPipeline(TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir), dir)
+                    .plan(Files.readString(source), source.toString())
+            val w = plan.workflows.single()
+
+            fun said(changed: CheckedWorkflow) =
+                WorkflowBundleAssembler.check(plan.copy(workflows = listOf(changed))).map { it.message }
+
+            fun loop(length: Int) =
+                w.copy(
+                    steps = w.steps.map { if (it is CheckedStep.ForEach) it.copy(name = "a".repeat(length)) else it },
+                )
+            val tooMuch = "would have a key of 256 characters; 255 is the most"
+            said(loop(224)).shouldBeEmpty()
+            said(loop(225)).single() shouldContain tooMuch
+            // The loop's key holds the workflow's.
+            val alone = w.copy(steps = w.steps.filterNot { it is CheckedStep.ForEach })
+            said(alone.copy(name = "a".repeat(239))).shouldBeEmpty()
+            said(alone.copy(name = "a".repeat(240))).single() shouldContain tooMuch
         }
 
         "a document of two workflows checks and does not build" {
