@@ -14,6 +14,10 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // What the live specs run on: a change of it is a reason to run again, and no `--rerun` is needed.
+    for (name in listOf("TTRP_CONFORM_PG", "TTR_CONN_ERP_PG", "TTRP_CONFORM_POLARS")) {
+        inputs.property(name, providers.environmentVariable(name).orElse(""))
+    }
     // Arrow Java needs this open on JDK 17+ (Netty allocator reflects into java.nio).
     jvmArgs("--add-opens=java.base/java.nio=ALL-UNNAMED")
     // RJ-P0 spike specs (tagged `Spike`) drive a live Postgres and are excluded from the default

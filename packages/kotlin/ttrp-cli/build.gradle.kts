@@ -19,6 +19,10 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // What the live specs run on: a change of it is a reason to run again, and no `--rerun` is needed.
+    for (name in listOf("TTRP_CONFORM_PG", "TTR_CONN_ERP_PG", "TTRP_CONFORM_POLARS")) {
+        inputs.property(name, providers.environmentVariable(name).orElse(""))
+    }
     // Arrow Java (via ttrp-conform's ArrowIo, used by HeroConformLiveTest) needs nio access.
     jvmArgs("--add-opens=java.base/java.nio=ALL-UNNAMED")
     systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")

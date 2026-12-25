@@ -18,6 +18,10 @@ kotlin { jvmToolchain(21) }
 
 tasks.test {
     useJUnitPlatform()
+    // What the live specs run on: a change of it is a reason to run again, and no `--rerun` is needed.
+    for (name in listOf("TTRP_CONFORM_PG", "TTR_CONN_ERP_PG")) {
+        inputs.property(name, providers.environmentVariable(name).orElse(""))
+    }
     // Calcite freezes its default literal charset (ISO-8859-1) at class-load. The
     // library promotes it to UTF-8 at its entry points, but specs touching Calcite
     // directly can load it first in arbitrary order — pin the charset for the test
