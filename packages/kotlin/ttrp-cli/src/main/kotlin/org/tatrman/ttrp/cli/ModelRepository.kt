@@ -1,0 +1,288 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.cli
+
+import org.tatrman.ttr.md.resolve.MemberCatalog
+import org.tatrman.ttr.metadata.LoadIssue
+import org.tatrman.ttrp.ast.ImportDecl
+import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.ast.SchemaDecl
+import org.tatrman.ttrp.ast.UsesWorld
+import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.RunManifest
+import org.tatrman.ttrp.bundle.UsedPiece
+import org.tatrman.ttrp.diagnostics.Severity
+import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.emit.TtrpEmitException
+import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.project.ProjectModel
+import org.tatrman.ttrp.project.ProjectNames
+import org.tatrman.ttrp.project.TtrpManifest
+import org.tatrman.ttrp.project.TtrpManifestReader
+import org.tatrman.ttrp.rules.RuleProject
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.StandardCopyOption
+
+/** What a command over a project says of one place: a finding of the compiler, or of the model's own checks. */
+data class Finding(
+    val id: String,
+    val severity: Severity,
+    val message: String,
+    val file: String,
+    val line: Int,
+    val column: Int,
+    val suggestion: String? = null,
+) {
+    fun render(): String = "$file:$line:$column $id $message"
+
+    companion object {
+        fun of(d: TtrpDiagnostic) =
+            Finding(
+                d.id.id,
+                d.severity,
+                d.message,
+                d.location.file,
+                d.location.line,
+                d.location.column,
+                d.suggestedAlternative,
+            )
+    }
+}
+
+/** The directory is no project that a command can take whole; the message says why. */
+class NoProject(
+    message: String,
+) : IllegalArgumentException(message)
+
+/**
+ * A whole model repository: the directory that holds the `modeler.toml` and everything below it. Its model texts are
+ * loaded and checked, and every document is compiled. A document of a recipe, of a workflow or of a program makes a
+ * bundle; one of rule sets is checked. Markdown documents are not read: what they hold is written beside them.
+ */
+class ModelRepository private constructor(
+    val root: Path,
+    val manifest: TtrpManifest,
+    private val manifestFindings: List<Finding>,
+) {
+    /** A document that makes a bundle, and the bundle, which stands in a directory of its own until it is moved. */
+    class Piece(
+        val document: Path,
+        val bundle: BundleAssembler.BundleResult,
+    ) {
+        private val manifest = bundle.manifest
+        val kind: String =
+            when {
+                manifest.kind == RunManifest.WORKFLOW -> "workflow"
+                manifest.recipe != null -> "recipe"
+                else -> "program"
+            }
+        val name: String = manifest.recipe?.name ?: manifest.name ?: manifest.program
+        val folder: String = bundle.dir.fileName.toString()
+        val uses: List<UsedPiece> = manifest.uses.orEmpty()
+    }
+
+    class Compiled(
+        val pieces: List<Piece>,
+        val findings: List<Finding>,
+    ) {
+        val errors: List<Finding> get() = findings.filter { it.severity == Severity.ERROR }
+    }
+
+    /** Compiles everything into [work]. */
+    fun compile(
+        work: Path,
+        language: String = "en",
+        members: MemberCatalog? = null,
+    ): Compiled {
+        val findings = linkedSetOf<Finding>()
+        findings += manifestFindings
+        val model = ProjectModel.load(manifest, ProjectNames.of(root))
+        for (issue in model.report.issues) {
+            findings +=
+                Finding(
+                    issue.code,
+                    if (issue.severity == LoadIssue.Severity.ERROR) Severity.ERROR else Severity.WARNING,
+                    issue.message,
+                    issue.file ?: "$root",
+                    issue.line.coerceAtLeast(0),
+                    (issue.column - 1).coerceAtLeast(0),
+                )
+        }
+        val pipeline = TtrpPipeline(manifest, manifest.modelsRoot(), memberCatalog = members)
+        val pieces = mutableListOf<Piece>()
+        RuleProject.sources(root, "").forEachIndexed { i, source ->
+            val text = Files.readString(source.path)
+            val file = source.path.toString()
+            val alone =
+                source.document.statements.all {
+                    it is RulesDecl || it is SchemaDecl || it is ImportDecl || it is UsesWorld
+                }
+            if (alone) {
+                findings += pipeline.check(text, file).diagnostics.map(Finding::of)
+                return@forEachIndexed
+            }
+            try {
+                val bundle =
+                    BundleAssembler(ToolchainVersion.current).build(
+                        source = text,
+                        fileName = file,
+                        pipelineManifest = manifest,
+                        modelsRoot = manifest.modelsRoot(),
+                        outDir = Files.createDirectories(work.resolve("$i")),
+                        memberCatalog = members,
+                        recipeDir = source.path.parent,
+                        language = language,
+                        pipeline = pipeline,
+                    )
+                findings += bundle.diagnostics.map(Finding::of)
+                pieces += Piece(source.path, bundle)
+            } catch (e: BundleAssembler.BundleRefused) {
+                findings += e.diagnostics.map(Finding::of)
+            } catch (e: TtrpEmitException) {
+                findings +=
+                    Finding(
+                        e.id.code,
+                        Severity.ERROR,
+                        e.message ?: e.detail,
+                        e.location?.file ?: file,
+                        e.location?.line ?: 1,
+                        e.location?.column ?: 0,
+                        e.suggestedAlternative,
+                    )
+            } catch (e: IllegalArgumentException) {
+                findings += Finding(BUILD, Severity.ERROR, e.message ?: "the document does not build", file, 1, 0)
+            }
+        }
+        // Also where a file system takes two names for one.
+        for (same in pieces.groupBy { it.folder.lowercase() }.values.filter { it.size > 1 }) {
+            val files = same.joinToString(" and ") { "${it.document}" }
+            findings +=
+                Finding(
+                    BUILD,
+                    Severity.ERROR,
+                    "one bundle `${same.first().folder}` would come from $files; a piece has a name of its own",
+                    "${same.last().document}",
+                    1,
+                    0,
+                )
+        }
+        return Compiled(
+            pieces.sortedBy { it.folder },
+            // The model's checks have the names of the workflows and the recipes, so an unknown one is found there.
+            findings.filter { it.id != TtrpDiagnosticId.WF_027.id }.sortedWith(ORDER),
+        )
+    }
+
+    /**
+     * Compiles everything and puts the bundles into [out], all of them or, when anything has an error, none. What an
+     * earlier build left for a piece is replaced.
+     */
+    fun build(
+        out: Path,
+        language: String,
+        members: MemberCatalog?,
+    ): Built {
+        val target = real(out)
+        ProjectModel.roots(manifest).firstOrNull { target.startsWith(it) }?.let {
+            throw NoProject(
+                "the bundles cannot go into $target: a bundle holds model texts, and the project reads every one " +
+                    "below $it as its own; give another directory with --out",
+            )
+        }
+        // Beside its place, so that a bundle is moved there and never written there.
+        val near = generateSequence(target) { it.parent }.first(Files::isDirectory)
+        return inDirectory(Files.createTempDirectory(near, ".ttrp-build")) { work ->
+            val compiled = compile(work, language, members)
+            if (compiled.errors.isNotEmpty()) return@inDirectory Built(compiled, emptyList(), emptyList())
+            Files.createDirectories(target)
+            install(compiled.pieces, target, work.resolve("replaced"))
+            val own = compiled.pieces.map { it.folder }.toSet()
+            val left =
+                Files.list(target).use { l ->
+                    l.filter { "${it.fileName}".endsWith(".bundle") && "${it.fileName}" !in own }.sorted().toList()
+                }
+            Built(compiled, compiled.pieces.map { out.resolve(it.folder) }, left)
+        }
+    }
+
+    class Built(
+        val compiled: Compiled,
+        val bundles: List<Path>,
+        /** Bundles in the directory that no piece of the project makes. */
+        val left: List<Path>,
+    )
+
+    private fun install(
+        pieces: List<Piece>,
+        target: Path,
+        replaced: Path,
+    ) {
+        Files.createDirectories(replaced)
+        val moved = mutableListOf<Piece>()
+        try {
+            for (p in pieces) {
+                val place = target.resolve(p.folder)
+                if (Files.exists(place, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.move(place, replaced.resolve(p.folder), StandardCopyOption.ATOMIC_MOVE)
+                }
+                moved += p
+                Files.move(p.bundle.dir, place, StandardCopyOption.ATOMIC_MOVE)
+            }
+        } catch (e: java.io.IOException) {
+            for (p in moved) {
+                target.resolve(p.folder).toFile().deleteRecursively()
+                val old = replaced.resolve(p.folder)
+                if (Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, target.resolve(p.folder))
+            }
+            throw e
+        }
+    }
+
+    companion object {
+        /** What no diagnostic of the compiler says, under one id. */
+        private const val BUILD = "build"
+
+        private val ORDER = compareBy<Finding>({ it.file }, { it.line }, { it.column }, { it.id })
+
+        /** The project that [directory] is, for [command] to name in what it says when it is none. */
+        fun open(
+            directory: Path,
+            command: String,
+        ): ModelRepository {
+            val dir = directory.toAbsolutePath().normalize()
+            if (!Files.isDirectory(dir)) throw NoProject("$command: no such directory: $directory")
+            val found = TtrpManifestReader.resolve(dir)
+            if (!Files.isRegularFile(dir.resolve("modeler.toml"))) {
+                throw NoProject(
+                    "$command: $directory holds no `modeler.toml`, so it is no project; " +
+                        if (found.found) {
+                            "the project is ${found.manifest.manifestDir.toRealPath()}"
+                        } else {
+                            "no directory above it holds one either"
+                        },
+                )
+            }
+            return ModelRepository(dir, found.manifest, found.diagnostics.map(Finding::of))
+        }
+
+        /** Runs [action] in [directory], which is gone afterwards. */
+        fun <T> inDirectory(
+            directory: Path = Files.createTempDirectory("ttrp-project"),
+            action: (Path) -> T,
+        ): T =
+            try {
+                action(directory)
+            } finally {
+                directory.toFile().deleteRecursively()
+            }
+
+        /** Where [path] is, links resolved as far as it exists. */
+        private fun real(path: Path): Path {
+            val full = path.toAbsolutePath().normalize()
+            val there = generateSequence(full) { it.parent }.first(Files::exists)
+            return there.toRealPath().resolve(there.relativize(full)).normalize()
+        }
+    }
+}

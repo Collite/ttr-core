@@ -4611,7 +4611,7 @@
     {
       "id": "TTRP-WF-027",
       "area": "WF",
-      "suggestedAlternative": "name a workflow that a document of this project writes"
+      "suggestedAlternative": "name a workflow or a recipe that a document of this project writes"
     },
     {
       "id": "TTRP-CN-001",

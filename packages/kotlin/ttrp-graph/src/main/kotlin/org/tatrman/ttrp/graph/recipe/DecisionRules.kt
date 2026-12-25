@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import org.tatrman.ttr.metadata.model.AutomationParameter
+import org.tatrman.ttr.parser.model.AutoValue
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RecipeDecl
@@ -34,7 +36,7 @@ internal class DecisionRules(
     private val keyColumns: List<String>,
     /** The closed list a column of a context is an item of, where that is known. */
     private val listOf: (context: String, column: String) -> String?,
-    private val parameterType: (String) -> String?,
+    private val parameterOf: (String) -> AutomationParameter?,
 ) {
     val diagnostics = mutableListOf<TtrpDiagnostic>()
 
@@ -261,13 +263,30 @@ internal class DecisionRules(
         val given =
             when {
                 name == AS_OF -> TtrpType.Datetime
-                recipe.parameters.any { it.text == name } -> parameterType(name)?.let { typeOf(it) }
+                recipe.parameters.any { it.text == name } -> parameterOf(name)?.let { typeOf(it) }
                 else -> {
                     fail(TtrpDiagnosticId.REC_020, "`:$name` is not in the recipe's `parameters:`", at)
                     return null
                 }
             }
+        // A column without a scale is what the database says; a parameter is written by a person, who can write one.
+        if (given is TtrpType.Decimal && given.scale == null && type.column.kind == ColumnType.Kind.DECIMAL) {
+            return wrong(
+                "`${input.name}` is $type, and the parameter `$name` is a decimal without a scale, so its value " +
+                    "could be rounded; give its type one: `{ type: decimal, length: 12, precision: 2 }`",
+                at,
+            )
+        }
         if (!fits(given, type)) return wrongType("`${input.name}`", type, given, at)
+        val written = parameterOf(name)?.value as? AutoValue.Num
+        val value = written?.text?.toBigDecimalOrNull()?.stripTrailingZeros()
+        if (given is TtrpType.Decimal && value != null && value.scale() > (given.scale ?: value.scale())) {
+            return wrong(
+                "the value ${value.toPlainString()} of the parameter `$name` has more digits after the point than " +
+                    "its type, whose scale is ${given.scale}, so it would be rounded",
+                at,
+            )
+        }
         return RecipeRuleInput.Parameter(name)
     }
 
@@ -337,12 +356,13 @@ internal class DecisionRules(
                 .map { it.route }
                 .distinct()
 
-        private fun typeOf(parameter: String): TtrpType? =
-            when (parameter.lowercase()) {
+        private fun typeOf(parameter: AutomationParameter): TtrpType? =
+            when (val type = parameter.type?.lowercase()) {
+                null -> null
                 "days", "working_days" -> TtrpType.Integer
-                "decimal" -> TtrpType.Decimal()
+                "decimal" -> TtrpType.Decimal(scale = parameter.scale)
                 else ->
-                    ColumnType.parse(parameter)?.let {
+                    ColumnType.parse(type)?.let {
                         TtrpType.parse(it.kind.name.lowercase(), it.precision, it.scale)
                     }
             }

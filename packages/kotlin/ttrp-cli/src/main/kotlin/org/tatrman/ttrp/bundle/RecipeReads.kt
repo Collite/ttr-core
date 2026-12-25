@@ -24,8 +24,46 @@ internal class RecipeReads(
 
     /** The entities behind [entity], through queries on queries, as `er.entity.<name>`; none for one on a table. */
     fun behind(entity: Entity): Set<String> {
-        val query = index.bindingTarget(entity) as? Query ?: return emptySet()
-        if (query.qname.schemaCode != SchemaCode.ER) return emptySet()
+        val plan = plan(entity) ?: return emptySet()
+        return sortedSetOf<String>().also { visit(plan, it) }
+    }
+
+    /** The attributes of [entity] whose column its query of the entity level does not return, each with that column. */
+    fun missing(entity: Entity): List<Pair<String, String>> {
+        val returned = plan(entity)?.let { columns(it) } ?: return emptyList()
+        return entity.attributes
+            .map { a ->
+                val name = a.qname.name.substringAfterLast('.')
+                val bound =
+                    index
+                        .erToDb(a.qname)
+                        .dbQname
+                        ?.name
+                        ?.substringAfterLast('.')
+                name to (bound ?: name)
+            }.filter { (_, column) -> returned.none { it.equals(column, ignoreCase = true) } }
+    }
+
+    /** The names of the columns that [node] returns; null when it does not say them. */
+    private fun columns(node: PlanNode): List<String>? =
+        when (node.nodeCase) {
+            PlanNode.NodeCase.PROJECT ->
+                node.project.expressionsList.map { e ->
+                    e.alias.ifEmpty { if (e.expression.hasColumnRef()) e.expression.columnRef.name else return null }
+                }
+            PlanNode.NodeCase.FILTER -> columns(node.filter.input)
+            PlanNode.NodeCase.SORT -> columns(node.sort.input)
+            PlanNode.NodeCase.LIMIT_OFFSET -> columns(node.limitOffset.input)
+            PlanNode.NodeCase.UNION -> columns(node.union.inputsList.first())
+            PlanNode.NodeCase.AGGREGATE ->
+                node.aggregate.groupKeysList.map { it.name } + node.aggregate.aggregatesList.map { it.alias }
+            else -> null
+        }
+
+    /** The plan of the query behind [entity]; null for an entity that no query of the entity level is behind. */
+    private fun plan(entity: Entity): PlanNode? {
+        val query = index.bindingTarget(entity) as? Query ?: return null
+        if (query.qname.schemaCode != SchemaCode.ER) return null
         val parsed =
             Translator(handle).parseToRelNode(
                 query.sourceText,
@@ -36,7 +74,7 @@ internal class RecipeReads(
                 expandLogicalBodies = true,
             )
         return when (parsed) {
-            is ParseResult.Success -> sortedSetOf<String>().also { visit(parsed.plan, it) }
+            is ParseResult.Success -> parsed.plan
             is ParseResult.Failure -> throw IllegalArgumentException(parsed.message)
         }
     }

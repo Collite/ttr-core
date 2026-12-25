@@ -38,6 +38,8 @@ import java.security.MessageDigest
 class ModelReconciler(
     private val descriptor: ModelDescriptor,
     private val policy: ReconciliationPolicy = ReconciliationPolicy(),
+    /** The workflows and recipes a world may name; null = any. */
+    private val written: org.tatrman.ttr.metadata.WrittenNames? = null,
 ) {
     fun reconcile(snapshots: List<SourceSnapshot>): ReconciliationResult {
         // Grammar 0.16 — the automation stdlib joins the PROJECT once (review-114 M6: per source it doubled
@@ -391,7 +393,7 @@ class ModelReconciler(
             }
         val diagnostics =
             org.tatrman.ttr.semantics.AutomationValidator
-                .validate(documents, includeStdlib = false)
+                .validate(documents, includeStdlib = false, written?.workflows, written?.recipes)
         for (d in diagnostics) {
             val issue =
                 LoadWarning(

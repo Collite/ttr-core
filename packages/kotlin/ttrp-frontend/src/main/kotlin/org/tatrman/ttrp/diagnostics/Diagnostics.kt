@@ -793,7 +793,7 @@ enum class TtrpDiagnosticId(
         "let the workflow that holds the write depend on the template itself, so that its own text asks for the approval",
     ),
     WF_026("TTRP-WF-026", "make sure that every user who may ask for it has the right to the write"),
-    WF_027("TTRP-WF-027", "name a workflow that a document of this project writes"),
+    WF_027("TTRP-WF-027", "name a workflow or a recipe that a document of this project writes"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

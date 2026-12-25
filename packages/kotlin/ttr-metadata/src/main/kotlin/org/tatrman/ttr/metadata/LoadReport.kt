@@ -13,6 +13,14 @@ enum class PackageLayout { Flexible, Strict, Off }
 data class LoadOptions(
     val strict: Boolean = false,
     val packageLayout: PackageLayout = PackageLayout.Flexible,
+    /** What the project's documents write; null when the caller has no documents, and then every name is accepted. */
+    val written: WrittenNames? = null,
+)
+
+/** The workflows and the recipes of a project by name. No model file holds them, and its worlds name them. */
+data class WrittenNames(
+    val workflows: Set<String>,
+    val recipes: Set<String>,
 )
 
 data class LoadReportIssue(

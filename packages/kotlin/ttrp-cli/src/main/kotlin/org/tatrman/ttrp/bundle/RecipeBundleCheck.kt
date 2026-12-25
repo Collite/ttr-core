@@ -17,7 +17,7 @@ import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
  * - an island whose statement does not compile (a column no row carries, an `IN`/`EXISTS` inside an `AND` the
  *   decomposition cannot carry …) — the emit failure's text, at the island.
  *
- * Each is a TTRP-REC-080 error at the island's container.
+ * Each is a TTRP-REC-080 error at the island's container. What the recipe reads through a query is [RecipeReadCheck]'s.
  */
 object RecipeBundleCheck {
     private val BUNDLED = setOf("sql", "canonical", "given", "llm")
@@ -35,6 +35,16 @@ object RecipeBundleCheck {
                 if (plan.ok) WorkflowBundleAssembler.check(plan) else emptyList(),
                 emptyList(),
             )
+        val index = plan.frontendReport?.modelIndex
+        val unread =
+            if (index ==
+                null
+            ) {
+                emptyList()
+            } else {
+                plan.graph?.let { RecipeReadCheck.check(it, model, index) }.orEmpty()
+            }
+        if (unread.isNotEmpty()) return Inspection(unread, emptyList())
         if (ForeignRecipeCompiler
                 .active(plan)
         ) {

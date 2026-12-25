@@ -29,6 +29,7 @@ class AutomationOperationsSpec :
                         TtrLoader.parseString(source, "$name.ttrm").also { it.errors shouldBe emptyList() }
                     },
                     workflows = setOf("release_order", "my_orders"),
+                    recipes = setOf("release_stock_block"),
                 ).filter { it.severity != "info" }
 
         "the project as written has no finding" { findings(base) shouldBe emptyList() }

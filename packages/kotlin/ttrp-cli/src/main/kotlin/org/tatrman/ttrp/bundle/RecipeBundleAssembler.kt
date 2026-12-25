@@ -509,13 +509,15 @@ class RecipeBundleAssembler(
 
     /**
      * The model objects the recipe reads: every load, an entity as `er.entity.<name>`, a table by its qname, and what an
-     * entity over a query reads itself. A shared query that cannot be read for that is refused: nobody could run it.
+     * entity over a query reads itself.
      */
     private fun objectsRead(
         graph: TtrpGraph,
         model: RecipeModel,
         index: ModelIndex,
     ): List<String> {
+        val unread = RecipeReadCheck.check(graph, model, index)
+        if (unread.isNotEmpty()) throw BundleAssembler.BundleRefused(unread)
         val direct = ForeignRecipeCompiler.directReads(graph)
         val reads = RecipeReads(index)
         val behind =
@@ -524,31 +526,11 @@ class RecipeBundleAssembler(
                     .filterIsInstance<Entity>()
                     .filter { it.qname.name == name.substringAfterLast('.') }
                     .flatMap { entity ->
-                        runCatching { reads.behind(entity) }.getOrElse { e ->
-                            val shared =
-                                model.contexts.firstNotNullOfOrNull { c ->
-                                    c.shared?.takeIf {
-                                        it.entity ==
-                                            entity.qname.name
-                                    }
-                                }
-                                    ?: return@getOrElse emptySet()
-                            throw unreadable(
-                                "the query `${shared.query}` cannot be read: ${e.message}",
-                                shared.location,
-                            )
-                        }
+                        reads.behind(entity)
                     }
             }
         return (direct + behind).distinct().sorted()
     }
-
-    private fun unreadable(
-        message: String,
-        at: SourceLocation,
-    ) = BundleAssembler.BundleRefused(
-        listOf(TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)),
-    )
 
     private fun over(w: org.tatrman.ttrp.ast.Window): String =
         when (val o = w.over) {

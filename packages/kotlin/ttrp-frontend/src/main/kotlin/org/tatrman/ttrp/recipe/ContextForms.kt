@@ -149,6 +149,14 @@ object ContextForms {
         }
 
         private fun entity(): Entity? {
+            index.sharedQueryNames[form.query]?.let { packages ->
+                return fail(
+                    "`${form.query}` is a query of more than one package, ${packages.joinToString(
+                        " and ",
+                    ) { "`$it`" }}; " +
+                        "give one of them another name",
+                )
+            }
             val query =
                 index
                     .objectsInScope(ModelIndex.importsOf(doc))

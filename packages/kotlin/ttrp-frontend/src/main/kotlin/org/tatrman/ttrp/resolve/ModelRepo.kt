@@ -45,6 +45,10 @@ object ModelRepo {
                 swappedAt = Instant.EPOCH,
                 warnings = emptyList(),
             )
-        return ModelIndex(snapshot, LayoutResolver.packagesFromFiles(loaded.files))
+        return ModelIndex(
+            snapshot,
+            ProjectModel.sharedQueryNames(loaded.files).mapValues { (_, found) -> found.map { it.first }.distinct() },
+            LayoutResolver.packagesFromFiles(loaded.files),
+        )
     }
 }

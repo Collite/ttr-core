@@ -81,6 +81,8 @@ data class AutomationParameter(
     val type: String? = null,
     /** The value as written (a number, a string or a boolean). */
     val value: AutoValue? = null,
+    /** The digits after the point of a `decimal` whose type says them (`precision`); null = it does not. */
+    val scale: Int? = null,
 ) : AutomationObject {
     override val kind: String = "parameter"
 }
