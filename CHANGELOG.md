@@ -29,6 +29,8 @@ where it is; these get no new version. **Stay on the 0.22 toolchain if you need 
 
 - **`ttrp build <directory>` and `ttrp check <directory>`** take the directory of a `modeler.toml`. The build writes one folder
   per recipe, workflow and program, or no bundle at all when any text of the project, a model text included, has an error.
+  A project with no document and none of its model directories is an error that names them, not "0 errors": a model outside
+  `models/` needs `extra-model-roots` in the `modeler.toml`.
 - **`ttrp impact <piece>`** lists every piece that uses one, directly or through others (`--json`), and
   **`ttrp test --impact-of <piece>`** runs their golden cases. See `docs/manual/en/23-projects.md`.
 - A table of a rule set that is too large to check says so in about a second (`TTRP-RUL-024`). Rows compared in pairs count
