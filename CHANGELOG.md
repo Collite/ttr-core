@@ -11,8 +11,9 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 A workflow's bundle holds its process, so nothing is exported to another engine any more. What is published already stays
 where it is; these get no new version. **Stay on the 0.22 toolchain if you need an export.**
 
-- **Two artifacts are no longer published: `org.tatrman:ttr-emit-n8n` and `org.tatrman:ttr-emit-python`.** Remove the
-  dependency; `ttrp-cli` does not bring them along.
+- **Three artifacts are no longer published: `org.tatrman:ttr-emit-n8n`, `org.tatrman:ttr-emit-python` and
+  `org.tatrman:ttr-emit-sql-job`.** Remove the dependency; `ttrp-cli` does not bring them along. The last one never exported
+  anything: its target `sql_job` always refused. The name is still valid in a world.
 - **The command `ttrp emit`** with all its options, `--deploy` included, and **`ttrp conform --replay`** with `--cells`,
   `--server`, `--export` and `--driver`. `ttrp conform` for programs and recipes stays.
 - `ttr-emit-camunda` stays with the target `workflow_engine` alone. The targets `camunda_7`, `camunda_8` and `process_engine`, the
