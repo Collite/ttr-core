@@ -1,6 +1,7 @@
 # Projects
 
-A **project** is the directory that holds a `modeler.toml`, with everything below it: the model and the `.ttrp` documents.
+A **project** is the directory that holds a `modeler.toml`, with everything below it: the model and the documents, each a `.ttrp` or,
+[in YAML](24-pieces-in-yaml.md), a `.ttrp.yaml`.
 The commands on this page take that directory and work on all of it, so they fit a CI job.
 
 A **piece** is anything another piece can use: a recipe, a workflow, a rule set, a shared context, an operation, an LLM call or a list.
@@ -17,7 +18,9 @@ ttrp build . --check             # what the build would say; writes nothing
 project, a model text included, has an error.** The bundles of an earlier build then stay as they were. A document given
 by itself still builds alone.
 
-- Two pieces that would write a folder of one name are an error.
+- Two pieces that would write a folder of one name are an error. So is one name of one kind that is written twice in the
+  project, in whatever forms and directories. A recipe [derived](literate-recipes.md) from a text in two languages may stand
+  in the project twice; a build of the whole project then still refuses the two folders of one name.
 - A folder in `--out` that no piece of the project makes any more is named in a message, and stays.
 - A build replaces earlier bundles, which it knows by their `manifest.json`, and nothing else. A link, a file or another directory at the place of a bundle stops the
   build before it writes a bundle.
@@ -43,7 +46,7 @@ A document or a directory that cannot be read is an error. These are passed over
 - a `.ttrp` that is a link, and the documents of a linked directory outside the project; its model texts are read when
   `extra-model-roots` names it. The project itself may be given through a link
 - documents below a directory named `build`, `dist`, `out` or `target`
-- a name that ends in `.TTRP` or `.TTRM`
+- a name that ends in `.TTRP` or `.TTRM`, and one that ends in `.ttrp.yml`: a piece in YAML is a `.ttrp.yaml`
 
 Markdown documents are not read; the `.ttrp` that is [derived](literate-recipes.md) from one is. Nothing below a directory
 whose name starts with a dot, or below `node_modules`, is read either.
@@ -100,6 +103,8 @@ set that uses it. It names the pieces that have no golden cases it can run.
 | there is no document and no model text | name the model's directories as `extra-model-roots` |
 | `extra-model-roots` names a directory that is not there (`no-model-root`) | the name |
 | two packages have a query of one name (`duplicate-query`) | give one of them another name: a recipe names a query without its package |
+| a model text writes one query twice (`duplicate-query`) | keep one of the two |
+| a recipe, a workflow or a rule set is written twice, in one form or in both | keep one of the two |
 | a grant or a deployment names a workflow or a recipe that no document writes | the name, or write the document |
 
 ## Exit codes

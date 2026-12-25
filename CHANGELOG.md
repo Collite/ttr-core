@@ -23,7 +23,8 @@ where it is; these get no new version. **Stay on the 0.22 toolchain if you need 
   `ExecutorManifestGate.checkRecipe`. `ttrp-conform`: the package `conform.replay`, the drivers for n8n, Python and Camunda, and
   `EmitDeterminismKit.checkRecipes`.
 - The diagnostics `TTRP-TGT-001…005`. `TTRP-TGT-006` stays.
-- A bundle has no `recipe.deployments` and no `recipe.executors`; `RunManifest` still reads them in an older one.
+- A bundle has no `recipe.deployments` and no `recipe.executors`, and `bundle-manifest-v5.schema.json` refuses them; `RunManifest`
+  still reads them in an older one.
 
 ### Added — commands over a whole project
 
@@ -38,7 +39,17 @@ where it is; these get no new version. **Stay on the 0.22 toolchain if you need 
 - A table of a rule set that is too large to check says so in about a second (`TTRP-RUL-024`). Rows compared in pairs count
   too; before, such a table could run until the memory was used up.
 
-### Changed — six things are errors now (breaking)
+### Added — a piece in YAML
+
+- **A workflow, a recipe or a rule set can be written in YAML**, one piece in a `<name>.ttrp.yaml`. It is read into the same tree
+  as its TTR-P twin, so the bundle and the fingerprints are the same. `ttrp build`, `check`, `test`, `impact`, `explain` and the
+  other commands take it, also in a project that mixes both forms. See `docs/manual/en/24-pieces-in-yaml.md`.
+- **`ttrp print <file>`** writes canonical TTR-P from either form, and with `--yaml` canonical YAML.
+- A text that YAML folds into one line and that has a comment is refused: the comment would take the rest with it. Write the
+  text after `|`. A value that YAML reads as something else, an anchor, an alias, a tag and a key written twice are refused too.
+- `ttr-metadata`: the YAML source leaves `.ttrp.yaml` and `.ttrp.yml` files out; it does not report them as dropped.
+
+### Changed — nine things are errors now (breaking)
 
 A project that checked before may meet one of these with this version:
 
@@ -55,6 +66,11 @@ A project that checked before may meet one of these with this version:
 - **A shared query without a column that its entity has, and an entity whose query cannot be read** (`TTRP-REC-105`). Before,
   the first failed when the recipe ran, and the second left a gap in `recipe.objectsRead`. This holds for a query behind another
   query too.
+- **A recipe that takes a rule set whose document has an error, or one that is written twice** (`TTRP-REC-100`). Before, the
+  recipe was compiled with what could be read of it, or with the first of the two.
+- **A recipe name that the project has twice**, in whatever directories (`TTRP-PRS-010`, and `TTRP-WF-006` in a workflow that
+  decides by it). Before, only the build refused it, or the workflow took one of the two.
+- **A query that one model text writes twice** (`duplicate-query`). Before, the last one was read and nothing said so.
 
 A refused parameter that an input takes by its name alone is now reported; it ended the command with a stack trace.
 
