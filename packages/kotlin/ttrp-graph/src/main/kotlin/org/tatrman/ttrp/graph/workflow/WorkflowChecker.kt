@@ -856,6 +856,15 @@ class WorkflowChecker(
                         fail(TtrpDiagnosticId.WF_013, "`$text` is read before the step in line $line has run", at)
                         false
                     }
+                    place.around.drop(common).any { it.first is WorkflowStep.ForEach } ||
+                        (place.step is WorkflowStep.ForEach && name !in items) -> {
+                        fail(
+                            TtrpDiagnosticId.WF_014,
+                            "`$text` is of a `for each` (line $line), and is read outside it",
+                            at,
+                        )
+                        false
+                    }
                     else -> true
                 }
             }

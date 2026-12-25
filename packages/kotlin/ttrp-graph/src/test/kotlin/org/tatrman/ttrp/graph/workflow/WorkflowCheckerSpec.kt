@@ -141,6 +141,34 @@ class WorkflowCheckerSpec :
                     "TTRP-WF-013 `x.effect` is read before",
                 ),
                 Case(
+                    "no step reads a loop",
+                    """
+                    blocks := call read_blocks_of_order(order_number: request.order)
+                    each_one := for each b in blocks { let t := b.block_type }
+                    let y := each_one
+                    $DONE
+                    """,
+                    "TTRP-WF-014 `each_one` is of a `for each`",
+                ),
+                Case(
+                    "no step reads a step inside a loop from outside",
+                    """
+                    blocks := call read_blocks_of_order(order_number: request.order)
+                    for each b in blocks { let t := b.block_type }
+                    return { outcome: t }
+                    """,
+                    "TTRP-WF-014 `t` is of a `for each`",
+                ),
+                Case(
+                    "no step reads the item outside its loop",
+                    """
+                    blocks := call read_blocks_of_order(order_number: request.order)
+                    for each b in blocks { let t := b.block_type }
+                    return { outcome: b.block_type }
+                    """,
+                    "TTRP-WF-014 `b.block_type` is of a `for each`",
+                ),
+                Case(
                     "there is no while",
                     "while request.block = 1 { let t := 1 }\n$DONE",
                     "TTRP-WF-015 a workflow has no `while`",

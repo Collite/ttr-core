@@ -90,7 +90,8 @@ or summarise it with `count(blocks)`, `exists(blocks)`, `sum(blocks.amount)` and
 and with several rows the step that reads it fails.
 
 **A step that did not run gives missing values.** That is how the example picks the one verdict it has: `coalesce` over the
-steps of all branches. A branch cannot read a step of another branch.
+steps of all branches. A branch cannot read a step of another branch, and nothing outside a loop reads a step inside it.
+Read the data again after the loop instead.
 
 Expressions are those of [rule sets](21-rule-sets.md), with the same meaning.
 
@@ -142,6 +143,7 @@ Every finding is an error, except the warning `TTRP-WF-026`. An expression repor
 | `TTRP-WF-011` | nothing has that name |
 | `TTRP-WF-012` | a step of another branch is read |
 | `TTRP-WF-013` | a step is read before it, or by itself |
+| `TTRP-WF-014` | a loop, its item or a step inside it is read from outside |
 | `TTRP-WF-015` | a `while` |
 | `TTRP-WF-016` | a loop over something that is no set |
 | `TTRP-WF-017` | a set or a row where one value belongs |
