@@ -95,6 +95,31 @@ class YamlSourceSpec :
             result.report!!.droppedFiles shouldBe emptyList()
         }
 
+        test("a workflow, a recipe or a rule set in YAML beside the model is no model text: not read, not dropped") {
+            val canonical = "ttr: \"0.23\"\nmodel: er\ndefs:\n  - kind: entity\n    id: A\n    properties: {}\n"
+            for (declared in listOf(
+                emptyArray(),
+                arrayOf("ttr.yaml" to "profile: ./d.yaml\ngrammar: '>=0.22 <1.0'\n"),
+            )) {
+                val root =
+                    tree(
+                        *declared,
+                        "d.yaml" to profile,
+                        "model.ignore" to "d.yaml\n",
+                        "a.yaml" to canonical,
+                        "rules/r.ttrp.yaml" to "rules r:\n  if: []\n",
+                        "recipes/broken.ttrp.yaml" to "not: [valid",
+                        "recipes/other.ttrp.yml" to "recipe: {}\n",
+                    )
+                val storage = Recording(LocalFsStorage("t", root))
+                val result = SnapshotDump.load(YamlFileSource("t", 100, storage))
+                result.report!!.droppedFiles shouldBe emptyList()
+                result.report!!.ok shouldBe true
+                names(yaml(root)) shouldBe listOf("A")
+                storage.reads.filter { ".ttrp." in it } shouldBe emptyList()
+            }
+        }
+
         test("the walk skips dot-segments, agents/, model.ignore and profile file ignores; the rest is content") {
             val root =
                 tree(

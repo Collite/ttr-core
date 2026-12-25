@@ -20,6 +20,7 @@ import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
+import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttr.metadata.model.AutomationClosedList
 import java.math.BigDecimal
 
@@ -29,6 +30,10 @@ data class RuleLibrary(
     val diagnostics: List<TtrpDiagnostic>,
     /** Every rule set that is written, with the document it is in; one that is not in [ruleSets] has an error. */
     val written: Map<String, String> = emptyMap(),
+    /** The documents of each rule set that is written more than once; none of them is in [ruleSets]. */
+    val doubled: Map<String, List<String>> = emptyMap(),
+    /** What a finding adds that names a rule set the project does not have. */
+    val unread: String = "",
 ) {
     /** The findings inside [file]: a rule set of another document is that document's to report. */
     fun diagnosticsOf(file: String): List<TtrpDiagnostic> = diagnostics.filter { it.location.file == file }
@@ -53,7 +58,22 @@ class RuleSetChecker(
     /** The uses that close a circle; the circle has been reported for them. */
     private val circular = mutableSetOf<SourceLocation>()
 
-    fun check(documents: List<TtrpDocument>): RuleLibrary {
+    /** The rule sets that no one may use although their own checks say nothing: see [check]. */
+    private val doubled = LinkedHashMap<String, MutableSet<String>>()
+    private var misread: Set<String> = emptySet()
+
+    /**
+     * Checks the rule sets of [documents]. One in a document of [misread], the files in which the parser found an error,
+     * is checked like the others and then given to nobody: what is left of it is not what was written. So is one that is
+     * written twice, for nothing says which of the two is meant; [alsoIn] tells the files that a rule set of a document is
+     * written in as well and that gave no rule set, because they cannot be read.
+     */
+    fun check(
+        documents: List<TtrpDocument>,
+        misread: Set<String> = emptySet(),
+        alsoIn: (name: String, file: String) -> List<String> = { _, _ -> emptyList() },
+    ): RuleLibrary {
+        this.misread = misread
         for (doc in documents) {
             for (decl in doc.statements.filterIsInstance<RulesDecl>()) {
                 val first = declared[decl.name]
@@ -66,6 +86,7 @@ class RuleSetChecker(
                         )
                     first != null -> {
                         val there = first.second.nameLocation
+                        doubled.getOrPut(decl.name) { linkedSetOf(there.file) } += decl.nameLocation.file
                         twice(decl.name, there, decl.nameLocation)
                         if (there.file != decl.nameLocation.file) twice(decl.name, decl.nameLocation, there)
                     }
@@ -73,9 +94,22 @@ class RuleSetChecker(
                 }
             }
         }
+        for ((name, written) in declared) {
+            val at = written.second.nameLocation
+            val files = doubled[name].orEmpty()
+            for (file in alsoIn(name, at.file).filterNot { it in files }) {
+                doubled.getOrPut(name) { linkedSetOf(at.file) } += file
+                report(TtrpDiagnosticId.RUL_001, "the rule set `$name` is also written in $file", at)
+            }
+        }
         declared.keys.toList().forEach { ruleSet(it) }
         val sound = declared.keys.mapNotNull { name -> checked[name]?.let { name to it } }.toMap()
-        return RuleLibrary(sound, diagnostics.toList(), declared.mapValues { it.value.second.nameLocation.file })
+        return RuleLibrary(
+            sound,
+            diagnostics.toList(),
+            declared.mapValues { it.value.second.nameLocation.file },
+            doubled.mapValues { it.value.toList() },
+        )
     }
 
     private fun report(
@@ -96,7 +130,7 @@ class RuleSetChecker(
         if (name in checked) return checked[name]
         val (doc, decl) = declared.getValue(name)
         underway += name
-        val result = OneRuleSet(doc, decl).check()
+        val result = OneRuleSet(doc, decl).check()?.takeUnless { name in doubled || decl.nameLocation.file in misread }
         underway -= name
         checked[name] = result
         return result
@@ -171,7 +205,9 @@ class RuleSetChecker(
                         rows += CheckedRow(tests, outcomes.check(row.outcome), row.location)
                     }
                     otherwise = decision.otherwise?.let { outcomes.check(it) }
-                    if (sound) {
+                    // A table of a YAML text with an error has cells and rows that are not what was written.
+                    val asWritten = !(decl.nameLocation.file in misread && PieceFiles.isYaml(decl.nameLocation.file))
+                    if (sound && asWritten) {
                         val seen = columns.mapIndexed { i, c -> RuleCoverage.Column(names[i], c!!) }
                         for (f in RuleCoverage(
                             decl.name,

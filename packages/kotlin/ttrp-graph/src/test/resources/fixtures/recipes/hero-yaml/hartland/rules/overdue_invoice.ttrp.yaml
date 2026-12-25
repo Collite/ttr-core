@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: Apache-2.0
+def schema invoice:
+  open_amount: decimal(12,2)
+rules overdue_invoice:
+  inputs:
+    overdue: set of invoice
+    tolerance: decimal(12,2)
+  values:
+    'n': count(overdue)
+    owed: sum(overdue.open_amount)
+  switch: ['n', owed]
+  mode: first
+  cases:
+    - case: ['0', '-']
+      then: release
+      because: no overdue invoice
+    - case: ['> 0', 'null']
+      then: keep
+      because: '{n} overdue invoices, one of them without an amount'
+    - case: ['> 0', '< tolerance']
+      then: release
+      because: 'owed {owed} is under the tolerance'
+  else:
+    then: keep
+    because: '{n} overdue invoices, {owed} owed'
+    set:
+      amount_owed: owed

@@ -43,6 +43,7 @@ fun ttrp(): TtrpCommand =
             RunCommand(),
             ExplainCommand(),
             CheckCommand(),
+            PrintCommand(),
             TestCommand(),
             ImpactCommand(),
             ConformCommand(),
@@ -291,7 +292,9 @@ class RunCommand : CliktCommand(name = "run") {
         val bundleDir =
             when {
                 Files.isDirectory(p) && Files.exists(p.resolve("run.sh")) -> p
-                Files.isRegularFile(p) && p.toString().endsWith(".ttrp") -> {
+                Files.isRegularFile(p) &&
+                    org.tatrman.ttrp.yaml.PieceFiles
+                        .isDocument("$p") -> {
                     val manifestResult = TtrpManifestReader.resolve(p.parent ?: p)
                     BundleAssembler(ToolchainVersion.current)
                         .build(
@@ -303,7 +306,7 @@ class RunCommand : CliktCommand(name = "run") {
                         ).dir
                 }
                 else -> {
-                    echo("ttrp run: expected a .ttrp file or a <program>.bundle dir", err = true)
+                    echo("ttrp run: expected a .ttrp or a .ttrp.yaml file or a <program>.bundle dir", err = true)
                     throw ProgramResult(2)
                 }
             }
@@ -345,7 +348,9 @@ class CheckCommand : CliktCommand(name = "check") {
  * `ttrp test <project> --impact-of <piece>` runs those of the rule sets that a change of the piece reaches.
  */
 class TestCommand : CliktCommand(name = "test") {
-    private val path by argument(help = "a directory, a .ttrp document or one golden file").default(".")
+    private val path by argument(
+        help = "a directory, a .ttrp or a .ttrp.yaml document, or one golden file",
+    ).default(".")
 
     private val impactOf by option(
         "--impact-of",

@@ -6,11 +6,13 @@ import org.tatrman.ttrp.ast.FragmentBody
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.dialect.b.TtrB
 import org.tatrman.ttrp.dialect.pandas.TtrPandas
 import org.tatrman.ttrp.dialect.sql.TtrSql
+import org.tatrman.ttrp.dialect.sql.TtrSqlLoc
 
 /**
  * Runs after the canonical walk (C2-a-β): for every `"""sql`/`"""pandas` container it
@@ -28,6 +30,13 @@ object FragmentDecomposer {
     fun run(
         doc: TtrpDocument,
         parameterAliases: Map<String, String> = emptyMap(),
+    ): Result = run(doc, parameterAliases) { TtrSqlLoc(it) }
+
+    /** [locate]: the places of a fragment's tokens, by the place of its interior. */
+    internal fun run(
+        doc: TtrpDocument,
+        parameterAliases: Map<String, String>,
+        locate: (SourceLocation) -> TtrSqlLoc,
     ): Result {
         val diags = mutableListOf<TtrpDiagnostic>()
         val statements =
@@ -37,13 +46,13 @@ object FragmentDecomposer {
                     stmt.copy(
                         members =
                             stmt.members.map { m ->
-                                (m as? RoleContainer)?.let { decomposeRole(it, diags, parameterAliases) }
+                                (m as? RoleContainer)?.let { decomposeRole(it, diags, parameterAliases, locate) }
                                     ?: m
                             },
                     )
                 } else if (stmt is ContainerDecl && stmt.body is FragmentBody && stmt.body.decomposition == null) {
                     val body = stmt.body as FragmentBody
-                    val decomp = decompose(stmt, body, parameterAliases)
+                    val decomp = decompose(stmt, body, parameterAliases, locate)
                     if (decomp != null) {
                         diags += decomp.diagnostics
                         stmt.copy(body = body.copy(decomposition = decomp))
@@ -62,11 +71,12 @@ object FragmentDecomposer {
         role: RoleContainer,
         diags: MutableList<TtrpDiagnostic>,
         parameterAliases: Map<String, String>,
+        locate: (SourceLocation) -> TtrSqlLoc,
     ): RoleContainer {
         val body = role.body as? FragmentBody ?: return role
         if (body.decomposition != null) return role
         val decl = role.asContainer() ?: return role
-        val decomp = decompose(decl, body, parameterAliases) ?: return role
+        val decomp = decompose(decl, body, parameterAliases, locate) ?: return role
         diags += decomp.diagnostics
         return role.copy(body = body.copy(decomposition = decomp))
     }
@@ -75,11 +85,13 @@ object FragmentDecomposer {
         decl: ContainerDecl,
         body: FragmentBody,
         parameterAliases: Map<String, String>,
+        locate: (SourceLocation) -> TtrSqlLoc,
     ): org.tatrman.ttrp.ast.FragmentDecomposition? {
         val outPort = decl.ports.firstOrNull { it.kind == PortKind.OUT }?.name
+        val loc = locate(body.interiorLocation)
         return when (body.tag) {
-            "sql" -> TtrSql.decompose(body.sourceText, body.interiorLocation, outPort)
-            "pandas" -> TtrPandas.decompose(body.sourceText, body.interiorLocation, outPort)
+            "sql" -> TtrSql.decompose(body.sourceText, body.interiorLocation, outPort, loc = loc)
+            "pandas" -> TtrPandas.decompose(body.sourceText, body.interiorLocation, outPort, loc)
             else ->
                 // `ttrb` (English) / `ttrb-cs` (Czech): the tag picks the keyword skin (AG B2).
                 org.tatrman.ttrp.dialect.b.TtrbSkin.forTag(body.tag)?.let { skin ->
@@ -100,6 +112,7 @@ object FragmentDecomposer {
                                 .filter { it.kind == PortKind.OUT }
                                 .map { it.name }
                                 .toSet(),
+                        loc = loc,
                     )
                 } // unknown tag → null (FRG-001 handled upstream)
         }

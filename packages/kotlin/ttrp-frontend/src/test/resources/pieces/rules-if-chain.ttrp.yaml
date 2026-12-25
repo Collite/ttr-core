@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: Apache-2.0
+rules r:
+  inputs: {a: int}
+  if:
+    - if: a = 1
+      then: one
+      because: it is {a}
+      set:
+        x: a + 1
+        y: null
+    - if: a = 2
+      then: two
+  else:
+    then: other
+    because: none of them

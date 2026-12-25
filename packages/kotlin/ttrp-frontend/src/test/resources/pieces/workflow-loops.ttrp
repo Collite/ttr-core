@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+workflow w {
+    request: ask
+    result: answer
+    all := for each line in request.lines { x := call one(id: line.id) }
+    for each line in all.x { }
+    while request.a > 1 { y := call one() }
+}

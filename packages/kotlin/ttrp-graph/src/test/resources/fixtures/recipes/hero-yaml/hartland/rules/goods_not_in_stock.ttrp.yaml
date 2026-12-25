@@ -1,0 +1,29 @@
+# SPDX-License-Identifier: Apache-2.0
+def schema missing_line:
+  short_quantity: int
+rules goods_not_in_stock:
+  inputs:
+    missing: set of missing_line
+    substitute_agreed: bool
+  values:
+    'n': count(missing)
+    short: sum(missing.short_quantity)
+  switch: ['n', substitute_agreed]
+  cases:
+    - case: ['0', '-']
+      then: release
+      because: every line is in stock
+    - case: ['> 0', 'true']
+      then: release
+      because: the customer agreed to a substitute
+    - case: ['> 0', 'false']
+      then: hand_over
+      because: '{n} order lines are not in stock, {short} pieces short'
+      set:
+        lines_missing: 'n'
+        pieces_short: short
+    - case: ['> 0', 'null']
+      then: hand_over
+      because: nobody has asked the customer about a substitute
+      set:
+        lines_missing: 'n'

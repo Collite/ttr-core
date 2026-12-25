@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp """sql
+SELECT customer_id
+FROM   er.entity.customer
+FOR UPDATE
+"""
+    decision d(in c) { c -> switch { yes: true } }
+}

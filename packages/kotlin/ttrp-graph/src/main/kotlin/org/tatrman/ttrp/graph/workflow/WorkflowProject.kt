@@ -14,6 +14,8 @@ import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.recipe.RecipeCatalog
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.rules.RuleProject
+import org.tatrman.ttrp.yaml.PieceFiles
+import org.tatrman.ttrp.yaml.PieceForms
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -29,7 +31,7 @@ class WorkflowProject(
     private val compile: (source: String, file: String) -> TtrpPipeline.PlanResult,
 ) {
     private val recipes = mutableMapOf<String, RecipeLookup?>()
-    private val files: Map<String, Path> by lazy {
+    private val files: Map<String, List<Path>> by lazy {
         RuleProject
             .sources(root, "recipe")
             .mapNotNull { s ->
@@ -37,8 +39,17 @@ class WorkflowProject(
                     .filterIsInstance<RecipeDecl>()
                     .firstOrNull()
                     ?.let { RecipeCatalog.recipeName(it, s.path.toString()) to s.path }
-            }.distinctBy { it.first }
-            .toMap()
+            }.groupBy({ it.first }, { it.second })
+    }
+
+    /** The documents with an error that begin a recipe and hold none, by the name of their file. */
+    private val misread: Map<String, List<Path>> by lazy {
+        val head = Regex("^\\x{FEFF}?[\"']?recipe\\b", RegexOption.MULTILINE)
+        RuleProject
+            .sources(root, "recipe")
+            .filter { RuleProject.isMisread(it) && it.document.statements.none { s -> s is RecipeDecl } }
+            .filter { head.containsMatchIn(Files.readString(it.path)) }
+            .groupBy({ PieceFiles.nameOf(it.path.toString()) }, { it.path })
     }
 
     /** The workflows of [open], the text of [openFile], and of every document of the project they run. */
@@ -50,9 +61,10 @@ class WorkflowProject(
         val others = RuleProject.sources(root, WORD).filterNot { RuleProject.isSame(it.path, own) }
         val declared = open.statements.filterIsInstance<WorkflowDecl>()
         val library =
-            WorkflowChecker(index, ::recipe).check(
+            WorkflowChecker(index, ::recipe) { PieceForms.unread(root) }.check(
                 listOf(open) + others.map { it.document },
                 declared.map { it.name }.toSet(),
+                { name, file -> RuleProject.begunIn(others, WORD, name, file) },
             ) { file -> others.firstOrNull { it.path.toString() == file }?.let(::isBroken) ?: false }
         return library.ownOf(openFile, declared, foreign(open))
     }
@@ -66,7 +78,9 @@ class WorkflowProject(
 
     private fun recipe(name: String): RecipeLookup? =
         recipes.getOrPut(name) {
-            files[name]?.let { path ->
+            val written = files[name]?.let { (it + misread[name].orEmpty()).sorted() }.orEmpty()
+            if (written.size > 1) return@getOrPut RecipeLookup.Doubled(written.map { it.toString() })
+            written.firstOrNull()?.let { path ->
                 val plan = compile(Files.readString(path), path.toString())
                 if (plan.ok &&
                     plan.recipe != null

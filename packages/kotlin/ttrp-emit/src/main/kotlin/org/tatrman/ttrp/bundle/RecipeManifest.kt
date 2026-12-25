@@ -55,12 +55,12 @@ data class RecipeManifest(
     /** CG-2 engine action metadata; absent when no wired action declares `by` or `due`. */
     val actions: Map<String, RecipeAction>? = null,
     /**
-     * Start permissions for deployments of this recipe's programs (D-161).
-     * Read from older bundles only; no toolchain writes it now. No bundle fingerprint covers deployments, so the start check
+     * Versions 3 and 4 only: start permissions for deployments of this recipe's programs (D-161).
+     * Nothing writes it now, and version 5 has no such key. No bundle fingerprint covers deployments, so the start check
      * reads `startable_by` from the live world, never from a bundle.
      */
     val deployments: Map<String, RecipeDeployment>? = null,
-    /** Egress endpoints of the executors those deployments target (D-158). Read from older bundles only. */
+    /** Versions 3 and 4 only: egress endpoints of the executors those deployments target (D-158). */
     val executors: Map<String, RecipeExecutor>? = null,
     /** The versioned inner preimage and body/schema/edge commitments of a recipe with a foreign island. */
     val foreignEvidence: kotlinx.serialization.json.JsonObject? = null,

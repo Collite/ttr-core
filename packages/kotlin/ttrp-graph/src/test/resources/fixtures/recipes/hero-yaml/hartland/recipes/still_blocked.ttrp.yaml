@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: Apache-2.0
+uses world: hartland.worlds.hero
+import:
+  - hartland.*
+  - hartland.automation.*
+  - hartland.model.*
+recipe:
+  key: [order_block.block_id]
+  candidates blocks:
+    ports: [out blocks]
+    target: erp
+    sql: |2-
+              SELECT b.block_id, b.order_number, b.state
+              FROM   er.entity.order_block b
+          
+  decision verdict:
+    ports: [in blocks]
+    rules block_state:
+      state: blocks.state

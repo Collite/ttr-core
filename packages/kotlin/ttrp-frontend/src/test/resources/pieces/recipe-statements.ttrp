@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows, err rejects) target erp {
+        c = load(er.entity.customer) -> filter(region = "east" and not (state is null or state in (1, 2)))
+        o = load(er.entity.customer_order) -> aggregate { group by customer_id total = sum(amount - (paid - 1)) }
+        c -> join(right: o, on: left.customer_id = right.customer_id, kind: "left") -> rows
+    }
+    decision d(in c) { c -> switch { yes: true } }
+}

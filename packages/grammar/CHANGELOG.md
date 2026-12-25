@@ -12,6 +12,11 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## Schemas — 2026-12-25
+
+- `schemas/pieces-yaml.schema.json`: a workflow, a recipe or a rule set of TTR-P written in YAML (`<name>.ttrp.yaml`). Neither
+  grammar changes. See `docs/manual/en/24-pieces-in-yaml.md`.
+
 ## TTR-P 0.11 — 2026-12-25
 
 A call's own time-out and retry. `TTRP.g4` only; `TTR.g4` stays 0.23.

@@ -189,14 +189,32 @@ class TtrpChecker(
             }
         var ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null
         if (namesRules || doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
-            val documents =
+            val others =
                 org.tatrman.ttrp.rules.RuleProject
-                    .documents(manifest.manifestDir, doc, fileName)
+                    .documents(manifest.manifestDir, fileName)
+            val misread = parsed.diagnostics.any { it.severity == Severity.ERROR }
             val library =
                 org.tatrman.ttrp.rules
                     .RuleSetChecker(modelIndex)
-                    .check(documents)
-            ruleLibrary = library
+                    .check(
+                        listOf(doc) + others.sources.map { it.document },
+                        if (misread) others.misreadFiles + fileName else others.misreadFiles,
+                        others::alsoIn,
+                    )
+            val missing =
+                doc.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
+                    r.decisions.any { d -> d.rules?.let { it.name !in library.written } ?: false }
+                }
+            ruleLibrary =
+                if (missing) {
+                    library.copy(
+                        unread =
+                            org.tatrman.ttrp.yaml.PieceForms
+                                .unread(manifest.manifestDir),
+                    )
+                } else {
+                    library
+                }
             diags += library.diagnosticsOf(fileName)
         }
 
@@ -222,6 +240,9 @@ class TtrpChecker(
                 org.tatrman.ttrp.project.ProjectNames
                     .check(manifest.manifestDir, it, doc, fileName)
         }
+        diags +=
+            org.tatrman.ttrp.yaml.PieceForms
+                .check(manifest.manifestDir, doc, fileName)
         val world = selection.world
 
         // ---- imports (RES-006) ----

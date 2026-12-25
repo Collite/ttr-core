@@ -3,6 +3,12 @@ package org.tatrman.ttrp.cli
 
 import com.github.ajalt.clikt.testing.CliktCommandTestResult
 import com.github.ajalt.clikt.testing.test
+import org.tatrman.ttrp.ast.RecipeDecl
+import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.ast.WorkflowDecl
+import org.tatrman.ttrp.parser.TtrpParser
+import org.tatrman.ttrp.yaml.PieceFiles
+import org.tatrman.ttrp.yaml.PiecePrinter
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -29,6 +35,24 @@ class ModelProject private constructor(
     ) {
         Files.createDirectories(root.resolve(file).parent)
         Files.writeString(root.resolve(file), text)
+    }
+
+    /** Writes each document that [which] takes in YAML in place of TTR, but a program, which has no YAML form. */
+    fun yaml(which: (String) -> Boolean = { true }): List<String> {
+        val documents =
+            Files.walk(root).use { all -> all.filter { "$it".endsWith(PieceFiles.TTR) }.sorted().toList() }
+        return documents.filter { which("${root.relativize(it)}") }.mapNotNull { file ->
+            val document = TtrpParser.parseFile(file).document
+            if (document.statements.none {
+                    it is RecipeDecl || it is RulesDecl || it is WorkflowDecl
+                }
+            ) {
+                return@mapNotNull null
+            }
+            Files.writeString(PieceFiles.other(file), PiecePrinter.yaml(document))
+            Files.delete(file)
+            "${root.relativize(PieceFiles.other(file))}"
+        }
     }
 
     fun run(vararg args: String): CliktCommandTestResult = ttrp().test(args.toList())

@@ -68,6 +68,7 @@ MCP over streamable HTTP at `http://127.0.0.1:3535/mcp`, with three tools: `md_r
 |---|---|
 | [`packages/grammar/schemas/model-yaml.schema.json`](https://github.com/Collite/ttr-core/blob/master/packages/grammar/schemas/model-yaml.schema.json) | canonical YAML model documents (generated from the grammar) |
 | [`packages/grammar/schemas/profile.schema.json`](https://github.com/Collite/ttr-core/blob/master/packages/grammar/schemas/profile.schema.json) | YAML dialect profiles |
+| [`packages/grammar/schemas/pieces-yaml.schema.json`](https://github.com/Collite/ttr-core/blob/master/packages/grammar/schemas/pieces-yaml.schema.json) | a workflow, a recipe or a rule set in YAML (written by hand) |
 | [`packages/package-sdk/schemas/layout.schema.json`](https://github.com/Collite/ttr-core/blob/master/packages/package-sdk/schemas/layout.schema.json) | the layout document |
 | [`packages/package-sdk/schemas/report.schema.json`](https://github.com/Collite/ttr-core/blob/master/packages/package-sdk/schemas/report.schema.json) | the open report format |
 | [`annotation-record.schema.json`](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttrp-doc/src/main/resources/annotation-record.schema.json) | annotation records of literate recipes (shipped in the `ttrp-doc` jar) |

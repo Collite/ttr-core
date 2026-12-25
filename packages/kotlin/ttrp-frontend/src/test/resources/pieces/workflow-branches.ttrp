@@ -1,0 +1,12 @@
+// SPDX-License-Identifier: Apache-2.0
+workflow w {
+    request: ask
+    result: answer
+    r := if request.a = 1 { a := call one() } else if request.a = 2 { fail "two" } else { }
+    if request.b is null { return { } }
+    s := switch request.c {
+        case "x": { b := call two() }
+        case 1 + 1: { }
+        else: { fail "no such thing" }
+    }
+}

@@ -6,6 +6,7 @@ import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.expr.Column
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.resolve.ModelIndex
+import org.tatrman.ttrp.yaml.PieceFiles
 
 /**
  * The entities a recipe generates (AU contracts §5.3), as row schemas the resolver can load before the P2
@@ -25,7 +26,7 @@ object RecipeCatalog {
             fileName
                 .substringAfterLast('/')
                 .substringAfterLast('\\')
-                .removeSuffix(".ttrp")
+                .let(PieceFiles::nameOf)
                 .removeSuffix(".md")
                 .removeSuffix(".cs")
                 .removeSuffix(".en")

@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: Apache-2.0
+uses world: hartland.worlds.hero
+import:
+  - hartland.*
+  - hartland.automation.*
+  - hartland.model.*
+recipe:
+  key: [order_block.block_id]
+  write_may_follow_typing: true
+  candidates blocks:
+    ports: [out blocks]
+    target: erp
+    sql: |2-
+              SELECT b.block_id, b.order_number, b.state
+              FROM   er.entity.order_block b
+              WHERE  b.block_type = 'comment'
+          
+  context remarks:
+    ports: [in blocks, out rows]
+    target: erp
+    sql: |2-
+              SELECT b.block_id, r.remark
+              FROM   blocks b JOIN er.entity.order_remark r ON r.order_number = b.order_number
+          
+  context typing:
+    ports: [in remarks, out rows]
+    llm order_remark_type:
+      remark: remarks.remark
+    grain: per candidate
+  decision verdict:
+    ports: [in blocks, in typing]
+    rules comment_block:
+      state: blocks.state
+      remarks: typing

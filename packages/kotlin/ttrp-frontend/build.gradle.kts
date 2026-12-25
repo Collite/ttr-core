@@ -28,6 +28,9 @@ tasks.test {
     val cnHartland = rootProject.file("packages/kotlin/ttr-concept/src/test/resources/worlds/hartland")
     inputs.dir(cnHartland).withPropertyName("cnHartland")
     systemProperty("cnHartland", cnHartland.absolutePath)
+    // PieceSchemaSpec holds the schema of YAML pieces against the reader and against the pieces of the hero project.
+    inputs.file("../../grammar/schemas/pieces-yaml.schema.json").withPropertyName("piecesSchema")
+    inputs.dir("../ttrp-graph/src/test/resources/fixtures/recipes/hero-yaml").withPropertyName("yamlPieces")
 }
 
 // The canonical TTR-P grammar lives in the pnpm workspace beside TTR.g4; the
@@ -76,6 +79,8 @@ dependencies {
     // PL-P1.S2: the ② connected binding — `ttr.lock` pins reference cached snapshot archives;
     // MetadataServerSource reads canon out of the cache (no network in load(), B-5).
     implementation(project(":packages:kotlin:ttr-snapshot"))
+    // A workflow, a recipe or a rule set written in YAML is read by the rules the model's canonical YAML is read by.
+    implementation(project(":packages:kotlin:ttr-yaml"))
     implementation(libs.tomlj)
     // PL-P1.S3: JSON for the compile-record sidecar (§5) + stats entries (§4).
     implementation(libs.kotlinx.ser.json)
@@ -100,6 +105,7 @@ dependencies {
     // kept off the published runtime classpath, same as ttr-parser's conformance dump.
     testImplementation(libs.kotlinx.ser.json)
     testImplementation(libs.bundles.kotest)
+    testImplementation(libs.json.schema.validator)
     // Shared world/model fixture project (contracts §8): consume, never duplicate.
     testImplementation(testFixtures(project(":packages:kotlin:ttr-metadata")))
     // The shared `sales-model` MdModel fixture (S1) + InMemoryMemberSnapshot (S2) for the

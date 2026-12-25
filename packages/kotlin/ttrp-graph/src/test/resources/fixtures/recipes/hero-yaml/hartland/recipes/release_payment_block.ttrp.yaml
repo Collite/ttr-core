@@ -1,0 +1,26 @@
+# SPDX-License-Identifier: Apache-2.0
+uses world: hartland.worlds.hero
+import:
+  - hartland.*
+  - hartland.automation.*
+  - hartland.model.*
+recipe:
+  key: [order_block.block_id]
+  parameters: [invoice_tolerance]
+  candidates blocks:
+    ports: [out blocks]
+    target: erp
+    sql: |2-
+              SELECT b.block_id, b.order_number, b.state, o.customer
+              FROM   er.entity.order_block b JOIN er.entity.customer_order o ON o.order_number = b.order_number
+              WHERE  b.block_type = 'payment'
+          
+  context overdue:
+    ports: [in blocks, out rows]
+    query: open_invoices
+    per: customer
+  decision verdict:
+    ports: [in blocks, in overdue]
+    rules overdue_invoice:
+      overdue: overdue
+      tolerance: :invoice_tolerance

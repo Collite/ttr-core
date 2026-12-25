@@ -13,11 +13,18 @@ import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.dialect.FragmentDecomposer
+import org.tatrman.ttrp.dialect.sql.TtrSqlLoc
+import org.tatrman.ttrp.expr.ConceptForm
 import org.tatrman.ttrp.expr.catalog.BuiltinCatalog
 import org.tatrman.ttrp.expr.catalog.CompositeCatalog
 import org.tatrman.ttrp.expr.catalog.FunctionCatalog
 import org.tatrman.ttrp.parser.generated.TTRPLexer
 import org.tatrman.ttrp.parser.generated.TTRPParser
+import org.tatrman.ttrp.yaml.FileText
+import org.tatrman.ttrp.yaml.PieceFiles
+import org.tatrman.ttrp.yaml.PieceYamlReader
+import org.tatrman.ttrp.yaml.TextPlaces
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -51,6 +58,8 @@ object TtrpParser {
         fileName: String = "<memory>",
         parameterAliases: Map<String, String> = emptyMap(),
     ): TtrpParseResult {
+        if (PieceFiles.isYaml(fileName)) return PieceYamlReader(source, fileName, parameterAliases).read()
+        if (fileName.endsWith(PieceFiles.YML)) return unread(source, fileName, PieceFiles.YML_SAID)
         val syntax = mutableListOf<TtrpDiagnostic>()
         val listener = SyntaxErrorListener(fileName, syntax)
 
@@ -75,15 +84,117 @@ object TtrpParser {
                 if (syntax.isEmpty()) throw e
                 TtrpDocument(statements = emptyList(), location = SourceLocation(fileName, 1, 0, 1, 0, 0, 0))
             }
+        return finish(
+            walked,
+            syntax + walker.diagnostics,
+            walker.conceptForms,
+            source,
+            parameterAliases,
+        ) { TtrSqlLoc(it) }
+    }
+
+    /** What follows the building of a tree, whichever form it was read from. */
+    internal fun finish(
+        built: TtrpDocument,
+        found: List<TtrpDiagnostic>,
+        conceptForms: List<ConceptForm>,
+        source: String,
+        parameterAliases: Map<String, String>,
+        locate: (SourceLocation) -> TtrSqlLoc,
+    ): TtrpParseResult {
         // Phase 6: lower fragment interiors (`"""sql`/`"""pandas`) to canonical AST (C2-a-β).
-        val decomposed =
-            org.tatrman.ttrp.dialect.FragmentDecomposer
-                .run(walked, parameterAliases)
+        val decomposed = FragmentDecomposer.run(built, parameterAliases, locate)
         val document = decomposed.document
         val diagnostics =
-            syntax + walker.diagnostics + decomposed.diagnostics + TtrpChecks.run(document) +
-                TtrpChecks.refuseConceptForms(walker.conceptForms)
+            found + decomposed.diagnostics + TtrpChecks.run(document) + TtrpChecks.refuseConceptForms(conceptForms)
         return TtrpParseResult(document = document, diagnostics = diagnostics, source = source)
+    }
+
+    /** One text of a YAML piece, read by one rule of the grammar. [value] is null when the text does not parse. */
+    internal class TextResult<T>(
+        val value: T?,
+        val diagnostics: List<TtrpDiagnostic>,
+        val conceptForms: List<ConceptForm>,
+    )
+
+    /**
+     * Reads [text] by [rule], alone and to its end: what follows the rule's own text is an error, so a text cannot
+     * bring anything into the piece but the one thing that belongs in its place.
+     */
+    internal fun <C, T> readText(
+        text: String,
+        fileName: String,
+        places: TextPlaces,
+        inRules: Boolean,
+        rule: (TTRPParser) -> C,
+        build: TtrpWalker.(C) -> T?,
+    ): TextResult<T> {
+        val syntax = mutableListOf<TtrpDiagnostic>()
+        val listener = SyntaxErrorListener(fileName, syntax, text, places)
+        val lexer = TTRPLexer(CharStreams.fromString(text))
+        lexer.removeErrorListeners()
+        lexer.addErrorListener(listener)
+        val tokens = CommonTokenStream(lexer)
+        tokens.fill()
+        joined(tokens, text, places)?.let { return TextResult(null, listOf(it), emptyList()) }
+        val parser = TTRPParser(tokens)
+        parser.removeErrorListeners()
+        parser.addErrorListener(listener)
+        val tree = rule(parser)
+        val rest = tokens.LT(1)
+        if (syntax.isEmpty() && rest.type != Token.EOF) {
+            syntax +=
+                TtrpDiagnostic(
+                    id = TtrpDiagnosticId.PRS_001,
+                    severity = Severity.ERROR,
+                    message = "`${rest.text}` is not part of this text, which ends before it",
+                    location = places.span(rest.startIndex, rest.stopIndex + 1),
+                )
+        }
+        if (syntax.isNotEmpty()) return TextResult(null, syntax, emptyList())
+        val walker = TtrpWalker(fileName, text, tokens, catalog, places = places, inRules = inRules)
+        val value = walker.build(tree)
+        return TextResult(value, walker.diagnostics, walker.conceptForms)
+    }
+
+    /** A file of another kind: nothing of it is read, and the reason is the one finding. */
+    private fun unread(
+        source: String,
+        fileName: String,
+        reason: String,
+    ): TtrpParseResult {
+        val at = FileText(fileName, source).span(0, 0)
+        val finding = TtrpDiagnostic(TtrpDiagnosticId.PRS_001, Severity.ERROR, reason, at)
+        return TtrpParseResult(TtrpDocument(emptyList(), at), listOf(finding), source)
+    }
+
+    /**
+     * A comment to the end of its line, or a text in another language, whose lines YAML has joined: in the text it has
+     * fewer line breaks than in the file, so it holds what stood on a line of its own. A break written as an escape does
+     * not make up for one that is gone.
+     */
+    private fun joined(
+        tokens: CommonTokenStream,
+        text: String,
+        places: TextPlaces,
+    ): TtrpDiagnostic? {
+        val own = FileText("", text)
+        val token =
+            tokens.tokens.firstOrNull {
+                (it.type == TTRPLexer.LINE_COMMENT || it.type == TTRPLexer.TAGGED_BLOCK) &&
+                    places.breaks(it.startIndex, it.stopIndex + 1) > places.kept(own, it.startIndex, it.stopIndex + 1)
+            } ?: return null
+        return TtrpDiagnostic(
+            id = TtrpDiagnosticId.PRS_001,
+            severity = Severity.ERROR,
+            message =
+                if (token.type == TTRPLexer.LINE_COMMENT) {
+                    "`//` would make a comment of the lines YAML joins to it; write the text after `|`"
+                } else {
+                    "YAML joins the lines of this `\"\"\"` text; write it after `|`"
+                },
+            location = places.span(token.startIndex, token.startIndex + 2),
+        )
     }
 
     fun parseFile(path: Path): TtrpParseResult = parseString(Files.readString(path), path.toString())
@@ -135,7 +246,16 @@ object TtrpParser {
     private class SyntaxErrorListener(
         private val fileName: String,
         private val out: MutableList<TtrpDiagnostic>,
+        private val text: String = "",
+        /** For one text of a YAML piece: where the text stands in its file. */
+        private val places: TextPlaces? = null,
     ) : BaseErrorListener() {
+        /** The code point a line and a column of [text] name. */
+        private fun offset(
+            line: Int,
+            column: Int,
+        ): Int = text.split('\n').take(line - 1).sumOf { it.codePointCount(0, it.length) + 1 } + column
+
         override fun syntaxError(
             recognizer: Recognizer<*, *>?,
             offendingSymbol: Any?,
@@ -146,7 +266,19 @@ object TtrpParser {
         ) {
             val token = offendingSymbol as? Token
             val location =
-                if (token != null) {
+                if (places != null) {
+                    val from = token?.startIndex ?: offset(line, charPositionInLine)
+                    places.span(
+                        from,
+                        if (token?.type ==
+                            Token.EOF
+                        ) {
+                            from
+                        } else {
+                            token?.let { it.stopIndex + 1 } ?: (from + 1)
+                        },
+                    )
+                } else if (token != null) {
                     // At EOF the span is empty (its text is `<EOF>`); a token's width counts code points, as the
                     // column does (review-119 L-1).
                     val width =

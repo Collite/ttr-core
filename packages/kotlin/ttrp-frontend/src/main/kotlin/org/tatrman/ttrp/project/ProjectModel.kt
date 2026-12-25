@@ -72,8 +72,26 @@ object ProjectModel {
                     last.source.column + 1,
                 )
             }
-        return Loaded(result, report.copy(issues = manifestIssues + report.issues + shared), roots)
+        val issues = manifestIssues + report.issues + shared + twiceInOneText(result.files)
+        return Loaded(result, report.copy(issues = issues), roots)
     }
+
+    /** A query written again in the same text; the last one is what the model has, and the loader reports only other texts. */
+    private fun twiceInOneText(files: Collection<LoadedFile>): List<LoadReportIssue> =
+        files.flatMap { f ->
+            f.definitions.filterIsInstance<QueryDef>().groupBy { it.name }.values.filter { it.size > 1 }.map { same ->
+                val lines = same.joinToString(" and ") { "${it.source.line}" }
+                val last = same.last().source
+                LoadReportIssue(
+                    last.file,
+                    last.line,
+                    "duplicate-query",
+                    LoadIssue.Severity.ERROR,
+                    "the query `${same.first().name}` is written ${same.size} times in this text, in the lines $lines",
+                    last.column + 1,
+                )
+            }
+        }
 
     /** [roots] (existing directories) plus the stock roles, every root a peer, reported under [layout]. */
     fun load(

@@ -43,7 +43,7 @@
 | `packages/kotlin/ttrp-doc` | library | — | — | `ttr-metadata`, `ttrp-emit` | none |
 | `packages/kotlin/ttrp-emit` | library | — | — | `ttr-md-resolver`, `ttr-metadata`, `ttr-semantics`, `ttr-translator`, `ttrp-emit-spi`, `ttrp-graph` | none |
 | `packages/kotlin/ttrp-emit-spi` | library | — | — | — | none |
-| `packages/kotlin/ttrp-frontend` | library | — | — | `ttr-md-resolver`, `ttr-metadata`, `ttr-snapshot`, `ttr-writer` | none |
+| `packages/kotlin/ttrp-frontend` | library | — | — | `ttr-md-resolver`, `ttr-metadata`, `ttr-snapshot`, `ttr-writer`, `ttr-yaml` | none |
 | `packages/kotlin/ttrp-graph` | library | — | — | `ttr-metadata`, `ttrp-frontend` | none |
 | `packages/kotlin/ttrp-lsp` | library | — | — | `ttr-metadata`, `ttr-parser`, `ttr-writer`, `ttrp-cli`, `ttrp-doc`, `ttrp-frontend`, `ttrp-graph` | none |
 | `packages/lint` | library | — | — | `edit`, `parser`, `profile`, `semantics` | none |

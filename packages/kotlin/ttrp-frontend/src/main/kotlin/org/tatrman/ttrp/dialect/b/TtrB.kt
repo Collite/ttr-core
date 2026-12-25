@@ -35,8 +35,8 @@ object TtrB {
         outPorts: Set<String>? = null,
         decision: Boolean = false,
         parameterAliases: Map<String, String> = emptyMap(),
+        loc: TtrSqlLoc = TtrSqlLoc(interior),
     ): FragmentDecomposition {
-        val loc = TtrSqlLoc(interior)
         val parsed = TtrbSyntax.parse(sourceText, skin)
         val scanner = TtrbRejectScanner(rejects(skin), loc, skin)
 

@@ -80,7 +80,10 @@ internal class DecisionRules(
             fail(
                 TtrpDiagnosticId.REC_100,
                 if (file == null) {
-                    "no rule set of this project is named `${call.name}`"
+                    "no rule set of this project is named `${call.name}`${library?.unread.orEmpty()}"
+                } else if (call.name in library.doubled) {
+                    "the rule set `${call.name}` is written twice, in " +
+                        library.doubled.getValue(call.name).joinToString(" and in ")
                 } else {
                     "the rule set `${call.name}` has an error of its own, in $file"
                 },

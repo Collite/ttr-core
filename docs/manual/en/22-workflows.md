@@ -180,7 +180,7 @@ Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. 
 | `TTRP-WF-003` | a name is written twice, or is one the compiler makes |
 | `TTRP-WF-004` | the name is taken, holds `__` or a sign that no id in XML holds, or has more than 64 characters |
 | `TTRP-WF-005` | there is no such operation |
-| `TTRP-WF-006` | there is no such recipe, or it does not pass its own checks |
+| `TTRP-WF-006` | there is no such recipe, it is written twice, or it does not pass its own checks |
 | `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it. An error inside another workflow of that document does not count |
 | `TTRP-WF-008` | an argument is missing, unknown, written twice or the service's own |
 | `TTRP-WF-009` | an argument is no reference |

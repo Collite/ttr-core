@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+rules r(a: int) {
+    if a = 1 then one because "it is {a}" set x := a + 1, y := null
+    else if a = 2 then two
+    else other because "none of them"
+}

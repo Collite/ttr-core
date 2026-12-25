@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp { rows = load(er.entity.customer) }
+    decision verdict(in c) { rules by_state(state: c.state, days: :settlement) }
+}

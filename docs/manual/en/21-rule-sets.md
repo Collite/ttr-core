@@ -211,6 +211,10 @@ not change it.
 The project is the directory of `modeler.toml` and everything below it. Without that file it is the document's own
 directory.
 
+**Only a sound rule set is used.** One that does not pass its checks, one whose document cannot be read without an error,
+also where the error is in another part of it, and one that is written twice in the project, in either form, is given to nobody:
+the recipe that names it has an error (`TTRP-REC-100`), and so has a rule set that uses it (`TTRP-RUL-019`).
+
 ## Golden cases: `ttrp test`
 
 A golden case gives inputs and the route you expect. The cases of a rule set stand in a YAML file in a `tests` directory
