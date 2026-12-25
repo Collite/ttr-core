@@ -19,7 +19,7 @@ by itself still builds alone.
 
 - Two pieces that would write a folder of one name are an error.
 - A folder in `--out` that no piece of the project makes any more is named in a message, and stays.
-- A build replaces earlier bundles and nothing else. A link, a file or another directory at the place of a bundle stops the
+- A build replaces earlier bundles, which it knows by their `manifest.json`, and nothing else. A link, a file or another directory at the place of a bundle stops the
   build before it writes a bundle.
 - `--out` cannot be inside a directory of the model: the next check would read the bundles as model texts.
 
@@ -40,7 +40,8 @@ The last line of `ttrp check` says how much was read:
 
 A document or a directory that cannot be read is an error. These are passed over with a warning (`not-read`):
 
-- a `.ttrp` that is a link, and a linked directory with texts in it; the project itself may be given through a link
+- a `.ttrp` that is a link, and the documents of a linked directory outside the project; its model texts are read when
+  `extra-model-roots` names it. The project itself may be given through a link
 - documents below a directory named `build`, `dist`, `out` or `target`
 - a name that ends in `.TTRP` or `.TTRM`
 
@@ -61,13 +62,32 @@ rule_set block_state is used by 5 pieces
   workflow release_order  through workflow release_blocked_order
 ```
 
-- A recipe can read the entity of a shared query like any other entity, without naming the query. The impact of the query
-  has it as `recipe owed  reads its entity open_invoice`. A program is not found this way: its bundle does not list what it
-  reads.
+What counts as a use:
+
+| the user | what it uses |
+|---|---|
+| a recipe | the rule sets of its decision, its shared queries, its LLM calls and their lists; a list that is a type in a schema it is given |
+| a workflow | the operations it calls with their LLM calls and lists, the recipes it decides by, the workflows it runs; a list that is a type in its request or result |
+| a program | a list that is a type in one of its schemas |
+| a rule set | other rule sets; a list that is the type of an input or of a column in its schema |
+| an operation | its LLM call, its shared query, the operation that is polled for its end; a list that is a type in its schemas |
+| an LLM call | the closed and template lists it answers from |
+| a shared query | another shared query |
+
+- A recipe or a shared query can read the entity of a shared query like any other entity, without naming the query. The
+  impact of the query has it as `recipe owed  reads its entity open_invoice`.
+- A deployment and a grant are no pieces: a line `passed over` says how many of the world's name the workflow or the recipe.
+- Golden cases are no pieces either: `ttrp test --impact-of` runs them.
+- A parameter, a schema, an entity, a role, a world and a query over tables are no pieces. `ttrp impact` says so when it is
+  given one.
+- A program's bundle does not list what it reads, and a query over tables is not looked into. The impact of a shared query
+  names the programs, and the operations whose query mentions it, as `passed over`.
+- A text that is [not read](#what-is-read) may hold a user, so it is named as `passed over` too. These lines go to the error
+  output.
 - `--project <directory>` names the project; without it, the current directory is one.
 - A name that two kinds of piece have needs its kind: `ttrp impact rule_set:block_state`.
 - `--json` prints the same for a program: `piece`, and `usedBy` with `kind`, `name`, `direct` and, when it is not direct,
-  `through` or `readsEntity`.
+  `through` or `readsEntity`. `passedOver` has the lines above.
 
 `ttrp test . --impact-of <piece>` runs the [golden cases](21-rule-sets.md#golden-cases-ttrp-test) of the piece and of every rule
 set that uses it. It names the pieces that have no golden cases it can run.
@@ -89,4 +109,4 @@ set that uses it. It names the pieces that have no golden cases it can run.
 | 0 | no error |
 | 1 | a text has an error, or a golden case failed; also an option that the command does not have |
 | 2 | nothing to work on: no project, no such piece, no document that makes a bundle, nothing to run, or a place for the bundles that cannot be used |
-| 3 | the disk refused: a file or a directory cannot be read or written |
+| 3 | the disk refused: a file or a directory cannot be written, or was gone while it was read. A text that cannot be read is an error of the project, with 1 |

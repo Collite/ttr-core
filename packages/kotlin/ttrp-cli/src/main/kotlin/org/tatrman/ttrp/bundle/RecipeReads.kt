@@ -48,6 +48,18 @@ internal class RecipeReads(
         return found
     }
 
+    /** What a query reads: entities as `er.entity.<name>`, and saved queries by their names. */
+    class Reads(
+        val entities: Set<String>,
+        val queries: Set<String>,
+    )
+
+    /** What [query] of the entity level reads, through others too. A reader answers this for one query only. */
+    fun of(query: Query): Reads {
+        val plan = plan(query)
+        return Reads(sortedSetOf<String>().also { visit(plan, it) }, handle.asked.toSortedSet())
+    }
+
     /** The attributes of [entity] whose column its query of the entity level does not return, each with that column. */
     fun missing(entity: Entity): List<Pair<String, String>> {
         val returned = plan(entity)?.let { columns(it) } ?: return emptyList()
@@ -83,7 +95,10 @@ internal class RecipeReads(
     /** The plan of the query behind [entity]; null for an entity that no query of the entity level is behind. */
     private fun plan(entity: Entity): PlanNode? {
         val query = index.bindingTarget(entity) as? Query ?: return null
-        if (query.qname.schemaCode != SchemaCode.ER) return null
+        return if (query.qname.schemaCode == SchemaCode.ER) plan(query) else null
+    }
+
+    private fun plan(query: Query): PlanNode {
         handle.refused = null
         val parsed =
             Translator(handle).parseToRelNode(

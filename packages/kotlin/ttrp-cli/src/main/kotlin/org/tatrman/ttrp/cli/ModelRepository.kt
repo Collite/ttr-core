@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.cli
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import org.tatrman.ttr.md.resolve.MemberCatalog
 import org.tatrman.ttr.metadata.LoadIssue
 import org.tatrman.ttrp.ast.ImportDecl
@@ -144,7 +146,8 @@ class ModelRepository private constructor(
             val looked = (listOf(manifest.modelsRoot()) + manifest.extraModelRootPaths()).joinToString(" and ")
             throw NoProject(
                 "$root has no document, and there is no model text in $looked; the `modeler.toml` " +
-                    "names the directories of a model as `extra-model-roots` under `[ttrp]`",
+                    "names the directories of a model as `extra-model-roots` under `[ttrp]`" +
+                    findings.filter { it.id == NotRead.ID }.joinToString("") { "\n${it.render()}" },
             )
         }
         val pipeline = TtrpPipeline(manifest, manifest.modelsRoot(), memberCatalog = members)
@@ -189,6 +192,9 @@ class ModelRepository private constructor(
                         e.suggestedAlternative,
                     )
             } catch (e: IllegalArgumentException) {
+                findings += Finding(BUILD, Severity.ERROR, e.message ?: "the document does not build", file, 1, 0)
+            } catch (e: IllegalStateException) {
+                // A program whose engine has no connection in the world.
                 findings += Finding(BUILD, Severity.ERROR, e.message ?: "the document does not build", file, 1, 0)
             }
         }
@@ -261,12 +267,19 @@ class ModelRepository private constructor(
             when {
                 Files.isSymbolicLink(place) -> "a link"
                 !Files.isDirectory(place) -> "a file"
-                Files.exists(place.resolve("manifest.json")) || Files.list(place).use { it.findAny().isEmpty } -> return
-                else -> "a directory without a `manifest.json`"
+                isBundle(place) || Files.list(place).use { it.findAny().isEmpty } -> return
+                else -> "a directory without the `manifest.json` of a bundle"
             }
         throw NoProject(
             "$place is $why and no bundle, so the build does not replace it; move it, or give another --out",
         )
+    }
+
+    private fun isBundle(place: Path): Boolean {
+        val manifest = place.resolve("manifest.json")
+        if (!Files.isRegularFile(manifest)) return false
+        val json = runCatching { Json.parseToJsonElement(Files.readString(manifest)) }.getOrNull() as? JsonObject
+        return json != null && "schemaVersion" in json && "toolchain" in json
     }
 
     private fun install(

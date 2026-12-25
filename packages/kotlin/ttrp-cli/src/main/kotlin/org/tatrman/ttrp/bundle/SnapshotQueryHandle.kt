@@ -59,6 +59,9 @@ internal class SnapshotQueryHandle(
     /** Why a query was refused, in its own words: the translator repeats them for every query around it. */
     var refused: String? = null
 
+    /** The saved queries that were asked for, by their names. */
+    val asked = mutableSetOf<String>()
+
     private fun refuse(message: String): Nothing {
         refused = message
         throw IllegalArgumentException(message)
@@ -189,6 +192,7 @@ internal class SnapshotQueryHandle(
     }
 
     override fun savedQueryBody(queryQname: WireName): SavedQueryBody {
+        asked += queryQname.name
         val found = queries[queryQname].orEmpty()
         if (found.size !=
             1

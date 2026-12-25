@@ -112,6 +112,17 @@ class ProjectEdgesSpec :
             }
         }
 
+        "a directory with a manifest of something else is no bundle" {
+            ModelProject.with {
+                val place = Files.createDirectories(bundles.resolve("still_blocked.bundle"))
+                for (text in listOf("{ \"name\": \"a web app\" }", "[]", "no json")) {
+                    Files.writeString(place.resolve("manifest.json"), text)
+                    build().ends(2)
+                    Files.readString(place.resolve("manifest.json")) shouldBe text
+                }
+            }
+        }
+
         "a link in the work of a build that fails half way: what it names stays" {
             ModelProject.with {
                 val precious = precious()
@@ -200,6 +211,38 @@ class ProjectEdgesSpec :
                 ) {
                     withClue(path) { r.output.lines().count { "$path:" in it && "not read" in it } shouldBe 1 }
                 }
+            }
+        }
+
+        "a linked directory of the model: its texts are read, and only documents in it are passed over" {
+            ModelProject.with {
+                val far = Files.createDirectories(root.resolveSibling("far"))
+                Files.move(root.resolve("hartland/model"), far.resolve("model"))
+                Files.createDirectories(root.resolve("hartland/own"))
+                Files.move(root.resolve("hartland/automation"), root.resolve("hartland/own/automation"))
+                Files.createSymbolicLink(root.resolve("linked"), far.resolve("model"))
+                Files.createSymbolicLink(root.resolve("inside"), root.resolve("hartland/own"))
+                change("modeler.toml", "[\".\"]", "[\"linked\", \"inside\", \"hartland\"]")
+                val sound = run("check", "$root")
+                withClue(sound.output) { sound.output shouldNotContain "not read" }
+                Files.writeString(far.resolve("model/more.ttrp"), "rules a(n: int) { if n > 0 then x else y }")
+                val r = run("check", "$root")
+                r.output shouldContain "linked:1:0 not-read it is a link, and its documents are not read"
+            }
+        }
+
+        "a project in which nothing is read says what it passed over" {
+            ModelProject.with {
+                val other = Files.createDirectories(root.resolveSibling("elsewhere"))
+                Files.writeString(other.resolve("modeler.toml"), "")
+                Files.createDirectories(other.resolve("models"))
+                Files.writeString(other.resolve("models/A.TTRM"), "model er")
+                Files.createDirectories(other.resolve("out"))
+                Files.writeString(other.resolve("out/a.ttrp"), "recipe { }")
+                val r = run("check", "$other")
+                r.ends(2)
+                r.output shouldContain "A.TTRM"
+                r.output shouldContain "/out"
             }
         }
 

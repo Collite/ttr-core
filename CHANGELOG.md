@@ -33,8 +33,8 @@ where it is; these get no new version. **Stay on the 0.22 toolchain if you need 
   `modeler.toml`. The last line of a check says how much was read, and a text that is passed over is named.
 - A build replaces earlier bundles and nothing else, and it follows no link when it clears one. Exit code 3 says that the
   disk refused.
-- **`ttrp impact <piece>`** lists every piece that uses one, directly or through others (`--json`), and
-  **`ttrp test --impact-of <piece>`** runs their golden cases. See `docs/manual/en/23-projects.md`.
+- **`ttrp impact <piece>`** lists every piece that uses one, directly or through others (`--json`), says how each is reached
+  and what it did not look into, and **`ttrp test --impact-of <piece>`** runs their golden cases. See `docs/manual/en/23-projects.md`.
 - A table of a rule set that is too large to check says so in about a second (`TTRP-RUL-024`). Rows compared in pairs count
   too; before, such a table could run until the memory was used up.
 

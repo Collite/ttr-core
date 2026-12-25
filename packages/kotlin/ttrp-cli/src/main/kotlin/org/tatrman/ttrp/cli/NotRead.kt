@@ -19,6 +19,7 @@ import java.nio.file.attribute.BasicFileAttributes
  * "0 errors" takes it for all of them. What cannot be read is an error; what is passed over on purpose is a warning.
  */
 internal class NotRead private constructor(
+    private val project: Path,
     private val modelRoots: List<Path>,
 ) {
     private val found = mutableListOf<Finding>()
@@ -50,8 +51,7 @@ internal class NotRead private constructor(
                     val name = file.fileName.toString()
                     val kind = kinds.firstOrNull { name.endsWith(it, ignoreCase = true) }
                     when {
-                        attrs.isSymbolicLink && Files.isDirectory(file) ->
-                            if (holds(file.toRealPath(), kinds)) warn(file, "it is a link, and its texts are not read")
+                        attrs.isSymbolicLink && Files.isDirectory(file) -> linked(file, model)
                         kind == null -> Unit
                         attrs.isSymbolicLink && kind in DOCUMENT -> warn(file, "it is a link, and it is not read")
                         !name.endsWith(kind) -> warn(file, "it is not read: a name ends with `$kind` in small letters")
@@ -70,6 +70,28 @@ internal class NotRead private constructor(
             },
         )
     }
+
+    /** What a linked directory names may be read where it is: as a directory of the model, or as a part of the project. */
+    private fun linked(
+        link: Path,
+        inModel: Boolean,
+    ) {
+        val target = link.toRealPath()
+        val texts = inModel && modelRoots.none { target.startsWith(it) } && holds(target, MODEL)
+        val documents = !inProject(target) && holds(target, DOCUMENT)
+        val what =
+            when {
+                texts && documents -> "texts"
+                texts -> "model texts"
+                documents -> "documents"
+                else -> return
+            }
+        warn(link, "it is a link, and its $what are not read")
+    }
+
+    private fun inProject(target: Path): Boolean =
+        target.startsWith(project) &&
+            project.relativize(target).none { "$it".startsWith(".") || "$it" in RuleProject.SKIPPED }
 
     private fun holds(
         dir: Path,
@@ -121,7 +143,7 @@ internal class NotRead private constructor(
             modelRoots: List<Path>,
         ): List<Finding> {
             val project = root.toRealPath()
-            val scan = NotRead(modelRoots)
+            val scan = NotRead(project, modelRoots)
             scan.walk(project)
             modelRoots.filterNot { it.startsWith(project) }.forEach(scan::walk)
             return scan.found
