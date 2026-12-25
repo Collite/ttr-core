@@ -163,7 +163,7 @@ class BuildCommand : CliktCommand(name = "build") {
                 val diagnostics =
                     plan.diagnostics +
                         if (plan.ok &&
-                            plan.recipe != null
+                            (plan.recipe != null || plan.workflows.isNotEmpty())
                         ) {
                             org.tatrman.ttrp.bundle.RecipeBundleCheck
                                 .inspect(plan)
@@ -647,6 +647,20 @@ object TtrpCli {
             }
             return if (findings.any { it.severity == Severity.ERROR }) 1 else 0
         }
+        if (parsed.document.statements.any { it is org.tatrman.ttrp.ast.WorkflowDecl }) {
+            val plan = TtrpPipeline(manifestResult.manifest, modelsRoot).plan(Files.readString(abs), abs.toString())
+            plan.workflows.forEach {
+                out(
+                    org.tatrman.ttrp.graph.workflow.WorkflowExplain
+                        .render(it),
+                )
+            }
+            for (d in plan.diagnostics) {
+                out(d.render())
+                d.suggestedAlternative?.let { out("  ↳ suggested: $it") }
+            }
+            return if (plan.ok) 0 else 1
+        }
         val output = TtrpPipeline(manifestResult.manifest, modelsRoot).explain(Files.readString(abs), abs.toString())
         if (!output.ok) {
             for (d in output.diagnostics
@@ -720,13 +734,14 @@ object TtrpCli {
         val startDir = abs.parent ?: abs
         val manifestResult = TtrpManifestReader.resolve(startDir)
         val modelsRoot = modelsRootOverride ?: manifestResult.manifest.modelsRoot()
-        // A recipe is checked through the recipe checker (AU-core-P1), which runs over the built graph.
+        // A recipe is checked through the recipe checker (AU-core-P1), which runs over the built graph; a workflow with
+        // the workflows and the recipes it names.
         val source = Files.readString(abs)
-        if (source.contains("recipe") &&
+        if ((source.contains("recipe") || source.contains("workflow")) &&
             org.tatrman.ttrp.parser.TtrpParser
                 .parseString(source, abs.toString())
                 .document.statements
-                .any { it is org.tatrman.ttrp.ast.RecipeDecl }
+                .any { it is org.tatrman.ttrp.ast.RecipeDecl || it is org.tatrman.ttrp.ast.WorkflowDecl }
         ) {
             val findings = manifestResult.diagnostics + checkRecipe(abs, manifestResult.manifest, modelsRoot).second
             for (d in findings) {

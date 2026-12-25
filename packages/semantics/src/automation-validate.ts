@@ -29,7 +29,7 @@ import type {
   SourceLocation,
   WorldDef,
 } from '@tatrman/parser';
-import { AutomationOperations, CLIENT_KEYS, LLM_CALL_KEYS, OPERATION_KEYS } from './automation-operations.js';
+import { AutomationOperations, schemaName, CLIENT_KEYS, LLM_CALL_KEYS, OPERATION_KEYS } from './automation-operations.js';
 import {
   CUTS,
   REMOVED_CODE,
@@ -55,7 +55,9 @@ const PARAMETER_TYPES = new Set(['decimal', 'int', 'text', 'date', 'days', 'work
 const DURATION_UNITS = new Set(['seconds', 'minutes', 'hours', 'days', 'working_days', 'weeks', 'months']);
 const COLUMN_TYPES = new Set(['text', 'int', 'decimal', 'date', 'timestamp', 'bool', 'rows', 'role', 'action']);
 const NATIVE_SINKS = new Set(['transition', 'writer', 'obligation']);
-const APPROVAL_KINDS = new Set(['recipe', 'values', 'program', 'deployment', 'personal']);
+const APPROVAL_KINDS = new Set([
+  'recipe', 'values', 'deployment', 'workflow', 'rule_set', 'context', 'llm_call', 'personal',
+]);
 const RUN_AS = new Set(['on_behalf_of', 'caller', 'author']);
 const GRANULARITIES = new Set(['recipe', 'parts', 'islands']);
 const DEPLOYMENT_FLAGS = ['dry_run', 'enabled', 'ungoverned', 'allow_restricted_view', 'approval_override', 'obo_only'];
@@ -104,16 +106,18 @@ export function automationStdlibNeeded(docs: readonly Document[]): boolean {
  *
  * @param docs    every parsed document of the project
  * @param stdlib  the parsed automation stdlib; joins the project when given and the project needs it
+ * @param workflows  the names of the project's workflows, which no model file holds: a deployment or a grant of any
+ *   other is an error. Absent when the caller cannot know them; then a name is an information
  */
 export function validateAutomationProject(
   docs: readonly Document[],
-  options: { stdlib?: Document; includeStdlib?: boolean } = {},
+  options: { stdlib?: Document; includeStdlib?: boolean; workflows?: ReadonlySet<string> } = {},
 ): AutomationDiagnostic[] {
   const include = options.includeStdlib ?? automationStdlibNeeded(docs);
   // The stdlib goes in FIRST so a project's own `obligation` / `state_history` / `approvals` wins
   // (review-114 M7 — the metadata loader's precedence).
   const all = include && options.stdlib ? [options.stdlib, ...docs] : [...docs];
-  const ctx = new Ctx(new Index(all));
+  const ctx = new Ctx(new Index(all), options.workflows);
   for (const doc of docs) {
     const automationFile = doc.modelDirective?.modelCode === 'automation';
     for (const def of doc.definitions) {
@@ -203,7 +207,8 @@ function grantKey(g: AutoBody): string {
 
 class Index {
   readonly entities = new Map<string, EntityDef>();
-  readonly schemas = new Set<string>();
+  /** Each `def schema` with its columns; those of every package when several share a name. */
+  readonly schemas = new Map<string, Set<string>>();
   readonly autos = new Map<string, Map<string, AutomationDef>>();
   readonly roles = new Set<string>();
   readonly queries = new Set<string>();
@@ -218,7 +223,10 @@ class Index {
             this.entities.set(def.name, def);
             break;
           case 'schema':
-            this.schemas.add(def.name);
+            this.schemas.set(
+              def.name,
+              new Set([...(this.schemas.get(def.name) ?? []), ...(def.columns ?? []).map((c) => c.name)]),
+            );
             break;
           case 'query':
             this.queries.add(def.name);
@@ -271,7 +279,10 @@ class Ctx {
   private currentWorld: WorldDef | undefined;
   private readonly operations: AutomationOperations;
 
-  constructor(private readonly ix: Index) {
+  constructor(
+    private readonly ix: Index,
+    private readonly workflows?: ReadonlySet<string>,
+  ) {
     this.operations = new AutomationOperations(ix, this);
   }
 
@@ -411,7 +422,8 @@ class Ctx {
   }
 
   private approval(def: AutomationDef, what: string): void {
-    if (!APPROVAL_KINDS.has(def.name)) {
+    if (def.name === 'program') this.cut(what, CUTS.APPROVAL_PROGRAM, def.source);
+    else if (!APPROVAL_KINDS.has(def.name)) {
       this.report('ttr/automation-invalid-value', `${what}: an approval is named by its kind (${[...APPROVAL_KINDS].join(', ')})`, def.source);
     }
     const by = entry(def, 'by');
@@ -603,7 +615,9 @@ class Ctx {
   }
 
   private workflowRef(what: string, v: Extract<AutoValue, { kind: 'id' }>): void {
-    this.report('ttr/automation-workflow-by-name', `${what}: workflow '${v.path}' is accepted by name`, v.source, 'info');
+    if (!this.workflows) {
+      this.report('ttr/automation-workflow-by-name', `${what}: workflow '${v.path}' is accepted by name`, v.source, 'info');
+    } else if (!this.workflows.has(v.path)) this.unknownRef(what, 'workflow', 'workflow', v.path, v.source);
   }
 
   private recipeRef(what: string, v: Extract<AutoValue, { kind: 'id' }>): void {
@@ -690,8 +704,7 @@ class Ctx {
   }
 
   schemaRef(what: string, key: string, v: Extract<AutoValue, { kind: 'id' }>): void {
-    const name = v.parts.length === 2 && v.parts[0] === 'schema' ? v.parts[1] : v.path;
-    if (!this.ix.schemas.has(name)) this.report('ttr/automation-event-not-schema', `${what}: ${key} '${v.path}' is no \`def schema\``, v.source);
+    if (!this.ix.schemas.has(schemaName(v))) this.report('ttr/automation-event-not-schema', `${what}: ${key} '${v.path}' is no \`def schema\``, v.source);
   }
 
   roleRef(what: string, key: string, v: AutoValue): void {

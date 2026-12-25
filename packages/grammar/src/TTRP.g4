@@ -1,8 +1,9 @@
 // TTR-P canonical grammar — the C3-converged canonical surface (P1 Stage 1.1).
+// 0.10: workflows — `workflow <name> { … }`; see "0.9 → 0.10" below.
 // 0.9: a decision may name a rule set; see "0.8 → 0.9" below.
 // 0.8: rule sets — `rules <name>(<inputs>) { … }`; see "0.7 → 0.8" below.
 // 0.7 (CN-P8): qualified quality calls with named arguments (DC-13); no new tokens.
-// @grammar-version: 0.9  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
+// @grammar-version: 0.10  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
 //   0.1 → 0.2 (PL-P2.S1, additive minor): runtime params (F-4-i) + on-failure
 //   islands / retries (F-4-iv/F-4-ii).
 //   0.2 → 0.3 (AG B5, additive minor): a container body may live in a file —
@@ -69,6 +70,11 @@
 //     `llm <llm_call> per candidate (<parameter>: <port>.<column>, …)`; and the header `write_may_follow_typing:`.
 //     New tokens, all soft: QUERY, GIVEN, LLM, WRITE_MAY_FOLLOW_TYPING.
 //     An `actions` block and a `turn` island are still read, and refused by the checker (TTRP-CUT-024, 025).
+//   0.9 → 0.10 (additive minor): the workflow — see the WORKFLOWS section.
+//     `workflow <name> { request: <schema> result: <schema> … }` at program level, with steps `x := call | decide | do`,
+//     `let`, `if`, `switch`, `for each`, `return` and `fail`.
+//     New tokens, all soft: WORKFLOW, REQUEST, RESULT, DECIDE, DO, LET, FOR, EACH, WHILE, RETURN, FAIL.
+//     Every 0.9 document parses to the same AST.
 //
 // This .g4 is read directly by the ANTLR Gradle plugin in ttrp-frontend (Kotlin/JVM only; there is no antlr-ng/TS
 // target). The TextMate grammar of ttrp-vscode-ext takes its keywords from the lexer rules below.
@@ -124,6 +130,7 @@ statement
     | recipeBlock                // AU-core-P0 (D-25): the recipe block — listed before bindingOrChain so a soft
                                  // `recipe { … }` is the block, never an op-call with a config block
     | rulesBlock                 // 0.8: a rule set — before bindingOrChain, as recipeBlock is
+    | workflowBlock              // 0.10: a workflow — before bindingOrChain, as recipeBlock is
     | containerDecl
     | controlBlock
     | programHeader              // parses ONLY to name the S12 rejection (walker → TTRP-PRS-002)
@@ -284,6 +291,26 @@ cellTest
     ;
 cellValue       : MINUS numericLiteral | literal | dottedRef ;
 
+// ---- WORKFLOWS (0.10) ---------------------------------------------------------------
+// A workflow is a list of steps that run in the order they are written. A name is written once (`:=`) and read by the
+// steps after it. The grammar is structure only: what a step may name, its arguments and what it may read are the
+// checker's (TTRP-WF-*). `while` is read so that the refusal can say what to write instead.
+workflowBlock   : WORKFLOW identifier LBRACE workflowHeader* workflowStep* RBRACE ;
+workflowHeader  : (REQUEST | RESULT | LLM) COLON identifier ;
+workflowStep
+    : identifier ASSIGN_MAT (CALL | DECIDE | DO) identifier LPAREN (ruleArg (COMMA ruleArg)* COMMA?)? RPAREN   # invokeStep
+    | LET identifier ASSIGN_MAT expr                                                                 # letStep
+    | (identifier ASSIGN_MAT)? ifChain                                                               # ifStep
+    | (identifier ASSIGN_MAT)? SWITCH expr LBRACE stepCase* (ELSE COLON stepBlock)? RBRACE           # switchStep
+    | (name=identifier ASSIGN_MAT)? FOR EACH item=identifier IN dottedRef stepBlock                  # forEachStep
+    | WHILE expr stepBlock                                                                           # whileStep
+    | RETURN LBRACE (ruleArg (COMMA ruleArg)* COMMA?)? RBRACE                                        # returnStep
+    | FAIL STRING                                                                                    # failStep
+    ;
+stepBlock       : LBRACE workflowStep* RBRACE ;
+ifChain         : IF expr stepBlock (ELSE (ifChain | stepBlock))? ;
+stepCase        : CASE expr COLON stepBlock ;
+
 containerDecl   : CONTAINER identifier portSig? TARGET qname containerAttr*
                   ( LBRACE statement* RBRACE | TAGGED_BLOCK | FROM STRING ) ;   // closed containers (C3-d-iii)
 // `from "<path>"` (AG B5): a FILE-BACKED fragment — the file's whole content is the interior
@@ -431,6 +458,7 @@ identifier      : IDENT | IN | OUT | ERR | BY | SCHEMA | DISTINCT | ON | FROM
                 | EXISTS | INVOLVING | WHERE | THIS | AT_OR_BEFORE | BEFORE | CONTAINS | ENDED_BEFORE | OVERLAPS   // 0.5 (cn)
                 | QUERY | GIVEN | LLM | WRITE_MAY_FOLLOW_TYPING                                                 // 0.9
                 | RULES | IF                                                                                  // 0.8
+                | WORKFLOW | REQUEST | RESULT | DECIDE | DO | LET | FOR | EACH | WHILE | RETURN | FAIL        // 0.10
                 ;
 idPart          : identifier | TRUE | FALSE | NULL | END ;   // 0.5: `end` after a dot — `this.period.end` (DC-6)
 
@@ -521,6 +549,19 @@ QUERY       : 'query' ;
 GIVEN       : 'given' ;
 LLM         : 'llm' ;
 WRITE_MAY_FOLLOW_TYPING : 'write_may_follow_typing' ;
+// 0.10 — the workflow (all soft: also in `identifier`). Comments stay off the token lines (S16).
+WORKFLOW     : 'workflow' ;
+REQUEST      : 'request' ;
+RESULT       : 'result' ;
+DECIDE       : 'decide' ;
+DO           : 'do' ;
+LET          : 'let' ;
+FOR          : 'for' ;
+EACH         : 'each' ;
+WHILE        : 'while' ;
+RETURN       : 'return' ;
+FAIL         : 'fail' ;
+
 // 0.8 — the rule set (both soft: also in `identifier`). Comments stay off the token lines (S16).
 RULES        : 'rules' ;
 IF           : 'if' ;

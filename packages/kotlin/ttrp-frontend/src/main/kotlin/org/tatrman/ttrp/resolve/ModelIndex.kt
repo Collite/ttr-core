@@ -84,6 +84,9 @@ class ModelIndex(
         imports: List<ImportScope>,
     ): List<RowSchemaRecord> = rowSchemasInScope(imports).filter { it.name == name }
 
+    /** Every row schema named [name], imported or not: what an operation names, its own package says. */
+    fun rowSchemasNamed(name: String): List<RowSchemaRecord> = rowSchemas.filter { it.name == name }
+
     /** Every row schema an import brings into scope (the [findRowSchemas] rule, any name), by qualified name. */
     fun rowSchemasInScope(imports: List<ImportScope>): List<RowSchemaRecord> =
         rowSchemas

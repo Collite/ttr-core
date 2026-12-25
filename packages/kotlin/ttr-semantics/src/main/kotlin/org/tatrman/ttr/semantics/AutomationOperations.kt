@@ -43,18 +43,67 @@ internal class AutomationOperations(
                 reference(what, body, "query", def.source) { name ->
                     if (name.substringAfterLast('.') in ix.queries) null else "query"
                 }
-            "llm" ->
+            "llm" -> {
                 reference(what, body, "llm_call", def.source) { name ->
                     if (ix.has("llm_call", name.removePrefix("llm_call."))) null else "llm_call"
                 }
+                parameters(what, body)
+            }
             "procedure" -> procedure(def, what)
             "http" -> http(def, what)
         }
         if (kind in WRITERS) {
             if (write == null) ctx.missing(what, "write", def.source)
             outcome(def, what, kind)
+            named(what, kind, "idempotency", body, "request", "none")
+            named(what, kind, "code", body, "response", "return")
         } else if ((write as? AutoValue.Bool)?.raw == true) {
             ctx.report(INVALID, "$what: a `$kind` operation is a read, `write:` cannot be true", write.source)
+        }
+    }
+
+    /** The columns of the operation's [schema]; null when it names none, which is reported already. */
+    private fun columns(
+        body: AutoBody,
+        schema: String,
+    ): Set<String>? = (body[schema] as? AutoValue.Id)?.let { ix.schemas[AutomationValidator.schemaName(it)] }
+
+    /**
+     * `<key>: <name>` names a column of the operation's [schema], or is [word]. Of an `http` operation a name in quotes
+     * is a header, which no schema knows.
+     */
+    private fun named(
+        what: String,
+        kind: String,
+        key: String,
+        body: AutoBody,
+        schema: String,
+        word: String? = null,
+    ) {
+        val columns = columns(body, schema)
+        val v = body[key] ?: return
+        val name = (v as? AutoValue.Id)?.ref?.path ?: (v as? AutoValue.Str)?.raw?.takeIf { it.isNotBlank() }
+        if (name == null || columns == null || name == word || name in columns) return
+        if (kind == "http" && v is AutoValue.Str && schema == "request") return
+        ctx.report(UNKNOWN, "$what: `$key:` names '$name', which is no column of its $schema schema", v.source)
+    }
+
+    /** Every parameter of the LLM call is a column of the operation's request. */
+    private fun parameters(
+        what: String,
+        body: AutoBody,
+    ) {
+        val asked = columns(body, "request")
+        val v = body["llm_call"] as? AutoValue.Id ?: return
+        val call = ix.autos["llm_call"]?.get(v.ref.path.removePrefix("llm_call.")) ?: return
+        val params = call.body["params"] as? AutoValue.Obj ?: return
+        if (asked == null) return
+        for (p in params.entries.filter { it.key !in asked }) {
+            ctx.report(
+                UNKNOWN,
+                "$what: llm_call '${call.name}' takes '${p.key}', which is no column of its request schema",
+                v.source,
+            )
         }
     }
 
@@ -130,6 +179,7 @@ internal class AutomationOperations(
             else -> ctx.shape(what, "accepted", "a list of codes", v)
         }
         name(what, body, "reference", "a field of the first answer", def.source)
+        named(what, kind, "reference", body, "response")
         val timeout = body["completion_timeout"]
         if (timeout == null) {
             ctx.missing(what, "completion_timeout", def.source)
@@ -140,6 +190,7 @@ internal class AutomationOperations(
             "callback" -> {
                 belongs(what, body, POLL, "completion: poll")
                 name(what, body, "completion_token", "the parameter that takes the address to report to", def.source)
+                named(what, kind, "completion_token", body, "request")
                 if (body["completion_client"] != null) {
                     reference(what, body, "completion_client", def.source) { name ->
                         if (name.removePrefix("client.") in ix.clients) null else "client"
@@ -219,6 +270,7 @@ internal class AutomationOperations(
             }
         }
         body["params"]?.let { params(what, it) }
+        placeholders(what, body)
         val returns = body["returns"]
         val fields =
             when {
@@ -236,6 +288,24 @@ internal class AutomationOperations(
         }
         body["timeout"]?.let { ctx.positiveDuration(what, "timeout", it) }
         body["retry"]?.let { retry(what, it) }
+    }
+
+    /** Every `{name}` of the prompt is one of `params:`. */
+    private fun placeholders(
+        what: String,
+        body: AutoBody,
+    ) {
+        val prompt = body["prompt"] as? AutoValue.Str ?: return
+        val params = body["params"]
+        if (params != null && params !is AutoValue.Obj) return
+        val known = params?.entries.orEmpty().map { it.key }
+        for (name in PLACEHOLDER
+            .findAll(prompt.raw)
+            .map { it.groupValues[1] }
+            .distinct()
+            .filter { it !in known }) {
+            ctx.report(UNKNOWN, "$what: the prompt reads '{$name}', which is no parameter", prompt.source)
+        }
     }
 
     private fun returnField(
@@ -472,6 +542,7 @@ internal class AutomationOperations(
     companion object {
         private const val INVALID = "ttr/automation-invalid-value"
         private const val MISPLACED = "ttr/automation-misplaced-property"
+        private const val UNKNOWN = "ttr/automation-unknown-column"
         private const val RETURNS_SHAPE = "`{ <code>: done, <code>: refused \"<reason>\" }`"
         private const val ADDRESSES_SHAPE = "a list of http(s) addresses without a user, a query or a fragment"
 
@@ -511,6 +582,7 @@ internal class AutomationOperations(
         private val QUALIFIED = Regex("[^\\s.]+\\.[^\\s.]+")
         private val STATUS = Regex("[1-5][0-9][0-9]")
         private val IDENTIFIER = Regex("[\\p{L}_][\\p{L}\\p{N}_]*")
+        private val PLACEHOLDER = Regex("\\{([\\p{L}_][\\p{L}\\p{N}_]*)\\}")
         private val ADDRESS = Regex("https?://[^\\s/?#@]+(/[^\\s?#]*)?")
     }
 }

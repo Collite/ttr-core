@@ -24,6 +24,6 @@ def world demo {
 
     def grant { who: identity.process_engine, workflow: *,                   as: identity.automation_decider }
     def grant { who: role.ops,                workflow: *,                   as: identity.automation_decider }
-    def grant { who: role.sales_manager,      workflow: release_order,       as: identity.maya }                  // "release 4711" from Hebe runs as Maya's persona
+    def grant { who: role.sales_manager,      recipe: release_order,       as: identity.maya }                  // "release 4711" from Hebe runs as Maya's persona
     def grant { who: role.process_owner,      workflow: *,                   as: identity.automation_decider }   // debug runs
 }

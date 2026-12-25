@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.AutomationAction
+import org.tatrman.ttr.metadata.model.AutomationApproval
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationProgram
 import org.tatrman.ttr.metadata.model.AutomationRole
@@ -281,6 +282,9 @@ class RecipeChecker(
     private fun checkRemoved(recipe: RecipeDecl) {
         val idx = model ?: return
         for (obj in idx.automationAll()) {
+            if (obj is AutomationApproval && obj.qname.name == RemovedConstructs.APPROVAL_OF_PROGRAM) {
+                obj.sourceLocation?.let { removed(Cut.APPROVAL_PROGRAM, "approval `${obj.qname.name}`", it) }
+            }
             val kind =
                 when (obj) {
                     is AutomationService -> "service"

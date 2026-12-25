@@ -132,6 +132,9 @@ class BundleAssembler(
                     memberCatalog = memberCatalog,
                 )
             ).plan(source, fileName, targetOverrides)
+        if (plan.ok && plan.workflows.isNotEmpty()) {
+            return WorkflowBundleAssembler(toolchainVersion, writeArtifacts).assemble(plan, outDir)
+        }
         if (!(plan.ok && plan.graph != null && plan.exec != null && plan.bound != null)) {
             throw BundleRefused(plan.diagnostics)
         }

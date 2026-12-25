@@ -180,6 +180,15 @@ object TtrpAstDump {
                             .render(s),
                     )
                 }
+            is org.tatrman.ttrp.ast.WorkflowDecl ->
+                obj("Workflow", s.location) {
+                    put(
+                        "text",
+                        org.tatrman.ttrp.workflow.WorkflowText
+                            .render(s),
+                    )
+                    put("steps", JsonArray(s.allSteps.map { span(it.location) }))
+                }
         }
 
     // ---- the recipe block (AU-core-P0 · S0.1) ------------------------------------------------

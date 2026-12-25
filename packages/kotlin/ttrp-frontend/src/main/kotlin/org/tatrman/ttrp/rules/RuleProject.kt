@@ -5,6 +5,7 @@ import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.parser.TtrpParser
+import java.net.URI
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
@@ -25,15 +26,18 @@ object RuleProject {
     )
 
     fun sources(root: Path): List<Source> =
+        sources(root, WORD).filter { it.document.statements.any { s -> s is RulesDecl } }
+
+    /** Every document of the project whose text has [word] in it. */
+    fun sources(
+        root: Path,
+        word: String,
+    ): List<Source> =
         files(root).mapNotNull { path ->
             val text = Files.readString(path)
-            if (WORD !in text) return@mapNotNull null
+            if (word !in text) return@mapNotNull null
             val parsed = TtrpParser.parseString(text, path.toString())
-            Source(parsed.document, parsed.diagnostics, path).takeIf {
-                it.document.statements.any { s ->
-                    s is RulesDecl
-                }
-            }
+            Source(parsed.document, parsed.diagnostics, path)
         }
 
     /** [open] in place of its file on disk (an editor's unsaved text), beside the project's other documents. */
@@ -42,9 +46,25 @@ object RuleProject {
         open: TtrpDocument,
         openFile: String,
     ): List<TtrpDocument> {
-        val own = Path.of(openFile.removePrefix("file://")).toAbsolutePath().normalize()
-        return listOf(open) + sources(root).filter { it.path != own }.map { it.document }
+        val own = pathOf(openFile)
+        return listOf(open) + sources(root).filterNot { isSame(it.path, own) }.map { it.document }
     }
+
+    /**
+     * The file of [address], a path or the `file:` address an editor hands over, in which a space is `%20`. An address
+     * that was put together without that is read as it stands.
+     */
+    fun pathOf(address: String): Path {
+        val literal = Path.of(address.removePrefix("file://")).toAbsolutePath().normalize()
+        if (!address.startsWith("file:") || Files.exists(literal)) return literal
+        return runCatching { Path.of(URI(address)).toAbsolutePath().normalize() }.getOrDefault(literal)
+    }
+
+    /** Whether the two are one file, also when one of them is reached through a link. */
+    fun isSame(
+        a: Path,
+        b: Path,
+    ): Boolean = a == b || (a.fileName == b.fileName && runCatching { Files.isSameFile(a, b) }.getOrDefault(false))
 
     private fun files(root: Path): List<Path> {
         val start = root.toAbsolutePath().normalize()

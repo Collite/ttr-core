@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+uses world "hartland.worlds.hero"
+
+def schema block_request { order: int, block: int }
+def schema release_answer { outcome: text }
+
+// every kind of step, with and without a name of its own
+workflow release_blocks {
+    request: block_request
+    result:  release_answer
+    llm:     closed_list_with_params
+
+    blocks := call read_blocks(order_number: request.order)
+    let how_many := count(blocks)
+    if how_many = 0 { fail "the order has no block" }
+    else if how_many > 20 { fail "more than twenty blocks" }
+
+    per_block := for each block in blocks {
+        kind := switch block.block_type {
+            case "payment": { payment := decide release_payment_block(block_id: block.block_id) }
+            case "stock":   { }
+            else:           { other := do hand_over(block: block.block_id) }
+        }
+        if payment.route = "release" and block.block_id is not null {
+            release := call release_order_block(block_id: block.block_id)
+        }
+    }
+    let outcome := case when how_many > 1 then "several" else "one" end
+    return { outcome: outcome }
+}

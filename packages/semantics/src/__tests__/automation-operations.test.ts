@@ -25,7 +25,8 @@ function findings(files: Record<string, string>): { code: string; message: strin
     expect(r.errors).toEqual([]);
     return r.ast!;
   });
-  return validateAutomationProject(docs).filter((d) => d.severity !== 'info');
+  const workflows = new Set(['release_order', 'my_orders', 'release_blocked_order']);
+  return validateAutomationProject(docs, { workflows }).filter((d) => d.severity !== 'info');
 }
 
 describe('operations, LLM calls, lists, clients, deployments and grants', () => {

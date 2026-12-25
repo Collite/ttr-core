@@ -62,8 +62,8 @@
   {
     "name": "a response is a schema",
     "file": "model",
-    "replace": "kind: llm, request: block_in, response: block_out",
-    "by": "kind: llm, request: block_in, response: nobody",
+    "replace": "kind: llm, request: remark_in, response: block_out",
+    "by": "kind: llm, request: remark_in, response: nobody",
     "expect": [
       [
         "ttr/automation-event-not-schema",
@@ -1278,6 +1278,183 @@
       [
         "ttr/automation-duplicate-property",
         "deployment 'release_order': `review.released:` is written twice"
+      ]
+    ]
+  },
+  {
+    "name": "idempotency names a column of the request",
+    "file": "model",
+    "replace": "response: block_out, idempotency: action_id",
+    "by": "response: block_out, idempotency: action",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'release_block': `idempotency:` names 'action', which is no column of its request schema"
+      ]
+    ]
+  },
+  {
+    "name": "idempotency may be none",
+    "file": "model",
+    "replace": "response: block_out, idempotency: action_id",
+    "by": "response: block_out, idempotency: none",
+    "expect": []
+  },
+  {
+    "name": "a header in quotes is not looked up",
+    "file": "model",
+    "replace": "idempotency: \"Idempotency-Key\"",
+    "by": "idempotency: \"X-Key\"",
+    "expect": []
+  },
+  {
+    "name": "a bare key of an http operation is a column",
+    "file": "model",
+    "replace": "idempotency: \"Idempotency-Key\"",
+    "by": "idempotency: key_header",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'book_transfer': `idempotency:` names 'key_header', which is no column of its request schema"
+      ]
+    ]
+  },
+  {
+    "name": "code names a column of the response",
+    "file": "model",
+    "replace": "code: result_code",
+    "by": "code: result",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'release_block': `code:` names 'result', which is no column of its response schema"
+      ]
+    ]
+  },
+  {
+    "name": "code in quotes is the same name",
+    "file": "model",
+    "replace": "code: result_code",
+    "by": "code: \"result_code\"",
+    "expect": []
+  },
+  {
+    "name": "reference names a column of the response",
+    "file": "model",
+    "replace": "reference: job_no",
+    "by": "reference: job",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'start_job': `reference:` names 'job', which is no column of its response schema"
+      ]
+    ]
+  },
+  {
+    "name": "completion_token names a column of the request",
+    "file": "model",
+    "replace": "completion_token: report_to",
+    "by": "completion_token: report",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'start_job': `completion_token:` names 'report', which is no column of its request schema"
+      ]
+    ]
+  },
+  {
+    "name": "the prompt reads its parameters",
+    "file": "model",
+    "replace": "Type the remark {remark}.",
+    "by": "Type the remark {remarks}.",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "llm_call 'remark_type': the prompt reads '{remarks}', which is no parameter"
+      ]
+    ]
+  },
+  {
+    "name": "a prompt without parameters reads none",
+    "file": "model",
+    "replace": "prompt: \"Propose.\"",
+    "by": "prompt: \"Propose {what} and {what}.\"",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "llm_call 'many_replies': the prompt reads '{what}', which is no parameter"
+      ]
+    ]
+  },
+  {
+    "name": "the operation gives every parameter of its llm_call",
+    "file": "model",
+    "replace": "kind: llm, request: remark_in",
+    "by": "kind: llm, request: block_in",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'type_remark': llm_call 'remark_type' takes 'remark', which is no column of its request schema"
+      ]
+    ]
+  },
+  {
+    "name": "text is no class",
+    "file": "model",
+    "replace": "reason: free_text",
+    "by": "reason: text",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "llm_call 'remark_type': `returns.reason:` must be `closed_list.<name>`, `template_list.<name>` or `free_text`, not text"
+      ]
+    ]
+  },
+  {
+    "name": "a program has no approval",
+    "file": "model",
+    "replace": "approval workflow",
+    "by": "approval program",
+    "expect": [
+      [
+        "ttr/automation-removed",
+        "approval 'program': CUT-026 the approval of a program (`def approval program`) was removed in grammar 0.23 — use `def approval workflow`, for the workflow a deployment runs"
+      ]
+    ]
+  },
+  {
+    "name": "an approval is named by its kind",
+    "file": "model",
+    "replace": "approval workflow",
+    "by": "approval operation",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "approval 'operation': an approval is named by its kind (recipe, values, deployment, workflow, rule_set, context, llm_call, personal)"
+      ]
+    ]
+  },
+  {
+    "name": "a deployment names a workflow of the project",
+    "file": "world",
+    "replace": "workflow: my_orders",
+    "by": "workflow: your_orders",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "deployment 'my_orders': workflow names no workflow 'your_orders'"
+      ]
+    ]
+  },
+  {
+    "name": "a grant names a workflow of the project",
+    "file": "world",
+    "replace": "def grant { who: role.ops, workflow: release_order,",
+    "by": "def grant { who: role.ops, workflow: release_orders,",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "grant: workflow names no workflow 'release_orders'"
       ]
     ]
   }

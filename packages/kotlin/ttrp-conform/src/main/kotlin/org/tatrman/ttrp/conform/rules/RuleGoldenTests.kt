@@ -4,11 +4,13 @@ package org.tatrman.ttrp.conform.rules
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.project.TtrpManifestReader
 import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleLibrary
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.rules.RuleSetChecker
+import org.tatrman.ttrp.workflow.WorkflowNames
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -96,7 +98,10 @@ class RuleGoldenTests(
         // A rule set without a golden file is not run, but what is wrong with it is said.
         if (Files.isDirectory(start) || start.extension == "ttrp") {
             for (doc in documents(start)) {
-                broken += project(doc.parent).diagnostics.filter { it.location.file == doc.toString() }
+                broken +=
+                    project(doc.parent).diagnostics.filter {
+                        it.location.file == doc.toString() || it.id == TtrpDiagnosticId.WF_027
+                    }
             }
         }
         broken
@@ -180,7 +185,8 @@ class RuleGoldenTests(
                             .filterIsInstance<RulesDecl>()
                             .map { it.name to s.path }
                     }.toMap(),
-                sources.flatMap { it.diagnostics } + library.diagnostics,
+                sources.flatMap { it.diagnostics } + library.diagnostics +
+                    (index?.let { WorkflowNames.check(root, it) } ?: emptyList()),
             )
         }
     }

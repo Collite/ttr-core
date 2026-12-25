@@ -4,6 +4,7 @@ package org.tatrman.ttrp.lsp.analysis
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.TtrpDocument
+import org.tatrman.ttrp.ast.WorkflowDecl
 import org.tatrman.ttrp.bundle.RecipeBundleCheck
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -47,8 +48,13 @@ object RecipeEditorAnalysis {
         report: TtrpChecker.Report,
         pipeline: TtrpPipeline,
     ): Analysis {
-        if (report.document.statements.none { it is RecipeDecl }) return Analysis(doc.uri, doc.version, report)
+        val statements = report.document.statements
+        if (statements.none { it is RecipeDecl || it is WorkflowDecl }) return Analysis(doc.uri, doc.version, report)
         val plan = pipeline.plan(doc.text, doc.uri, frontendReport = report)
+        if (statements.any { it is WorkflowDecl }) {
+            val found = (ctx.manifestDiagnostics + diagnostics(plan)).distinct()
+            return Analysis(doc.uri, doc.version, report.copy(diagnostics = found))
+        }
         return Analysis(
             doc.uri,
             doc.version,

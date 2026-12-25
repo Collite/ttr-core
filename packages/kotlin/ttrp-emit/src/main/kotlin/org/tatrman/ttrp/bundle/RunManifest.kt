@@ -71,7 +71,9 @@ data class RunManifest(
     val files: Map<String, String>,
     /** The required execution boundary of a recipe with a foreign island. */
     val execution: kotlinx.serialization.json.JsonObject? = null,
-    /** Version 5: what the bundle holds, `recipe`. */
+    /** The `workflow` object of a bundle of `kind: workflow`; such a bundle has no graph, so none of its fields. */
+    val workflow: WorkflowManifest? = null,
+    /** Version 5: what the bundle holds, `recipe` or `workflow`. */
     val kind: String? = null,
     /** Version 5: the name of that piece. */
     val name: String? = null,
@@ -87,7 +89,8 @@ data class RunManifest(
         if (schemaVersion < LISTED_FILES) return JSON.encodeToString(this)
         val root = JSON.encodeToJsonElement(serializer(), this).jsonObject
         val listed = JsonArray(files.map { (path, sha) -> JSON.encodeToJsonElement(BundleFile(path, sha)) })
-        val ordered = HEAD.filter { it in root }.associateWith { root.getValue(it) } + root
+        val body = if (kind == WORKFLOW) root - GRAPH.keys else root
+        val ordered = HEAD.filter { it in root }.associateWith { root.getValue(it) } + body
         return JSON.encodeToString(JsonObject.serializer(), JsonObject(ordered + ("files" to listed)))
     }
 
@@ -109,6 +112,13 @@ data class RunManifest(
 
         /** The first version whose `files` is a list. */
         private const val LISTED_FILES = 5
+
+        const val WORKFLOW = "workflow"
+
+        /** What only a program and a recipe have, as it reads for a workflow. */
+        private val GRAPH =
+            listOf("islands", "transfers", "waves", "connections", "displays", "rejectSites")
+                .associateWith { JsonArray(emptyList()) } + ("program" to JsonPrimitive(""))
 
         /** The common head of version 5, written first. */
         private val HEAD =
@@ -134,7 +144,8 @@ data class RunManifest(
                         require(put(file.path, JsonPrimitive(file.sha256)) == null) { "`${file.path}` is listed twice" }
                     }
                 }
-            return JSON.decodeFromJsonElement(JsonObject(root + ("files" to JsonObject(files))))
+            val absent = if (root["kind"] == JsonPrimitive(WORKFLOW)) GRAPH else emptyMap()
+            return JSON.decodeFromJsonElement(JsonObject(absent + root + ("files" to JsonObject(files))))
         }
     }
 }

@@ -1,0 +1,30 @@
+// SPDX-License-Identifier: Apache-2.0
+// Releases one block of an order, when the rules for its type say so.
+uses world "hartland.worlds.hero"
+import hartland.*
+import hartland.automation.*
+
+def schema block_request { order: int, block: int }
+
+workflow release_blocked_order {
+    request: block_request
+    result:  release_answer
+    llm:     closed_static_list
+
+    block := call read_order_block(block_id: request.block)
+
+    by_type := switch block.block_type {
+        case "comment": { comment := decide release_comment_block(block_id: request.block) }
+        case "payment": { payment := decide release_payment_block(block_id: request.block) }
+        case "stock":   { stock   := decide release_stock_block(block_id: request.block) }
+    }
+    let route  := coalesce(comment.route, payment.route, stock.route)
+    let reason := coalesce(comment.because, payment.because, stock.because)
+
+    if route = "release" {
+        release := call release_order_block(block_id: request.block)
+    }
+
+    answer := do format_release(route: route, because: reason, effect: release.effect, reason: release.reason)
+    return { outcome: answer.outcome, message: answer.message }
+}

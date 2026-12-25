@@ -21,7 +21,7 @@ import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 
 /** What the expressions of one rule set can name, and where their problems go. */
-internal interface RuleNames {
+interface RuleNames {
     fun input(name: String): CheckedInput?
 
     fun binding(name: String): CheckedBinding?
@@ -32,6 +32,15 @@ internal interface RuleNames {
     fun isBroken(name: String): Boolean
 
     fun isRuleSet(name: String): Boolean
+
+    /** What a reference names that is no input of its own name, such as an output of a step; null when it names none. */
+    fun reference(
+        parts: List<String>,
+        at: SourceLocation,
+    ): RuleExpr? = null
+
+    /** How a problem names the place of the expression. */
+    val where: String get() = "a rule set"
 
     fun fail(
         id: TtrpDiagnosticId,
@@ -44,7 +53,7 @@ internal interface RuleNames {
  * Resolves and types the expressions of a rule set: TTR-P's expression language, less what a pure function of declared
  * inputs has no use for (a `:parameter`, a duration, a cast), plus the summaries of a set. Null = reported.
  */
-internal class RuleTyper(
+class RuleTyper(
     private val names: RuleNames,
 ) {
     /** The set a summary's condition runs over; null outside one. */
@@ -121,7 +130,7 @@ internal class RuleTyper(
     private fun notHere(
         what: String,
         at: SourceLocation,
-    ): RuleExpr? = refuse(TtrpDiagnosticId.RUL_010, "$what has no place in a rule set", at)
+    ): RuleExpr? = refuse(TtrpDiagnosticId.RUL_010, "$what has no place in ${names.where}", at)
 
     private fun literal(v: LiteralValue): RuleExpr =
         when (v) {
@@ -156,7 +165,7 @@ internal class RuleTyper(
                 if (names.isDeclared(parts.first())) {
                     return refuse(
                         TtrpDiagnosticId.RUL_012,
-                        "`$written` is a column of `${set.name}` and also a name of the rule set — write " +
+                        "`$written` is a column of `${set.name}` and also a name of ${names.where} — write " +
                             "`${set.name}.$written` for the column",
                         at,
                     )
@@ -164,6 +173,7 @@ internal class RuleTyper(
                 return RuleExpr.Member(written, column)
             }
         }
+        names.reference(parts, at)?.let { return it }
         val first = parts.first()
         val input = names.input(first)
         val binding = if (input == null) names.binding(first) else null
@@ -411,6 +421,10 @@ internal class RuleTyper(
         if (members != null) return misused("a summary inside the condition of another; give it a named value first")
         if (!summaries) return misused("a set is summarised in a named value: `<name> := $written`")
         val ref = args.firstOrNull() as? ColumnRef
+        // Of a step's set, `the(<set>.<column>)` is what `<set>.<column>` is.
+        if (kind == SummaryKind.THE && args.size == 1 && ref?.port != null) {
+            names.reference(ref.port.split('.') + ref.column, ref.location)?.let { return it }
+        }
         val wantsColumn = kind in COLUMN_KINDS
         val set = names.input((if (wantsColumn) ref?.port else ref?.column) ?: "")
         if (ref != null && names.isBroken(if (wantsColumn) ref.port ?: "" else ref.column)) return null

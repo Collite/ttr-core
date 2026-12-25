@@ -63,6 +63,9 @@ def role sales        { resolve: keycloak_group "hartland-sales" }
 def approval values   { by: role.process_owner, quorum: 1 }
 ```
 
+An approval says who approves a change of one kind: `recipe`, `values`, `deployment`, `workflow`, `rule_set`, `context`,
+`llm_call` or `personal`. `quorum` is the number of approvers.
+
 ## Operations
 
 An operation is one thing a workflow may call: a database procedure, a query of the model, a golem, a language model or
@@ -104,6 +107,10 @@ field with the target's own reference, and `completion` says how the outcome com
 and, if you want, `completion_client`) or `poll` (with `status`, a read operation, and `poll_every`).
 `completion_timeout` limits the wait.
 
+These names are looked up (`ttr/automation-unknown-column`). `idempotency` and `completion_token` name a column of `request`;
+`code`, unless it is `return`, and `reference` name a column of `response`. Every parameter of the LLM call of an `llm` operation
+is a column of its `request`. For `http`, a name of `idempotency` or `completion_token` in quotes is a header and is not looked up.
+
 ## LLM calls and their lists
 
 An LLM call is a prompt with typed parameters and typed answers. A field of the answer is an item of a **closed list**,
@@ -125,6 +132,8 @@ def template_list replies {
     items: { new_date: { description: "offers a delivery date", params: { day: date } } }
 }
 ```
+
+The prompt reads only its own parameters: each `{name}` is one of `params`. `text` is no answer; write `free_text`.
 
 Write `returns: rows { … }` when the answer is several rows. Every item is written out in the model. `unknown` is always
 a member of a closed list, so it is never written. The call's fingerprint covers the model, the prompt, the parameters,
@@ -189,9 +198,11 @@ an `expect`-style action and fulfilled by a later run), `state_history` (one row
 `approvals` — in the stock package `automation`. A recipe reads them like any entity (`er.entity.obligation`).
 
 The values in these objects are checked by the validator (`ttr/automation-*`, `ttr/states-*` diagnostics): required
-properties, enumerated values, which property belongs to which kind of operation, references (an operation's schemas and
-query, the lists of an LLM call, a grant's identity), duration units, and duplicate grants. A workflow is taken by its
-name (`ttr/automation-workflow-by-name`, an information) until the model can declare one.
+properties, enumerated values, which property belongs to which kind of operation, references (an operation's schemas,
+their columns and its query, the lists of an LLM call, a grant's identity), duration units, and duplicate grants. A
+[workflow](22-workflows.md) is written in a `.ttrp` document, so a validator that reads model files only takes it by its name
+(`ttr/automation-workflow-by-name`, an information). The `ttrp` commands read the whole project, and there a deployment or a
+grant that names no workflow is an error (`TTRP-WF-027`).
 
 ## Removed in grammar 0.23
 
@@ -209,6 +220,7 @@ them, and both checkers refuse them:
 | `TTRP-CUT-023` | a grant's `program:` | `workflow:` or `recipe:` |
 | `TTRP-CUT-024` | a recipe's `actions { … }` (TTR-P 0.9) | nothing: a recipe ends with its decision, and a workflow calls an operation on the route |
 | `TTRP-CUT-025` | a recipe's `turn` island (TTR-P 0.9) | a workflow's `call` of a `def operation` that asks the golem |
+| `TTRP-CUT-026` | `def approval program` | `def approval workflow` |
 
 **Nothing can be exported with this grammar yet.** `ttrp emit` exports the deployment of a program, which is refused
 now, and does not export a workflow. The sections on exports below describe it as it was with grammar 0.22.

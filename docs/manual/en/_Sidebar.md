@@ -25,6 +25,7 @@
 **Automation**
 - [Recipes](18-recipes.md)
 - [Rule sets](21-rule-sets.md)
+- [Workflows](22-workflows.md)
 - [Automation](19-automation.md)
 
 **Tooling**

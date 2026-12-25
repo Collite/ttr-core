@@ -1,0 +1,98 @@
+// What the specs of the workflow checker call beside the project's own operations.
+package hartland.automation
+model automation
+
+def schema change_typed   { columns: [def column change { type: text }] }
+def schema summary_typed  { columns: [def column summary { type: text }, def column mood { type: text }] }
+def schema change_in {
+    columns: [def column block_id { type: int }, def column change { type: text }, def column action_id { type: text }]
+}
+def schema change_out     { columns: [def column result_code { type: int }] }
+
+def closed_list moods { items: { calm: { description: "calm" }, angry: { description: "angry" } } }
+
+def template_list order_changes {
+    items: { change_quantity: { description: "another quantity", params: { quantity: int } } }
+}
+
+def llm_call remark_change {
+    model: "typing-small",
+    prompt: "What does the customer want changed? {remark}",
+    params: { remark: text },
+    returns: { change: template_list.order_changes }
+}
+def llm_call remark_summary {
+    model: "typing-small",
+    prompt: "Sum up: {remark}",
+    params: { remark: text },
+    returns: { summary: free_text, mood: closed_list.moods }
+}
+def llm_call remark_parts {
+    model: "typing-small",
+    prompt: "List what the customer asks for: {remark}",
+    params: { remark: text },
+    returns: rows { remark_type: closed_list.order_remark_types }
+}
+
+def operation type_change {
+    kind: llm, write: false, request: remark_in, response: change_typed, llm_call: remark_change
+}
+def operation sum_up {
+    kind: llm, write: false, request: remark_in, response: summary_typed, llm_call: remark_summary
+}
+def operation type_parts {
+    kind: llm, write: false, request: remark_in, response: remark_typed, llm_call: remark_parts
+}
+def operation change_order {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.change_order",
+    write: true,
+    request: change_in,
+    response: change_out,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done },
+    retry: none
+}
+
+// An agent that is asked about a block: its answer is a set, and its words are an LLM's.
+def schema block_notes  { columns: [def column block_id { type: int }, def column note { type: text }] }
+def operation ask_shop { kind: golem, write: false, request: block_key, response: block_notes }
+
+// A write that answers later, to an address of its own.
+def schema change_later {
+    columns: [def column block_id { type: int }, def column report_to { type: text }, def column action_id { type: text }]
+}
+def schema change_begun { columns: [def column result_code { type: int }, def column job { type: text }] }
+def operation start_change {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.start_change",
+    write: true,
+    request: change_later,
+    response: change_begun,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done },
+    mode: async,
+    accepted: [7],
+    reference: job,
+    completion: callback,
+    completion_token: report_to,
+    completion_timeout: 1 hours
+}
+
+// A write whose answer has a column with the name of an output that every write has.
+def schema change_effect { columns: [def column result_code { type: int }, def column effect { type: text }] }
+def operation odd_change {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.odd_change",
+    write: true,
+    request: change_in,
+    response: change_effect,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done }
+}

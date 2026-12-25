@@ -7,6 +7,7 @@ import hartland.model.*
 
 recipe {
     key: order_block.block_id
+    write_may_follow_typing: true
 
     candidates blocks(out blocks) target erp """sql
         SELECT b.block_id, b.order_number, b.state

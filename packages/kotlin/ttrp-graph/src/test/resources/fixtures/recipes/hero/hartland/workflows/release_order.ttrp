@@ -1,0 +1,23 @@
+// SPDX-License-Identifier: Apache-2.0
+// Releases every block of an order, one after another, and then looks which are left.
+uses world "hartland.worlds.hero"
+import hartland.*
+import hartland.automation.*
+
+def schema order_request { order: int }
+def schema order_answer  { outcome: text, blocks_left: int }
+
+workflow release_order {
+    request: order_request
+    result:  order_answer
+
+    blocks := call read_blocks_of_order(order_number: request.order)
+    per_block := for each block in blocks {
+        released := do release_blocked_order(order: request.order, block: block.block_id)
+    }
+
+    left := call read_blocks_of_order(order_number: request.order)
+    let blocks_left := count(left)
+    let outcome     := if exists(left) then "blocks left" else "order free"
+    return { outcome: outcome, blocks_left: blocks_left }
+}

@@ -30,7 +30,11 @@ object RecipeBundleCheck {
     fun check(plan: TtrpPipeline.PlanResult): List<TtrpDiagnostic> = inspect(plan).diagnostics
 
     fun inspect(plan: TtrpPipeline.PlanResult): Inspection {
-        val model = plan.recipe ?: return Inspection(emptyList(), emptyList())
+        val model =
+            plan.recipe ?: return Inspection(
+                if (plan.ok) WorkflowBundleAssembler.check(plan) else emptyList(),
+                emptyList(),
+            )
         if (ForeignRecipeCompiler
                 .active(plan)
         ) {
