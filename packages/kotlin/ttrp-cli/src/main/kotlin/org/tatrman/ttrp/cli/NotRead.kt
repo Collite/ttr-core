@@ -58,6 +58,7 @@ internal class NotRead private constructor(
                         kind == PieceFiles.YML -> warn(file, "it is not read: ${PieceFiles.YML_SAID}")
                         !name.endsWith(kind) -> warn(file, "it is not read: a name ends with `$kind` in small letters")
                         !Files.isReadable(file) -> error(file, "it cannot be read")
+                        kind in DOCUMENT && !isText(file) -> error(file, "it cannot be read: it is no UTF-8 text")
                     }
                     return FileVisitResult.CONTINUE
                 }
@@ -90,6 +91,8 @@ internal class NotRead private constructor(
             }
         warn(link, "it is a link, and its $what are not read")
     }
+
+    private fun isText(file: Path): Boolean = runCatching { PieceFiles.read(file) }.isSuccess
 
     private fun inProject(target: Path): Boolean =
         target.startsWith(project) &&

@@ -107,11 +107,12 @@ Read the data again after the loop instead.
 **A set is read only where its step has certainly run.** A step that did not run returned no set, which is something else than
 an empty one. So a summary, a `for each` and a set given to a recipe name a step of the same block that stands before
 them, or of a block around it, and never one of an `if` or a `switch` that may not have run it (`TTRP-WF-029`). Put the two into one
-branch, or read the set before the branch. `<step>.<column>` may be read anywhere.
+branch, or read the set before the branch. `<step>.<column>` may be read anywhere, without `the( … )` around it.
 
 **A value that may be missing** and is given where one is required is a warning (`TTRP-WF-030`): an optional column, the
 one value of a set, `refusedBy` and `reason` of a write, an output of a step that may not have run, and what `let` computes from
-them. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, or
+them. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, in a
+`case` of a `switch` on the reference, after such a `switch` whose `else` ends the run, or
 when a `let` gives a value for that case: `let remark := coalesce(block.remark, "none")`.
 
 Expressions are those of [rule sets](21-rule-sets.md), with the same meaning.

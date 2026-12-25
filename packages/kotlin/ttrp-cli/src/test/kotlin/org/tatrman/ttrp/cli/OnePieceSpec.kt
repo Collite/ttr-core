@@ -97,6 +97,29 @@ class OnePieceSpec :
             }
         }
 
+        "each text has a place of its own for its recipe and its bundle: changed alike, both are built in any order" {
+            languages { text ->
+                fun build(name: String) = run("build", "$root/text/$name", "--out", "$root/derived/$name")
+                build("blocked.md").ends(0)
+                build("blocked.cs.md").ends(0)
+                write("text/blocked.md", markdown(other(text), "Still blocked"))
+                write("text/blocked.cs.md", markdown(other(text), "Stale blokovano"))
+                build("blocked.cs.md").ends(0)
+                build("blocked.md").ends(0)
+                build("blocked.cs.md").ends(0)
+            }
+        }
+
+        "a copy of the text elsewhere, from which nothing was derived, does not stand in the way" {
+            languages { text ->
+                run("build", "$root/text/blocked.md").ends(0)
+                write("templates/blocked.md", markdown(text, "A copy"))
+                Files.delete(root.resolve("text/blocked.cs.md"))
+                write("text/blocked.md", markdown(other(text), "Still blocked"))
+                run("build", "$root/text/blocked.md").ends(0)
+            }
+        }
+
         "the texts in two folders with one place for what they derive" {
             ModelProject.with {
                 val text = Files.readString(root.resolve(recipe))
@@ -197,7 +220,10 @@ class OnePieceSpec :
                     for (language in listOf("en", "cs")) write("text/$language/release_payment_block.ttrd", "{}")
                     val r = run("check", "$root/hartland/workflows/release_blocked_order.ttrp")
                     r.ends(if (same) 0 else 1)
+                    val alone = run("check", "$root/text/en/release_payment_block.ttrp")
+                    alone.ends(if (same) 0 else 1)
                     if (!same) {
+                        alone.output shouldContain "are different recipes"
                         r.output shouldContain "text/en/release_payment_block.ttrp"
                         r.output shouldContain "text/cs/release_payment_block.ttrp"
                     }

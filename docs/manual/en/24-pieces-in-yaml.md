@@ -7,7 +7,7 @@ they mean the same, compile to the same bundle and have the same fingerprints. U
 - A project may mix both forms: `ttrp build`, `check`, `test` and `impact` read both. One piece in both forms is an error
   (`TTRP-PRS-010`): keep one.
 - A name that ends in `.ttrp.yml` is not read as a piece; the check of the project says so.
-- A model written in YAML may lie in the same directories: its reader leaves a `.ttrp.yaml` out.
+- A model written in YAML may lie in the same directories: its reader and its linter leave a `.ttrp.yaml` out.
 - A finding names the line and the column in the YAML, also inside an expression or an SQL text.
 - `ttrp print <file>` prints a piece from either form in canonical TTR-P, and `ttrp print --yaml <file>` in canonical YAML.
   Comments and blank lines are not printed, and the world and the imports come first. A file with several rule sets or

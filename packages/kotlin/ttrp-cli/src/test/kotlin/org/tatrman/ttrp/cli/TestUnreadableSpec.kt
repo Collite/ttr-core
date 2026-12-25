@@ -40,7 +40,7 @@ class TestUnreadableSpec :
 
         "a document in YAML that cannot be read and holds no rule set is not what the command looks for" {
             ModelProject.with {
-                write("alone/lonely.ttrp.yaml", "workflow lonely:\n  steps: [\n")
+                write("alone/lonely.ttrp.yaml", "# It has no rules.\nworkflow lonely:\n  steps: [\n")
                 run("test", "$root").ends(0)
             }
         }
@@ -104,7 +104,8 @@ class TestUnreadableSpec :
                 )) {
                     val r = run(*args.toTypedArray())
                     withClue("$args: ${r.output}") {
-                        (r.statusCode in 1..4) shouldBe true
+                        // A text of the project that cannot be read is an error of the project; one given alone is the disk's.
+                        r.statusCode shouldBe (if (args[1].endsWith(file)) 3 else 1)
                         r.output shouldContain "latin.ttrp"
                         r.output shouldNotContain "Input length"
                     }
