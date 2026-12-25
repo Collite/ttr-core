@@ -315,9 +315,7 @@ class WorkflowCheckerSpec :
                 Case(
                     "a write depends on the set of its loop",
                     """
-                    s := call sum_up(remark: request.note)
-                    blocks := call read_order_block(block_id: request.block)
-                    if s.summary = "x" { more := call read_order_block(block_id: request.block) }
+                    more := call ask_shop(block_id: request.block)
                     for each b in more { w := call release_order_block(block_id: request.block) }
                     $DONE
                     """,
@@ -485,9 +483,9 @@ class WorkflowCheckerSpec :
                 w := call change_order(block_id: request.block, change: d.because)
                 $DONE
                 """
-            f.findings(steps, files = f.shop).single() shouldStartWith "TTRP-WF-022 the write `w` depends on a template"
-            f.findings(steps, "closed_list_with_params", files = f.shop).shouldBeEmpty()
-            f.findings(steps.replace("type_notes", "find_notes"), files = f.shop).shouldBeEmpty()
+            f.errors(steps, files = f.shop).single() shouldStartWith "TTRP-WF-022 the write `w` depends on a template"
+            f.errors(steps, "closed_list_with_params", files = f.shop).shouldBeEmpty()
+            f.errors(steps.replace("type_notes", "find_notes"), files = f.shop).shouldBeEmpty()
         }
 
         "a step that may not have run can be read" {

@@ -44,7 +44,7 @@ data class WorkflowStepEntry(
     /** SQL over the inputs of [input]: a value is the parameter `:<name>`, a set a relation of that name. */
     val expr: String? = null,
     @SerialName("in") val input: Map<String, WorkflowInputEntry>? = null,
-    /** The JSON schema of what it answers; of a `call`, `{ schema, set }`. */
+    /** The JSON schema of what it answers; of a `call` and a `decide`, `{ schema, set }`. */
     @SerialName("out") val output: JsonObject? = null,
     val timeout: WorkflowDuration? = null,
     /** `none`, or the number of sends. */

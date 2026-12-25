@@ -121,6 +121,19 @@ object WorkflowFixtures {
         return plan(dir, CASE).diagnostics.map { "${it.id.id} ${it.message}".replace("$dir/", "") }
     }
 
+    /** The same, only the errors: for texts that are warned about something else. */
+    fun errors(
+        steps: String,
+        llm: String? = null,
+        files: List<Pair<String, String>> = emptyList(),
+    ): List<String> {
+        val dir = project(CASE to text(steps, llm), *files.toTypedArray())
+        return plan(dir, CASE)
+            .diagnostics
+            .filter { it.severity == org.tatrman.ttrp.diagnostics.Severity.ERROR }
+            .map { "${it.id.id} ${it.message}".replace("$dir/", "") }
+    }
+
     fun checked(
         steps: String,
         llm: String? = null,

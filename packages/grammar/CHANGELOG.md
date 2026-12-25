@@ -12,6 +12,15 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## TTR-P 0.11 — 2026-12-25
+
+A call's own time-out and retry. `TTRP.g4` only; `TTR.g4` stays 0.23.
+
+- `x := call <operation>(…) { timeout: 30 seconds, retry: 2 }`: one of the two or both, each written as `def operation` writes it.
+- No new token. Every 0.10 document parses to the same tree.
+
+What a step may set, and the diagnostics `TTRP-WF-028…030`, are in `docs/manual/en/22-workflows.md`.
+
 ## TTR-P 0.10 — 2026-12-25
 
 Workflows: `workflow <name> { … }`, the steps around a decision. `TTRP.g4` only; `TTR.g4` stays 0.23.
