@@ -145,6 +145,19 @@ class MdDegradationTest :
             }
         }
 
+        test("an address that is no URL is named as such, and not repeated") {
+            for (url in listOf(
+                "ws://reader:secret@127.0.0.1:99999/ttrm?token=secret",
+                "reader:secret@127.0.0.1:1/ttrm",
+                "127.0.0.1:1/ttrm?token=secret",
+            )) {
+                WsMemberSource(url).use { source ->
+                    shouldThrow<MemberSourceUnavailable> { source.publishedDomains() }.message shouldBe
+                        "the address of the member catalog is no URL of the form `ws://<host>:<port>/<path>`"
+                }
+            }
+        }
+
         test("catalog lost mid-session keeps resolving on the held snapshot + surfaces TTRP-MD-013") {
             val server = startServer()
             WsMemberSource("ws://127.0.0.1:${port(server)}/ttrm").use { source ->

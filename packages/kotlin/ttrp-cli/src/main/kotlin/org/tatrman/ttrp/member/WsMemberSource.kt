@@ -7,6 +7,7 @@ import io.ktor.client.engine.cio.endpoint
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.http.Url
 import io.ktor.websocket.Frame
 import io.ktor.websocket.readText
 import kotlinx.coroutines.runBlocking
@@ -52,14 +53,20 @@ class WsMemberSource internal constructor(
             engine { endpoint { connectTimeout = 2 * sessionTimeoutMs } }
         }
 
-    /** [wsUrl] as a message may show it: without a user, a password or a query. */
-    private val address = wsUrl.substringBefore('?').replace(Regex("//[^/]*@"), "//")
+    /** [wsUrl] as a message may show it: without a user, a password or a query. Null when it is no URL. */
+    private val address =
+        runCatching { Url(wsUrl) }
+            .getOrNull()
+            ?.takeIf { SCHEME.containsMatchIn(wsUrl) }
+            ?.run { "${protocol.name}://$host:$port$encodedPath" }
     private val json = Json { ignoreUnknownKeys = true }
     private val ids = AtomicInteger()
 
     private companion object {
         /** Wall-clock ceiling for one member-catalog session (connect + all paged receives). */
         const val SESSION_TIMEOUT_MS = 30_000L
+
+        val SCHEME = Regex("^(ws|http)s?://", RegexOption.IGNORE_CASE)
     }
 
     override fun publishedDomains(): Set<QualifiedName> =
@@ -108,7 +115,11 @@ class WsMemberSource internal constructor(
                 }
             }
         } catch (e: Exception) {
-            throw MemberSourceUnavailable("member catalog unreachable at $address: ${e.message}", e)
+            // Of an address that is no URL the engine's reason repeats the whole text, and that may hold a password.
+            val why =
+                address?.let { "member catalog unreachable at $it: ${e.message ?: e.javaClass.simpleName}" }
+                    ?: "the address of the member catalog is no URL of the form `ws://<host>:<port>/<path>`"
+            throw MemberSourceUnavailable(why, e)
         }
 
     private suspend fun rpc(
