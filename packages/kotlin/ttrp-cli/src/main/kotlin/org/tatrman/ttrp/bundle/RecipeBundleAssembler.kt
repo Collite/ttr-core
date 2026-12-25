@@ -218,9 +218,6 @@ class RecipeBundleAssembler(
         val islands = sqlIslands + foreignIslands
 
         // --- the recipe object: fingerprints, the verdict schema, the generated catalog ---
-        val engine =
-            org.tatrman.ttrp.emit.recipe.RecipeEngineMetadata
-                .capture(plan, model)
         val fingerprints = foreign?.fingerprints ?: RecipeFingerprints.of(plan, model, model.protocol, model.asOf)
         val pieces = RecipePieces.of(plan, model)
         val keyTypes = keyTypes(model, statements)
@@ -297,7 +294,6 @@ class RecipeBundleAssembler(
                 detailColumns,
                 model.document,
                 fingerprints,
-                engine,
                 verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
                 detailOptional = detailExtra.toSet(),
             )
@@ -398,8 +394,6 @@ class RecipeBundleAssembler(
                 protocol = model.protocol,
                 parts = parts.ifEmpty { null },
                 tests = tests.ifEmpty { null },
-                deployments = engine.deployments,
-                executors = engine.executors,
                 foreignEvidence = foreign?.evidence,
                 decision = pieces.decision,
                 llmCalls = pieces.llmCalls.ifEmpty { null },
@@ -461,7 +455,6 @@ class RecipeBundleAssembler(
                     detailColumns,
                     model.document,
                     sealedRecipe.fingerprints,
-                    engine,
                     verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
                     detailOptional = detailExtra.toSet(),
                 )

@@ -3907,31 +3907,6 @@
       "suggestedAlternative": "this world's executor does not support per-island `retries` (F-4-ii) — deploy to a platform (tatrman) executor, or remove the retries attribute"
     },
     {
-      "id": "TTRP-TGT-001",
-      "area": "TGT",
-      "suggestedAlternative": "Recipe executor capability refusal"
-    },
-    {
-      "id": "TTRP-TGT-002",
-      "area": "TGT",
-      "suggestedAlternative": "Recipe executor capability refusal"
-    },
-    {
-      "id": "TTRP-TGT-003",
-      "area": "TGT",
-      "suggestedAlternative": "Recipe executor capability refusal"
-    },
-    {
-      "id": "TTRP-TGT-004",
-      "area": "TGT",
-      "suggestedAlternative": "Recipe executor capability refusal"
-    },
-    {
-      "id": "TTRP-TGT-005",
-      "area": "TGT",
-      "suggestedAlternative": "Recipe executor capability refusal"
-    },
-    {
       "id": "TTRP-TGT-006",
       "area": "TGT",
       "suggestedAlternative": "retired executor type: the process engine replaces `native` (D-145)"
