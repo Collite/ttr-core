@@ -206,12 +206,11 @@ class EmbeddedEngineSpec :
         "a workflow with several ends says which one it came to" {
             val files = files(WorkflowTexts.acme, "ship_parcel", "label_parcel")
 
-            fun ends(
-                vararg answers: Pair<String, String>,
-            ) = engine
-                .run(files, mapOf(*answers), called = mapOf("labelled" to files.key("label_parcel")))
-                .dropLast(1)
-                .last()
+            fun ends(vararg answers: Pair<String, String>) =
+                engine
+                    .run(files, mapOf(*answers), called = mapOf("labelled" to files.key("label_parcel")))
+                    .dropLast(1)
+                    .last()
             ends("if_1" to "branch then") shouldBe "ttr_fail_1: fail ''"
             ends("if_1" to "branch else", "by_outcome" to "branch case_2") shouldBe "ttr_return_1: done"
             ends("if_1" to "branch else", "by_outcome" to "branch else") shouldBe "ttr_fail_2: fail ''"

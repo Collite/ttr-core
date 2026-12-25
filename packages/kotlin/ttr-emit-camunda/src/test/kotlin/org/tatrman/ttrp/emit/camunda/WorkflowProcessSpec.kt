@@ -62,10 +62,15 @@ class WorkflowProcessSpec :
         }
 
         "a name that would be two elements of the file is refused" {
-            fun file(vararg steps: WorkflowNode) =
-                WorkflowTexts.emit(WorkflowEmitRequest("w", "wf_w_0", steps.toList() + WorkflowNode.Return("ttr_return_1")))
-            file(WorkflowNode.Task("a", waits = true), WorkflowNode.Task("b"))
-            shouldThrow<IllegalArgumentException> { file(WorkflowNode.Task("a", waits = true), WorkflowNode.Task("a__done")) }
+            fun file(second: String): String {
+                val steps = listOf(WorkflowNode.Task("a", waits = true), WorkflowNode.Task(second))
+                return WorkflowTexts.emit(
+                    WorkflowEmitRequest("w", "wf_w_0", steps + WorkflowNode.Return("ttr_return_1")),
+                )
+            }
+            file("b")
+            shouldThrow<IllegalArgumentException> { file("a__done") }.message shouldBe
+                "the workflow w would have two elements a__done"
         }
 
         // ---- the key ----
@@ -148,13 +153,22 @@ class WorkflowProcessSpec :
             }
         }
 
-        "process: no id is twice in a file, and one that is no step's begins with ttr_ or with a step and two underscores" {
+        "process: no id is twice in a file, and each is a step's, or begins with ttr_ or a step and two underscores" {
             val steps =
                 mapOf(
                     "format_release" to setOf("outcome", "message"),
                     "release_blocked_order" to
                         setOf(
-                            "block", "by_type", "comment", "payment", "stock", "route", "reason", "if_1", "release", "answer",
+                            "block",
+                            "by_type",
+                            "comment",
+                            "payment",
+                            "stock",
+                            "route",
+                            "reason",
+                            "if_1",
+                            "release",
+                            "answer",
                         ),
                     "release_order" to setOf("blocks", "per_block", "released", "left", "blocks_left", "outcome"),
                     "label_parcel" to setOf("label", "booked", "outcome"),
@@ -174,7 +188,7 @@ class WorkflowProcessSpec :
 
         "instance: both call activities hand the business key on" {
             val calls = all().flatMap { it.all("callActivity") }
-            calls.size shouldBe 5
+            calls.size shouldBe 6
             for (c in calls) {
                 c.inExtensions("in").single().getAttribute("businessKey") shouldBe "\${execution.processBusinessKey}"
             }
@@ -348,9 +362,23 @@ class WorkflowProcessSpec :
         "the service provides four names, and the file sets one variable" {
             val expression = Regex("\\$\\{([^}]*)}")
             val texts = all().flatMap { expression.findAll(it.text).map { m -> m.groupValues[1] } }.toSet()
-            texts.map { it.substringBefore('.').substringBefore(' ') }.filterNot { it.startsWith("ttr_") }.toSet() shouldBe
+            texts
+                .map {
+                    it
+                        .substringBefore(
+                            '.',
+                        ).substringBefore(' ')
+                }.filterNot { it.startsWith("ttr_") }
+                .toSet() shouldBe
                 setOf("ttrStep", "ttrRuns", "ttrSets", "ttrRound", "execution")
-            all().flatMap { it.elements }.map { it.engine("elementVariable") }.filter { it.isNotEmpty() }.toSet() shouldBe
+            all()
+                .flatMap { it.elements }
+                .map {
+                    it.engine(
+                        "elementVariable",
+                    )
+                }.filter { it.isNotEmpty() }
+                .toSet() shouldBe
                 setOf("ttr_item")
         }
     })
@@ -373,12 +401,16 @@ private class Bpmn(
     fun all(
         name: String,
         namespace: String = BPMN,
-    ): List<Element> = root.getElementsByTagNameNS(namespace, name).let { l -> List(l.length) { l.item(it) as Element } }
+    ): List<Element> =
+        root.getElementsByTagNameNS(namespace, name).let { l ->
+            List(l.length) { l.item(it) as Element }
+        }
 
     operator fun get(id: String): Element = elements.single { it.id == id }
 
     /** Where the one way out of [id] leads. */
-    fun next(id: String): String = all("sequenceFlow").single { it.getAttribute("sourceRef") == id }.getAttribute("targetRef")
+    fun next(id: String): String =
+        all("sequenceFlow").single { it.getAttribute("sourceRef") == id }.getAttribute("targetRef")
 
     /** The ways out of a gateway in their order: the condition, null for the default one, and the target. */
     fun ways(id: String): List<Pair<String?, String>> {
@@ -401,5 +433,4 @@ private fun Element.children(name: String): List<Element> =
 private fun Element.inExtensions(name: String): List<Element> =
     children("extensionElements").flatMap { it.children(name) }
 
-private fun Element.listener(): String? =
-    inExtensions("executionListener").singleOrNull()?.getAttribute("expression")
+private fun Element.listener(): String? = inExtensions("executionListener").singleOrNull()?.getAttribute("expression")

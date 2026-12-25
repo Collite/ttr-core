@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions targetNamespace="http://tatrman.org/ttr-w" xmlns="http://www.omg.org/spec/BPMN/20100524/MODEL" xmlns:camunda="http://camunda.org/schema/1.0/bpmn" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+  <message id="ttr_done" name="ttr_done" />
+  <process camunda:historyTimeToLive="P30D" id="wf_label_parcel_3dbcc9c7726f" isExecutable="true">
+    <startEvent id="ttr_begin" />
+    <sequenceFlow id="ttr_f_begin" sourceRef="ttr_begin" targetRef="ttr_steps" />
+    <subProcess id="ttr_steps">
+      <startEvent id="ttr_start" />
+      <sequenceFlow id="ttr_f_start" sourceRef="ttr_start" targetRef="label" />
+      <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="label" />
+      <sequenceFlow id="label__gate_in" sourceRef="label" targetRef="label__gate" />
+      <exclusiveGateway default="label__gate_ok" id="label__gate" />
+      <sequenceFlow id="label__gate_failed" sourceRef="label__gate" targetRef="label__failed">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_label_outcome == 'failed'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="label__gate_end" sourceRef="label__gate" targetRef="ttr_end">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_label_outcome == 'end'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="label__gate_wait" sourceRef="label__gate" targetRef="label__wait">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_label_outcome == 'wait'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="label__gate_ok" sourceRef="label__gate" targetRef="booked" />
+      <endEvent id="label__failed">
+        <extensionElements>
+          <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'step', 'label')}" />
+        </extensionElements>
+      </endEvent>
+      <receiveTask id="label__wait" messageRef="ttr_done" />
+      <sequenceFlow id="label__f_done" sourceRef="label__wait" targetRef="label__done" />
+      <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="label__done" />
+      <sequenceFlow id="label__done_gate_in" sourceRef="label__done" targetRef="label__done_gate" />
+      <exclusiveGateway default="label__done_gate_ok" id="label__done_gate" />
+      <sequenceFlow id="label__done_gate_failed" sourceRef="label__done_gate" targetRef="label__failed">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_label_outcome == 'failed'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="label__done_gate_end" sourceRef="label__done_gate" targetRef="ttr_end">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_label_outcome == 'end'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="label__done_gate_ok" sourceRef="label__done_gate" targetRef="booked" />
+      <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="booked" />
+      <sequenceFlow id="booked__gate_in" sourceRef="booked" targetRef="booked__gate" />
+      <exclusiveGateway default="booked__gate_ok" id="booked__gate" />
+      <sequenceFlow id="booked__gate_failed" sourceRef="booked__gate" targetRef="booked__failed">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_booked_outcome == 'failed'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="booked__gate_end" sourceRef="booked__gate" targetRef="ttr_end">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_booked_outcome == 'end'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="booked__gate_ok" sourceRef="booked__gate" targetRef="outcome" />
+      <endEvent id="booked__failed">
+        <extensionElements>
+          <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'step', 'booked')}" />
+        </extensionElements>
+      </endEvent>
+      <serviceTask camunda:asyncBefore="true" camunda:delegateExpression="${ttrStep}" id="outcome" />
+      <sequenceFlow id="outcome__gate_in" sourceRef="outcome" targetRef="outcome__gate" />
+      <exclusiveGateway default="outcome__gate_ok" id="outcome__gate" />
+      <sequenceFlow id="outcome__gate_failed" sourceRef="outcome__gate" targetRef="outcome__failed">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_outcome_outcome == 'failed'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="outcome__gate_end" sourceRef="outcome__gate" targetRef="ttr_end">
+        <conditionExpression xsi:type="tFormalExpression">${ttr_outcome_outcome == 'end'}</conditionExpression>
+      </sequenceFlow>
+      <sequenceFlow id="outcome__gate_ok" sourceRef="outcome__gate" targetRef="ttr_return_1" />
+      <endEvent id="outcome__failed">
+        <extensionElements>
+          <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'step', 'outcome')}" />
+        </extensionElements>
+      </endEvent>
+      <endEvent id="ttr_return_1">
+        <extensionElements>
+          <camunda:executionListener event="start" expression="${ttrRuns.done(execution)}" />
+        </extensionElements>
+      </endEvent>
+      <endEvent id="ttr_end">
+        <extensionElements>
+          <camunda:executionListener event="start" expression="${ttrRuns.done(execution)}" />
+        </extensionElements>
+      </endEvent>
+    </subProcess>
+    <sequenceFlow id="ttr_f_finish" sourceRef="ttr_steps" targetRef="ttr_finish" />
+    <endEvent id="ttr_finish" />
+    <boundaryEvent attachedToRef="ttr_steps" cancelActivity="true" id="ttr_expired">
+      <timerEventDefinition camunda:exclusive="false" id="ttr_timer">
+        <timeDuration xsi:type="tFormalExpression">${ttr_deadline}</timeDuration>
+      </timerEventDefinition>
+    </boundaryEvent>
+    <sequenceFlow id="ttr_f_too_late" sourceRef="ttr_expired" targetRef="ttr_too_late" />
+    <endEvent id="ttr_too_late">
+      <extensionElements>
+        <camunda:executionListener event="start" expression="${ttrRuns.end(execution, 'deadline', '')}" />
+      </extensionElements>
+    </endEvent>
+  </process>
+</definitions>

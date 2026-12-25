@@ -82,7 +82,11 @@ configuration.beans = [
         },
         call: { x -> called[x.currentActivityId] },
     ),
-    ttrSets: new Sets(answer: { x -> (0..<(sets[prefix(x) + x.currentActivityId])).toList() }),
+    ttrSets: new Sets(answer: { x ->
+        // The set is asked for before the first round, where the engine names the loop as a whole.
+        def loop = x.currentActivityId - '#multiInstanceBody'
+        (0..<(sets[prefix(x) + loop])).toList()
+    }),
     ttrRound: [
         mapInputVariables: { x, variables -> if (x.getVariable('loopCounter') == null) variables.putValue('ttr_deadline', 'PT2H') },
         mapOutputVariables: { x, inner ->
