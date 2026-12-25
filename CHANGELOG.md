@@ -14,7 +14,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - A `call` may have its own `timeout` and `retry`; the manifest has the values in force. The `out` of a `decide` is `{ schema, set }`, as
   that of a `call`.
 - A set is read as a whole only where its step has certainly run. A value that may be missing, given where one is required, is a
-  warning. A step's name holds no `__`; it and a workflow's name have at most 64 characters.
+  warning. A step's name holds no `__`; it and a workflow's name have at most 64 characters,
+  each of which an id in XML may hold.
 - The compiler follows an LLM's answer to every write: free text never reaches one, and a template needs an approval.
 - `bundle-manifest-v5.schema.json` takes `kind: workflow`. A workflow bundle has no program, islands or waves.
 - `AutomationValidator.validate` (and `validateAutomationProject` in `@tatrman/semantics`) takes an optional set of workflow

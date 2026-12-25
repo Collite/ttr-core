@@ -8,7 +8,13 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
 import org.tatrman.ttrp.diagnostics.Severity
+import org.xml.sax.SAXParseException
+import org.xml.sax.helpers.DefaultHandler
+import java.io.StringReader
 import java.nio.file.Path
+import javax.xml.XMLConstants
+import javax.xml.transform.stream.StreamSource
+import javax.xml.validation.SchemaFactory
 
 /**
  * What a step may set for itself, which steps have certainly run, how long a name is and what may be missing. Each rule
@@ -231,6 +237,56 @@ class WorkflowStepRulesSpec :
                 "TTRP-WF-004 `a$longest` has 65 characters, and a workflow's name has at most 64"
         }
 
+        "a name can be the id of an element in XML" {
+            // Every character that a name may hold in a text, asked of the validator an engine reads its files with.
+            val validator =
+                SchemaFactory
+                    .newInstance(XMLConstants.W3C_XML_SCHEMA_NS_URI)
+                    .newSchema(
+                        StreamSource(
+                            StringReader(
+                                "<s:schema xmlns:s='http://www.w3.org/2001/XMLSchema'>" +
+                                    "<s:element name='e'><s:complexType>" +
+                                    "<s:attribute name='id' type='s:ID'/></s:complexType></s:element></s:schema>",
+                            ),
+                        ),
+                    ).newValidator()
+            validator.errorHandler =
+                object : DefaultHandler() {
+                    override fun error(e: SAXParseException) = throw e
+                }
+
+            fun isId(name: String) =
+                runCatching { validator.validate(StreamSource(StringReader("<e id='$name'/>"))) }.isSuccess
+            val letters = ('a'..'z') + ('A'..'Z') + '_' + (Char(0xC0)..Char(0x24F))
+            val (first, notFirst) = letters.partition { isId("$it") }
+            val (later, notLater) = (letters + ('0'..'9')).partition { isId("a$it") }
+            notFirst shouldBe notLater
+            listOf('×', '÷', 'ș', 'ŉ').all { it in notLater } shouldBe true
+
+            // All that are, in names of 64 characters, and each that is not by itself, at both places.
+            val good = later.chunked(63).mapIndexed { i, c -> "let ${first[i]}${c.joinToString("")} := 1" }
+            f.errors(good.joinToString("\n") + "\n$done").shouldBeEmpty()
+            val bad = notLater.flatMapIndexed { i, c -> listOf("a$i$c", "${c}b$i") }
+            val found = f.errors(bad.joinToString("\n") { "let $it := 1" } + "\n$done")
+            found.size shouldBe bad.size
+            for ((name, said) in bad.zip(found)) {
+                said shouldStartWith "TTRP-WF-004 `$name` cannot name a step, for no id in XML holds"
+            }
+            f
+                .errors(
+                    "$blocks\nfor each b in blocks { a×b := if request.block = 1 { } }\n$done",
+                ).single() shouldStartWith
+                "TTRP-WF-004 `a×b` cannot name a step, for no id in XML holds `×`"
+            val dir = f.project(at("signs") to f.text(done).replace("case_under_test", "a÷b"))
+            f
+                .plan(dir, at("signs"))
+                .diagnostics
+                .map { it.message }
+                .single() shouldStartWith
+                "`a÷b` cannot name a workflow, for no id in XML holds `÷`"
+        }
+
         "who runs a workflow with such a name is told which one it is" {
             val inner = "let x := 1\nlet x__gate := 2\n$done"
             val tooLong = "let ${"a".repeat(65)} := 1\n$done"
@@ -248,7 +304,7 @@ class WorkflowStepRulesSpec :
                 file: String,
             ) = f.plan(dir, at(file)).diagnostics.map { "${it.id.id} ${it.message}" }
 
-            for (wrong in listOf(inner, tooLong)) {
+            for (wrong in listOf(inner, tooLong, "let a×b := 1\n$done")) {
                 withClue(wrong) {
                     // In one document, one and two levels below.
                     val beside =

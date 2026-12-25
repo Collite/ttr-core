@@ -75,7 +75,8 @@ number (`TTRP-WF-028`). A `decide` and a `do` have no such values.
 
 A name is written once, in the whole workflow. An `if`, a `switch` and a `for each` may have a name too
 (`by_type := switch …`); without one the compiler makes it: `if_1`, `switch_1`, `for_each_1`. `request` and every name that begins
-with `ttr` are taken. A step's name holds no `__`, and it has at most 64 characters, as a workflow's name has.
+with `ttr` are taken. A step's name holds no `__`. A step's
+name and a workflow's name have at most 64 characters, each of which an id in XML may hold: `é` and `ř`, but not `×`, `÷` or `ș`.
 
 **An argument is a reference**, never an expression: a field of the request, an output of an earlier step, or the item of the
 loop. Give a computed value a name with `let` first. The parameter that takes the idempotency key of a write, and the
@@ -156,7 +157,7 @@ Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. 
 | `TTRP-WF-001` | another workflow has the name, or the document holds something else |
 | `TTRP-WF-002` | `request` or `result` is missing, unknown or written twice, or `llm:` is no choice |
 | `TTRP-WF-003` | a name is written twice, or is one the compiler makes |
-| `TTRP-WF-004` | the name is taken, holds `__`, or has more than 64 characters |
+| `TTRP-WF-004` | the name is taken, holds `__` or a sign that no id in XML holds, or has more than 64 characters |
 | `TTRP-WF-005` | there is no such operation |
 | `TTRP-WF-006` | there is no such recipe, or it does not pass its own checks |
 | `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it. An error inside another workflow of that document does not count |

@@ -213,7 +213,7 @@ class WorkflowChecker(
 
         fun check(): CheckedWorkflow? {
             val policy = headers()
-            tooLong(decl.name, "a workflow", decl.nameLocation)
+            anId(decl.name, "a workflow", decl.nameLocation)
             request = schema(WorkflowHeaderKind.REQUEST)
             val result = schema(WorkflowHeaderKind.RESULT)
             name(decl.steps, emptyList())
@@ -316,14 +316,19 @@ class WorkflowChecker(
             if (JOINT in name) {
                 fail(TtrpDiagnosticId.WF_004, "`$name` cannot name a step, for it holds `$JOINT`", at)
             }
-            tooLong(name, "a step", at)
+            anId(name, "a step", at)
         }
 
-        private fun tooLong(
+        /** A name is part of the ids of a process in XML, and of names that the engine keeps in columns of 255. */
+        private fun anId(
             name: String,
             whose: String,
             at: SourceLocation,
         ) {
+            val sign = name.firstOrNull { c -> NOT_IN_XML_NAMES.any { c in it } }
+            if (sign != null) {
+                fail(TtrpDiagnosticId.WF_004, "`$name` cannot name $whose, for no id in XML holds `$sign`", at)
+            }
             if (name.length <= LONGEST_NAME) return
             fail(
                 TtrpDiagnosticId.WF_004,
@@ -1300,6 +1305,21 @@ class WorkflowChecker(
         private const val RESERVED = "ttr"
         private const val JOINT = "__"
         private const val LONGEST_NAME = 64
+
+        /** What the lexer takes as part of a name and the XML 1.0 of the Java platform does not. */
+        private val NOT_IN_XML_NAMES =
+            listOf(
+                0xD7..0xD7,
+                0xF7..0xF7,
+                0x132..0x133,
+                0x13F..0x140,
+                0x149..0x149,
+                0x17F..0x17F,
+                0x1C4..0x1CC,
+                0x1F1..0x1F3,
+                0x1F6..0x1F9,
+                0x218..0x24F,
+            ).map { Char(it.first)..Char(it.last) }
         private const val REFUSED_BY = "refusedBy"
         private const val REASON = "reason"
         val WRITE_OUTPUTS = listOf("effect", REFUSED_BY, REASON)
