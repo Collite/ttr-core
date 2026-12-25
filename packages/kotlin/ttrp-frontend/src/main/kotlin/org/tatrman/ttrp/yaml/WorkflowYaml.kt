@@ -44,7 +44,11 @@ internal class WorkflowYaml(
         val map = YamlMap(source, f, YamlBlock.STEP)
         val step = read(map, f)
         if (step == null && map.takenCount == 0) {
-            source.wrong("a step is one of ${YamlBlock.STEP.spelled}", source.at(f))
+            source.wrong(
+                "a step is a `call <name>`, `decide <name>`, `do <name>`, `let <name>`, `if`, `switch`, `for each`, " +
+                    "`while`, `return` or `fail`",
+                source.at(f),
+            )
         } else {
             map.close()
         }

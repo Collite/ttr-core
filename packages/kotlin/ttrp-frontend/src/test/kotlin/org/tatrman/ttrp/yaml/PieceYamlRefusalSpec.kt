@@ -153,6 +153,14 @@ class PieceYamlRefusalSpec :
             "4:12 `(` is not part of this text, which ends before it",
         )
 
+        refused(
+            "two spaces before a name",
+            "workflow  w: {steps: []}\n",
+            "1:0 the file holds no piece: `rules <name>`, `recipe` or `workflow <name>`",
+            "1:0 `workflow  w` is no key of a piece's file, which has `uses world`, `import`, `recipe`, " +
+                "`def schema <name>`, `param <name>`, `rules <name>`, `workflow <name>`",
+        )
+
         // ---- keys ------------------------------------------------------------------------
 
         refused(
@@ -191,6 +199,62 @@ class PieceYamlRefusalSpec :
             "recipe:\n  context c: {ports: [out a]}\n",
             "2:2 `context c` says how it runs by one of `target`, `builtin`, `foreign`, `call`, `query`, " +
                 "`given schema`, `llm <name>`, `turn`",
+        )
+
+        /** A context with [lines] after its ports, at line 4. */
+        fun context(lines: String) = "recipe:\n  context c:\n    ports: [out a]\n$lines"
+        refused(
+            "a second model call",
+            context("    llm a: {}\n    llm b: {}\n    grain: set\n"),
+            "5:4 a second `llm`; a context makes one call",
+        )
+        refused(
+            "retries that are no number",
+            context("    call: a\n    retries: two\n"),
+            "5:13 `retries` is a whole number",
+        )
+        refused("retries below nothing", context("    call: a\n    retries: -1\n"), "5:13 `retries` is a whole number")
+        refused(
+            "a flag of another word",
+            context("    call: a\n    on failure of: b\n    absorbs: yes\n"),
+            "6:13 `absorbs` is `true` or `false`",
+            "2:2 `on failure of b` on `c` names no container of this recipe",
+        )
+        refused(
+            "`absorbs` with nothing to absorb",
+            context("    call: a\n    absorbs: true\n"),
+            "5:4 `absorbs` does not go with the other keys here",
+        )
+        refused(
+            "a second form",
+            context("    call: a\n    given schema: b\n"),
+            "5:4 `given schema` does not go with the other keys here",
+        )
+        refused(
+            "a second rule set in a decision",
+            "recipe:\n  decision d:\n    ports: [in a]\n    rules a: {}\n    rules b: {}\n",
+            "5:4 a second rule set; a decision names one",
+        )
+        refused(
+            "no values",
+            "rules r:\n  values: {}\n  if: [{if: a, then: b}]\n  else: {then: c}\n",
+            "2:10 `values` is empty; leave it out",
+        )
+        refused(
+            "a step that says nothing",
+            "workflow w:\n  steps:\n    - {name: a}\n",
+            "3:6 a step is a `call <name>`, `decide <name>`, `do <name>`, `let <name>`, `if`, `switch`, `for each`, " +
+                "`while`, `return` or `fail`",
+        )
+        refused(
+            "a tagged text that is a number",
+            context("    target: erp\n    sql: 5\n"),
+            "5:9 `sql` is a text; write it as a block after `|`",
+        )
+        refused(
+            "a double quote at the end of a tagged text",
+            context("    target: erp\n    sql: |-\n      SELECT \"a\"\n"),
+            "5:9 `sql` holds no `\"\"\"` and does not end in a double quote, as in TTR",
         )
         refused(
             "three double quotes in a tagged text",
