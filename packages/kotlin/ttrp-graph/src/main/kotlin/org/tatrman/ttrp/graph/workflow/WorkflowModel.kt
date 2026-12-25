@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.workflow
 
+import org.tatrman.ttr.metadata.model.AutomationDuration
 import org.tatrman.ttr.metadata.model.AutomationOperation
+import org.tatrman.ttr.metadata.model.CallRetry
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.WorkflowDecl
 import org.tatrman.ttrp.graph.TtrpPipeline
@@ -53,6 +55,8 @@ data class WorkflowRef(
     /** Null for a set. */
     val type: RuleType?,
     val location: SourceLocation,
+    /** It can be null when the step runs. */
+    val mayBeMissing: Boolean = false,
 )
 
 /** What the SQL of an expression calls [ref]: `:name` for a value, a relation of that name for a set. */
@@ -89,9 +93,15 @@ sealed interface CheckedStep {
         val out: WorkflowSchema,
         /** The answer is a set. */
         val set: Boolean,
+        /** The values in force: the step's own, else its operation's; null leaves them to the service. */
+        val timeout: AutomationDuration?,
+        val retry: CallRetry?,
         override val location: SourceLocation,
     ) : Named {
         val writes: Boolean get() = operation.write != false
+
+        /** It may be sent again after an attempt whose outcome is not known. */
+        val retryable: Boolean get() = !writes || (operation.idempotency != null && retry != CallRetry.None)
     }
 
     data class Decide(

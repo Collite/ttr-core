@@ -38,19 +38,34 @@ class WorkflowValidateSpec :
             }
         }
 
+        fun project(dir: Path) =
+            ProjectContext(
+                manifest = TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir),
+                modelsRoot = dir,
+                manifestDiagnostics = emptyList(),
+            )
+
+        /** What the editor shows once the document is open, which is another way in than `ttrp/validate`. */
+        fun opened(
+            dir: Path,
+            file: String,
+        ): List<String> {
+            val path = dir.resolve(file)
+            return TtrpLspHarness(ProjectResolver { project(dir) }).use { h ->
+                h.initialize()
+                val uri = path.toUri().toString()
+                h.open(uri, Files.readString(path))
+                h.awaitDiagnostics(uri, 20_000).map { "${it.code.left} ${it.message}" }
+            }
+        }
+
         fun validate(
             dir: Path,
             file: String,
             change: (String) -> String = { it },
         ): List<ValidateDiagnostic> {
             val path = dir.resolve(file)
-            val project =
-                ProjectContext(
-                    manifest = TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir),
-                    modelsRoot = dir,
-                    manifestDiagnostics = emptyList(),
-                )
-            return TtrpLspHarness(ProjectResolver { project }).use { h ->
+            return TtrpLspHarness(ProjectResolver { project(dir) }).use { h ->
                 h.initialize()
                 h.remote
                     .validate(ValidateParams(source = change(Files.readString(path)), uri = path.toUri().toString()))
@@ -66,8 +81,22 @@ class WorkflowValidateSpec :
                     "my workflows/release_order.ttrp",
                     "my rules/overdue_invoice.ttrp",
                 )) {
-                    withClue(file) { validate(dir, "hartland/$file").map { it.message }.shouldBeEmpty() }
+                    withClue(file) {
+                        validate(dir, "hartland/$file").map { it.message }.shouldBeEmpty()
+                        opened(dir, "hartland/$file").shouldBeEmpty()
+                    }
                 }
+            }
+        }
+
+        "a rule set opened from a folder with a space is checked with the rule sets of its project" {
+            inProject { dir ->
+                val file = "hartland/my rules/overdue_invoice.ttrp"
+                Files.writeString(
+                    dir.resolve("hartland/my rules/again.ttrp"),
+                    "rules overdue_invoice(n: int) { if n > 0 then keep else release }",
+                )
+                opened(dir, file).single() shouldContain "again.ttrp"
             }
         }
 

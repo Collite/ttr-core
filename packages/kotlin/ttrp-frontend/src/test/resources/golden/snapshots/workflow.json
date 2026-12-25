@@ -30,7 +30,7 @@
     {
       "kind": "Workflow",
       "loc": "8:0-30:1",
-      "text": "workflow release_blocks {\n    request: block_request\n    result: release_answer\n    llm: closed_list_with_params\n    blocks := call read_blocks(order_number: request.order)\n    let how_many := count(blocks)\n    if how_many = 0 {\n        fail \"the order has no block\"\n    }\n    else {\n        if how_many > 20 {\n            fail \"more than twenty blocks\"\n        }\n    }\n    per_block := for each block in blocks {\n        kind := switch block.block_type {\n            case \"payment\": {\n                payment := decide release_payment_block(block_id: block.block_id)\n            }\n            case \"stock\": {\n            }\n            else: {\n                other := do hand_over(block: block.block_id)\n            }\n        }\n        if (payment.route = \"release\") and (block.block_id is not null) {\n            release := call release_order_block(block_id: block.block_id)\n        }\n    }\n    let outcome := case when how_many > 1 then \"several\" else \"one\" end\n    return { outcome: outcome }\n}",
+      "text": "workflow release_blocks {\n    request: block_request\n    result: release_answer\n    llm: closed_list_with_params\n    blocks := call read_blocks(order_number: request.order)\n    let how_many := count(blocks)\n    if how_many = 0 {\n        fail \"the order has no block\"\n    }\n    else {\n        if how_many > 20 {\n            fail \"more than twenty blocks\"\n        }\n    }\n    per_block := for each block in blocks {\n        kind := switch block.block_type {\n            case \"payment\": {\n                payment := decide release_payment_block(block_id: block.block_id)\n            }\n            case \"stock\": {\n            }\n            else: {\n                other := do hand_over(block: block.block_id)\n            }\n        }\n        if (payment.route = \"release\") and (block.block_id is not null) {\n            release := call release_order_block(block_id: block.block_id) { retry: 2, timeout: 30 seconds }\n        }\n    }\n    let outcome := case when how_many > 1 then \"several\" else \"one\" end\n    return { outcome: outcome }\n}",
       "steps": [
         "13:4-13:59",
         "14:4-14:33",
@@ -43,7 +43,7 @@
         "20:30-20:95",
         "22:30-22:74",
         "24:8-26:9",
-        "25:12-25:73",
+        "25:12-25:107",
         "28:4-28:71",
         "29:4-29:31"
       ]

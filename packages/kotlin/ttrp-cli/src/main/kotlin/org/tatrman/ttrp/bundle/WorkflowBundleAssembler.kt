@@ -83,27 +83,19 @@ class WorkflowBundleAssembler(
                     "a document builds one workflow; give `${w.name}` a document of its own",
                     w.decl.nameLocation,
                 )
-            } + plan.workflows.flatMap { names(it) + recipes(it) }
+            } + plan.workflows.flatMap { keys(it) + recipes(it) }
 
-        /** In the process a step's own elements are its name, two underscores and a word, such as `release__failed`. */
-        private fun names(w: CheckedWorkflow): List<TtrpDiagnostic> =
-            w.allSteps.filterIsInstance<CheckedStep.Named>().filter { "__" in it.name }.map {
+        /** What a step may be called is the checker's; the length of a key is the process's. */
+        private fun keys(w: CheckedWorkflow): List<TtrpDiagnostic> =
+            WorkflowProcess.tooLong(w).map { (loop, length) ->
                 TtrpDiagnostic(
                     TtrpDiagnosticId.WF_004,
                     Severity.ERROR,
-                    "`${it.name}` cannot name a step",
-                    it.location,
+                    "the process of `${loop?.name ?: w.name}` would have a key of $length characters; " +
+                        "${WorkflowProcess.LONGEST_KEY} is the most",
+                    loop?.location ?: w.decl.nameLocation,
                 )
-            } +
-                WorkflowProcess.tooLong(w).map { (loop, length) ->
-                    TtrpDiagnostic(
-                        TtrpDiagnosticId.WF_004,
-                        Severity.ERROR,
-                        "the process of `${loop?.name ?: w.name}` would have a key of $length characters; " +
-                            "${WorkflowProcess.LONGEST_KEY} is the most",
-                        loop?.location ?: w.decl.nameLocation,
-                    )
-                }
+            }
 
         private fun recipes(w: CheckedWorkflow): List<TtrpDiagnostic> =
             w.allSteps.filterIsInstance<CheckedStep.Decide>().distinctBy { it.recipe.fileName }.flatMap { s ->

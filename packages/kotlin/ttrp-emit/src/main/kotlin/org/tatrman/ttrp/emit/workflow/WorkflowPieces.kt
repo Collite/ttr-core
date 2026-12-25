@@ -139,15 +139,11 @@ class WorkflowPieces(
                     s.path,
                     operation = s.operation.qname.name,
                     write = s.writes,
-                    retryable = !s.writes || (s.operation.idempotency != null && s.operation.retry != CallRetry.None),
+                    retryable = s.retryable,
                     input = args(s.args),
-                    output =
-                        buildJsonObject {
-                            put("schema", record(s.out))
-                            put("set", s.set)
-                        },
-                    timeout = s.operation.timeout?.let(::duration),
-                    retry = s.operation.retry?.let(::retry),
+                    output = answer(s.out, s.set),
+                    timeout = s.timeout?.let(::duration),
+                    retry = s.retry?.let(::retry),
                     approval = if (w.needsApproval(s)) "required" else "none",
                     taint = w.taints.getValue(s.path).spelling,
                     mode = if (s.operation.async == null) "sync" else "async",
@@ -160,7 +156,7 @@ class WorkflowPieces(
                     recipe = NamedFingerprint(s.recipeName, fingerprint(s)),
                     key = s.key.mapValues { it.value.text },
                     given = s.given.mapValues { it.value.text },
-                    output = record(s.out),
+                    output = answer(s.out, s.set),
                 )
             is CheckedStep.Do ->
                 WorkflowStepEntry(
@@ -213,6 +209,15 @@ class WorkflowPieces(
     private val CheckedStep.Decide.recipeName get() = requireNotNull(recipe.recipe).name
 
     private fun fingerprint(s: CheckedStep.Decide) = recipes.getOrPut(s.recipeName) { recipe(s.recipe) }
+
+    /** What a step answers that may answer several rows. */
+    private fun answer(
+        out: WorkflowSchema,
+        set: Boolean,
+    ) = buildJsonObject {
+        put("schema", record(out))
+        put("set", set)
+    }
 
     private fun args(args: Map<String, WorkflowRef>) = args.mapValues { (_, r) -> WorkflowInputEntry(r.text, r.set) }
 

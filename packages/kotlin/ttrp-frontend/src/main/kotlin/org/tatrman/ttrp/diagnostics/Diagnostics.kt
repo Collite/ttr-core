@@ -758,7 +758,7 @@ enum class TtrpDiagnosticId(
             "`llm: closed_static_list` or `llm: closed_list_with_params`",
     ),
     WF_003("TTRP-WF-003", "give each step, and each item of a loop, a name of its own"),
-    WF_004("TTRP-WF-004", "choose another name: `request` and names that begin with `ttr` or hold `__` are taken"),
+    WF_004("TTRP-WF-004", "choose another name: no `request`, no `ttr` in front, no `__` and at most 64 characters"),
     WF_005("TTRP-WF-005", "name a `def operation` that the document's imports bring in"),
     WF_006("TTRP-WF-006", "name a recipe of this project that has no error of its own"),
     WF_007("TTRP-WF-007", "name a workflow of this project that has no error of its own"),
@@ -794,6 +794,15 @@ enum class TtrpDiagnosticId(
     ),
     WF_026("TTRP-WF-026", "make sure that every user who may ask for it has the right to the write"),
     WF_027("TTRP-WF-027", "name a workflow or a recipe that a document of this project writes"),
+    WF_028("TTRP-WF-028", "write `{ timeout: 30 seconds, retry: 2 }` after a `call`, or one of the two"),
+    WF_029(
+        "TTRP-WF-029",
+        "read the set where its step has certainly run: put the two in one branch, or the step before the branch",
+    ),
+    WF_030(
+        "TTRP-WF-030",
+        "ask `is not null` before the step, or give a value for that case: `let x := coalesce(…, …)`",
+    ),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

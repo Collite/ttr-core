@@ -4496,7 +4496,7 @@
     {
       "id": "TTRP-WF-004",
       "area": "WF",
-      "suggestedAlternative": "choose another name: `request` and names that begin with `ttr` or hold `__` are taken"
+      "suggestedAlternative": "choose another name: no `request`, no `ttr` in front, no `__` and at most 64 characters"
     },
     {
       "id": "TTRP-WF-005",
@@ -4612,6 +4612,21 @@
       "id": "TTRP-WF-027",
       "area": "WF",
       "suggestedAlternative": "name a workflow or a recipe that a document of this project writes"
+    },
+    {
+      "id": "TTRP-WF-028",
+      "area": "WF",
+      "suggestedAlternative": "write `{ timeout: 30 seconds, retry: 2 }` after a `call`, or one of the two"
+    },
+    {
+      "id": "TTRP-WF-029",
+      "area": "WF",
+      "suggestedAlternative": "read the set where its step has certainly run: put the two in one branch, or the step before the branch"
+    },
+    {
+      "id": "TTRP-WF-030",
+      "area": "WF",
+      "suggestedAlternative": "ask `is not null` before the step, or give a value for that case: `let x := coalesce(…, …)`"
     },
     {
       "id": "TTRP-CN-001",

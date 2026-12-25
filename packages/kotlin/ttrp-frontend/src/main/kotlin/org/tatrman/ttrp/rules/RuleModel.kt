@@ -87,7 +87,10 @@ sealed interface RuleExpr {
     data class Const(
         val text: String?,
         override val type: RuleType?,
-    ) : RuleExpr
+    ) : RuleExpr {
+        /** Equal for two spellings of one value, such as `1` and `1.0`; null for `null`. */
+        val value: Any? get() = RuleCoverage.value(this)
+    }
 
     /** An input declared as one value. */
     data class Input(
