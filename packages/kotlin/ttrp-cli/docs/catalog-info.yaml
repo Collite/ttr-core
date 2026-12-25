@@ -14,8 +14,6 @@ spec:
     - component:ttr-emit-bash
     - component:ttr-emit-camunda
     - component:ttr-emit-kestra
-    - component:ttr-emit-n8n
-    - component:ttr-emit-python
     - component:ttr-emit-sql-job
     - component:ttr-metadata
     - component:ttr-snapshot

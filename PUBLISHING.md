@@ -51,7 +51,7 @@ See [§ Maven Central — the public lane](#maven-central--the-public-lane-sv-p1
 | `:packages:kotlin:ttrp-cli`      | `org.tatrman:ttrp-cli`      | TTR-P P3 | the `ttrp` binary (S2): build/run/explain/conform |
 | `:packages:kotlin:ttrp-conform`  | `org.tatrman:ttrp-conform`  | TTR-P P3 | Q9 conformance harness (S3) |
 | `:packages:kotlin:ttrp-emit-spi` | `org.tatrman:ttrp-emit-spi` | — | the emit-plugin SPI (`TtrEmitPlugin`) that the bundle assembler hosts |
-| `:packages:kotlin:ttr-emit-{bash,kestra,airflow3,n8n,camunda,python,sql-job}` | `org.tatrman:ttr-emit-*` | — | the seven emit plugins |
+| `:packages:kotlin:ttr-emit-{bash,kestra,airflow3,camunda,sql-job}` | `org.tatrman:ttr-emit-*` | — | the five emit plugins |
 | `:packages:kotlin:ttr-concept` | `org.tatrman:ttr-concept` | — | the conceptual-model (cn) layer: statement / assertion validation and lowering |
 | `:packages:kotlin:ttr-lexicon`, `ttr-lexicon-compile`, `ttr-lexicon-cli` | `org.tatrman:ttr-lexicon*` | — | lexicon schemas and model, the archive compiler, the `ttr-lexicon build` command |
 | `:packages:kotlin:ttr-import` | `org.tatrman:ttr-import` | — | the reader harness: format front-ends, shipped profiles, generated `.ttrm` packages |

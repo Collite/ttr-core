@@ -288,21 +288,7 @@ class TestCommand : CliktCommand(name = "test") {
  * (AU-core-P2 · S2.4) conforms across `--engines` over `--fixture` scripts at `--as-of` ([RecipeConformCli]).
  */
 class ConformCommand : CliktCommand(name = "conform") {
-    private val files by argument("FILE").multiple()
-    private val replay by option("--replay", help = "golden or replay YAML fixture")
-    private val cells by option(
-        "--cells",
-        help = "cell names, comma-separated or followed by positional cell names",
-    ).multiple()
-    private val server by option("--server")
-    private val tokenEnv by option("--token-env")
-    private val replayDriver by option("--driver", help = "python-client: shorthand for --cells python-client.on-event")
-    private val world by option("--world")
-    private val replayExports by option(
-        "--export",
-        help = "rendered export directory for n8n, Python or BPMN replay; repeat per recipe/mode",
-    ).multiple()
-    private val reportOut by option("--out", help = "replay JSON report")
+    private val file by argument("FILE")
     private val tolerance by option("--tolerance", help = "per-column float64 tolerance, <col>=<eps>").multiple()
     private val engines by option(
         "--engines",
@@ -321,44 +307,6 @@ class ConformCommand : CliktCommand(name = "conform") {
     ).multiple()
 
     override fun run() {
-        if (replay != null) {
-            if (replayDriver != null && replayDriver != "python-client") {
-                echo("ttrp conform: unsupported replay driver", err = true)
-                throw ProgramResult(2)
-            }
-            val selectedCells = cells.flatMap { it.split(',') } + files
-            if (replayDriver != null &&
-                selectedCells.any { it.substringBefore('.').replace('_', '-') != "python-client" }
-            ) {
-                echo("ttrp conform: --driver conflicts with --cells", err = true)
-                throw ProgramResult(2)
-            }
-            throw ProgramResult(
-                ReplayConformCli.run(
-                    replay!!,
-                    selectedCells.ifEmpty {
-                        if (replayDriver !=
-                            null
-                        ) {
-                            listOf("python-client.on-event")
-                        } else {
-                            emptyList()
-                        }
-                    },
-                    server,
-                    tokenEnv,
-                    world,
-                    reportOut,
-                    exports = replayExports,
-                ) { echo(it) },
-            )
-        }
-        val file =
-            files.singleOrNull()
-                ?: run {
-                    echo("ttrp conform: expected one program file or --replay", err = true)
-                    throw ProgramResult(2)
-                }
         val abs = Path.of(file).toAbsolutePath()
         if (!Files.isRegularFile(abs)) {
             echo("ttrp conform: no such file: $file", err = true)

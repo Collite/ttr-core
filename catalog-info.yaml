@@ -31,8 +31,6 @@ spec:
     - packages/kotlin/ttr-emit-bash/docs/catalog-info.yaml
     - packages/kotlin/ttr-emit-camunda/docs/catalog-info.yaml
     - packages/kotlin/ttr-emit-kestra/docs/catalog-info.yaml
-    - packages/kotlin/ttr-emit-n8n/docs/catalog-info.yaml
-    - packages/kotlin/ttr-emit-python/docs/catalog-info.yaml
     - packages/kotlin/ttr-emit-sql-job/docs/catalog-info.yaml
     - packages/kotlin/ttr-import-schema/docs/catalog-info.yaml
     - packages/kotlin/ttr-import/docs/catalog-info.yaml

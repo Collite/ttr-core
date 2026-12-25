@@ -44,7 +44,6 @@ dependencies {
     testImplementation(project(":packages:kotlin:ttr-emit-kestra"))
     // PL-P5.S4 — the Airflow 3 plugin (native binding) is certified by the same kit (must PASS).
     testImplementation(project(":packages:kotlin:ttr-emit-airflow3"))
-    testImplementation(project(":packages:kotlin:ttr-emit-python"))
     // RJ-P0 divergence spike only (tag `Spike`, off by default): JDBC to the live ttrp-pg +
     // YAML corpus loader. Test scope — never leaks into the published conform artifact.
     testImplementation(libs.postgresql)
@@ -52,9 +51,6 @@ dependencies {
     testRuntimeOnly(libs.duckdb.jdbc)
     implementation(libs.snakeyaml)
     implementation(libs.kotlinx.ser.json)
-    implementation(libs.ktor.client.cio)
-    implementation(libs.kotlinx.coroutines.core)
-    testImplementation(libs.ktor.server.cio)
     // MD dot-path S5-B write round-trip (tag `Spike`, off by default): lower an assignment to a
     // StoreNode (ttrp-emit) + unparse to DML (ttr-translator) + MD fixtures, then execute on live PG.
     testImplementation(project(":packages:kotlin:ttr-translator"))
