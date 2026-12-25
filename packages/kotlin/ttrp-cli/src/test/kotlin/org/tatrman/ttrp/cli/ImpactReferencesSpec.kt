@@ -219,6 +219,49 @@ class ImpactReferencesSpec :
                     stacked("large_invoice", "obj.query.open_invoices")
                     reads("owed", "large_invoice")
                 },
+                Row(
+                    "a recipe has the entity of a shared query in its key only",
+                    "open_invoices",
+                    listOf("recipe keyed  reads its entity open_invoice"),
+                ) {
+                    write(
+                        "hartland/recipes/keyed.ttrp",
+                        Files
+                            .readString(root.resolve("hartland/recipes/still_blocked.ttrp"))
+                            .replace("key: order_block.block_id", "key: open_invoice.customer")
+                            .replace("SELECT b.block_id,", "SELECT b.block_id AS customer,"),
+                    )
+                },
+                Row(
+                    "a query over tables names the entity of a shared one in its text",
+                    "open_invoices",
+                    listOf("context large_debts  reads its entity open_invoice"),
+                ) {
+                    write(
+                        "hartland/model/debts.ttrm",
+                        """
+                        package hartland.model
+                        model query
+
+                        def query large_debts {
+                            description: "The large ones.", language: SQL,
+                            sourceText: "select i.customer from er.entity.open_invoice i where i.open_amount > 100"
+                        }
+                        """.trimIndent(),
+                    )
+                    write(
+                        "hartland/model/debt.ttrm",
+                        """
+                        package hartland.model
+                        model er
+
+                        def entity large_debt {
+                            description: "One of them.", binding: { target: { query: db.query.large_debts } },
+                            attributes: [def attribute customer { type: int, isKey: true }]
+                        }
+                        """.trimIndent(),
+                    )
+                },
                 Row("a recipe names an LLM call", "order_remark_type", listOf("recipe release_comment_block")),
                 Row(
                     "a recipe takes the answers of a list",
@@ -406,6 +449,27 @@ class ImpactReferencesSpec :
                 r.stdout shouldNotContain "p.ttrp"
                 val other = run("impact", "block_state", "--project", "$root")
                 other.stderr shouldNotContain "passed over"
+            }
+        }
+
+        "a query over tables with the entity's name in its text as a mere word: said, for it may be a table's" {
+            ModelProject.with {
+                write(
+                    "hartland/model/debts.ttrm",
+                    "package hartland.model\nmodel query\n\ndef query large_debts { description: \"Debts.\", " +
+                        "language: SQL, sourceText: \"select i.customer from erp.open_invoice i\" }\n",
+                )
+                write(
+                    "hartland/model/debt.ttrm",
+                    "package hartland.model\nmodel er\n\ndef entity large_debt { description: \"One of them.\", " +
+                        "binding: { target: { query: db.query.large_debts } }, " +
+                        "attributes: [def attribute customer { type: int, isKey: true }] }\n",
+                )
+                val r = run("impact", "open_invoices", "--project", "$root")
+                r.ends(0)
+                r.stderr shouldContain "passed over: context large_debts"
+                r.stdout shouldNotContain "large_debts"
+                run("impact", "block_state", "--project", "$root").stderr shouldNotContain "large_debts"
             }
         }
 

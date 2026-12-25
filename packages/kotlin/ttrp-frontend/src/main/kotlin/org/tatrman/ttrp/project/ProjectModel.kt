@@ -72,9 +72,18 @@ object ProjectModel {
                     last.source.column + 1,
                 )
             }
-        val issues = manifestIssues + report.issues + shared + twiceInOneText(result.files)
+        val twice = twiceInOneText(result.files)
+        // The loader warns of every definition written twice in one text; of a query it is an error already.
+        val said = twice.map { it.file to it.line }.toSet()
+        val others = report.issues.filterNot { it.severity == LoadIssue.Severity.WARNING && isTwice(it, said) }
+        val issues = manifestIssues + others + shared + twice
         return Loaded(result, report.copy(issues = issues), roots)
     }
+
+    private fun isTwice(
+        issue: LoadReportIssue,
+        said: Set<Pair<String?, Int>>,
+    ) = issue.code == "duplicate-qname" && (issue.file to issue.line) in said
 
     /** A query written again in the same text; the last one is what the model has, and the loader reports only other texts. */
     private fun twiceInOneText(files: Collection<LoadedFile>): List<LoadReportIssue> =
@@ -116,6 +125,10 @@ object ProjectModel {
      * so the loader keeps one of them; two in one package are a duplicate that it reports.
      */
     internal fun sharedQueryNames(files: Collection<LoadedFile>): Map<String, List<Pair<String, QueryDef>>> =
+        queriesAgain(files).filterValues { found -> found.map { it.first }.distinct().size > 1 }
+
+    /** The queries whose name is written more than once, each writing with its package. */
+    internal fun queriesAgain(files: Collection<LoadedFile>): Map<String, List<Pair<String, QueryDef>>> =
         files
             .sortedBy { it.storageFile.path }
             .flatMap { f ->
@@ -124,7 +137,9 @@ object ProjectModel {
                     (space.lowercase() to it.name) to ((f.declaredPackage ?: f.computedPackage) to it)
                 }
             }.groupBy({ it.first }, { it.second })
-            .filterValues { found -> found.map { it.first }.distinct().size > 1 }
+            // Two roots of which one holds the other read a text twice.
+            .mapValues { (_, found) -> found.distinctBy { (_, q) -> q.source.file to q.source.offsetStart } }
+            .filterValues { it.size > 1 }
             .mapKeys { it.key.second }
 
     /** The roots' priority: one for all, as the services give theirs, so a qname two roots define is a duplicate. */

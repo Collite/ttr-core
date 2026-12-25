@@ -16,7 +16,6 @@ import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttrp.yaml.PieceForms
-import java.nio.file.Files
 import java.nio.file.Path
 
 /**
@@ -48,7 +47,7 @@ class WorkflowProject(
         RuleProject
             .sources(root, "recipe")
             .filter { RuleProject.isMisread(it) && it.document.statements.none { s -> s is RecipeDecl } }
-            .filter { head.containsMatchIn(Files.readString(it.path)) }
+            .filter { head.containsMatchIn(PieceFiles.read(it.path)) }
             .groupBy({ PieceFiles.nameOf(it.path.toString()) }, { it.path })
     }
 
@@ -72,16 +71,18 @@ class WorkflowProject(
     /** Whether [source] has an error of its own; one that lies in another file, a model's, is not its. */
     private fun isBroken(source: RuleProject.Source): Boolean {
         val file = source.path.toString()
-        return (foreign(source.document) + findings(Files.readString(source.path), file))
+        return (foreign(source.document) + findings(PieceFiles.read(source.path), file))
             .any { it.severity == Severity.ERROR && it.location.file == file }
     }
 
     private fun recipe(name: String): RecipeLookup? =
         recipes.getOrPut(name) {
             val written = files[name]?.let { (it + misread[name].orEmpty()).sorted() }.orEmpty()
-            if (written.size > 1) return@getOrPut RecipeLookup.Doubled(written.map { it.toString() })
+            if (written.size > 1 && !PieceForms.isOneDerived(written)) {
+                return@getOrPut RecipeLookup.Doubled(written.map { it.toString() })
+            }
             written.firstOrNull()?.let { path ->
-                val plan = compile(Files.readString(path), path.toString())
+                val plan = compile(PieceFiles.read(path), path.toString())
                 if (plan.ok &&
                     plan.recipe != null
                 ) {

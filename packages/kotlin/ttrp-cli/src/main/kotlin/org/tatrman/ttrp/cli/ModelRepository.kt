@@ -8,8 +8,10 @@ import org.tatrman.ttr.metadata.LoadIssue
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.SchemaDecl
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.UsesWorld
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.RecipeFingerprints
 import org.tatrman.ttrp.bundle.RunManifest
 import org.tatrman.ttrp.bundle.UsedPiece
 import org.tatrman.ttrp.diagnostics.Severity
@@ -22,6 +24,8 @@ import org.tatrman.ttrp.project.ProjectNames
 import org.tatrman.ttrp.project.TtrpManifest
 import org.tatrman.ttrp.project.TtrpManifestReader
 import org.tatrman.ttrp.rules.RuleProject
+import org.tatrman.ttrp.yaml.PieceFiles
+import org.tatrman.ttrp.yaml.PieceForms
 import java.io.IOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -86,6 +90,10 @@ class ModelRepository private constructor(
             }
         val name: String = manifest.recipe?.name ?: manifest.name ?: manifest.program
         val folder: String = bundle.dir.fileName.toString()
+
+        /** Whether it is a recipe that a Markdown text derived; the text of another language may derive it as well. */
+        internal val isDerived: Boolean get() = kind == "recipe" && PieceForms.isDerived(document)
+        internal val fingerprints: RecipeFingerprints? get() = manifest.recipe?.fingerprints
         val uses: List<UsedPiece> = manifest.uses.orEmpty()
     }
 
@@ -153,7 +161,7 @@ class ModelRepository private constructor(
         val pipeline = TtrpPipeline(manifest, manifest.modelsRoot(), memberCatalog = members)
         val pieces = mutableListOf<Piece>()
         sources.forEachIndexed { i, source ->
-            val text = Files.readString(source.path)
+            val text = PieceFiles.read(source.path)
             val file = source.path.toString()
             val alone =
                 source.document.statements.all {
@@ -197,6 +205,16 @@ class ModelRepository private constructor(
                 // A program whose engine has no connection in the world.
                 findings += Finding(BUILD, Severity.ERROR, e.message ?: "the document does not build", file, 1, 0)
             }
+        }
+        for (same in pieces.groupBy { it.name }.values.filter { it.size > 1 && it.all(Piece::isDerived) }) {
+            val first = same.first()
+            val differing = same.drop(1).filter { it.fingerprints != first.fingerprints }
+            findings +=
+                differing.map {
+                    val at = SourceLocation.UNKNOWN.copy(file = "${it.document}", line = 1)
+                    Finding.of(PieceForms.differ(it.document, first.document, it.name, at))
+                }
+            pieces -= same.drop(1).toSet()
         }
         // Also where a file system takes two names for one.
         for (same in pieces.groupBy { it.folder.lowercase() }.values.filter { it.size > 1 }) {
@@ -265,13 +283,13 @@ class ModelRepository private constructor(
         if (!Files.exists(place, LinkOption.NOFOLLOW_LINKS)) return
         val why =
             when {
-                Files.isSymbolicLink(place) -> "a link"
-                !Files.isDirectory(place) -> "a file"
+                Files.isSymbolicLink(place) -> "a link and no bundle"
+                !Files.isDirectory(place) -> "a file and no bundle"
                 isBundle(place) || Files.list(place).use { it.findAny().isEmpty } -> return
-                else -> "a directory without the `manifest.json` of a bundle"
+                else -> "a directory and no bundle: it has no `manifest.json` of one"
             }
         throw NoProject(
-            "$place is $why and no bundle, so the build does not replace it; move it, or give another --out",
+            "$place is $why, so the build does not replace it; move it, or give another --out",
         )
     }
 

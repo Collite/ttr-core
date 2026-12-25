@@ -76,7 +76,7 @@ object RuleProject {
         val head =
             Regex("^\\x{FEFF}?[\"']?$word\\s+${Regex.escape(name)}(?![\\p{L}\\p{M}\\p{N}_-])", RegexOption.MULTILINE)
         return sources
-            .filter { isMisread(it) && !isSame(it.path, own) && head.containsMatchIn(Files.readString(it.path)) }
+            .filter { isMisread(it) && !isSame(it.path, own) && head.containsMatchIn(PieceFiles.read(it.path)) }
             .map { it.path.toString() }
     }
 
@@ -89,7 +89,7 @@ object RuleProject {
         among: (Path) -> Boolean = { true },
     ): List<Source> =
         files(root).filter(among).mapNotNull { path ->
-            val text = Files.readString(path)
+            val text = PieceFiles.read(path)
             if (word !in text) return@mapNotNull null
             val parsed = TtrpParser.parseString(text, path.toString())
             Source(parsed.document, parsed.diagnostics, path)
@@ -150,7 +150,7 @@ object RuleProject {
     }
 
     /** Whether the document at [path] can hold a rule set at all; cheap, so that a whole tree can be asked. */
-    fun isSource(path: Path): Boolean = WORD in Files.readString(path)
+    fun isSource(path: Path): Boolean = WORD in PieceFiles.read(path)
 
     private const val WORD = "rules"
 

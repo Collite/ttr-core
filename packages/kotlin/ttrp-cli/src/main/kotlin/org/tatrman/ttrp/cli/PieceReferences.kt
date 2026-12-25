@@ -27,13 +27,13 @@ import org.tatrman.ttrp.rules.RuleSetChecker
  *
  * | the user | names |
  * |---|---|
- * | recipe | rule sets, shared queries, LLM calls and their lists (its bundle's `uses`); the entity of a shared query (its bundle's `objectsRead`); a list, as a type of a schema it is given |
+ * | recipe | rule sets, shared queries, LLM calls and their lists (its bundle's `uses`); the entity of a shared query (its bundle's `objectsRead`, or its `key:`); a list, as a type of a schema it is given |
  * | workflow | operations with their LLM calls and lists, recipes, workflows (its bundle's `uses`); a list, as a type of its request or result |
  * | program | a list, as a type of a schema |
  * | rule set | rule sets; a list, as a type of an input or of a value |
  * | operation | an LLM call, a shared query, the operation that is polled for its end; a list, as a type of its schemas |
  * | LLM call | the lists it answers from |
- * | shared query | another one, by its name or by its entity |
+ * | shared query | another one, by its name or by its entity; one over tables by `er.entity.<name>` in its text |
  *
  * A new kind of reference in the language needs a line here and a case in `ImpactReferencesSpec`.
  */
@@ -57,6 +57,7 @@ internal class PieceReferences(
 
     /** A query that a recipe can ask per candidate: one of the entity level, or one that an entity is over. */
     private val shared = queries.filter { it.qname.schemaCode == SchemaCode.ER || it.qname.name in entities }
+    private val overTables = shared.filter { it.qname.schemaCode != SchemaCode.ER }
     private val found = mutableMapOf<PieceRef, MutableMap<PieceRef, String?>>()
 
     /** What the answer may lack, each with the reason. */
@@ -103,14 +104,28 @@ internal class PieceReferences(
     // Such a query is written for its engine and is not read here; its text may still name the entity.
     private fun mentions(piece: PieceRef): List<String> {
         val names = entities[piece.name].orEmpty() + piece.name
-        return automation.filterIsInstance<AutomationOperation>().mapNotNull { o ->
-            val asked = o.query?.substringAfterLast('.')
-            val query = queries.firstOrNull { it.qname.name == asked && it !in shared } ?: return@mapNotNull null
-            val name = names.firstOrNull { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(query.sourceText) }
-            name?.let {
-                "operation ${o.qname.name}: its query `$asked` is over tables and not looked into, and its text names `$it`"
+        val contexts =
+            overTables
+                .filter {
+                    it.qname.name != piece.name &&
+                        PieceRef(
+                            CONTEXT,
+                            it.qname.name,
+                        ) !in users(piece)
+                }.mapNotNull { q ->
+                    names.firstOrNull { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(q.sourceText) }?.let {
+                        "context ${q.qname.name}: it is over tables and not looked into, and its text names `$it`"
+                    }
+                }
+        return contexts +
+            automation.filterIsInstance<AutomationOperation>().mapNotNull { o ->
+                val asked = o.query?.substringAfterLast('.')
+                val query = queries.firstOrNull { it.qname.name == asked && it !in shared } ?: return@mapNotNull null
+                val name = names.firstOrNull { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(query.sourceText) }
+                name?.let {
+                    "operation ${o.qname.name}: its query `$asked` is over tables and not looked into, and its text names `$it`"
+                }
             }
-        }
     }
 
     private fun world(
@@ -189,6 +204,14 @@ internal class PieceReferences(
             val document = byPath[p.document.toRealPath()] ?: continue
             val named = schemasOf(p.kind, document)
             val user = PieceRef(p.kind, p.name)
+            // The key names an entity whose rows the recipe need not read, so its bundle does not list it.
+            document.statements
+                .filterIsInstance<RecipeDecl>()
+                .flatMap { it.key }
+                .mapNotNull { it.parts.dropLast(1).lastOrNull() }
+                .forEach { key ->
+                    entities.filterValues { key in it }.keys.forEach { add(PieceRef(CONTEXT, it), user, key) }
+                }
             val own = schemas(document).filter { named == null || it.name in named }
             own.flatMap { it.columns }.forEach { typed(it.type, user) }
             (named.orEmpty() - own.map { it.name }.toSet())
@@ -250,7 +273,20 @@ internal class PieceReferences(
                 .filter { user !in found[it].orEmpty() }
                 .forEach { add(it, user) }
         }
+        // One over tables is not read here, and `er.entity.<name>` in its text can be nothing else than the entity.
+        for (q in overTables) {
+            for ((query, names) in entities - q.qname.name) {
+                names.firstOrNull { names("er.entity.$it", q) }?.let {
+                    add(PieceRef(CONTEXT, query), PieceRef(CONTEXT, q.qname.name), it)
+                }
+            }
+        }
     }
+
+    private fun names(
+        what: String,
+        query: Query,
+    ) = Regex("(?<![\\w.])${Regex.escape(what)}\\b").containsMatchIn(query.sourceText)
 
     private fun typed(
         type: String,
