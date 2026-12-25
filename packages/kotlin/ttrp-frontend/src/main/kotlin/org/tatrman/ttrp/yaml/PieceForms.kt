@@ -16,9 +16,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * A piece has one text. Its other form beside it, or a recipe of its name in the other form anywhere in the project, is
- * a second text that somebody edits alone. Two rule sets or two workflows of one name are an error in any form, and
- * their own checks report them.
+ * A piece has one text, and one name of a kind is written once in a project. Its other form beside it, or a recipe of its
+ * name anywhere in the project, is a second text that somebody edits alone. Two rule sets or two workflows of one name
+ * are an error as well, and their own checks report them.
  */
 object PieceForms {
     fun check(
@@ -32,12 +32,13 @@ object PieceForms {
         val beside = PieceFiles.other(own).takeIf { Files.isRegularFile(it) }
         val others = listOfNotNull(beside) + sameRecipe(root, open, openFile).filterNot { it == beside }
         return others.map {
-            TtrpDiagnostic(
-                TtrpDiagnosticId.PRS_010,
-                Severity.ERROR,
-                "`$it` is this piece in its other form; keep one of the two",
-                at,
-            )
+            val what =
+                if (PieceFiles.isYaml("$it") == PieceFiles.isYaml(openFile)) {
+                    "a recipe of this name too"
+                } else {
+                    "this piece in its other form"
+                }
+            TtrpDiagnostic(TtrpDiagnosticId.PRS_010, Severity.ERROR, "`$it` is $what; keep one of the two", at)
         }
     }
 
@@ -57,8 +58,9 @@ object PieceForms {
         openFile: String,
     ): List<Path> {
         val name = recipeName(open, openFile) ?: return emptyList()
+        val own = RuleProject.pathOf(openFile)
         return RuleProject
-            .sources(root, "recipe") { PieceFiles.isYaml(it.toString()) != PieceFiles.isYaml(openFile) }
+            .sources(root, "recipe") { !RuleProject.isSame(it, own) }
             .filter { recipeName(it.document, it.path.toString()) == name }
             .map { it.path }
     }

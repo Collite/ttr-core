@@ -310,6 +310,7 @@ internal class YamlTreeReader(
                 path == "ttr.yaml" -> declarationFile = file
                 path == "model.ignore" -> ignoreFile = file
                 file.extension() in setOf("yaml", "yml") &&
+                    PIECES.none { path.endsWith(it) } &&
                     TreeContent.includes(segments) &&
                     segments.first() != "layouts" &&
                     path !in CONTROL_FILES -> candidates += file
@@ -558,5 +559,8 @@ internal class YamlTreeReader(
     companion object {
         /** Root files that steer the load and are never model content. */
         val CONTROL_FILES = setOf("ttr.yaml", "renames.yaml")
+
+        /** How the name of a TTR-P piece in YAML ends; the second is a slip that the TTR-P toolchain reports. */
+        private val PIECES = listOf(".ttrp.yaml", ".ttrp.yml")
     }
 }

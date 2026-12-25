@@ -38,6 +38,10 @@ class PrintCommand : CliktCommand(name = "print") {
             out: (String) -> Unit,
             err: (String) -> Unit,
         ): Int {
+            if (Files.isRegularFile(file) && "$file".endsWith(PieceFiles.YML)) {
+                err("ttrp print: ${PieceFiles.YML_SAID}: $file")
+                return 2
+            }
             if (!Files.isRegularFile(file) || !PieceFiles.isDocument(file.toString())) {
                 err("ttrp print: expected a .ttrp or a .ttrp.yaml file: $file")
                 return 2

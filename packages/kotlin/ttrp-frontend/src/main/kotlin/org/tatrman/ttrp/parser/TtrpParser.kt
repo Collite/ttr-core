@@ -59,6 +59,7 @@ object TtrpParser {
         parameterAliases: Map<String, String> = emptyMap(),
     ): TtrpParseResult {
         if (PieceFiles.isYaml(fileName)) return PieceYamlReader(source, fileName, parameterAliases).read()
+        if (fileName.endsWith(PieceFiles.YML)) return unread(source, fileName, PieceFiles.YML_SAID)
         val syntax = mutableListOf<TtrpDiagnostic>()
         val listener = SyntaxErrorListener(fileName, syntax)
 
@@ -154,6 +155,17 @@ object TtrpParser {
         val walker = TtrpWalker(fileName, text, tokens, catalog, places = places, inRules = inRules)
         val value = walker.build(tree)
         return TextResult(value, walker.diagnostics, walker.conceptForms)
+    }
+
+    /** A file of another kind: nothing of it is read, and the reason is the one finding. */
+    private fun unread(
+        source: String,
+        fileName: String,
+        reason: String,
+    ): TtrpParseResult {
+        val at = FileText(fileName, source).span(0, 0)
+        val finding = TtrpDiagnostic(TtrpDiagnosticId.PRS_001, Severity.ERROR, reason, at)
+        return TtrpParseResult(TtrpDocument(emptyList(), at), listOf(finding), source)
     }
 
     /**

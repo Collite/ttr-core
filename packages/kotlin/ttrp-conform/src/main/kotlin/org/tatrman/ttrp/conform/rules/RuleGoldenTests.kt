@@ -11,6 +11,7 @@ import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleLibrary
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.rules.RuleSetChecker
+import org.tatrman.ttrp.yaml.PieceFiles
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
@@ -107,7 +108,7 @@ class RuleGoldenTests(
             }
         }
         // A rule set without a golden file is not run, but what is wrong with it is said.
-        if (Files.isDirectory(start) || start.extension == "ttrp") {
+        if (Files.isDirectory(start) || PieceFiles.isDocument("$start")) {
             for (doc in documents(start)) {
                 broken +=
                     project(doc.parent).diagnostics.filter {
@@ -140,7 +141,7 @@ class RuleGoldenTests(
         if (!Files.isDirectory(start)) return listOf(start)
         return Files.walk(start).use { all ->
             all
-                .filter { it.extension == "ttrp" && Files.isRegularFile(it) && !skipped(start, it) }
+                .filter { PieceFiles.isDocument("$it") && Files.isRegularFile(it) && !skipped(start, it) }
                 .filter { RuleProject.isSource(it) }
                 .sorted()
                 .toList()
@@ -151,7 +152,7 @@ class RuleGoldenTests(
         when {
             Files.isDirectory(start) ->
                 Files.walk(start).use { all -> all.filter { isGolden(it) && !skipped(start, it) }.sorted().toList() }
-            start.extension == "ttrp" -> {
+            PieceFiles.isDocument("$start") -> {
                 val tests = start.parent.resolve(TESTS)
                 if (Files.isDirectory(tests)) {
                     Files.list(tests).use { l ->
@@ -165,7 +166,10 @@ class RuleGoldenTests(
         }
 
     private fun isGolden(p: Path) =
-        (p.extension == "yaml" || p.extension == "yml") && p.parent?.name == TESTS && Files.isRegularFile(p)
+        (p.extension == "yaml" || p.extension == "yml") &&
+            !PieceFiles.isDocument("$p") &&
+            p.parent?.name == TESTS &&
+            Files.isRegularFile(p)
 
     private fun skipped(
         start: Path,

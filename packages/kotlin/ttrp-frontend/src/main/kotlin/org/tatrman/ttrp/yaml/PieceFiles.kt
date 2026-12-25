@@ -9,6 +9,10 @@ object PieceFiles {
     const val TTR = ".ttrp"
     const val YAML = ".ttrp.yaml"
 
+    /** Another way to end the name of a YAML file, and no document: whoever meets one says how the name ends. */
+    const val YML = ".ttrp.yml"
+    const val YML_SAID = "a piece in YAML is read from a file whose name ends with `$YAML`"
+
     fun isYaml(file: String): Boolean = file.endsWith(YAML)
 
     /** Whether [file] is a document of TTR-P, in either form. */
