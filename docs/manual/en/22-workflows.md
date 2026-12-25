@@ -36,7 +36,7 @@ workflow release_blocked_order {
 A workflow is a block of a `.ttrp` document (TTR-P 0.11). Its document holds workflows, their schemas, its imports and its
 `uses world`, and nothing else. A workflow's name is its own in the whole project.
 
-> **Status.** `ttrp check` checks workflows and `ttrp build` writes their bundles. Their export to BPMN is not here yet.
+> **Status.** `ttrp check` checks workflows and `ttrp build` writes their bundles, each with the process that runs the workflow.
 
 ## The head
 
@@ -75,8 +75,8 @@ number (`TTRP-WF-028`). A `decide` and a `do` have no such values.
 
 A name is written once, in the whole workflow. An `if`, a `switch` and a `for each` may have a name too
 (`by_type := switch …`); without one the compiler makes it: `if_1`, `switch_1`, `for_each_1`. `request` and every name that begins
-with `ttr` are taken. A step's name holds no `__`. A step's
-name and a workflow's name have at most 64 characters, each of which an id in XML may hold: `é` and `ř`, but not `×`, `÷` or `ș`.
+with `ttr` are taken. A step's name holds no `__`. A step's name and a workflow's name have at most 64 characters, each of which
+an id in XML may hold: `é` and `ř`, but not `×`, `÷` or `ș`.
 
 **An argument is a reference**, never an expression: a field of the request, an output of an earlier step, or the item of the
 loop. Give a computed value a name with `let` first. The parameter that takes the idempotency key of a write, and the
@@ -147,6 +147,27 @@ is an error (`TTRP-WF-027`).
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
 - A `call` has the `timeout` and the `retry` that hold for it: its own, or else its operation's. The `out` of a `call` and of a
   `decide` is `{ schema, set }`, and `set` is true when the step may answer several rows.
+- `workflow.bpmn` names the process file, `bpmn/<workflow>.bpmn`, with its checksum, its form (`binding: 1`) and its `processKey`.
+
+## The process
+
+The process file is BPMN for the engine inside the automation service. It is made for that service, not for a modeler: it has
+the names of the steps, their order and their branches, and no value, no SQL and no diagram. The service takes everything else
+from the manifest.
+
+- **A step** is a task, and a gateway after it leads to the next step, or to the end of the run when the step failed.
+- **An `if` or a `switch`** is a task that computes the value; the gateway after it leads to the branch.
+- **A `for each`** calls a process of its own, once for each row and one after another. That process is in the same file, and the
+  loop's step has its key as `bodyProcessKey`.
+- **A `do`** calls the process of the other workflow. The file does not name it: the service reads its `processKey` from the
+  step in the manifest. So a change of the other workflow changes no file but its own.
+- **A call of an operation with `mode: async`** sends the request and then waits for the completion, without holding a thread.
+- **The deadline** is one timer on all steps. It ends the run wherever it is, with every workflow the run started.
+- **Each `return` and each `fail`** is an end of its own: `ttr_return_1`, `ttr_fail_1` and so on, in the order of the text. Its
+  entry in the manifest has this as its `id`.
+
+The process key is `wf_<workflow>_` and twelve digits, which are computed from the file. So one key always means one file, and
+a change that leaves the file as it was, such as another message of a `fail`, keeps the key. A key has at most 255 characters.
 
 ## Diagnostics
 

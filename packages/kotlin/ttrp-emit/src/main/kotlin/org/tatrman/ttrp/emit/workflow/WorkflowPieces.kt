@@ -19,12 +19,15 @@ import org.tatrman.ttr.metadata.world.AutomationFingerprints
 import org.tatrman.ttrp.bundle.NamedFingerprint
 import org.tatrman.ttrp.bundle.RecipeFingerprints
 import org.tatrman.ttrp.bundle.UsedPiece
+import org.tatrman.ttrp.bundle.WorkflowBpmn
 import org.tatrman.ttrp.bundle.WorkflowBranchEntry
+import org.tatrman.ttrp.bundle.WorkflowCalled
 import org.tatrman.ttrp.bundle.WorkflowDuration
 import org.tatrman.ttrp.bundle.WorkflowInputEntry
 import org.tatrman.ttrp.bundle.WorkflowManifest
 import org.tatrman.ttrp.bundle.WorkflowStepEntry
 import org.tatrman.ttrp.emit.rules.RuleSetSql
+import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.workflow.CheckedStep
 import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
@@ -40,17 +43,24 @@ import org.tatrman.ttrp.workflow.WorkflowText
 
 /**
  * A checked workflow as its manifest records it, with the pieces it names. [recipe] answers the fingerprint a recipe is
- * approved on.
+ * approved on, and [plugin] writes the processes.
  */
 class WorkflowPieces(
     index: ModelIndex,
+    private val plugin: TtrEmitPlugin,
     private val recipe: (TtrpPipeline.PlanResult) -> String,
 ) {
     private val automation = AutomationSchema(index.automationAll().associateBy { it.qname })
     private val recipes = mutableMapOf<String, String>()
+    private val processes = mutableMapOf<String, WorkflowProcess>()
 
     fun manifest(w: CheckedWorkflow): WorkflowManifest =
-        WorkflowManifest(record(w.request), record(w.result), w.llm.spelling, steps(w, w.steps))
+        WorkflowManifest(record(w.request), record(w.result), w.llm.spelling, bpmn(process(w)), steps(w, w.steps))
+
+    /** The process of [w] or of a workflow it runs; a project has one workflow of a name. */
+    fun process(w: CheckedWorkflow): WorkflowProcess = processes.getOrPut(w.name) { WorkflowProcess.of(w, plugin) }
+
+    private fun bpmn(p: WorkflowProcess) = WorkflowBpmn(p.path, p.sha256, WorkflowProcess.BINDING, p.key)
 
     /**
      * What a workflow is approved on:
@@ -153,7 +163,8 @@ class WorkflowPieces(
                     "do",
                     s.name,
                     s.path,
-                    workflow = NamedFingerprint(s.workflow.name, fingerprints(s.workflow).text),
+                    workflow =
+                        WorkflowCalled(s.workflow.name, fingerprints(s.workflow).text, process(s.workflow).key),
                     input = args(s.args),
                     output = record(s.workflow.result),
                 )
@@ -164,6 +175,7 @@ class WorkflowPieces(
                     s.path,
                     over = s.over.text,
                     item = s.item,
+                    bodyProcessKey = WorkflowProcess.bodyKey(process(w).key, s),
                     steps = steps(w, s.steps),
                 )
             is CheckedStep.Let ->
@@ -187,8 +199,9 @@ class WorkflowPieces(
                             WorkflowBranchEntry(b.value?.let(::constant) ?: ELSE, b.name, steps(w, b.steps))
                         },
                 )
-            is CheckedStep.Return -> WorkflowStepEntry("return", value = s.value.mapValues { it.value.text })
-            is CheckedStep.Fail -> WorkflowStepEntry("fail", message = s.message)
+            is CheckedStep.Return ->
+                WorkflowStepEntry("return", id = process(w).end(s), value = s.value.mapValues { it.value.text })
+            is CheckedStep.Fail -> WorkflowStepEntry("fail", id = process(w).end(s), message = s.message)
         }
 
     private fun CheckedWorkflow.calls() = allSteps.filterIsInstance<CheckedStep.Call>()

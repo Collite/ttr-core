@@ -15,6 +15,8 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // Reviewed golden regeneration: ./gradlew … -DupdateGolden=true
+    systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")
 }
 
 // Keep the two distributions completely separate: neither engine may borrow the other's classes.
@@ -40,17 +42,31 @@ val embeddedEngines =
             }
     }
 
+// The engine that runs workflows, inside the automation service: without connectors, scripts or Spin.
+val workflowEngine =
+    configurations.create("workflowEngine") {
+        isCanBeConsumed = false
+        isCanBeResolved = true
+        dependencies.add(project.dependencies.create("org.cibseven.bpm:cibseven-engine:3.0.0"))
+        dependencies.add(project.dependencies.create("org.apache.groovy:groovy:5.0.3"))
+        dependencies.add(project.dependencies.create("com.h2database:h2:2.3.232"))
+        dependencies.add(project.dependencies.create("org.slf4j:slf4j-simple:2.0.17"))
+    }
+
 tasks.test {
-    embeddedEngines.forEach { (engine, classpath) ->
+    (embeddedEngines + ("workflow" to workflowEngine)).forEach { (engine, classpath) ->
         inputs.files(classpath)
         doFirst { systemProperty("$engine.embedded.classpath", classpath.asPath) }
     }
+    // The texts of the workflows whose processes the specs read and run.
+    inputs.dir(project(":packages:kotlin:ttrp-graph").file("src/test/resources/fixtures/recipes/hero"))
 }
 
 dependencies {
     implementation(project(":packages:kotlin:ttrp-emit-spi"))
     implementation(libs.kotlinx.ser.json)
     testImplementation(project(":packages:kotlin:ttrp-conform"))
+    testImplementation(project(":packages:kotlin:ttrp-emit"))
     // Language parsers/interpreters only in tests; no target engine/SDK in the exporter artifact.
     testImplementation("org.camunda.feel:feel-engine:1.19.3")
     testImplementation("org.camunda.bpm.juel:camunda-juel:7.24.0")

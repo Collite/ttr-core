@@ -1,0 +1,28 @@
+// SPDX-License-Identifier: Apache-2.0
+// Runs another workflow, and ends in three ways of its own.
+uses world "acme.worlds.main"
+import acme.*
+import acme.automation.*
+
+def schema ship_request { parcel: int, zásilka: int }
+def schema ship_answer  { outcome: text }
+
+workflow ship_parcel {
+    request: ship_request
+    result:  ship_answer
+
+    if request.parcel < 1 {
+        fail "no such parcel"
+    }
+    labelled := do label_parcel(parcel: request.parcel)
+    let zásilka := request.zásilka + 1
+    by_outcome := switch labelled.outcome {
+        case "no label": { }
+        case "labelled": {
+            let outcome := "shipped"
+            return { outcome: outcome }
+        }
+        else: { fail "the label has another outcome" }
+    }
+    return { outcome: labelled.outcome }
+}

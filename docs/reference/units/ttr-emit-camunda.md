@@ -1,6 +1,7 @@
 # ttr-emit-camunda
 
-Automation recipe exporters for process engines. The module registers three `TtrEmitPlugin` targets through
+Exporters for process engines: automation recipes, and the processes of workflows. The module registers four
+`TtrEmitPlugin` targets through
 `META-INF/services/org.tatrman.ttrp.emit.spi.TtrEmitPlugin`:
 
 | Target | Plugin | Renders |
@@ -8,8 +9,9 @@ Automation recipe exporters for process engines. The module registers three `Ttr
 | `process_engine` | `ProcessEngineEmitPlugin` | Camunda 7 BPMN and element templates whose HTTP connectors call the executor's `egress_url` |
 | `camunda_7` | `Camunda7EmitPlugin` | Customer Camunda 7 export, with its own connector bindings |
 | `camunda_8` | `Camunda8EmitPlugin` | Customer Camunda 8 export, with its own connector bindings |
+| `workflow_engine` | `WorkflowEnginePlugin` | The process of a workflow, which the automation service runs: `bpmn/<workflow>.bpmn` of its bundle |
 
-Each target's executor-type manifest is in
+`workflow_engine` is no executor of a world. Each other target's executor-type manifest is in
 [`src/main/resources/manifests/`](https://github.com/Collite/ttr-core/tree/master/packages/kotlin/ttr-emit-camunda/src/main/resources/manifests).
 The automation language is in the manual, [chapter 19](../../manual/en/19-automation.md).
 
@@ -24,6 +26,31 @@ The automation language is in the manual, [chapter 19](../../manual/en/19-automa
 `build.gradle.kts`). It checks response and error handling, unclaimed completion, claimed answer identity and
 row-local variables. The approval scenario runs the whole process against a stub that keeps each run's state: an
 answer Open matches only a run that its close left `waiting`. It does not certify a deployed process-engine service.
+
+The same spec runs generated workflow processes on CIB seven 3.0.0 with stand-ins for the service's beans
+(`src/test/resources/workflow-engine.groovy`). `WorkflowProcessSpec` compares the files with the reviewed ones in
+`src/test/resources/goldens/workflow/` and reads the binding in them; rewrite them with `-DupdateGolden=true`.
+
+## The process of a workflow
+
+What a workflow's process is for a reader is in the manual, [chapter 22](../../manual/en/22-workflows.md). The file and the
+service that runs it agree on this, `binding: 1`:
+
+| The file uses | For |
+|---|---|
+| `${ttrStep}` | The delegate of every task; it finds the step by the process key and the activity id |
+| `${ttrRuns.done(execution)}`, `${ttrRuns.end(execution, '<kind>', '<step>')}` | The ends of a process; the kind is `step`, `deadline`, or `fail` with the id of its end event in the place of the step |
+| `${ttrRuns.called(execution)}` | The key of the process a `do` runs |
+| `${ttrSets.of(execution)}` | One entry for each round of a loop |
+| `${ttrRound}` | The variable mapping of a loop's rounds and of a `do` |
+| `ttr_<step>_outcome` | `ok`, `failed`, `end` (the run is over, and not failed) or `wait` |
+| `ttr_<step>_branch` | The name of the branch an `if` or a `switch` takes |
+| `ttr_deadline`, `ttr_item` | The rest of the deadline as an ISO-8601 duration; the place of a round in its set |
+| message `ttr_done` | The completion of a call that waits at `<step>__wait`; `<step>__done` then takes the outcome |
+
+The business key of every process of a run is the run's id. A change of anything the file and the service agree on is a new
+binding. The digits of a process key are the start of a SHA-256 over the file with twelve zeros in their place
+(`WorkflowProcess` in `ttrp-emit`), so one key never names two files.
 
 ## The engine object on an Open
 
