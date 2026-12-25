@@ -83,6 +83,24 @@ class YamlProjectCommandsSpec :
             }
         }
 
+        "a recipe derived from a text in two languages is no recipe written twice; one written by hand beside it is" {
+            ModelProject.with {
+                val recipe = "hartland/recipes/still_blocked.ttrp"
+                val text = Files.readString(root.resolve(recipe))
+                Files.delete(root.resolve(recipe))
+                for (language in listOf("en", "cs")) {
+                    write("text/$language/still_blocked.ttrp", text)
+                    write("text/$language/still_blocked.ttrd", "{}")
+                }
+                run(
+                    "check",
+                    "$root/text/en/still_blocked.ttrp",
+                ).also { withClue(it.output) { it.statusCode shouldBe 0 } }
+                write(recipe, text)
+                run("check", "$root/text/en/still_blocked.ttrp").also { it.ends(1) }.output shouldContain "TTRP-PRS-010"
+            }
+        }
+
         "a rule set in YAML that has no golden file: `ttrp test` says what is wrong with it" {
             ModelProject.with {
                 write("alone/lonely.ttrp.yaml", "rules lonely:\n  inputs:\n    a: nothing_known\n")

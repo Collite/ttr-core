@@ -18,7 +18,8 @@ import java.nio.file.Path
 /**
  * A piece has one text, and one name of a kind is written once in a project. Its other form beside it, or a recipe of its
  * name anywhere in the project, is a second text that somebody edits alone. Two rule sets or two workflows of one name
- * are an error as well, and their own checks report them.
+ * are an error as well, and their own checks report them. A recipe derived from a Markdown text, which its `.ttrd`
+ * beside it tells, is edited by nobody: the text of another language may derive the same one.
  */
 object PieceForms {
     fun check(
@@ -58,12 +59,17 @@ object PieceForms {
         openFile: String,
     ): List<Path> {
         val name = recipeName(open, openFile) ?: return emptyList()
-        val own = RuleProject.pathOf(openFile)
+        // A caller may name the open file by its path in the project.
+        val own = listOf(RuleProject.pathOf(openFile), root.resolve(openFile))
         return RuleProject
-            .sources(root, "recipe") { !RuleProject.isSame(it, own) }
+            .sources(root, "recipe") { file -> own.none { RuleProject.isSame(file, it) } && !isDerived(file) }
             .filter { recipeName(it.document, it.path.toString()) == name }
             .map { it.path }
     }
+
+    private fun isDerived(file: Path): Boolean =
+        "$file".endsWith(PieceFiles.TTR) &&
+            Files.isRegularFile(file.resolveSibling("${file.fileName}".removeSuffix(PieceFiles.TTR) + ".ttrd"))
 
     private fun recipeName(
         document: TtrpDocument,
