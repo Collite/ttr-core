@@ -131,7 +131,7 @@ Every finding is an error, except the warning `TTRP-WF-026`. An expression repor
 |---|---|
 | `TTRP-WF-001` | another workflow has the name, or the document holds something else |
 | `TTRP-WF-002` | `request` or `result` is missing, unknown or written twice, or `llm:` is no choice |
-| `TTRP-WF-003` | a name is written twice |
+| `TTRP-WF-003` | a name is written twice, or is one the compiler makes |
 | `TTRP-WF-004` | the name is taken |
 | `TTRP-WF-005` | there is no such operation |
 | `TTRP-WF-006` | there is no such recipe, or it does not pass its own checks |

@@ -226,6 +226,11 @@ class WorkflowCheckerSpec :
                     "TTRP-WF-003 `x` is already written in line",
                 ),
                 Case(
+                    "a made name meets no written one",
+                    "let if_1 := 1\nif request.block = 1 { }\n$DONE",
+                    "TTRP-WF-003 `if_1` is also the name the compiler gives to the `if` in line",
+                ),
+                Case(
                     "a workflow does not run itself",
                     "x := do case_under_test(order: request.order, block: request.block, note: request.note)\n$DONE",
                     "TTRP-WF-020 `case_under_test` runs `case_under_test`",

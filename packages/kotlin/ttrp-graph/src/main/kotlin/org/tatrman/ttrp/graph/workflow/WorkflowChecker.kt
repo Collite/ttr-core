@@ -267,6 +267,14 @@ class WorkflowChecker(
                 if (s.name != null) continue
                 val made = "${kind}_${counts.merge(kind, 1, Int::plus)}"
                 names[s] = made
+                places.entries.firstOrNull { it.key.equals(made, ignoreCase = true) }?.let { (written, place) ->
+                    fail(
+                        TtrpDiagnosticId.WF_003,
+                        "`$written` is also the name the compiler gives to the `${kind.replace('_', ' ')}` " +
+                            "in line ${s.location.line} — name one of the two otherwise",
+                        place.step.name?.location ?: place.step.location,
+                    )
+                }
             }
         }
 
