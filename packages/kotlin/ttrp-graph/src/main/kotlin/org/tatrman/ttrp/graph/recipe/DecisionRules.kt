@@ -154,7 +154,13 @@ internal class DecisionRules(
             )
             return null
         }
-        return parameter?.let { parameter(input, it, at) } ?: column(input, columns.single(), input.name, at)
+        return if (parameter !=
+            null
+        ) {
+            parameter(input, parameter, at)
+        } else {
+            column(input, columns.single(), input.name, at)
+        }
     }
 
     private fun written(

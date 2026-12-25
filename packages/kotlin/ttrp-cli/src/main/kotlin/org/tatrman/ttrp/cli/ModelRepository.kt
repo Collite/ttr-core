@@ -110,9 +110,18 @@ class ModelRepository private constructor(
                     (issue.column - 1).coerceAtLeast(0),
                 )
         }
+        val sources = RuleProject.sources(root, "")
+        // Nothing read is nothing checked, and an empty list of errors would say the opposite.
+        if (model.roots.isEmpty() && sources.isEmpty()) {
+            val looked = (listOf(manifest.modelsRoot()) + manifest.extraModelRootPaths()).joinToString(" and ")
+            throw NoProject(
+                "$root has no document, and no model text is read: there is no directory $looked; the `modeler.toml` " +
+                    "names the directories of a model as `extra-model-roots` under `[ttrp]`",
+            )
+        }
         val pipeline = TtrpPipeline(manifest, manifest.modelsRoot(), memberCatalog = members)
         val pieces = mutableListOf<Piece>()
-        RuleProject.sources(root, "").forEachIndexed { i, source ->
+        sources.forEachIndexed { i, source ->
             val text = Files.readString(source.path)
             val file = source.path.toString()
             val alone =

@@ -744,20 +744,21 @@ object TtrpCli {
         directory: Path,
         out: (String) -> Unit,
     ): Int {
-        val repository =
+        val compiled =
             try {
-                ModelRepository.open(directory, "ttrp check")
+                val repository = ModelRepository.open(directory, "ttrp check")
+                ModelRepository.inDirectory { repository.compile(it) }
             } catch (e: NoProject) {
                 out(e.message.orEmpty())
                 return 2
             }
-        val compiled = ModelRepository.inDirectory { repository.compile(it) }
         for (f in compiled.findings) {
             out(f.render())
             f.suggestion?.let { out("  ↳ suggested: $it") }
         }
         val errors = compiled.errors.size
-        out("${compiled.pieces.size} pieces, $errors error${if (errors == 1) "" else "s"}")
+        val pieces = compiled.pieces.size
+        out("$pieces piece${if (pieces == 1) "" else "s"}, $errors error${if (errors == 1) "" else "s"}")
         return if (errors == 0) 0 else 1
     }
 

@@ -147,6 +147,18 @@ class ProjectCommandsSpec :
         }
 
         for (command in listOf("build", "check")) {
+            "$command over a project whose texts are not where it looks is an error and not an empty success" {
+                ModelProject.with {
+                    val other = Files.createDirectories(root.resolveSibling("elsewhere"))
+                    Files.writeString(other.resolve("modeler.toml"), "")
+                    Files.createDirectories(other.resolve("model"))
+                    Files.writeString(other.resolve("model/a.ttrm"), "model er\ndef entity item { broken")
+                    val r = run(command, "$other")
+                    r.ends(2)
+                    r.output shouldContain "extra-model-roots"
+                }
+            }
+
             "$command over a directory that no modeler.toml marks says so and fails" {
                 ModelProject.with {
                     Files.delete(root.resolve("modeler.toml"))
@@ -255,6 +267,23 @@ class ProjectCommandsSpec :
                 users("order_remark_type") shouldContain "recipe release_comment_block"
                 users("read_order_block") shouldContain "workflow release_blocked_order"
                 users("release_order") shouldContain "workflow release_order is used by no piece"
+            }
+        }
+
+        "a parameter that an input takes by its name alone is refused like one that is written" {
+            ModelProject.with {
+                val recipe = "hartland/recipes/release_payment_block.ttrp"
+                change(recipe, "parameters: [invoice_tolerance]", "parameters: [tolerance]")
+                change(recipe, "(overdue: overdue, tolerance: :invoice_tolerance)", "()")
+                val operations = root.resolve("hartland/automation/operations.ttrm")
+                Files.writeString(
+                    operations,
+                    Files.readString(operations) + "\ndef parameter tolerance { type: decimal, value: 50.00 }\n",
+                )
+                val r = run("check", "$root")
+                r.ends(1)
+                r.output shouldContain "TTRP-REC-103"
+                r.output shouldContain "without a scale"
             }
         }
 
