@@ -35,7 +35,6 @@ object RuleProject {
     ) {
         val sources: List<Source> = found.filter { it.document.statements.any { s -> s is RulesDecl } }
         private val misread = found.filter(::isMisread)
-        private val texts by lazy { misread.associate { it.path to Files.readString(it.path) } }
 
         /** The files of [sources] in which the parser found an error. */
         val misreadFiles: Set<String> = misread.map { it.document.location.file }.toSet()
@@ -49,10 +48,8 @@ object RuleProject {
             file: String,
         ): List<String> {
             val own = pathOf(file)
-            val head = Regex("^[\"']?rules\\s+${Regex.escape(name)}(?![\\w-])", RegexOption.MULTILINE)
             val beside = PieceFiles.other(own).takeIf { PieceFiles.isDocument(file) && Files.isRegularFile(it) }
-            val begun = texts.filter { (path, text) -> !isSame(path, own) && head.containsMatchIn(text) }.keys
-            return (listOfNotNull(beside) + begun).distinct().map { it.toString() }
+            return (listOfNotNull(beside).map { it.toString() } + begunIn(misread, WORD, name, file)).distinct()
         }
     }
 
@@ -63,6 +60,24 @@ object RuleProject {
     ): Documents {
         val own = openFile?.let { pathOf(it) }
         return Documents(sources(root, WORD).filterNot { own != null && isSame(it.path, own) })
+    }
+
+    /**
+     * The files of [sources] besides [file] that begin a piece [name] with [word] and have an error of the parser, so that
+     * the piece may be missing from what was read of them. A name goes on with any letter, also one TTR-P does not take.
+     */
+    fun begunIn(
+        sources: List<Source>,
+        word: String,
+        name: String,
+        file: String,
+    ): List<String> {
+        val own = pathOf(file)
+        val head =
+            Regex("^\\x{FEFF}?[\"']?$word\\s+${Regex.escape(name)}(?![\\p{L}\\p{M}\\p{N}_-])", RegexOption.MULTILINE)
+        return sources
+            .filter { isMisread(it) && !isSame(it.path, own) && head.containsMatchIn(Files.readString(it.path)) }
+            .map { it.path.toString() }
     }
 
     fun isMisread(source: Source): Boolean = source.diagnostics.any { it.severity == Severity.ERROR }

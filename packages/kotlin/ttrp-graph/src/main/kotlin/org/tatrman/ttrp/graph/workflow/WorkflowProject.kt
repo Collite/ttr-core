@@ -44,7 +44,7 @@ class WorkflowProject(
 
     /** The documents with an error that begin a recipe and hold none, by the name of their file. */
     private val misread: Map<String, List<Path>> by lazy {
-        val head = Regex("^[\"']?recipe\\b", RegexOption.MULTILINE)
+        val head = Regex("^\\x{FEFF}?[\"']?recipe\\b", RegexOption.MULTILINE)
         RuleProject
             .sources(root, "recipe")
             .filter { RuleProject.isMisread(it) && it.document.statements.none { s -> s is RecipeDecl } }
@@ -64,6 +64,7 @@ class WorkflowProject(
             WorkflowChecker(index, ::recipe) { PieceForms.unread(root) }.check(
                 listOf(open) + others.map { it.document },
                 declared.map { it.name }.toSet(),
+                { name, file -> RuleProject.begunIn(others, WORD, name, file) },
             ) { file -> others.firstOrNull { it.path.toString() == file }?.let(::isBroken) ?: false }
         return library.ownOf(openFile, declared, foreign(open))
     }

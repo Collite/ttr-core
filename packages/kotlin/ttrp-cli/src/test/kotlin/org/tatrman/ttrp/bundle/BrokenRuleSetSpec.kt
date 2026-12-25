@@ -170,6 +170,49 @@ class BrokenRuleSetSpec :
                 listOf("TTRP-WF-006 the recipe `release_comment_block` is written twice, in $to and in $recipe")
         }
 
+        "a name that goes on is another name" {
+            val accent = String(Character.toChars(0x30C))
+            for ((next, isSame) in listOf("č", "α", accent, "2", "_", "-b").map { it to false } + (" " to true)) {
+                val hartland = project(ttr)
+                Files.createDirectories(hartland.resolve("old"))
+                val text = "rules comment_block$next: {}\n---\n"
+                for (file in listOf(
+                    "old/other.ttrp.yaml",
+                    "old/other.ttrp",
+                )) {
+                    Files.writeString(hartland.resolve(file), text)
+                }
+                withClue(next) { findings(hartland, recipe).isEmpty() shouldBe !isSame }
+            }
+        }
+
+        "a rule set after a byte order mark counts" {
+            val hartland = project(ttr)
+            Files.createDirectories(hartland.resolve("old"))
+            val text = String(Character.toChars(0xFEFF)) + "rules comment_block:\n\tinputs: {}\n"
+            Files.writeString(hartland.resolve("old/other.ttrp.yaml"), text)
+            findings(hartland, recipe) shouldBe
+                listOf("TTRP-REC-100 the rule set `comment_block` is written twice, in $ttr and in old/other.ttrp.yaml")
+        }
+
+        "a workflow that another one runs is written twice, once so that it cannot be read" {
+            val hartland = project(ttr)
+            val sound = "workflows/format_release.ttrp"
+            Files.createDirectories(hartland.resolve("old"))
+            for (broken in listOf("old/kept.ttrp.yaml", "old/kept.ttrp")) {
+                Files.writeString(hartland.resolve(broken), "workflow format_release:\n\tsteps: []\n")
+                withClue(broken) {
+                    findings(hartland, "workflows/release_blocked_order.ttrp") shouldBe
+                        listOf("TTRP-WF-007 the workflow `format_release` is written twice, in $sound and in $broken")
+                    findings(hartland, sound) shouldBe
+                        listOf("TTRP-WF-001 the workflow `format_release` is also written in $broken")
+                }
+                Files.writeString(hartland.resolve(broken), "workflow format_release_2:\n\tsteps: []\n")
+                findings(hartland, "workflows/release_blocked_order.ttrp").shouldBeEmpty()
+                Files.delete(hartland.resolve(broken))
+            }
+        }
+
         "a cell that cannot be read brings no second finding, in a table of any mode" {
             for (table in listOf(
                 "mode: first\n  cases:\n    - {case: ['\"x'], then: x}\n    - {case: ['-'], then: y}",

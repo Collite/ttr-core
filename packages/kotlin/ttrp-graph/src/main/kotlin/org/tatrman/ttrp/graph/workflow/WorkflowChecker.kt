@@ -107,11 +107,13 @@ class WorkflowChecker(
     /**
      * [only]: the names to check, with what they run; all of them when it is null. [isBroken] says of the file of
      * another workflow whether it has an error that these checks do not see; none of its workflows is run then, for
-     * what the parser made of the text may lack a step.
+     * what the parser made of the text may lack a step. [alsoIn] tells the files that a workflow of a document is written
+     * in as well and that gave no workflow, because they cannot be read.
      */
     fun check(
         documents: List<TtrpDocument>,
         only: Set<String>? = null,
+        alsoIn: (name: String, file: String) -> List<String> = { _, _ -> emptyList() },
         isBroken: (file: String) -> Boolean = { false },
     ): WorkflowLibrary {
         this.isBroken = { name -> (only == null || name !in only) && isBroken(fileOf(name)) }
@@ -125,6 +127,13 @@ class WorkflowChecker(
                     twice(decl.name, first, decl.nameLocation)
                     if (first.file != decl.nameLocation.file) twice(decl.name, decl.nameLocation, first)
                 }
+            }
+        }
+        for ((name, written) in declared) {
+            val at = written.second.nameLocation
+            for (file in alsoIn(name, at.file).filterNot { it in several[name].orEmpty() }) {
+                several.getOrPut(name) { linkedSetOf(at.file) } += file
+                report(TtrpDiagnosticId.WF_001, "the workflow `$name` is also written in $file", at)
             }
         }
         declared.keys.filter { only == null || it in only }.forEach { workflow(it) }
