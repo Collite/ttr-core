@@ -1,0 +1,7 @@
+package acme.worlds
+model world
+
+def world main {
+    def engine shop { type: postgres }
+    def storage shop_db { type: postgres, via: shop, hosts: [acme] }
+}

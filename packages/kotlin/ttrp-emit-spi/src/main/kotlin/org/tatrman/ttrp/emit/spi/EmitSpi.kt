@@ -36,6 +36,11 @@ interface TtrEmitPlugin {
     fun emitRecipe(request: RecipeEmitRequest): EmitResult =
         throw UnsupportedOperationException("$targetId does not support recipes")
 
+    val supportsWorkflows: Boolean get() = false
+
+    fun emitWorkflow(request: WorkflowEmitRequest): EmitResult =
+        throw UnsupportedOperationException("$targetId does not support workflows")
+
     /** TTR-M text of the executor TYPE manifest this plugin ships (contracts §7, the T6-ownership amendment). */
     fun executorTypeManifest(): String
 

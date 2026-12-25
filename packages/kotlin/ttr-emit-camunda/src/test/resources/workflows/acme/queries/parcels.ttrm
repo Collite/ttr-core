@@ -1,0 +1,14 @@
+package acme.queries
+model query
+
+def query parcels_of_order {
+    description: "The parcels of an order",
+    language: SQL,
+    sourceText: "select parcel_id, weight from shop.parcel where order_number = {order_number}"
+}
+
+def query label_job {
+    description: "How far a print job is",
+    language: SQL,
+    sourceText: "select result_code from shop.print_job where job_no = {job_no}"
+}
