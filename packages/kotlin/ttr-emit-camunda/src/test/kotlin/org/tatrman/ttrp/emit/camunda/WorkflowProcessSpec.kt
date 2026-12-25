@@ -366,24 +366,10 @@ class WorkflowProcessSpec :
         "the service provides four names, and the file sets one variable" {
             val expression = Regex("\\$\\{([^}]*)}")
             val texts = all().flatMap { expression.findAll(it.text).map { m -> m.groupValues[1] } }.toSet()
-            texts
-                .map {
-                    it
-                        .substringBefore(
-                            '.',
-                        ).substringBefore(' ')
-                }.filterNot { it.startsWith("ttr_") }
-                .toSet() shouldBe
-                setOf("ttrStep", "ttrRuns", "ttrSets", "ttrRound", "execution")
-            all()
-                .flatMap { it.elements }
-                .map {
-                    it.engine(
-                        "elementVariable",
-                    )
-                }.filter { it.isNotEmpty() }
-                .toSet() shouldBe
-                setOf("ttr_item")
+            val words = texts.map { it.substringBefore('.').substringBefore(' ') }.filterNot { it.startsWith("ttr_") }
+            words.toSet() shouldBe setOf("ttrStep", "ttrRuns", "ttrSets", "ttrRound", "execution")
+            val variables = all().flatMap { it.elements }.map { it.engine("elementVariable") }
+            variables.filter { it.isNotEmpty() }.toSet() shouldBe setOf("ttr_item")
         }
     })
 

@@ -11,6 +11,7 @@ metadata:
 spec:
   dependsOn:
     - component:ttrp-emit-spi
+    - component:ttrp-graph
   lifecycle: production
   owner: group:default/collite
   system: ttr-core

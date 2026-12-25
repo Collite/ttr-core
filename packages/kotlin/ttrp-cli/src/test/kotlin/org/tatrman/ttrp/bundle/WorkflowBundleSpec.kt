@@ -345,8 +345,16 @@ class WorkflowBundleSpec :
                 emptyList<String>()
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"ttr_block\"") shouldNotBe emptyList<String>()
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"per__block\"") shouldNotBe emptyList<String>()
-            for (field in listOf("binding", "processKey", "bodyProcessKey", "id")) {
-                changed(workflow, "\"$field\": ", "\"other\": ") shouldNotBe emptyList<String>()
+            val called = "\"processKey\": \"wf_release_blocked_order"
+            for (field in listOf(
+                "\"bpmn\": {",
+                "\"binding\": ",
+                "\"processKey\": ",
+                called,
+                "\"bodyProcessKey\": ",
+                "\"id\": ",
+            )) {
+                changed(workflow, field, field.replaceBefore("\":", "\"other")) shouldNotBe emptyList<String>()
             }
             changed(workflow, "\"binding\": 1", "\"binding\": 2") shouldNotBe emptyList<String>()
         }

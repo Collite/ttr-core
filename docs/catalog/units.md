@@ -14,7 +14,7 @@
 | `packages/kotlin/ttr-designer-server` | library | — | — | `ttr-metadata`, `ttrp-lsp` | [README](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttr-designer-server/README.md) |
 | `packages/kotlin/ttr-emit-airflow3` | library | — | — | `ttrp-emit-spi` | none |
 | `packages/kotlin/ttr-emit-bash` | library | — | — | `ttrp-emit-spi` | none |
-| `packages/kotlin/ttr-emit-camunda` | library | — | — | `ttrp-emit-spi` | [README](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttr-emit-camunda/README.md) |
+| `packages/kotlin/ttr-emit-camunda` | library | — | — | `ttrp-emit-spi`, `ttrp-graph` | [README](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttr-emit-camunda/README.md) |
 | `packages/kotlin/ttr-emit-kestra` | library | — | — | `ttrp-emit-spi` | none |
 | `packages/kotlin/ttr-emit-n8n` | library | — | — | `ttrp-emit-spi` | none |
 | `packages/kotlin/ttr-emit-python` | library | — | — | `ttrp-emit-spi` | [README](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttr-emit-python/README.md) |
