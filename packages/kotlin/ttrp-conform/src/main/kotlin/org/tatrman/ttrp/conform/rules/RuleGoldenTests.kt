@@ -12,10 +12,15 @@ import org.tatrman.ttrp.rules.RuleLibrary
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.rules.RuleSetChecker
 import org.tatrman.ttrp.yaml.PieceFiles
+import java.io.IOException
+import java.io.UncheckedIOException
+import java.nio.file.AccessDeniedException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.Connection
 import java.sql.DriverManager
+import java.util.stream.Stream
 import kotlin.io.path.extension
 import kotlin.io.path.name
 
@@ -42,13 +47,33 @@ class RuleGoldenTests(
     /** The rule sets that a golden file under [path] is for. */
     fun withCases(path: Path): Set<String> =
         golden(path.toAbsolutePath().normalize())
-            .mapNotNull { runCatching { RuleGoldenFile.parse(Files.readString(it))?.ruleSet }.getOrNull() }
+            .mapNotNull { runCatching { RuleGoldenFile.parse(PieceFiles.read(it))?.ruleSet }.getOrNull() }
             .toSet()
 
     /** [only]: the cases of these rule sets, and of no other; null = of all. */
     fun run(
         path: Path,
         only: Set<String>? = null,
+    ): Int =
+        try {
+            cases(path, only)
+        } catch (e: UncheckedIOException) {
+            out(refused(e.cause))
+            1
+        } catch (e: IOException) {
+            out(refused(e))
+            1
+        }
+
+    /** What a text or a directory that cannot be read is told by, with the name of its file where it is known. */
+    private fun refused(e: IOException?): String {
+        val why = if (e is AccessDeniedException) "no permission" else (e as? FileSystemException)?.reason ?: e?.message
+        return "${(e as? FileSystemException)?.file ?: "ttrp test"}: it cannot be read: $why"
+    }
+
+    private fun cases(
+        path: Path,
+        only: Set<String>?,
     ): Int {
         val start = path.toAbsolutePath().normalize()
         if (!Files.exists(start)) {
@@ -65,7 +90,11 @@ class RuleGoldenTests(
             for (file in files) {
                 val golden =
                     try {
-                        RuleGoldenFile.parse(Files.readString(file))
+                        RuleGoldenFile.parse(PieceFiles.read(file))
+                    } catch (e: IOException) {
+                        out(refused(e))
+                        wrong++
+                        continue
                     } catch (e: RuleGoldenException) {
                         out("$file: ${e.message}")
                         wrong++
@@ -139,7 +168,7 @@ class RuleGoldenTests(
     /** The documents under [start] that hold a rule set. */
     private fun documents(start: Path): List<Path> {
         if (!Files.isDirectory(start)) return listOf(start)
-        return Files.walk(start).use { all ->
+        return walk(start) { all ->
             all
                 .filter { PieceFiles.isDocument("$it") && Files.isRegularFile(it) && !skipped(start, it) }
                 .filter { RuleProject.isSource(it) }
@@ -151,7 +180,7 @@ class RuleGoldenTests(
     private fun golden(start: Path): List<Path> =
         when {
             Files.isDirectory(start) ->
-                Files.walk(start).use { all -> all.filter { isGolden(it) && !skipped(start, it) }.sorted().toList() }
+                walk(start) { all -> all.filter { isGolden(it) && !skipped(start, it) }.sorted().toList() }
             PieceFiles.isDocument("$start") -> {
                 val tests = start.parent.resolve(TESTS)
                 if (Files.isDirectory(tests)) {
@@ -164,6 +193,15 @@ class RuleGoldenTests(
             }
             else -> listOf(start)
         }
+
+    /** What is below [start], by the names it has there: a walk does not follow a link, not even the one it starts at. */
+    private fun walk(
+        start: Path,
+        found: (Stream<Path>) -> List<Path>,
+    ): List<Path> {
+        val real = start.toRealPath()
+        return Files.walk(real).use { all -> found(all.map { start.resolve(real.relativize(it)) }) }
+    }
 
     private fun isGolden(p: Path) =
         (p.extension == "yaml" || p.extension == "yml") &&
@@ -183,6 +221,13 @@ class RuleGoldenTests(
         return projects.getOrPut(root) {
             val documents = RuleProject.documents(root)
             val sources = documents.sources
+            // One that begins a rule set and holds none for an error: nothing else says that it is not there.
+            val unread =
+                RuleProject.sources(root, "rules").filter { s ->
+                    RuleProject.isMisread(s) &&
+                        s.document.statements.none { it is RulesDecl } &&
+                        HEAD.containsMatchIn(PieceFiles.read(s.path))
+                }
             val index =
                 if (manifest.found) {
                     ModelRepo.indexOf(
@@ -206,7 +251,7 @@ class RuleGoldenTests(
                             .filterIsInstance<RulesDecl>()
                             .map { it.name to s.path }
                     }.toMap(),
-                sources.flatMap { it.diagnostics } + library.diagnostics +
+                (sources + unread).flatMap { it.diagnostics } + library.diagnostics +
                     (index?.let { ProjectNames.check(root, it) } ?: emptyList()),
             )
         }
@@ -214,5 +259,12 @@ class RuleGoldenTests(
 
     private companion object {
         const val TESTS = "tests"
+
+        /** A line that begins with the word, or the word as the first of the document, indented or in braces. */
+        val HEAD =
+            Regex(
+                "^\\x{FEFF}?[\"']?rules\\b|\\A\\x{FEFF}?(?:\\s|#.*\\R|---)*+\\{?\\s*[\"']?rules\\b",
+                RegexOption.MULTILINE,
+            )
     }
 }

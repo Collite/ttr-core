@@ -41,6 +41,19 @@ describe('YAML lint input', { timeout: 30_000 }, () => {
       ]);
       expect(RULES.get('ys/schema')!.scope).toBe('input');
     }));
+  it('leaves a piece of the processing language to its own checker', () =>
+    workspace((root) => {
+      const rules = 'rules late:\n  inputs: {days: int}\n  if: [{if: days > 0, then: ask}]\n  else: {then: leave}\n';
+      for (const name of ['late.ttrp.yaml', 'late.ttrp.yml'])
+        writeFileSync(join(root, 'model', name), rules);
+      const loader = new YamlWorkspaceLoader([root]);
+      const loaded = loader.load();
+      for (const name of ['late.ttrp.yaml', 'late.ttrp.yml']) {
+        expect(loaded.has(uri(root, `model/${name}`))).toBe(false);
+        expect(loader.language(uri(root, `model/${name}`), rules)).toBe('yaml');
+      }
+      expect(loaded.has(uri(root, 'model/entities.yaml'))).toBe(true);
+    }));
   it('detects nearest roots and per-file headers without capturing plain YAML', () =>
     workspace((root) => {
       const loader = new YamlWorkspaceLoader([root]);

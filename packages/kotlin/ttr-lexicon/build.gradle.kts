@@ -15,6 +15,11 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .file(
+            rootProject.file("packages/semantics/src/lexicon/fold-parity.json"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

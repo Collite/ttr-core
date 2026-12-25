@@ -251,6 +251,8 @@ ttrp test rules/tests/overdue.yaml # one file
 ttrp test . --impact-of block_state # every rule set that uses a piece, see Projects
 ```
 
+A document that begins a rule set and cannot be read is an error, also when no golden file is for it. The path may be a link.
+
 The cases run on an embedded DuckDB, through the same SQL a recipe would run. A failing case prints what was expected, what
 came and the explanation:
 
@@ -265,7 +267,7 @@ FAILED overdue_invoice: under the tolerance (…/tests/overdue_invoice.yaml:4)
 | exit code | meaning |
 |---|---|
 | 0 | every case passed |
-| 1 | a case failed, or a rule set or a golden file is wrong |
+| 1 | a case failed, or a rule set or a golden file is wrong or cannot be read |
 | 2 | there was nothing to run |
 
 ## Diagnostics

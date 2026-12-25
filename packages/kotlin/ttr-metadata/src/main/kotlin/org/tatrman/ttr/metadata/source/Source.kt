@@ -68,6 +68,8 @@ import org.tatrman.ttr.semantics.semanticsblock.ResolvedEntitySemantics
 import org.tatrman.ttr.semantics.semanticsblock.SymbolRef
 import org.tatrman.ttr.semantics.semanticsblock.ResolvedSemantics
 import org.tatrman.ttr.semantics.semanticsblock.SemanticsAnalyzer
+import java.nio.charset.CharacterCodingException
+import java.nio.file.FileSystemException
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -301,6 +303,14 @@ class LocalFsStorage(
     override fun read(file: StorageFile): String = Files.readString(Path.of(file.path))
 }
 
+/** The model text [file]; one that is no UTF-8 is refused by the name of its file. A layout file has words of its own. */
+private fun ModelStorage.modelText(file: StorageFile): String =
+    try {
+        read(file)
+    } catch (e: CharacterCodingException) {
+        throw FileSystemException(file.path, null, "it is no UTF-8 text").initCause(e)
+    }
+
 /** Read every `.ttr` resource matching [resourcePrefix] from the classpath. */
 class ClasspathStorage(
     override val id: String,
@@ -416,7 +426,7 @@ class FileBasedSource(
                 droppedFiles += read.dropped
                 read.files.asSequence()
             } ?: listed.filter { it.extension() in MODEL_EXTENSIONS }.asSequence().map { file ->
-                ParsedFile(file, TtrLoader.parseString(storage.read(file), fileLabel = file.path))
+                ParsedFile(file, TtrLoader.parseString(storage.modelText(file), fileLabel = file.path))
             }
         for ((file, pr) in parsed) {
             errors += pr.errors.map { it.toLoadWarning(sourceId) }

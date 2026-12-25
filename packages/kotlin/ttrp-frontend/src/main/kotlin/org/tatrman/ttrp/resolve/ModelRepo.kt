@@ -47,7 +47,7 @@ object ModelRepo {
             )
         return ModelIndex(
             snapshot,
-            ProjectModel.sharedQueryNames(loaded.files).mapValues { (_, found) -> found.map { it.first }.distinct() },
+            ProjectModel.queriesAgain(loaded.files).mapValues { (_, found) -> found.map { it.first } },
             LayoutResolver.packagesFromFiles(loaded.files),
         )
     }

@@ -32,7 +32,7 @@ data class ImportScope(
  */
 class ModelIndex(
     val snapshot: RegistrySnapshot,
-    /** The query names that more than one package has, each with those packages; the model holds one query of a name. */
+    /** The query names that are written more than once, each with the package of every writing; the model holds one of them. */
     val sharedQueryNames: Map<String, List<String>>,
     private val packageOf: (ModelObject) -> String,
 ) {

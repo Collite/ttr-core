@@ -6,6 +6,40 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — one piece, one text (after grammar 0.23.0)
+
+Three things are errors now, each where a command took one of two texts and did not say so:
+
+- **Two Markdown documents that derive different recipes of one name**, such as a recipe in two languages (`TTRP-DOC-002`).
+  `ttrp build` compares the documents and names both; `ttrp check` compares what stands derived. Before, the second build replaced
+  the first one's recipe and bundle. Documents whose recipes have the same fingerprints and use the same pieces stay one piece,
+  now also when each has a directory of its own for it, and a workflow may decide by it: a comment in the SQL may be translated,
+  a reason may not. **Not seen:** two documents in two directories with one `--out`, when the one built last is changed and built
+  again; it replaces the other's recipe and bundle until the other is built.
+- **A recipe written by hand beside a derived one of its name** (`TTRP-PRS-010`), also when the recipe is checked or built alone.
+- **A shared query that is written twice**, when a recipe that names it is checked or built alone (`TTRP-REC-105`). The check of
+  the project refused it before.
+
+One thing is a warning, and will be an error in a later version:
+
+- **A name that one model text defines twice** (`duplicate-qname`), for every kind of definition,
+  but not for what stands inside one, such as an attribute. The model has one of the two. A schema stays the error it is, and a
+  query stays the error it is (`duplicate-query`). `ttrp check` and the strict load of `ttr-metadata` say it.
+
+The rest:
+
+- `ttrp test` names a rule set that cannot be read, also one without a golden file. A file or a directory that may not be read,
+  and a text that is no UTF-8, is a line with its name and exit code 1; it was a stack trace. A project given through a link has
+  its golden cases. `ttrp check`, `build` and `impact` of a project name a document or
+  a model text that is no UTF-8 too. A command given one document names that one, and a model text
+  in the directory `models`; of one below another model root it says as before that there is no model.
+- `ttrp build` of a Markdown document shows what to do beside what is wrong, with `--json` as `suggestion`.
+- `ttrp impact` of a shared query has a recipe that names its entity only in `key:`, and a query over tables whose text names
+  `er.entity.<name>`.
+- `TTRP-WF-030` knows that a value is there in a `case` of a `switch` on it. `TTRP-WF-029` says that `<step>.<column>` alone is
+  allowed where `the(<step>.<column>)` is not, and a set used as one value is one finding.
+- The YAML linter and the editor leave a `.ttrp.yaml` in a YAML model tree to `ttrp check`.
+
 ### Removed — the exporters of recipes (breaking)
 
 A workflow's bundle holds its process, so nothing is exported to another engine any more. What is published already stays
@@ -50,7 +84,7 @@ where it is; these get no new version. **Stay on the 0.22 toolchain if you need 
   text after `|`. A value that YAML reads as something else, an anchor, an alias, a tag and a key written twice are refused too.
 - `ttr-metadata`: the YAML source leaves `.ttrp.yaml` and `.ttrp.yml` files out; it does not report them as dropped.
 
-### Changed — nine things are errors now (breaking)
+### Changed — ten things are errors now (breaking)
 
 A project that checked before may meet one of these with this version:
 
@@ -69,6 +103,7 @@ A project that checked before may meet one of these with this version:
   query too.
 - **A recipe that takes a rule set whose document has an error, or one that is written twice** (`TTRP-REC-100`). Before, the
   recipe was compiled with what could be read of it, or with the first of the two.
+- **A rule set that uses a rule set written twice in the project** (`TTRP-RUL-019`). Before, it was given one of the two.
 - **A recipe name that the project has twice**, in whatever directories (`TTRP-PRS-010`, and `TTRP-WF-006` in a workflow that
   decides by it). Before, only the build refused it, or the workflow took one of the two.
 - **A query that one model text writes twice** (`duplicate-query`). Before, the last one was read and nothing said so.

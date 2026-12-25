@@ -20,6 +20,19 @@ tasks.test {
     // MW S3.7 T2 (§26 (c)): the whole conformance tree — the dialect, guard and fixture specs read beyond fixtures/
     // and md-hop/, and an undeclared fixture edit left `test` UP-TO-DATE (stale green).
     inputs.dir("../../../tests/conformance")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttr-parser/src/test/resources/automation"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttr-semantics/src/test/resources/automation"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/hero"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

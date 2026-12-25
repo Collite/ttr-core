@@ -141,6 +141,8 @@ export class YamlWorkspaceLoader {
     const path = relative(root, file).split(sep).join('/');
     const parts = path.split('/');
     if (
+      // A piece of TTR-P in YAML: `ttrp check` reads it, and no profile describes it.
+      /\.ttrp\.ya?ml$/.test(path) ||
       parts.some((p) => p.startsWith('.')) ||
       parts[0] === 'agents' ||
       parts[0] === 'profiles' ||

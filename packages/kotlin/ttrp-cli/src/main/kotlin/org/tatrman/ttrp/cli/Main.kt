@@ -166,7 +166,11 @@ class BuildCommand : CliktCommand(name = "build") {
                 val project = manifestResult.manifest
                 val plan =
                     TtrpPipeline(project, project.modelsRoot(), memberCatalog = members)
-                        .plan(Files.readString(abs), abs.toString())
+                        .plan(
+                            org.tatrman.ttrp.yaml.PieceFiles
+                                .read(abs),
+                            abs.toString(),
+                        )
                 val diagnostics =
                     plan.diagnostics +
                         if (plan.ok &&
@@ -174,7 +178,9 @@ class BuildCommand : CliktCommand(name = "build") {
                         ) {
                             org.tatrman.ttrp.bundle.RecipeBundleCheck
                                 .inspect(plan)
-                                .diagnostics
+                                .diagnostics +
+                                org.tatrman.ttrp.bundle.RecipeTwins
+                                    .check(plan, project, project.modelsRoot(), members)
                         } else {
                             emptyList()
                         }
@@ -184,7 +190,9 @@ class BuildCommand : CliktCommand(name = "build") {
             }
             val result =
                 BundleAssembler(ToolchainVersion.current).build(
-                    source = Files.readString(abs),
+                    source =
+                        org.tatrman.ttrp.yaml.PieceFiles
+                            .read(abs),
                     recipeDir = abs.parent,
                     fileName = abs.toString(),
                     pipelineManifest = manifestResult.manifest,
@@ -409,7 +417,9 @@ class ConformCommand : CliktCommand(name = "conform") {
             throw ProgramResult(2)
         }
         val manifestResult = TtrpManifestReader.resolve(abs.parent ?: abs)
-        val source = Files.readString(abs)
+        val source =
+            org.tatrman.ttrp.yaml.PieceFiles
+                .read(abs)
         val planned =
             TtrpPipeline(
                 manifestResult.manifest,
@@ -457,7 +467,8 @@ class ConformCommand : CliktCommand(name = "conform") {
         val outDir = Files.createTempDirectory("ttrp-conform")
         val variants =
             PlacementVariants.build(
-                Files.readString(abs),
+                org.tatrman.ttrp.yaml.PieceFiles
+                    .read(abs),
                 abs.toString(),
                 manifestResult.manifest,
                 manifestResult.manifest.modelsRoot(),
@@ -521,7 +532,9 @@ class EmitDeterminismCommand : CliktCommand(name = "emit-determinism") {
                 val manifest = TtrpManifestReader.resolve(abs.parent ?: abs)
                 BundleAssembler(ToolchainVersion.current, emitPlugin)
                     .build(
-                        source = Files.readString(abs),
+                        source =
+                            org.tatrman.ttrp.yaml.PieceFiles
+                                .read(abs),
                         recipeDir = abs.parent,
                         fileName = abs.toString(),
                         pipelineManifest = manifest.manifest,
@@ -680,7 +693,11 @@ object TtrpCli {
                         TtrpPipeline(
                             manifestResult.manifest,
                             modelsRoot,
-                        ).plan(Files.readString(abs), abs.toString())
+                        ).plan(
+                            org.tatrman.ttrp.yaml.PieceFiles
+                                .read(abs),
+                            abs.toString(),
+                        )
                     if (plan.ok) out(recipeBundleSection(plan))
                 }
             } else {
@@ -693,7 +710,15 @@ object TtrpCli {
             return if (findings.any { it.severity == Severity.ERROR }) 1 else 0
         }
         if (parsed.document.statements.any { it is org.tatrman.ttrp.ast.WorkflowDecl }) {
-            val plan = TtrpPipeline(manifestResult.manifest, modelsRoot).plan(Files.readString(abs), abs.toString())
+            val plan =
+                TtrpPipeline(
+                    manifestResult.manifest,
+                    modelsRoot,
+                ).plan(
+                    org.tatrman.ttrp.yaml.PieceFiles
+                        .read(abs),
+                    abs.toString(),
+                )
             plan.workflows.forEach {
                 out(
                     org.tatrman.ttrp.graph.workflow.WorkflowExplain
@@ -706,7 +731,15 @@ object TtrpCli {
             }
             return if (plan.ok) 0 else 1
         }
-        val output = TtrpPipeline(manifestResult.manifest, modelsRoot).explain(Files.readString(abs), abs.toString())
+        val output =
+            TtrpPipeline(
+                manifestResult.manifest,
+                modelsRoot,
+            ).explain(
+                org.tatrman.ttrp.yaml.PieceFiles
+                    .read(abs),
+                abs.toString(),
+            )
         if (!output.ok) {
             for (d in output.diagnostics
                 .filter { it.severity == Severity.ERROR }
@@ -758,7 +791,9 @@ object TtrpCli {
         val refused =
             if (plan.ok) {
                 org.tatrman.ttrp.bundle.RecipeBundleCheck
-                    .check(plan)
+                    .check(plan) +
+                    org.tatrman.ttrp.bundle.RecipeTwins
+                        .check(plan, manifest, modelsRoot)
             } else {
                 emptyList()
             }
@@ -812,7 +847,9 @@ object TtrpCli {
         val modelsRoot = modelsRootOverride ?: manifestResult.manifest.modelsRoot()
         // A recipe is checked through the recipe checker (AU-core-P1), which runs over the built graph; a workflow with
         // the workflows and the recipes it names.
-        val source = Files.readString(abs)
+        val source =
+            org.tatrman.ttrp.yaml.PieceFiles
+                .read(abs)
         if ((source.contains("recipe") || source.contains("workflow")) &&
             org.tatrman.ttrp.parser.TtrpParser
                 .parseString(source, abs.toString())

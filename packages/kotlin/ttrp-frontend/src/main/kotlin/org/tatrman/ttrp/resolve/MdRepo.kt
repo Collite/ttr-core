@@ -6,6 +6,7 @@ import org.tatrman.ttr.parser.model.Definition
 import org.tatrman.ttr.semantics.md.MdBindings
 import org.tatrman.ttr.semantics.md.MdModel
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.yaml.PieceFiles
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.stream.Collectors
@@ -54,7 +55,7 @@ object MdRepo {
         for (file in files) {
             // A file with parse errors is skipped, not fatal: the ER/DB tier ([ModelRepo]) reports
             // those diagnostics; here a broken `.ttrm` just contributes no MD defs.
-            val parsed = TtrLoader.parseString(Files.readString(file), realRoot.relativize(file).toString())
+            val parsed = TtrLoader.parseString(PieceFiles.read(file), realRoot.relativize(file).toString())
             if (parsed.ok) defs += parsed.definitions
         }
         val model = MdModel.from(defs)

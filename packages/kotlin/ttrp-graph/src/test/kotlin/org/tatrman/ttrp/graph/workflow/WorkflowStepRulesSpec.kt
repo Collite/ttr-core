@@ -6,6 +6,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import org.tatrman.ttrp.diagnostics.Severity
 import org.xml.sax.SAXParseException
@@ -154,6 +155,14 @@ class WorkflowStepRulesSpec :
             val found = deep("$maybe\nlet n := count(blocks)\n$done")
             found.getValue("d").single() shouldStartWith said
             found.getValue("a").single() shouldStartWith "TTRP-WF-007"
+        }
+
+        "`the` over a set that may not have been read says what is allowed, and a set as a value is one mistake" {
+            f.errors("$maybe\nlet n := the(blocks.block_id)\n$done").single() shouldContain
+                "`blocks.block_id` alone is allowed"
+            f.errors("$maybe\nlet n := count(blocks)\n$done").single() shouldNotContain "alone is allowed"
+            f.errors("$maybe\nlet n := blocks\n$done").size shouldBe 1
+            f.errors("$blocks\nlet n := blocks\n$done").size shouldBe 1
         }
 
         "every kind of step that answers a set is meant" {
@@ -419,6 +428,13 @@ class WorkflowStepRulesSpec :
                 "r" to "$read\nlet r := case when block.remark is not null then \"a\" else block.remark end\n$note r)",
                 "r" to "$read\nlet r := case when block.remark = \"a\" then \"a\" else block.remark end\n$note r)",
                 "block.remark" to "$read\nif block.remark is not null or request.block = 1 { $note block.remark) }",
+                "block.remark" to "$read\nswitch block.remark { case \"a\": { } else: { $note block.remark) } }",
+                "block.remark" to "$read\nswitch block.block_type { case \"a\": { $note block.remark) } }",
+                "block.remark" to "$read\nswitch block.remark { case \"a\": { } }\n$note block.remark)",
+                "block.remark" to
+                    "$read\nswitch block.remark { case \"a\": { } else: { let n := 1 } }\n$note block.remark)",
+                "block.remark" to
+                    "$read\nswitch coalesce(block.remark, \"a\") { case \"a\": { $note block.remark) } }",
             )) {
                 withClue(text) {
                     warned(text).single() shouldStartWith
@@ -469,6 +485,9 @@ class WorkflowStepRulesSpec :
                 "$read\nif block.remark is not null { } else { fail \"no remark\" }\n$note block.remark)",
                 "$read\nif block.remark = \"a\" { $note block.remark) }",
                 "$read\nif block.remark in (\"a\", \"b\") { $note block.remark) }",
+                "$read\nswitch block.remark { case \"a\": { $note block.remark) } }",
+                "$read\nswitch block.remark { case \"a\": { } case \"b\": { if request.block = 1 { $note block.remark) } } }",
+                "$read\nswitch block.remark { case \"a\": { } else: { fail \"no\" } }\n$note block.remark)",
                 "$read\nif not (block.remark is null) { $note block.remark) }",
                 "$read\nlet r := case when block.remark is not null then block.remark else \"a\" end\n$note r)",
                 "$read\nlet r := case when block.remark is null then \"a\" else block.remark end\n$note r)",

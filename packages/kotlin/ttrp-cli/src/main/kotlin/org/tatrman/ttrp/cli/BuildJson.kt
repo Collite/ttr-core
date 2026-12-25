@@ -14,7 +14,8 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 /**
  * `ttrp build --json` (AU-core-P2, contracts §9): `{ "bundle": <dir>, "manifest": <manifest.json>, "diagnostics": [ … ] }`
  * on success; `{ "diagnostics": [ … ] }` when the build refuses — every diagnostic of the compile, an emit failure as
- * one with its TTRP-EMT id (review-119 M8). A diagnostic is `{ id, severity, message, file, line, column }`.
+ * one with its TTRP-EMT id (review-119 M8). A diagnostic is `{ id, severity, message, file, line, column }`,
+ * one of a Markdown document with a `suggestion` beside them where there is one.
  */
 object BuildJson {
     private val pretty = Json { prettyPrint = true }
@@ -29,10 +30,16 @@ object BuildJson {
             },
         )
 
-    fun failure(diagnostics: List<TtrpDiagnostic>): String =
+    @JvmOverloads
+    fun failure(
+        diagnostics: List<TtrpDiagnostic>,
+        suggestion: Boolean = false,
+    ): String =
         pretty.encodeToString(
             JsonObject.serializer(),
-            buildJsonObject { put("diagnostics", JsonArray(diagnostics.map { diagnostic(it) })) },
+            buildJsonObject {
+                put("diagnostics", JsonArray(diagnostics.map { diagnostic(Finding.of(it), suggestion) }))
+            },
         )
 
     /** What is no finding of a text: the disk refused. */
@@ -95,13 +102,16 @@ object BuildJson {
 
     private fun diagnostic(d: TtrpDiagnostic) = diagnostic(Finding.of(d))
 
-    private fun diagnostic(f: Finding) =
-        buildJsonObject {
-            put("id", f.id)
-            put("severity", f.severity.name)
-            put("message", f.message)
-            put("file", JsonPrimitive(f.file))
-            put("line", f.line)
-            put("column", f.column)
-        }
+    private fun diagnostic(
+        f: Finding,
+        suggestion: Boolean = false,
+    ) = buildJsonObject {
+        put("id", f.id)
+        put("severity", f.severity.name)
+        put("message", f.message)
+        put("file", JsonPrimitive(f.file))
+        put("line", f.line)
+        put("column", f.column)
+        if (suggestion) f.suggestion?.let { put("suggestion", it) }
+    }
 }

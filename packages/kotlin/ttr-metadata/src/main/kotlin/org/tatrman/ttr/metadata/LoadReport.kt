@@ -126,8 +126,15 @@ data class LoadReport(
                         )
                     }
                 }
+            // Of a schema it is an error already, and one name is not both.
+            val errors =
+                (reportIssues + duplicates)
+                    .filter { it.code == "duplicate-qname" && it.severity == LoadIssue.Severity.ERROR }
+                    .map { it.file to it.line }
+                    .toSet()
+            val again = snapshots.flatMap { twiceInOneText(it) }.filterNot { (it.file to it.line) in errors }
             return LoadReport(
-                issues = (reportIssues + duplicates).distinct(),
+                issues = (reportIssues + duplicates + again).distinct(),
                 droppedFiles = dropped,
                 sources =
                     snapshots
@@ -138,5 +145,42 @@ data class LoadReport(
                         }.sortedBy { it.path },
             )
         }
+
+        /**
+         * The definitions of one name in one text, of which the model has one. A symbol table has one entry of a name for
+         * each document as well, so every definition is a document of its own here. A model text that loads today still
+         * does, so this is a warning; it is to become an error.
+         */
+        private fun twiceInOneText(snapshot: SourceSnapshot): List<LoadReportIssue> =
+            snapshot.loadedFiles.flatMap { file ->
+                val symbols = SymbolTable()
+                file.definitions.forEachIndexed { i, definition ->
+                    symbols.upsertDocument(
+                        "$i",
+                        listOf(definition),
+                        file.schemaCode,
+                        file.namespace,
+                        packageName = file.declaredPackage ?: file.computedPackage,
+                    )
+                }
+                val whole = symbols.duplicates().filter { d -> d.entries.all { it.parent == null } }
+                whole.filter { duplicateDefinitions(listOf(it)).isNotEmpty() }.map { d ->
+                    val same = d.entries.filter { it.cnOrigin == null }
+                    val lines = same.map { "${it.source.line}" }
+                    val last = same.last()
+                    LoadReportIssue(
+                        last.source.file,
+                        last.source.line,
+                        "duplicate-qname",
+                        LoadIssue.Severity.WARNING,
+                        "`${last.name}` is defined ${same.size} times in this text, in the lines " +
+                            "${lines.dropLast(
+                                1,
+                            ).joinToString(", ")} and ${lines.last()}, and the model has one of them; " +
+                            "keep one, for this will be an error in a later version",
+                        last.source.column + 1,
+                    )
+                }
+            }
     }
 }

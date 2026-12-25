@@ -27,6 +27,23 @@ tasks.test {
     useJUnitPlatform()
     // AU-core-P2 · S2.4: `-DupdateGolden=true` rewrites the authoring-context example (RecipeAuthoringContextSpec).
     systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .file(
+            rootProject.file("packages/kotlin/ttrp-doc/src/test/resources/docs/releasing-a-placed-order.md"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/ttrb-rules"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

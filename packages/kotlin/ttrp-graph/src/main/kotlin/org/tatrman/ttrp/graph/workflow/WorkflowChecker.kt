@@ -1017,14 +1017,27 @@ class WorkflowChecker(
                     val names = WorkflowMissing.present(c.expr, holds)
                     found += c.inputs.filter { it.name in names }.map { it.ref.text }
                 }
+
+                // A case is a constant and never null, so a value that equals one is there.
+                fun matched(s: WorkflowStep.Switch) =
+                    tested[s]?.let { on ->
+                        val name = (on.expr as? RuleExpr.Input)?.name
+                        found += on.inputs.filter { it.name == name }.map { it.ref.text }
+                    }
                 var list = decl.steps
                 for ((inside, branch) in around + (own to -1)) {
-                    for (before in list.takeWhile { it !== inside }.filterIsInstance<WorkflowStep.If>()) {
-                        if (before.then.any { it.ends() }) told(before, holds = false)
-                        if (before.otherwise.orEmpty().any { it.ends() }) told(before, holds = true)
+                    for (before in list.takeWhile { it !== inside }) {
+                        if (before is WorkflowStep.If) {
+                            if (before.then.any { it.ends() }) told(before, holds = false)
+                            if (before.otherwise.orEmpty().any { it.ends() }) told(before, holds = true)
+                        }
+                        if (before is WorkflowStep.Switch && before.otherwise.orEmpty().any { it.ends() }) {
+                            matched(before)
+                        }
                     }
                     if (branch < 0) break
                     if (inside is WorkflowStep.If) told(inside, holds = branch == 0)
+                    if (inside is WorkflowStep.Switch && branch < inside.cases.size) matched(inside)
                     list = inside.blocks[branch]
                 }
                 found
@@ -1041,12 +1054,13 @@ class WorkflowChecker(
             fun whole(
                 set: String,
                 at: SourceLocation,
+                more: String = "",
             ) {
                 if (hasRun(set)) return
                 val there = places.getValue(set).step.location
                 fail(
                     TtrpDiagnosticId.WF_029,
-                    "`$set` is a set, and the step that returns it (line ${there.line}) may not have run here",
+                    "`$set` is a set, and the step that returns it (line ${there.line}) may not have run here$more",
                     at,
                 )
             }
@@ -1073,6 +1087,8 @@ class WorkflowChecker(
             fun reference(
                 parts: List<String>,
                 at: SourceLocation,
+                /** A set is said to be uncertain here; otherwise the caller says it. */
+                certain: Boolean = true,
             ): WorkflowRef? {
                 val text = parts.joinToString(".")
                 val first = parts.first()
@@ -1114,7 +1130,7 @@ class WorkflowChecker(
                 }
                 if (parts.size == 1) {
                     if (output.set) {
-                        whole(first, at)
+                        if (certain) whole(first, at)
                         return WorkflowRef(text, first, null, true, null, at)
                     }
                     fail(TtrpDiagnosticId.WF_017, "`$first` is a row — name one of its columns", at)
@@ -1195,6 +1211,8 @@ class WorkflowChecker(
                         e.location,
                     )
                 }
+                // An expression that is wrong has its message, and what it asks of a set is not said beside it.
+                if (typed != null) names.summarised.forEach { (set, said) -> whole(set, said.first, said.second) }
                 val fine = sound && typed != null
                 sound = before && fine
                 return if (fine) WorkflowExpr(typed!!, names.inputs.values.toList()) else null
@@ -1209,15 +1227,22 @@ class WorkflowChecker(
             val inputs = linkedMapOf<String, WorkflowInput>()
             private val broken = mutableSetOf<String>()
 
+            /** The sets the expression is computed from, each with what to say when it may not have been read. */
+            val summarised = linkedMapOf<String, Pair<SourceLocation, String>>()
+
+            /** The reference that was read last. */
+            private var asked = ""
+
             override val where = "a workflow"
 
             override fun input(name: String): CheckedInput? {
                 val output = outputs[name]?.takeIf { it.set } ?: return null
-                val ref = here.reference(listOf(name), expression)
+                val ref = here.reference(listOf(name), expression, certain = false)
                 if (ref == null) {
                     broken += name
                     return null
                 }
+                summarised.putIfAbsent(name, expression to "")
                 val input = inputs.getOrPut(name) { WorkflowInput(free(name), ref, output.columns) }
                 return CheckedInput(input.name, output.columns, null)
             }
@@ -1229,6 +1254,7 @@ class WorkflowChecker(
                 val first = parts.first()
                 if (parts.size == 1 && outputs[first]?.set == true) return null
                 val ref = here.reference(parts, at)
+                asked = parts.joinToString(".")
                 if (ref == null) {
                     broken += first
                     return null
@@ -1244,7 +1270,8 @@ class WorkflowChecker(
                 set: String,
                 at: SourceLocation,
             ) {
-                if (outputs[set]?.set == true) here.whole(set, at)
+                val alone = "; `$asked` alone is allowed, and is null then"
+                if (outputs[set]?.set == true) summarised.putIfAbsent(set, at to alone)
             }
 
             override fun binding(name: String): CheckedBinding? = null

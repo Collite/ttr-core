@@ -149,7 +149,14 @@ object ContextForms {
         }
 
         private fun entity(): Entity? {
-            index.sharedQueryNames[form.query]?.let { packages ->
+            index.sharedQueryNames[form.query]?.let { written ->
+                val packages = written.distinct()
+                if (packages.size == 1) {
+                    return fail(
+                        "`${form.query}` is written ${written.size} times in the package `${packages.single()}`; keep one",
+                        hint = null,
+                    )
+                }
                 return fail(
                     "`${form.query}` is a query of more than one package, ${packages.joinToString(
                         " and ",

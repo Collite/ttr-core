@@ -23,6 +23,15 @@ tasks.test {
         .dir(rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/display"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("displayFixture")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/ttrb-rules"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

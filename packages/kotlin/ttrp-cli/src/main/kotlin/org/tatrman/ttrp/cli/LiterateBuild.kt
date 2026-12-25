@@ -4,13 +4,17 @@ package org.tatrman.ttrp.cli
 import com.github.ajalt.clikt.core.ProgramResult
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.RecipeTwins
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.doc.DocDiagnostic
 import org.tatrman.ttrp.doc.DocExtractor
+import org.tatrman.ttrp.doc.ExtractedRecipe
 import org.tatrman.ttrp.doc.annotations.AnnotationRecord
 import org.tatrman.ttrp.project.TtrpManifestReader
+import org.tatrman.ttrp.yaml.PieceFiles
+import org.tatrman.ttrp.yaml.PieceForms
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -27,10 +31,15 @@ object LiterateBuild {
         warning: (String) -> Unit = {},
         echo: (String) -> Unit,
     ) {
-        val source = Files.readString(file)
+        val source = PieceFiles.read(file)
         val dir = output ?: file.parent
         val warnings = mutableListOf<TtrpDiagnostic>()
         var extraction = DocExtractor.extract(source, file.fileName.toString())
+
+        fun say(d: TtrpDiagnostic) {
+            echo(d.render())
+            d.suggestedAlternative?.let { echo("  ↳ suggested: $it") }
+        }
 
         fun refuse(
             errors: List<DocDiagnostic>,
@@ -56,7 +65,7 @@ object LiterateBuild {
                         d.suggestedAlternative,
                     )
                 }
-            if (json) echo(BuildJson.failure(diagnostics)) else diagnostics.forEach { echo(it.render()) }
+            if (json) echo(BuildJson.failure(diagnostics, suggestion = true)) else diagnostics.forEach(::say)
             throw ProgramResult(exit)
         }
         if (extraction.diagnostics.isNotEmpty()) refuse(extraction.diagnostics, 1)
@@ -104,6 +113,76 @@ object LiterateBuild {
             val drift = extraction.check(dir)
             if (drift.isNotEmpty()) refuse(drift, 3)
         }
+        val found = TtrpManifestReader.resolve(file.parent)
+        val project = found.manifest
+        val pipeline =
+            org.tatrman.ttrp.graph
+                .TtrpPipeline(project, memberCatalog = memberCatalog)
+
+        // Multi-recipe documents own one directory per skeleton. Resolve source fixtures from
+        // that directory even with --out, and keep its bundle beside the canonical program.
+        fun assemble(
+            text: String,
+            path: Path,
+            relativeDir: Path,
+            source: Path,
+            title: String?,
+            writeArtifacts: Boolean,
+        ) = BundleAssembler(ToolchainVersion.current).build(
+            text,
+            path.toString(),
+            project,
+            project.modelsRoot(),
+            dir.resolve(relativeDir),
+            recipeDir = source.parent.resolve(relativeDir),
+            documentTitle = title,
+            language = lang,
+            memberCatalog = memberCatalog,
+            writeArtifacts = writeArtifacts,
+            pipeline = pipeline,
+        )
+
+        fun folderOf(recipe: ExtractedRecipe) =
+            if (extraction.recipes.size > 1) Path.of(recipe.path).parent else Path.of("")
+
+        // Null when the two are one recipe, else what the message adds.
+        fun difference(
+            recipe: ExtractedRecipe,
+            other: LanguageTexts.Other,
+        ): String? {
+            if (PieceForms.isSameRecipe(LanguageTexts.parse(recipe), other.document)) return null
+            val compile = { assemble(recipe.text, dir.resolve(recipe.path), folderOf(recipe), file, null, false) }
+            val own =
+                if (deriveOnly) {
+                    // A text may be derived before its model is there. Then only the trees can be compared, and
+                    // sentences of two languages not even so.
+                    RecipeTwins.compiled(compile)
+                        ?: return if (PieceForms.inTwoSkins(LanguageTexts.parse(recipe), other.document)) null else ""
+                } else {
+                    compile().manifest
+                }
+            val theirs =
+                RecipeTwins.compiled {
+                    assemble(other.recipe.text, dir.resolve(other.recipe.path), other.folder, other.file, null, false)
+                }
+            // One with an error of its own derives nothing until that is mended.
+            return if (theirs == null || RecipeTwins.isOne(own, theirs)) null else RecipeTwins.where(own, theirs)
+        }
+        val texts = LanguageTexts(file, dir, project.manifestDir.takeIf { found.found })
+        val differing =
+            extraction.recipes.flatMap { recipe ->
+                texts.of(recipe).mapNotNull { other ->
+                    val where = difference(recipe, other) ?: return@mapNotNull null
+                    DocDiagnostic(
+                        "TTRP-DOC-002",
+                        "`$file` and `${other.file}` derive different recipes, and both are " +
+                            "`${other.name}`$where",
+                        recipe.skeletonSpan,
+                        PieceForms.DIFFER,
+                    )
+                }
+            }
+        if (differing.isNotEmpty()) refuse(differing, 1)
         // Authoring over a deferred model must still use the native extractor and drift check.
         // This mode promises canonical/provenance only; it never compiles or publishes a bundle.
         if (deriveOnly) {
@@ -117,28 +196,9 @@ object LiterateBuild {
             }
             return
         }
-        val project = TtrpManifestReader.resolve(file.parent).manifest
-        val pipeline =
-            org.tatrman.ttrp.graph
-                .TtrpPipeline(project, memberCatalog = memberCatalog)
         val results =
             extraction.recipes.map { recipe ->
-                // Multi-recipe documents own one directory per skeleton. Resolve source fixtures from
-                // that directory even with --out, and keep its bundle beside the canonical program.
-                val relativeDir = if (extraction.recipes.size > 1) Path.of(recipe.path).parent else Path.of("")
-                BundleAssembler(ToolchainVersion.current).build(
-                    recipe.text,
-                    dir.resolve(recipe.path).toString(),
-                    project,
-                    project.modelsRoot(),
-                    dir.resolve(relativeDir),
-                    recipeDir = file.parent.resolve(relativeDir),
-                    documentTitle = extraction.title,
-                    language = lang,
-                    memberCatalog = memberCatalog,
-                    writeArtifacts = !check,
-                    pipeline = pipeline,
-                )
+                assemble(recipe.text, dir.resolve(recipe.path), folderOf(recipe), file, extraction.title, !check)
             }
 
         fun readmePath(

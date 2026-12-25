@@ -242,7 +242,8 @@ class TtrpChecker(
         }
         diags +=
             org.tatrman.ttrp.yaml.PieceForms
-                .check(manifest.manifestDir, doc, fileName)
+                // As it is written: what a recipe names is filled in in `doc`, and other files are read without that.
+                .check(manifest.manifestDir, initialParse.document, fileName)
         val world = selection.world
 
         // ---- imports (RES-006) ----

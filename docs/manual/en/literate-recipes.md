@@ -59,6 +59,31 @@ receive the explanation README inside their bundle. READMEs list every route's r
 with catalogue labels, the pieces the recipe names, parameter values and labels, and the mode verdict.
 `--lang en|cs` changes presentation; identifiers and canonical recipe bytes remain unchanged.
 
+## One recipe in several languages
+
+A document may stand in several languages, such as `releasing.md` and `releasing.cs.md`, and each derives the same recipe. The
+prose, the comments and the spaces, also those of an SQL text, and the language of the sentences (`ttrb` or `ttrb-cs`) may
+differ, and so may an import that changes nothing. What counts is what the recipe compiles to: its fingerprints, and those of
+the rule sets, shared queries and LLM calls it uses. The reasons after `because:` have a fingerprint too, so they are not
+translated.
+
+`ttrp build` compares a document with the others that derive a recipe of its name: those in its directory, and those whose
+recipe stands derived in the project or in `--out`. When two of them differ, the build writes nothing and names both
+(`TTRP-DOC-002`). Change the documents alike, then build each of them; the order does not matter. A document with an error of its
+own is not compared.
+
+One case is not seen: two documents in two directories with one `--out`, when the one built last is changed and built again.
+What stands derived names that document only, so its recipe and bundle replace those of the other. The next build of the other
+document finds it. A pipeline that builds every document is safe; so is a directory for both, or an `--out` for each.
+
+`ttrp check` compares the derived recipes that stand in the project in the same way, so build every language after a change.
+`--derive-only` compares alike, and writes no bundle. When the model is not there yet, it compares the texts as they are
+written, and sentences in two languages not at all. An editor does not compare them.
+
+A recipe of the same name written by hand is a second one, and an error (`TTRP-PRS-010`).
+
+## Annotations
+
 Annotations are immutable per document SHA. Readers ignore unknown fields and types; unknown types are skipped with a warning. The producer JSON schema remains strict. The optional `<recipe>.annotations.json` lives beside the source
 or derived recipe. Its published [schema](https://github.com/Collite/ttr-core/blob/master/packages/kotlin/ttrp-doc/src/main/resources/annotation-record.schema.json)
 and `org.tatrman:ttrp-doc` types describe proposals and human reviews. A human `Verdict` rejecting a `Link` removes

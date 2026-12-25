@@ -12,6 +12,19 @@ kotlin { jvmToolchain(21) }
 tasks.test {
     useJUnitPlatform()
     systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .file(
+            rootProject.file("packages/kotlin/ttrp-cli/src/test/resources/fixtures/bundle-v3/release_order.json"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 dependencies {
     api(project(":packages:kotlin:ttrp-emit"))
