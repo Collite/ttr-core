@@ -19,6 +19,15 @@ tasks.test {
     // test fails asking for a clean re-run so the diff is reviewed. Propagate the flag into the
     // forked test JVM.
     systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

@@ -38,6 +38,11 @@ tasks.test {
     inputs.dir("../../../tests/conformance/yaml-cases")
     inputs.dir("../../../tests/conformance/yaml-migration")
     inputs.file("../../grammar/tests/canonical-schema-vectors.json")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("tests/conformance/dialect/integer-keys/codec"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 application {

@@ -30,6 +30,11 @@ tasks.test {
         .dir(rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("ruleSetFixtures")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

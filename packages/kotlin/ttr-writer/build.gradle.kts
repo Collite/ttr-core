@@ -16,6 +16,12 @@ tasks.test {
     useJUnitPlatform()
     // VL-P0: TtrgLayoutWriterSpec reads the shared layout vectors in place (never a copy).
     inputs.dir("../../package-sdk/schemas/layout-vectors")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs.dir(rootProject.file("tests/conformance/fixtures")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttr-parser/src/test/resources/automation"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {

@@ -25,6 +25,21 @@ tasks.test {
     // `-Pcn.goldens.regen` rewrites the oracle-made expectations; it reaches the test JVM only as a system property (a
     // `-D` on the Gradle command line does not).
     systemProperty("cn.goldens.regen", providers.gradleProperty("cn.goldens.regen").map { "true" }.getOrElse("false"))
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs.dir(rootProject.file("docs/manual")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(rootProject.file("tests/conformance/fixtures")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttr-metadata/src/test/resources/cn/concepts"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-cli/src/test/resources/fixtures/params-project/models/erp"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .file(
+            rootProject.file("packages/kotlin/ttrp-conform/src/test/resources/seed/md_seed.sql"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // CN-P3 S3.3 — `LowerProvenance.grammarVersion`: TTR.g4's `@grammar-version`, baked in at build time (the parser

@@ -40,6 +40,35 @@ tasks.test {
         .dir(rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures"))
         .withPathSensitivity(PathSensitivity.RELATIVE)
         .withPropertyName("ruleSetFixtures")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-conform/src/test/eval"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-conform/src/test/resources/recipes/hartland"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .file(
+            rootProject.file("packages/kotlin/ttrp-conform/src/test/resources/seed/md_seed.sql"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-doc/src/test/resources/docs"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/resolution"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-frontend/src/test/resources/ttrb-rules"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The toolchain version every bundle records (`manifest.json` / `<prog>.compile-record.json` `toolchain`) and

@@ -26,6 +26,18 @@ tasks.test {
     inputs.file("../../grammar/schemas/profile.schema.json")
     inputs.file("build.gradle.kts")
     inputs.file(rootProject.file("settings.gradle.kts"))
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs.dir(rootProject.file("tests/conformance/dialect")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .file(
+            rootProject.file("tests/conformance/yaml-migration/pl-sugar.yaml"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs
+        .file(
+            rootProject.file(
+                "packages/kotlin/ttr-metadata-cli/src/main/resources/org/tatrman/ttr/metadata/cli/diagnostic-codes.json",
+            ),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 mavenPublishing {

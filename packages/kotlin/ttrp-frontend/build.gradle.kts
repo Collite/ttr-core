@@ -31,6 +31,12 @@ tasks.test {
     // PieceSchemaSpec holds the schema of YAML pieces against the reader and against the pieces of the hero project.
     inputs.file("../../grammar/schemas/pieces-yaml.schema.json").withPropertyName("piecesSchema")
     inputs.dir("../ttrp-graph/src/test/resources/fixtures/recipes/hero-yaml").withPropertyName("yamlPieces")
+    // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs
+        .dir(
+            rootProject.file("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes"),
+        ).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.file(rootProject.file("docs/manual/en/18-recipes.md")).withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // The canonical TTR-P grammar lives in the pnpm workspace beside TTR.g4; the
