@@ -189,6 +189,21 @@ class EmbeddedEngineSpec :
                 listOf("blocks", "per_block__close", "left")
         }
 
+        "a loop without steps has its rounds and goes on" {
+            val step = "        released := do release_blocked_order(order: request.order, block: block.block_id)\n"
+            val empty = Change("hartland/workflows/release_order.ttrp", step, "")
+            val process = WorkflowTexts.hero.process("release_order", empty)
+            validateBpmn(process.file, "camunda-workflow.xsd")
+            engine.run(mapOf(process.key to process.file), sets = mapOf("per_block" to 2)).take(5) shouldBe
+                listOf(
+                    "blocks",
+                    "per_block[0]/per_block__done: done",
+                    "per_block[1]/per_block__done: done",
+                    "per_block__close",
+                    "left",
+                )
+        }
+
         "a step that fails, also one that chooses a branch, and a write that needs an approval end the run" {
             val files = files(WorkflowTexts.hero, "release_blocked_order")
             engine.run(files, answers = mapOf("block" to "failed")).dropLast(1) shouldBe

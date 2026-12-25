@@ -5,17 +5,22 @@ import com.fasterxml.jackson.databind.ObjectMapper
 import com.networknt.schema.JsonSchemaFactory
 import com.networknt.schema.SpecVersion
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -345,18 +350,60 @@ class WorkflowBundleSpec :
                 emptyList<String>()
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"ttr_block\"") shouldNotBe emptyList<String>()
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"per__block\"") shouldNotBe emptyList<String>()
-            val called = "\"processKey\": \"wf_release_blocked_order"
-            for (field in listOf(
-                "\"bpmn\": {",
-                "\"binding\": ",
-                "\"processKey\": ",
-                called,
-                "\"bodyProcessKey\": ",
-                "\"id\": ",
+        }
+
+        "the schema demands each field of the process, and names the one that is left out or wrong" {
+            val end = "    return { outcome: outcome, blocks_left: blocks_left }"
+            val change =
+                Triple("$workflows/release_order.ttrp", end, "    if blocks_left > 9 { fail \"too many\" }\n$end")
+            val manifest = json(build("release_order", change))
+            problems(manifest.toString()).shouldBeEmpty()
+
+            fun step(kind: String): (JsonObject) -> Boolean = { it["kind"] == JsonPrimitive(kind) }
+            val workflow = { o: JsonObject -> "llm" in o }
+            val bpmn = { o: JsonObject -> "binding" in o }
+            val called = { o: JsonObject -> "fingerprint" in o && "processKey" in o }
+            val digits = "0".repeat(12)
+            val keys = listOf("release_order", "wf_release_order", "wf_x_${digits}0_", "wf_${"a".repeat(240)}_$digits")
+            val bodies =
+                listOf("wf_release_order_$digits", "release_order__per_block", "wf_x_${digits}__${"a".repeat(240)}")
+            for ((owner, field, wrong) in listOf(
+                Triple(workflow, "bpmn", listOf()),
+                Triple(bpmn, "file", listOf("release_order.bpmn", "bpmn/a/b.bpmn", "bpmn/release_order.xml")),
+                Triple(bpmn, "sha256", listOf("release_order")),
+                Triple(bpmn, "binding", listOf("1")),
+                Triple(bpmn, "processKey", keys),
+                Triple(called, "processKey", keys),
+                Triple(step("for_each"), "bodyProcessKey", bodies),
+                Triple(step("return"), "id", listOf("ttr_fail_1", "ttr_return_0", "ttr_return")),
+                Triple(step("fail"), "id", listOf("ttr_return_1", "ttr_fail_0", "ttr_fail")),
             )) {
-                changed(workflow, field, field.replaceBefore("\":", "\"other")) shouldNotBe emptyList<String>()
+                withClue("without $field") {
+                    problems(
+                        manifest.with(owner) { it - field }.toString(),
+                    ).filter { "'$field'" in it }.shouldNotBeEmpty()
+                }
+                for (value in wrong) {
+                    withClue("$field: $value") {
+                        val other = manifest.with(owner) { it + (field to JsonPrimitive(value)) }
+                        problems(other.toString()).filter { "$field:" in it }.shouldNotBeEmpty()
+                    }
+                }
             }
-            changed(workflow, "\"binding\": 1", "\"binding\": 2") shouldNotBe emptyList<String>()
+        }
+
+        "the schema refuses a name the process has, for a step of every kind" {
+            val manifests = listOf(json(build("release_order")), json(build("release_blocked_order")))
+            for (kind in listOf("call", "decide", "do", "for_each", "let", "if", "switch")) {
+                val step = manifests.flatMap { it.o("workflow").flat() }.first { it.s("kind") == kind }
+                val manifest = manifests.first { step in it.o("workflow").flat() }
+                for (name in listOf("ttr_a", "a__b")) {
+                    withClue("$kind $name") {
+                        val other = manifest.with({ it == step }) { it + ("name" to JsonPrimitive(name)) }
+                        problems(other.toString()).filter { "name:" in it }.shouldNotBeEmpty()
+                    }
+                }
+            }
         }
 
         "ttrp check ends with an error for a deployment, and for a grant, of a workflow that nobody writes" {
@@ -539,3 +586,24 @@ class WorkflowBundleSpec :
             lines { TtrpCli.runExplain(broken.resolve(file), it, broken) }.first shouldBe 1
         }
     })
+
+/** This manifest with [change] made in the one object that [owner] finds. */
+private fun JsonObject.with(
+    owner: (JsonObject) -> Boolean,
+    change: (Map<String, JsonElement>) -> Map<String, JsonElement>,
+): JsonObject {
+    var found = 0
+
+    fun walk(e: JsonElement): JsonElement =
+        when (e) {
+            is JsonObject -> {
+                val inner = JsonObject(e.mapValues { walk(it.value) })
+                if (owner(e)) JsonObject(change(inner)).also { found++ } else inner
+            }
+            is JsonArray -> JsonArray(e.map(::walk))
+            else -> e
+        }
+    val changed = walk(this) as JsonObject
+    check(found == 1) { "$found objects of the manifest are meant" }
+    return changed
+}
