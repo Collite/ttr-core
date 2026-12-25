@@ -34,8 +34,8 @@ object TtrPandas {
         sourceText: String,
         interior: SourceLocation,
         outPort: String?,
+        loc: TtrSqlLoc = TtrSqlLoc(interior),
     ): FragmentDecomposition {
-        val loc = TtrSqlLoc(interior)
         val lexer = TTRPandasLexer(CharStreams.fromString(sourceText))
         lexer.removeErrorListeners()
         val tokenStream = CommonTokenStream(lexer)

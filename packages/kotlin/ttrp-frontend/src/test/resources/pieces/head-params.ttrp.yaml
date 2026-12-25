@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+param limit: {type: int}
+param since:
+  type: date
+  default: '@run-date'
+param rate: {type: decimal, default: 1.5}
+param word: {type: text, default: '"a"'}
+rules pass:
+  if: [{if: true, then: a}]
+  else: {then: b}

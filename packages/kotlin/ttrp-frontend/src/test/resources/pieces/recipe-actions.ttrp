@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp { rows = load(er.entity.customer) }
+    decision d(in c) { c -> switch { yes: true } }
+    actions {
+        d.yes, d.no -> release { order: order_number, due: 2 working_days, detail: a, b, next: hold { by: role.sales } } when: amount > 5
+        d.all -> note
+    }
+}

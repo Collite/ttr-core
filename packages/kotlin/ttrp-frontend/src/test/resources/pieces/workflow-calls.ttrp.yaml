@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+workflow w:
+  request: ask
+  result: answer
+  llm: closed_static_list
+  steps:
+    - name: a
+      call read_order: {id: request.order}
+      settings: {timeout: 30 seconds, retry: 2}
+    - name: b
+      decide release: {id: a.id}
+      settings: {retry: none}
+    - name: c
+      do inner: {}
+    - let d: coalesce(a.x, b.route)
+    - return: {outcome: d, count: 3}

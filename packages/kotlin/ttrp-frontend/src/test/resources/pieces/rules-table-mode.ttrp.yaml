@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules r:
+  inputs: {a: int, b: text}
+  switch: [a, b]
+  mode: first
+  cases:
+    - {case: [1, '"x"'], then: p}
+    - {case: [1, '-'], then: q}
+  else: {then: s, because: nothing, set: {n: 1}}

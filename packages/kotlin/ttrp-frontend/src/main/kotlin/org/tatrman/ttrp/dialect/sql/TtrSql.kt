@@ -35,8 +35,8 @@ object TtrSql {
         interior: SourceLocation,
         outPort: String?,
         schemas: Map<String, List<String>> = emptyMap(),
+        loc: TtrSqlLoc = TtrSqlLoc(interior),
     ): FragmentDecomposition {
-        val loc = TtrSqlLoc(interior)
         val diags = mutableListOf<TtrpDiagnostic>()
 
         val lexer = TTRSqlLexer(CharStreams.fromString(sourceText))

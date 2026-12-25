@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp { rows = load(er.entity.customer) }
+    context x(in c, out rows) target erp window { by: customer_id over: gap: 30 minutes } { rows = c }
+    decision d(in c) { c -> switch { yes: true } }
+}

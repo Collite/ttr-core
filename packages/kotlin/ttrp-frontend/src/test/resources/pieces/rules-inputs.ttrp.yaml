@@ -1,0 +1,12 @@
+# SPDX-License-Identifier: Apache-2.0
+rules r:
+  inputs:
+    a: text
+    b: decimal(12,2)
+    c: set of line
+    d: closed_list.remark_types
+  if:
+    - if: a = "x"
+      then: p
+  else:
+    then: q

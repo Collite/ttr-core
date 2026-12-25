@@ -76,6 +76,8 @@ dependencies {
     // PL-P1.S2: the ② connected binding — `ttr.lock` pins reference cached snapshot archives;
     // MetadataServerSource reads canon out of the cache (no network in load(), B-5).
     implementation(project(":packages:kotlin:ttr-snapshot"))
+    // A workflow, a recipe or a rule set written in YAML is read by the rules the model's canonical YAML is read by.
+    implementation(project(":packages:kotlin:ttr-yaml"))
     implementation(libs.tomlj)
     // PL-P1.S3: JSON for the compile-record sidecar (§5) + stats entries (§4).
     implementation(libs.kotlinx.ser.json)

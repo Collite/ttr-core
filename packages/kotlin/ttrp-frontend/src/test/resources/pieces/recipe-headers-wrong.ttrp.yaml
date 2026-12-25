@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: Apache-2.0
+recipe:
+  as of: yesterday
+  parameters: [as_of]
+  protocol: never
+  candidates c:
+    ports: [out rows]
+    target: erp
+    statements: [rows = load(er.entity.customer)]
+  decision d:
+    ports: [in c]
+    switch: c
+    routes: [{route: yes, when: true}]

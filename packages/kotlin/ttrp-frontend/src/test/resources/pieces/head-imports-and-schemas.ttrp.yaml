@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: Apache-2.0
+uses world: hartland.worlds.hero
+import: [hartland.*, hartland.model]
+def schema line: {quantity: int, price: 'decimal(12, 2)', remark_type: closed_list.remark_types}
+def schema empty: {}
+rules pass:
+  if:
+    - if: true
+      then: yes
+  else:
+    then: no

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: Apache-2.0
+recipe:
+  key: [customer.customer_id]
+  candidates c:
+    ports: [out rows]
+    target: erp
+    statements: [rows = load(er.entity.customer)]
+  decision verdict:
+    ports: [in c]
+    rules by_state: {state: c.state, days: ':settlement'}

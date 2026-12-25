@@ -6,11 +6,9 @@ import org.antlr.v4.runtime.ParserRuleContext
 import org.antlr.v4.runtime.Token
 import org.tatrman.ttrp.ast.ActionsBlock
 import org.tatrman.ttrp.ast.CellTest
-import org.tatrman.ttrp.ast.RuleCell
 import org.tatrman.ttrp.ast.RuleIf
 import org.tatrman.ttrp.ast.RuleInput
 import org.tatrman.ttrp.ast.RuleOutcome
-import org.tatrman.ttrp.ast.RuleRow
 import org.tatrman.ttrp.ast.RuleTable
 import org.tatrman.ttrp.ast.RuleValue
 import org.tatrman.ttrp.ast.RuleSetArg
@@ -37,7 +35,6 @@ import org.tatrman.ttrp.ast.RecipeRole
 import org.tatrman.ttrp.ast.RoleContainer
 import org.tatrman.ttrp.ast.Route
 import org.tatrman.ttrp.ast.RouteRef
-import org.tatrman.ttrp.ast.SwitchMode
 import org.tatrman.ttrp.ast.SwitchStmt
 import org.tatrman.ttrp.ast.Window
 import org.tatrman.ttrp.ast.WindowOver
@@ -118,6 +115,9 @@ import org.tatrman.ttrp.parser.generated.TTRPLexer
 import org.tatrman.ttrp.parser.generated.TTRPParser
 import org.tatrman.ttrp.rules.RuleTyper
 import org.tatrman.ttrp.rules.SummaryKind
+import org.tatrman.ttrp.dialect.FragmentFiles
+import org.tatrman.ttrp.dialect.sql.TtrSqlLoc
+import org.tatrman.ttrp.yaml.TextPlaces
 
 /**
  * Converts the ANTLR parse tree into the typed TTR-P AST. Pure structure — no
@@ -139,6 +139,10 @@ internal class TtrpWalker(
     private val tokens: CommonTokenStream,
     private val catalog: FunctionCatalog,
     private val parameterAliases: Map<String, String> = emptyMap(),
+    /** Null for a `.ttrp` document; for one string of a YAML piece, where the string stands in its file. */
+    private val places: TextPlaces? = null,
+    /** Inside a `rules` block, where any call may name its arguments: it may be a rule set's use. */
+    private var inRules: Boolean = false,
 ) {
     // Token indices already claimed as a statement's trailing trivia, so the next
     // statement's leading scan does not double-count a same-line comment (C2-f).
@@ -154,8 +158,7 @@ internal class TtrpWalker(
      */
     val conceptForms = mutableListOf<ConceptForm>()
 
-    /** Inside a `rules` block, where any call may name its arguments: it may be a rule set's use. */
-    private var inRules = false
+    private val shapes = PieceShapes(diagnostics)
 
     fun walk(ctx: TTRPParser.DocumentContext): TtrpDocument =
         TtrpDocument(
@@ -171,7 +174,7 @@ internal class TtrpWalker(
      * syntax error) so recovery does not crash the walk — the rest of the document
      * still yields a usable AST (Stage 1.1 error-recovery baseline).
      */
-    private fun statement(ctx: TTRPParser.StatementContext): Statement? {
+    fun statement(ctx: TTRPParser.StatementContext): Statement? {
         val built =
             when {
                 ctx.usesWorld() != null -> usesWorld(ctx.usesWorld())
@@ -210,16 +213,7 @@ internal class TtrpWalker(
 
     private fun paramDecl(ctx: TTRPParser.ParamDeclContext): org.tatrman.ttrp.ast.ParamDecl {
         val default: org.tatrman.ttrp.ast.ParamDefault? =
-            ctx.paramDefault()?.let { d ->
-                if (d.BUILTIN() != null) {
-                    // Strip the `@` sigil; the manifest re-adds it (`@run-date`).
-                    org.tatrman.ttrp.ast.ParamDefault
-                        .Builtin(d.BUILTIN().text.removePrefix("@"), loc(d))
-                } else {
-                    org.tatrman.ttrp.ast.ParamDefault
-                        .Literal(d.literal().text, loc(d))
-                }
-            }
+            ctx.paramDefault()?.let { paramDefault(it) }
         return org.tatrman.ttrp.ast.ParamDecl(
             name = ctx.identifier().text,
             type = ctx.typeName().text,
@@ -229,6 +223,16 @@ internal class TtrpWalker(
             nameLocation = loc(ctx.identifier()),
         )
     }
+
+    fun paramDefault(d: TTRPParser.ParamDefaultContext): org.tatrman.ttrp.ast.ParamDefault =
+        if (d.BUILTIN() != null) {
+            // Strip the `@` sigil; the manifest re-adds it (`@run-date`).
+            org.tatrman.ttrp.ast.ParamDefault
+                .Builtin(d.BUILTIN().text.removePrefix("@"), loc(d))
+        } else {
+            org.tatrman.ttrp.ast.ParamDefault
+                .Literal(d.literal().text, loc(d))
+        }
 
     private fun schemaField(ctx: TTRPParser.SchemaFieldContext): SchemaColumn =
         SchemaColumn(
@@ -322,7 +326,7 @@ internal class TtrpWalker(
         )
     }
 
-    private fun portDecl(ctx: TTRPParser.PortDeclContext): PortDecl {
+    fun portDecl(ctx: TTRPParser.PortDeclContext): PortDecl {
         val kind =
             when {
                 ctx.IN() != null -> PortKind.IN
@@ -347,7 +351,7 @@ internal class TtrpWalker(
         val (sLine, sCol) = offsetToLineCol(absStart)
         val (eLine, eCol) = offsetToLineCol(absEnd)
         val interiorLocation =
-            SourceLocation(fileName, sLine, sCol, eLine, eCol, absStart, absEnd)
+            places?.span(absStart, absEnd) ?: SourceLocation(fileName, sLine, sCol, eLine, eCol, absStart, absEnd)
         return FragmentBody(
             tag = tag,
             sourceText = sourceText,
@@ -356,78 +360,10 @@ internal class TtrpWalker(
         )
     }
 
-    /**
-     * AG B5 — `from "<path>"`: the fragment file's whole content is the interior, byte-preserved (C2-f),
-     * resolved relative to the program; its dialect from the file's extension / first-line marker. The
-     * body's [FragmentBody.location] is the `from "<path>"` clause; its interior location names the FILE,
-     * so diagnostics inside the fragment carry the file's own lines. A missing / unreadable file is
-     * TTRP-FRG-004, an unmarked one TTRP-FRG-005 (the body then has no dialect and is not decomposed).
-     */
     private fun fileFragmentBody(
         from: Token,
         path: Token,
-    ): FragmentBody {
-        val rel = unquote(path.text)
-        val clause =
-            loc(from).copy(
-                endLine = loc(path).endLine,
-                endColumn = loc(path).endColumn,
-                offsetEnd =
-                    path.stopIndex + 1,
-            )
-
-        fun failed(
-            id: TtrpDiagnosticId,
-            message: String,
-        ): FragmentBody {
-            diagnostics += TtrpDiagnostic(id, Severity.ERROR, message, clause, id.suggestedAlternative)
-            return FragmentBody(
-                tag = "",
-                sourceText = "",
-                interiorLocation = clause,
-                location = clause,
-                sourceFile = rel,
-            )
-        }
-        val file =
-            org.tatrman.ttrp.dialect.FragmentFiles
-                .resolve(fileName, rel)
-        val text =
-            file?.let {
-                runCatching {
-                    java.nio.file.Files
-                        .readString(it)
-                }.getOrNull()
-            }
-                ?: return failed(
-                    TtrpDiagnosticId.FRG_004,
-                    "fragment file `$rel` not found (relative to the program file)",
-                )
-        val dialect =
-            org.tatrman.ttrp.dialect.bare.DialectMarker
-                .resolve(file.fileName.toString(), text)
-                ?: return failed(TtrpDiagnosticId.FRG_005, "fragment file `$rel` has no dialect marker")
-        val lines = text.split('\n')
-        val interior =
-            SourceLocation(
-                file =
-                    org.tatrman.ttrp.dialect.FragmentFiles
-                        .idOf(fileName, file),
-                line = 1,
-                column = 0,
-                endLine = lines.size,
-                endColumn = lines.last().length,
-                offsetStart = 0,
-                offsetEnd = text.length,
-            )
-        return FragmentBody(
-            tag = dialect,
-            sourceText = text,
-            interiorLocation = interior,
-            location = clause,
-            sourceFile = rel,
-        )
-    }
+    ): FragmentBody = FragmentFiles.body(fileName, unquote(path.text), span(from, path), diagnostics)
 
     private fun chain(ctx: TTRPParser.ChainContext): Chain =
         Chain(elements = ctx.chainElem().map { chainElem(it) }, location = loc(ctx))
@@ -462,7 +398,7 @@ internal class TtrpWalker(
         ConfigBlock(entries = ctx.configEntry().mapNotNull { configEntry(it) }, location = loc(ctx))
 
     /** A config entry; null for one the parser only half-recovered (its syntax error is already reported). */
-    private fun configEntry(ctx: TTRPParser.ConfigEntryContext): ConfigEntry? =
+    fun configEntry(ctx: TTRPParser.ConfigEntryContext): ConfigEntry? =
         // `group by k, …` and the LD spelling `group_by: k, …` (AU-core-P0, D-108) are one entry.
         if (ctx.GROUP() != null || ctx.GROUP_BY() != null) {
             GroupByEntry(keys = ctx.identifier().map { it.text }, location = loc(ctx))
@@ -478,10 +414,10 @@ internal class TtrpWalker(
             }
         }
 
-    private fun qname(ctx: TTRPParser.QnameContext): Qname =
+    fun qname(ctx: TTRPParser.QnameContext): Qname =
         Qname(parts = ctx.identifier().map { it.text }, location = loc(ctx))
 
-    private fun dottedRef(ctx: TTRPParser.DottedRefContext): DottedRef {
+    fun dottedRef(ctx: TTRPParser.DottedRefContext): DottedRef {
         val parts = mutableListOf(ctx.identifier().text)
         ctx.idPart().forEach { parts += it.text }
         return DottedRef(parts = parts, location = loc(ctx))
@@ -816,7 +752,7 @@ internal class TtrpWalker(
     /** `:name` — one word: `: name` with a space would read `key: :x` and `key: : x` alike (review-114). */
     private fun paramRef(ctx: TTRPParser.ParamRefContext): ParamRef {
         if (ctx.COLON().symbol.stopIndex + 1 != ctx.identifier().start.startIndex) {
-            shape("a binding is written `:${ctx.identifier().text}` — no space after the colon", loc(ctx))
+            shapes.shape("a binding is written `:${ctx.identifier().text}` — no space after the colon", loc(ctx))
         }
         return ParamRef(ctx.identifier().text, loc(ctx))
     }
@@ -825,7 +761,7 @@ internal class TtrpWalker(
         DurationLiteral(
             amount =
                 ctx.INT().text.toLongOrNull() ?: 0L.also {
-                    badValue("the duration `${ctx.text}` is out of range", loc(ctx))
+                    shapes.badValue("the duration `${ctx.text}` is out of range", loc(ctx))
                 },
             unit = DurationUnit.of(ctx.durationUnit().text) ?: error("unhandled duration unit at ${loc(ctx)}"),
             location = loc(ctx),
@@ -901,39 +837,14 @@ internal class TtrpWalker(
                     asOf =
                         when {
                             h.STRING() != null -> AsOf.Instant(unquote(h.STRING().text))
-                            h.identifier()?.text == "now" -> AsOf.Now
                             h.identifier() == null -> AsOf.Now // a syntax error, already reported
-                            else -> {
-                                badValue(
-                                    "`as of:` is `now` or a literal instant, not `${h.identifier()?.text}`",
-                                    loc(h),
-                                )
-                                AsOf.Now
-                            }
+                            else -> shapes.asOf(h.identifier().text, loc(h))
                         }
-                is TTRPParser.RecipeParametersHeaderContext -> {
-                    parameters = h.identifier().map { Name(it.text, loc(it)) }
-                    parameters.filter { it.text == "as_of" }.forEach {
-                        diagnostics +=
-                            TtrpDiagnostic(
-                                TtrpDiagnosticId.PRS_007,
-                                Severity.ERROR,
-                                "`as_of` is reserved — `:as_of` is the run's instant, never a parameter",
-                                it.location,
-                                TtrpDiagnosticId.PRS_007.suggestedAlternative,
-                            )
-                    }
-                }
+                is TTRPParser.RecipeParametersHeaderContext ->
+                    parameters = shapes.parameters(h.identifier().map { Name(it.text, loc(it)) })
                 is TTRPParser.RecipeDocumentHeaderContext -> document = unquote(h.STRING().text)
-                is TTRPParser.RecipeProtocolHeaderContext -> {
-                    val v = h.identifier().text
-                    protocol = RecipeProtocol.of(v)
-                    if (protocol ==
-                        null
-                    ) {
-                        badValue("`protocol:` is `always` or `on_route`, not `$v`", loc(h.identifier()))
-                    }
-                }
+                is TTRPParser.RecipeProtocolHeaderContext ->
+                    protocol = shapes.protocol(h.identifier().text, loc(h.identifier()))
                 is TTRPParser.RecipeTypingHeaderContext -> writeMayFollowTyping = h.TRUE() != null
                 is TTRPParser.RecipeNameHeaderContext -> name = h.identifier().text
             }
@@ -985,16 +896,7 @@ internal class TtrpWalker(
                     )
                 else -> null
             }
-        if (form is IslandForm.Target && body == null) {
-            diagnostics +=
-                TtrpDiagnostic(
-                    TtrpDiagnosticId.PRS_007,
-                    Severity.ERROR,
-                    "${role.keyword} `${ctx.identifier().text}` runs on `target ${form.target.text}` but has no body",
-                    loc(ctx),
-                    TtrpDiagnosticId.PRS_007.suggestedAlternative,
-                )
-        }
+        shapes.roleBody(role, ctx.identifier().text, form, body != null, loc(ctx))
         var retries: Int? = null
         var onFailureOf: String? = null
         var absorbs = false
@@ -1079,89 +981,45 @@ internal class TtrpWalker(
     private fun ruleArgs(args: List<TTRPParser.RuleArgContext>): List<RuleSetArg> =
         args.mapNotNull { a -> a.expr()?.let { RuleSetArg(a.identifier().text, expr(it), loc(a)) } }
 
-    private fun grain(ctx: TTRPParser.GrainContext): Grain = if (ctx.SET() != null) Grain.SET else Grain.PER_CANDIDATE
+    fun grain(ctx: TTRPParser.GrainContext): Grain = if (ctx.SET() != null) Grain.SET else Grain.PER_CANDIDATE
 
     private fun windowClause(ctx: TTRPParser.WindowClauseContext): Window {
         val spec = ctx.overSpec()
+        return Window(
+            by = ctx.identifier().map { Name(it.text, loc(it)) },
+            over = windowOver(spec),
+            location = loc(ctx),
+        )
+    }
+
+    fun windowOver(spec: TTRPParser.OverSpecContext): WindowOver? {
         val unit = spec.identifier().text
-        val over: WindowOver? =
-            when {
-                spec.COLON() == null && unit in WINDOW_CALENDAR_UNITS -> WindowOver.Calendar(unit)
-                unit == "rows" && spec.INT()?.text?.toIntOrNull() != null -> WindowOver.Rows(spec.INT().text.toInt())
-                unit == "gap" && spec.durationLiteral() != null ->
-                    WindowOver.Gap(
-                        durationLiteral(spec.durationLiteral()),
-                    )
-                else -> {
-                    badValue(
-                        "`over:` is `day`, `week`, `month`, `rows: <n>` or `gap: <duration>`, not `${spec.text}`",
-                        loc(spec),
-                    )
-                    null
-                }
+        return when {
+            spec.COLON() == null && unit in WINDOW_CALENDAR_UNITS -> WindowOver.Calendar(unit)
+            unit == "rows" && spec.INT()?.text?.toIntOrNull() != null -> WindowOver.Rows(spec.INT().text.toInt())
+            unit == "gap" && spec.durationLiteral() != null -> WindowOver.Gap(durationLiteral(spec.durationLiteral()))
+            else -> {
+                shapes.badValue(
+                    "`over:` is `day`, `week`, `month`, `rows: <n>` or `gap: <duration>`, not `${spec.text}`",
+                    loc(spec),
+                )
+                null
             }
-        return Window(by = ctx.identifier().map { Name(it.text, loc(it)) }, over = over, location = loc(ctx))
+        }
     }
 
     private fun decisionBlock(ctx: TTRPParser.DecisionBlockContext): DecisionDecl {
-        val ports = ctx.portSig().portDecl().map { portDecl(it) }
-        ports.filter { it.kind != PortKind.IN }.forEach {
-            shape("a decision declares `in` ports only — its outputs are the switch's routes", it.location)
-        }
+        val ports = shapes.decisionPorts(ctx.portSig().portDecl().map { portDecl(it) })
         ctx.TAGGED_BLOCK()?.let { tagged ->
             val body = fragmentBody(tagged.symbol)
-            val skin =
-                org.tatrman.ttrp.dialect.b.TtrbSkin
-                    .forTag(body.tag)
-            val decomposition =
-                skin?.let {
-                    org.tatrman.ttrp.dialect.b.TtrB.decompose(
-                        body.sourceText,
-                        body.interiorLocation,
-                        null,
-                        it,
-                        ports
-                            .map { p ->
-                                p.name
-                            }.toSet(),
-                        emptySet(),
-                        decision = true,
-                        parameterAliases = parameterAliases,
-                    )
-                }
-            if (decomposition == null) {
-                diagnostics +=
-                    TtrpDiagnostic(
-                        TtrpDiagnosticId.REC_070,
-                        Severity.ERROR,
-                        "a decision fragment must be ttrb or ttrb-cs",
-                        body.location,
-                    )
-            }
-            decomposition?.let { diagnostics += it.diagnostics }
-            val sw =
-                decomposition?.recipeSwitch
-                    ?: SwitchStmt(
-                        DottedRef(listOf(ports.firstOrNull()?.name ?: "_missing"), loc(ctx)),
-                        null,
-                        emptyList(),
-                        null,
-                        loc(ctx),
-                    )
-            if (decomposition != null &&
-                sw.routes.isEmpty() &&
-                decomposition.diagnostics.isEmpty()
-            ) {
-                shape("a decision needs at least one Decide route sentence", body.location)
-            }
-            return DecisionDecl(
-                ctx.identifier().text,
+            val name = Name(ctx.identifier().text, loc(ctx.identifier()))
+            return shapes.taggedDecision(
+                name,
                 ports,
-                decomposition?.statements.orEmpty(),
-                sw,
-                loc(ctx),
-                loc(ctx.identifier()),
                 body,
+                parameterAliases,
+                loc(ctx),
+                TtrSqlLoc(body.interiorLocation),
             )
         }
         return DecisionDecl(
@@ -1183,74 +1041,26 @@ internal class TtrpWalker(
             nameLocation = loc(ctx.identifier()),
         )
 
-    private fun switchStmt(ctx: TTRPParser.SwitchStmtContext): SwitchStmt {
-        val mode =
-            ctx.identifier()?.let { m ->
-                SwitchMode.of(m.text).also {
-                    if (it == null) badValue("`mode:` is `exclusive` or `overlapping`, not `${m.text}`", loc(m))
-                }
-            }
-        if (ctx.route().isEmpty()) shape("a switch needs at least one route (contracts §1 `route+`)", loc(ctx))
-        return SwitchStmt(
+    private fun switchStmt(ctx: TTRPParser.SwitchStmtContext): SwitchStmt =
+        shapes.switch(
+            mode = ctx.identifier()?.let { shapes.mode(it.text, loc(it)) },
             input = dottedRef(ctx.dottedRef()),
-            mode = mode,
             routes = ctx.route().mapNotNull { route(it) },
             elseRoute = ctx.elseRoute()?.let { elseRoute(it) },
-            location = loc(ctx),
+            at = loc(ctx),
+            written = ctx.route().size,
         )
-    }
 
     private fun route(ctx: TTRPParser.RouteContext): Route? {
         val cond = ctx.expr() ?: return null
         val (because, detail) = routeAttrs(ctx.routeAttr())
-        val condition = expr(cond)
-        val name = ctx.identifier().text
-        // The route attributes are soft keywords, so a malformed one (`because: 42`, `mode:` after the
-        // first route) parses as a ROUTE of that name — name the mistake instead.
-        if (name in RESERVED_ROUTE_NAMES) {
-            shape("a route cannot be named `$name` — `.all` is every routed row, `none` is no route", loc(ctx))
-        } else if (name in ROUTE_ATTRIBUTE_WORDS) {
-            diagnostics +=
-                TtrpDiagnostic(
-                    TtrpDiagnosticId.PRS_007,
-                    Severity.ERROR,
-                    "`$name:` reads as a route named `$name` — `because:` takes a string, `detail:` context " +
-                        "names, and `mode:` comes first in the switch",
-                    loc(ctx),
-                    TtrpDiagnosticId.PRS_007.suggestedAlternative,
-                )
-        } else if (condition is Literal && condition.value is LiteralValue.Str) {
-            // `reason: "…"` (the pre-D-108 spelling) parses as a ROUTE named `reason` whose condition is a
-            // string — name it here rather than let it reach the checker as a nonsense route.
-            diagnostics +=
-                TtrpDiagnostic(
-                    TtrpDiagnosticId.PRS_007,
-                    Severity.ERROR,
-                    "route `${ctx.identifier().text}` has a string for a condition" +
-                        if (ctx.identifier().text == "reason") " — a route's explanation is `because:` (D-108)" else "",
-                    loc(ctx),
-                    TtrpDiagnosticId.PRS_007.suggestedAlternative,
-                )
-        }
-        return Route(
-            name = ctx.identifier().text,
-            condition = condition,
-            because = because,
-            detail = detail,
-            location = loc(ctx),
-            nameLocation = loc(ctx.identifier()),
-        )
+        val name = Name(ctx.identifier().text, loc(ctx.identifier()))
+        return shapes.route(name, expr(cond), because, detail, loc(ctx))
     }
 
     private fun elseRoute(ctx: TTRPParser.ElseRouteContext): ElseRoute {
         val (because, detail) = routeAttrs(ctx.routeAttr())
-        val target = ctx.identifier().text
-        return ElseRoute(
-            name = target.takeUnless { it == "none" },
-            because = because,
-            detail = detail,
-            location = loc(ctx),
-        )
+        return shapes.elseRoute(ctx.identifier().text, because, detail, loc(ctx))
     }
 
     private fun routeAttrs(attrs: List<TTRPParser.RouteAttrContext>): Pair<String?, List<Name>> {
@@ -1268,7 +1078,7 @@ internal class TtrpWalker(
     private fun actionsBlock(ctx: TTRPParser.ActionsBlockContext): ActionsBlock =
         ActionsBlock(wirings = ctx.wiring().mapNotNull { wiring(it) }, location = loc(ctx))
 
-    private fun wiring(ctx: TTRPParser.WiringContext): Wiring? {
+    fun wiring(ctx: TTRPParser.WiringContext): Wiring? {
         val action = ctx.identifier() ?: return null
         return Wiring(
             routes =
@@ -1323,39 +1133,12 @@ internal class TtrpWalker(
             else -> null // half-recovered; its syntax error is already reported
         }
 
-    private fun shape(
-        message: String,
-        at: SourceLocation,
-    ) {
-        diagnostics +=
-            TtrpDiagnostic(
-                TtrpDiagnosticId.PRS_007,
-                Severity.ERROR,
-                message,
-                at,
-                TtrpDiagnosticId.PRS_007.suggestedAlternative,
-            )
-    }
-
-    private fun badValue(
-        message: String,
-        at: SourceLocation,
-    ) {
-        diagnostics +=
-            TtrpDiagnostic(
-                TtrpDiagnosticId.PRS_006,
-                Severity.ERROR,
-                message,
-                at,
-                TtrpDiagnosticId.PRS_006.suggestedAlternative,
-            )
-    }
-
     /** The span from one token's start to another's end (a brace-delimited body). */
     private fun span(
         start: Token,
         stop: Token,
     ): SourceLocation {
+        places?.let { return it.span(start.startIndex, stop.stopIndex + 1) }
         val (eLine, eCol) = offsetToLineCol(stop.stopIndex + 1)
         return SourceLocation(
             fileName,
@@ -1404,55 +1187,25 @@ internal class TtrpWalker(
         return RuleTable(
             columns = columns,
             mode = ctx.identifier()?.text,
-            rows = ctx.ruleCase().flatMap { ruleRows(it, columns, emptyMap()) },
+            rows = ctx.ruleCase().flatMap { shapes.rows(ruleCase(it), columns) },
             otherwise = ctx.ruleElse()?.ruleOutcome()?.let { ruleOutcome(it) },
             location = loc(ctx),
         )
     }
 
-    /**
-     * The flat rows of one `case`. An unnamed cell takes the next column nobody has set, going on from where the
-     * enclosing `case` stopped; a named one takes its own column. What is left out is `-`.
-     */
-    private fun ruleRows(
-        ctx: TTRPParser.RuleCaseContext,
-        columns: List<DottedRef>,
-        outer: Map<Int, RuleCell>,
-    ): List<RuleRow> {
-        val cells = outer.toMutableMap()
-        var next = (outer.keys.maxOrNull() ?: -1) + 1
-        for (c in ctx.ruleCell()) {
-            val named = c.dottedRef()?.let { dottedRef(it) }
-            val index = if (named == null) next else columns.indexOfFirst { it.parts == named.parts }
-            when {
-                named != null && index < 0 ->
-                    rowShape("`${named.parts.joinToString(".")}` is not a column of this table", loc(c))
-                index >= columns.size ->
-                    rowShape("the row has more cells than the table has columns (${columns.size})", loc(c))
-                index in cells ->
-                    rowShape("the row tests the column `${columns[index].parts.joinToString(".")}` twice", loc(c))
-                else -> cells[index] = RuleCell(c.cellTest().mapNotNull { cellTest(it, c) }, loc(c))
-            }
-            if (named == null) {
-                next = index + 1
-            } else if (index >= 0) {
-                next = index + 1
-            }
+    private fun ruleCase(ctx: TTRPParser.RuleCaseContext): PieceShapes.Case =
+        PieceShapes.Case(
+            cells = ctx.ruleCell().map { ruleCell(it) },
+            at = loc(ctx),
+            outcome = ctx.ruleOutcome()?.let { { ruleOutcome(it) } },
+            inner = ctx.LBRACE()?.let { ctx.ruleCase().map { c -> ruleCase(c) } },
+            innerElse = ctx.ruleElse()?.let { loc(it) },
+        )
+
+    fun ruleCell(ctx: TTRPParser.RuleCellContext): PieceShapes.Cell =
+        PieceShapes.Cell(ctx.dottedRef()?.let { dottedRef(it) }, loc(ctx)) {
+            ctx.cellTest().mapNotNull { cellTest(it, ctx) }
         }
-        ctx.ruleElse()?.let {
-            rowShape("a nested `case` has no `else` of its own — write a row, or use the table's `else`", loc(it))
-        }
-        ctx.ruleOutcome()?.let { outcome ->
-            val row = columns.indices.map { cells[it] ?: RuleCell(emptyList(), loc(ctx)) }
-            return listOf(RuleRow(row, ruleOutcome(outcome), loc(ctx)))
-        }
-        if (ctx.LBRACE() != null &&
-            ctx.ruleCase().isEmpty()
-        ) {
-            rowShape("a nested `case` needs at least one row", loc(ctx))
-        }
-        return ctx.ruleCase().flatMap { ruleRows(it, columns, cells) }
-    }
 
     private fun cellTest(
         ctx: TTRPParser.CellTestContext,
@@ -1461,7 +1214,7 @@ internal class TtrpWalker(
         when (ctx) {
             is TTRPParser.AnyCellContext -> {
                 if (ctx.parent !== cell || (cell as TTRPParser.RuleCellContext).cellTest().size > 1) {
-                    rowShape("`-` stands alone in its cell — it already takes anything", loc(ctx))
+                    shapes.rowShape("`-` stands alone in its cell — it already takes anything", loc(ctx))
                 }
                 null
             }
@@ -1518,13 +1271,6 @@ internal class TtrpWalker(
                 },
             location = loc(ctx),
         )
-
-    private fun rowShape(
-        message: String,
-        at: SourceLocation,
-    ) {
-        diagnostics += TtrpDiagnostic(TtrpDiagnosticId.RUL_015, Severity.ERROR, message, at)
-    }
 
     // ---- the workflow (TTRP 0.10) --------------------------------------------------------
 
@@ -1632,7 +1378,7 @@ internal class TtrpWalker(
         return WorkflowStep.If(name, expr(condition), workflowSteps(ctx.stepBlock(0)), otherwise, at)
     }
 
-    private fun stepName(ctx: TTRPParser.IdentifierContext): Name = Name(ctx.text, loc(ctx))
+    fun stepName(ctx: TTRPParser.IdentifierContext): Name = Name(ctx.text, loc(ctx))
 
     private fun stepSettings(ctx: TTRPParser.StepSettingsContext?): List<StepSetting> =
         ctx?.stepSetting().orEmpty().mapNotNull { s ->
@@ -1735,6 +1481,7 @@ internal class TtrpWalker(
     private fun loc(ctx: ParserRuleContext): SourceLocation {
         val start = ctx.start
         val stop = ctx.stop ?: ctx.start
+        places?.let { return it.span(start.startIndex, stop.stopIndex + 1) }
         // Derive end line/col from the stop token's END OFFSET, not `stop.line` +
         // token length: ANTLR reports `token.line` as the token's FIRST line, so a
         // multi-line stop token (e.g. a TAGGED_BLOCK-bodied container) would otherwise
@@ -1753,6 +1500,7 @@ internal class TtrpWalker(
     }
 
     private fun loc(token: Token): SourceLocation {
+        places?.let { return it.span(token.startIndex, token.stopIndex + 1) }
         val text = token.text ?: ""
         val (eLine, eCol) = offsetToLineCol(token.stopIndex + 1)
         return SourceLocation(
@@ -1792,8 +1540,6 @@ internal class TtrpWalker(
 
     private companion object {
         val WINDOW_CALENDAR_UNITS = setOf("day", "week", "month")
-        val ROUTE_ATTRIBUTE_WORDS = setOf("because", "detail", "mode")
-        val RESERVED_ROUTE_NAMES = setOf("all", "none")
 
         /** The recipe time functions (AU contracts §1, `06` A-6) — the only calls with named arguments. */
         val NAMED_ARGUMENT_FUNCTIONS = setOf("age", "working_days", "within")

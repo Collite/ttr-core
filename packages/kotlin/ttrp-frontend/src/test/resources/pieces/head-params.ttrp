@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+param limit: int
+param since: date = @run-date
+param rate: decimal = 1.5
+param word: text = "a"
+rules pass() { if true then a else b }

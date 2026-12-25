@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: Apache-2.0
+rules r:
+  inputs: {a: int, b: int, c: int}
+  switch: [a, b, c]
+  cases:
+    - {case: [b 1], then: p}
+    - {case: [a 1, c 2], then: q}
+    - {case: ['a 2, 3', b > 4], then: s}
+  else: {then: t}
