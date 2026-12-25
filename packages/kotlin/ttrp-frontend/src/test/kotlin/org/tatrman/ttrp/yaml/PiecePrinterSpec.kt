@@ -23,7 +23,8 @@ class PiecePrinterSpec :
             document.statements
                 .filterIsInstance<RecipeDecl>()
                 .single()
-                .candidates.single()
+                .candidates
+                .single()
                 .body
                 .let { (it as FragmentBody).sourceText }
 

@@ -3481,6 +3481,11 @@
       "suggestedAlternative": "write `calc(name = expression, …)` (or `calc { name = expression }`), and a join's kind once — `kind:` and `type:` are one argument"
     },
     {
+      "id": "TTRP-PRS-010",
+      "area": "PRS",
+      "suggestedAlternative": "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`"
+    },
+    {
       "id": "TTRP-FRG-001",
       "area": "FRG",
       "suggestedAlternative": "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"

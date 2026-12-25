@@ -43,6 +43,7 @@ publish workflow refuses a tag that does not match (see [python](python.md)).
 | `@tatrman/grammar/generated/property-map` | `src/generated/property-map.ts` |
 | `@tatrman/grammar/schemas/model-yaml.schema.json` | canonical YAML model schema |
 | `@tatrman/grammar/schemas/profile.schema.json` | YAML profile schema |
+| `@tatrman/grammar/schemas/pieces-yaml.schema.json` | schema of a workflow, a recipe or a rule set in YAML; written by hand, held by `ttrp-frontend`'s tests |
 | `@tatrman/grammar/schemas/canonical-metadata.json` | canonical metadata derived from the grammar |
 
 ## Canonical YAML schemas
