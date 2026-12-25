@@ -39,6 +39,14 @@ describe('operations, LLM calls, lists, clients, deployments and grants', () => 
     const files = ['automation/operations', 'queries/order_block', 'worlds/hero'];
     expect(findings(Object.fromEntries(files.map((n) => [n, readFileSync(join(hero, `${n}.ttrm`), 'utf-8')])))).toEqual([]);
   });
+  it('accepts a recipe by name, and says so, when the names of the recipes are not given', () => {
+    const world = base.world!.replace('recipe: *', 'recipe: release_stock_block');
+    const docs = Object.entries({ ...base, world }).map(([name, source]) => parseString(source, `${name}.ttrm`).ast!);
+    const said = validateAutomationProject(docs).filter((d) => d.code === 'ttr/automation-recipe-precatalog');
+    expect(said.map((d) => [d.severity, d.message])).toEqual([
+      ['info', "grant: recipe 'release_stock_block' is not in the catalog yet (accepted by name)"],
+    ]);
+  });
   for (const c of JSON.parse(text('cases.json')) as Case[]) {
     it(c.name, () => {
       const parts = base[c.file]!.split(c.replace);
