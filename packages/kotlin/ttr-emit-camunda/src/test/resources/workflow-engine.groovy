@@ -123,6 +123,7 @@ drain = {
 try {
     files.each { name, text -> engine.repositoryService.createDeployment().name(name).addString(name + '.bpmn', text).deploy() }
     def instance = runtime.startProcessInstanceByKey(key, RUN, [ttr_deadline: 'PT1H'])
+    assert entered == 0: 'a step in the transaction that starts the run'
     drain()
     while (waiting && !trace.contains(stopAt)) {
         def path = waiting.keySet().first()
