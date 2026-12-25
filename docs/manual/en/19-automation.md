@@ -187,6 +187,7 @@ def world demo {
   `python_offline`, `sql_job` — `extends: n8n_l1`. `process_engine` is the estate's BPMN engine (D-145): `url:` is its
   REST base (`…/engine-rest`), `egress_url:` the run API as the engine's HTTP steps reach it (the egress adds the
   bearer, D-158). The `native` type is retired: an executor that still `extends: native` is refused `TTRP-TGT-006`.
+  The names stay valid in a world, and this toolchain emits nothing for them.
 
 ## States on attributes
 

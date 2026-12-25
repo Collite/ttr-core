@@ -206,7 +206,6 @@ class ModelIndex(
                 }
             },
             objects.filterIsInstance<Entity>().filter(::isAutomationStdlib),
-            imports.filterNot { packageExists(it.pkg) }.map { it.raw },
         ) { entity, prefix ->
             inPackage(entity, prefix)
         }

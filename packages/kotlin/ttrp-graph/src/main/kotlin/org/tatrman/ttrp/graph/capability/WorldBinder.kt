@@ -129,7 +129,7 @@ class WorldBinder(
         /** Executor types D-145 retired: `native` (the Server is no executor; the process engine calls its run API). */
         val RETIRED_EXECUTOR_TYPES = setOf("native")
 
-        /** The one wording of the refusal, shared by the checker and `ttrp emit`. */
+        /** The wording of the refusal. */
         fun retired(executor: String): String =
             "TTRP-TGT-006: executor `$executor` extends the retired `native` type (D-145); " +
                 "the estate's process engine replaces it — `extends: process_engine` with `url:` and `egress_url:`"

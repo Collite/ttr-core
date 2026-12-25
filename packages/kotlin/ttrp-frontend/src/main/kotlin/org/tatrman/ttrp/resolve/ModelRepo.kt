@@ -35,7 +35,7 @@ object ModelRepo {
         val roots = (listOf(modelsRoot) + extraRoots).filter { Files.isDirectory(it) }
         if (roots.isEmpty()) return null
         // The checker is tolerant: it reports its own diagnostics, so the load verdict is not a gate here. The
-        // model is the one `ttrp emit` gates on (S1.5.4): the stock roles first, every root a peer source.
+        // model is the one `ttrp check` reads: the stock roles first, every root a peer source.
         val loaded = ProjectModel.load(roots, PackageLayout.Flexible)
         val model = loaded.model ?: return null
         val snapshot =
