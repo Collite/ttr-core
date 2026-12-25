@@ -990,41 +990,6 @@
             "$ref": "#/$defs/recipePart"
           }
         },
-        "deployments": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "startableBy"
-            ],
-            "properties": {
-              "startableBy": {
-                "type": "array",
-                "items": {
-                  "type": "string",
-                  "pattern": "^role\\..+$"
-                }
-              }
-            }
-          },
-          "description": "This is a build-time copy for exporters. No bundle fingerprint covers deployments, so the start check reads startable_by from the live world, never from a bundle."
-        },
-        "executors": {
-          "type": "object",
-          "additionalProperties": {
-            "type": "object",
-            "additionalProperties": false,
-            "required": [
-              "egressUrl"
-            ],
-            "properties": {
-              "egressUrl": {
-                "type": "string"
-              }
-            }
-          }
-        },
         "foreignEvidence": {
           "type": "object",
           "additionalProperties": false,

@@ -124,6 +124,39 @@ class HeroRecipeBundleSpec :
             }
         }
 
+        "the deployments and the executors of an older manifest are read, and version 5 has neither" {
+            val m = build("still_blocked").manifest
+            val old =
+                m.recipe!!.copy(
+                    deployments = mapOf("nightly" to RecipeDeployment(listOf("role.support"))),
+                    executors = mapOf("runner" to RecipeExecutor("https://runner.example")),
+                )
+
+            fun said(
+                version: Int,
+                text: String,
+            ) = JsonSchemaFactory
+                .getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v$version.schema.json")!!)
+                .validate(ObjectMapper().readTree(text))
+                .map { it.message }
+                .filter { "deployments" in it || "executors" in it }
+
+            for (version in listOf(3, 4)) {
+                val text = m.copy(schemaVersion = version, recipe = old).toJson()
+                val read = RunManifest.fromJson(text).recipe!!
+                read.deployments shouldBe old.deployments
+                read.executors shouldBe old.executors
+                said(version, text).shouldBeEmpty()
+            }
+            for ((key, recipe) in listOf(
+                "deployments" to old.copy(executors = null),
+                "executors" to old.copy(deployments = null),
+            )) {
+                withClue(key) { said(5, m.copy(recipe = recipe).toJson()).single() shouldContain key }
+            }
+        }
+
         "the decision: its rule sets with their fingerprints, the engine, the explain columns, the mode of each table" {
             val d = json(build("release_comment_block")).o("recipe", "decision")
             d.getValue("ruleSets").jsonArray.map { it.jsonObject.s("name") } shouldContainExactly
