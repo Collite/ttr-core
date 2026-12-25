@@ -1,0 +1,6 @@
+// SPDX-License-Identifier: Apache-2.0
+rules r(a: int) {
+    double := a * 2
+    twice  := other(x: a, y: double)
+    if double > 3 and not (a = 1 or a = 2) then p else q
+}

@@ -28,6 +28,7 @@
 - [Workflows](22-workflows.md)
 - [Automation](19-automation.md)
 - [Projects](23-projects.md)
+- [A piece in YAML](24-pieces-in-yaml.md)
 
 **Tooling**
 - [VS Code experience](13-vscode.md)

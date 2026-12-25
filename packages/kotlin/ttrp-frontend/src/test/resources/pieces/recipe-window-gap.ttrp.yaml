@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+recipe:
+  key: [customer.customer_id]
+  candidates c:
+    ports: [out rows]
+    target: erp
+    statements: [rows = load(er.entity.customer)]
+  context x:
+    ports: [in c, out rows]
+    target: erp
+    window:
+      by: [customer_id]
+      over: "gap: 30 minutes"
+    statements: [rows = c]
+  decision d:
+    ports: [in c]
+    switch: c
+    routes: [{route: yes, when: true}]

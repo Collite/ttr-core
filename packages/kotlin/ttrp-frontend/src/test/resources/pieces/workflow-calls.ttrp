@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+workflow w {
+    request: ask
+    result: answer
+    llm: closed_static_list
+    a := call read_order(id: request.order) { timeout: 30 seconds, retry: 2 }
+    b := decide release(id: a.id) { retry: none }
+    c := do inner()
+    let d := coalesce(a.x, b.route)
+    return { outcome: d, count: 3 }
+}

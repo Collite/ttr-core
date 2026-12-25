@@ -1,0 +1,16 @@
+# SPDX-License-Identifier: Apache-2.0
+workflow w:
+  request: ask
+  result: answer
+  steps:
+    - name: all
+      for each: line
+      in: request.lines
+      steps:
+        - name: x
+          call one: {id: line.id}
+    - {for each: line, in: all.x, steps: []}
+    - while: request.a > 1
+      steps:
+        - name: y
+          call one: {}

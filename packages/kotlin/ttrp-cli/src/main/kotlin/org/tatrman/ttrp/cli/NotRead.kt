@@ -3,6 +3,7 @@ package org.tatrman.ttrp.cli
 
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.rules.RuleProject
+import org.tatrman.ttrp.yaml.PieceFiles
 import java.io.IOException
 import java.nio.file.AccessDeniedException
 import java.nio.file.FileAlreadyExistsException
@@ -54,6 +55,7 @@ internal class NotRead private constructor(
                         attrs.isSymbolicLink && Files.isDirectory(file) -> linked(file, model)
                         kind == null -> Unit
                         attrs.isSymbolicLink && kind in DOCUMENT -> warn(file, "it is a link, and it is not read")
+                        kind == PieceFiles.YML -> warn(file, "it is not read: ${PieceFiles.YML_SAID}")
                         !name.endsWith(kind) -> warn(file, "it is not read: a name ends with `$kind` in small letters")
                         !Files.isReadable(file) -> error(file, "it cannot be read")
                     }
@@ -134,7 +136,7 @@ internal class NotRead private constructor(
 
     companion object {
         const val ID = "not-read"
-        private val DOCUMENT = listOf(".ttrp")
+        private val DOCUMENT = listOf(PieceFiles.TTR, PieceFiles.YAML, PieceFiles.YML)
         private val MODEL = listOf(".ttrm", ".ttr")
 
         /** Over the project at [root] and the [modelRoots], which may be outside it. */

@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    as of: yesterday
+    parameters: [as_of]
+    protocol: never
+    candidates c(out rows) target erp { rows = load(er.entity.customer) }
+    decision d(in c) { c -> switch { yes: true } }
+}

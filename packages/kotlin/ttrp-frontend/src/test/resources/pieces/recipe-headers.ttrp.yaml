@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+recipe:
+  key: [customer.customer_id, customer.region]
+  as of: 2026-10-01T06:00:00+02:00
+  parameters: [tolerance, days]
+  document: releases
+  protocol: on_route
+  write_may_follow_typing: true
+  recipe: release_all
+  candidates c:
+    ports: [out rows]
+    target: erp
+    statements: [rows = load(er.entity.customer)]
+  decision d:
+    ports: [in c]
+    switch: c
+    routes: [{route: yes, when: true}]

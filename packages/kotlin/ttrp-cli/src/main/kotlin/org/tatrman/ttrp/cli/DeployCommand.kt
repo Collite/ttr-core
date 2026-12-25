@@ -104,7 +104,9 @@ class DeployCommand : CliktCommand(name = "deploy") {
         val p = Path.of(target).toAbsolutePath()
         return when {
             Files.isDirectory(p) && Files.exists(p.resolve("run.sh")) -> p
-            Files.isRegularFile(p) && p.toString().endsWith(".ttrp") -> {
+            Files.isRegularFile(p) &&
+                org.tatrman.ttrp.yaml.PieceFiles
+                    .isDocument("$p") -> {
                 val manifestResult = TtrpManifestReader.resolve(p.parent ?: p)
                 try {
                     BundleAssembler(ToolchainVersion.current)
@@ -121,7 +123,7 @@ class DeployCommand : CliktCommand(name = "deploy") {
                 }
             }
             else -> {
-                echo("ttr deploy: expected a built <program>.bundle dir or a .ttrp file", err = true)
+                echo("ttr deploy: expected a built <program>.bundle dir, a .ttrp or a .ttrp.yaml file", err = true)
                 throw ProgramResult(2)
             }
         }

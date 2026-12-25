@@ -74,6 +74,11 @@ sealed interface RecipeLookup {
     data class Broken(
         val file: String,
     ) : RecipeLookup
+
+    /** Written more than once: nothing says which is meant. */
+    data class Doubled(
+        val files: List<String>,
+    ) : RecipeLookup
 }
 
 /**
@@ -83,6 +88,8 @@ sealed interface RecipeLookup {
 class WorkflowChecker(
     private val index: ModelIndex,
     private val recipe: (String) -> RecipeLookup?,
+    /** What a finding adds that names a recipe or a workflow the project does not have. */
+    private val unread: () -> String = { "" },
 ) {
     private val schemas = WorkflowSchemas(index)
     private val diagnostics = mutableListOf<TtrpDiagnostic>()
@@ -100,11 +107,13 @@ class WorkflowChecker(
     /**
      * [only]: the names to check, with what they run; all of them when it is null. [isBroken] says of the file of
      * another workflow whether it has an error that these checks do not see; none of its workflows is run then, for
-     * what the parser made of the text may lack a step.
+     * what the parser made of the text may lack a step. [alsoIn] tells the files that a workflow of a document is written
+     * in as well and that gave no workflow, because they cannot be read.
      */
     fun check(
         documents: List<TtrpDocument>,
         only: Set<String>? = null,
+        alsoIn: (name: String, file: String) -> List<String> = { _, _ -> emptyList() },
         isBroken: (file: String) -> Boolean = { false },
     ): WorkflowLibrary {
         this.isBroken = { name -> (only == null || name !in only) && isBroken(fileOf(name)) }
@@ -118,6 +127,13 @@ class WorkflowChecker(
                     twice(decl.name, first, decl.nameLocation)
                     if (first.file != decl.nameLocation.file) twice(decl.name, decl.nameLocation, first)
                 }
+            }
+        }
+        for ((name, written) in declared) {
+            val at = written.second.nameLocation
+            for (file in alsoIn(name, at.file).filterNot { it in several[name].orEmpty() }) {
+                several.getOrPut(name) { linkedSetOf(at.file) } += file
+                report(TtrpDiagnosticId.WF_001, "the workflow `$name` is also written in $file", at)
             }
         }
         declared.keys.filter { only == null || it in only }.forEach { workflow(it) }
@@ -724,7 +740,7 @@ class WorkflowChecker(
                     null -> {
                         fail(
                             TtrpDiagnosticId.WF_006,
-                            "no recipe of this project is named `${s.target.text}`",
+                            "no recipe of this project is named `${s.target.text}`${unread()}",
                             s.target.location,
                         )
                         return null
@@ -733,6 +749,16 @@ class WorkflowChecker(
                         fail(
                             TtrpDiagnosticId.WF_006,
                             "the recipe `${s.target.text}` has an error of its own, in ${found.file}",
+                            s.target.location,
+                        )
+                        return null
+                    }
+                    is RecipeLookup.Doubled -> {
+                        fail(
+                            TtrpDiagnosticId.WF_006,
+                            "the recipe `${s.target.text}` is written twice, in ${found.files.joinToString(
+                                " and in ",
+                            )}",
                             s.target.location,
                         )
                         return null
@@ -842,7 +868,11 @@ class WorkflowChecker(
             noneOfItsOwn(s)
             val target = s.target.text
             if (target !in declared) {
-                fail(TtrpDiagnosticId.WF_007, "no workflow of this project is named `$target`", s.target.location)
+                fail(
+                    TtrpDiagnosticId.WF_007,
+                    "no workflow of this project is named `$target`${unread()}",
+                    s.target.location,
+                )
                 return null
             }
             val files = several[target]

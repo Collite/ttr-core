@@ -5,6 +5,7 @@ import com.github.ajalt.clikt.testing.CliktCommandTestResult
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
+import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -360,10 +361,11 @@ class ImpactReferencesSpec :
             )
 
         // One build each: the command builds the project, and an error in a text ends it.
-        for (row in rows) {
-            "${row.what}: the impact has it" {
+        for ((form, row) in listOf("TTR", "YAML").flatMap { form -> rows.map { form to it } }) {
+            "${row.what}: the impact has it, with the pieces in $form" {
                 ModelProject.with {
                     row.change(this)
+                    if (form == "YAML") yaml().size shouldBeGreaterThan 10
                     val r = run("impact", row.piece, "--project", "$root")
                     r.ends(0)
                     val lines = r.stdout.lines()

@@ -1,0 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+rules r(a: int, s: text, o: order) {
+    switch a; s; o.total {
+        case -5; "a", "b"; not(1, 2)      : p
+        case > 3; <> "c"; [1..5]          : q
+        case <= 3; null; (1.5..2)         : t
+        case [1..5); -; (0..10]           : u
+        case >= o.least; 'say "x"', "d"; = 4 : v
+        else : w
+    }
+}

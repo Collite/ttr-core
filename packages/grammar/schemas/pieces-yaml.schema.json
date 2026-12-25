@@ -1,0 +1,741 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://tatrman.org/schemas/pieces-yaml.schema.json",
+  "title": "A workflow, a recipe or a rule set in YAML",
+  "description": "One piece of TTR-P in a file named <name>.ttrp.yaml. The keys are the words of TTR-P; an expression, a condition, a type or a reference is one text, spelled as in TTR-P. The compiler checks what such a text says; this schema holds the keys and their values.",
+  "$ref": "#/$defs/file",
+  "$defs": {
+    "file": {
+      "description": "The file: what the piece uses, then the piece. A file holds one of rules, recipe and workflow.",
+      "type": "object",
+      "properties": {
+        "uses world": {
+          "$ref": "#/$defs/name"
+        },
+        "import": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "recipe": {
+          "$ref": "#/$defs/recipe"
+        }
+      },
+      "patternProperties": {
+        "^def schema \\S+$": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "^param \\S+$": {
+          "$ref": "#/$defs/param"
+        },
+        "^rules \\S+$": {
+          "$ref": "#/$defs/rules"
+        },
+        "^workflow \\S+$": {
+          "$ref": "#/$defs/workflow"
+        }
+      },
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "name": {
+      "description": "A name, a reference, a type, a port: a text spelled as in TTR-P.",
+      "type": "string",
+      "minLength": 1
+    },
+    "text": {
+      "description": "One line of text without a double quote.",
+      "type": "string",
+      "pattern": "^[^\"\\r\\n]*$"
+    },
+    "expression": {
+      "description": "An expression spelled as in TTR-P. A number, true, false and null may stand without quotes.",
+      "type": [
+        "string",
+        "number",
+        "boolean",
+        "null"
+      ]
+    },
+    "block": {
+      "description": "A text in the language of its key, best written as a block after |.",
+      "type": "string"
+    },
+    "param": {
+      "description": "A parameter of the file.",
+      "type": "object",
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/name"
+        },
+        "default": {
+          "$ref": "#/$defs/expression"
+        }
+      },
+      "required": [
+        "type"
+      ],
+      "additionalProperties": false
+    },
+    "rules": {
+      "description": "A rule set: a table (switch, cases) or a chain (if), and what else comes out.",
+      "type": "object",
+      "properties": {
+        "inputs": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "values": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "switch": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "mode": {
+          "description": "How rows that both hold are read; the compiler knows the modes.",
+          "$ref": "#/$defs/name"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/case"
+          }
+        },
+        "if": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/branch"
+          }
+        },
+        "else": {
+          "$ref": "#/$defs/outcome"
+        }
+      },
+      "dependentRequired": {
+        "switch": [
+          "cases"
+        ],
+        "cases": [
+          "switch"
+        ],
+        "mode": [
+          "switch"
+        ],
+        "if": [
+          "else"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "case": {
+      "description": "A row of the table: its cells, and the route they lead to or the rows below it.",
+      "type": "object",
+      "properties": {
+        "case": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "then": {
+          "$ref": "#/$defs/name"
+        },
+        "because": {
+          "$ref": "#/$defs/text"
+        },
+        "set": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/case"
+          }
+        },
+        "else": {
+          "$ref": "#/$defs/outcome"
+        }
+      },
+      "required": [
+        "case"
+      ],
+      "additionalProperties": false
+    },
+    "branch": {
+      "description": "A condition and the route it leads to.",
+      "type": "object",
+      "properties": {
+        "if": {
+          "$ref": "#/$defs/expression"
+        },
+        "then": {
+          "$ref": "#/$defs/name"
+        },
+        "because": {
+          "$ref": "#/$defs/text"
+        },
+        "set": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "required": [
+        "if",
+        "then"
+      ],
+      "additionalProperties": false
+    },
+    "outcome": {
+      "description": "The route, the reason and the values it sets.",
+      "type": "object",
+      "properties": {
+        "then": {
+          "$ref": "#/$defs/name"
+        },
+        "because": {
+          "$ref": "#/$defs/text"
+        },
+        "set": {
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "required": [
+        "then"
+      ],
+      "additionalProperties": false
+    },
+    "recipe": {
+      "description": "A recipe: its headers, its candidates, their contexts, the decision and the actions.",
+      "type": "object",
+      "properties": {
+        "key": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "as of": {
+          "description": "now, or an instant.",
+          "$ref": "#/$defs/text"
+        },
+        "parameters": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "document": {
+          "$ref": "#/$defs/text"
+        },
+        "protocol": {
+          "$ref": "#/$defs/name"
+        },
+        "write_may_follow_typing": {
+          "type": "boolean"
+        },
+        "recipe": {
+          "$ref": "#/$defs/name"
+        },
+        "actions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        }
+      },
+      "patternProperties": {
+        "^candidates \\S+$": {
+          "$ref": "#/$defs/role"
+        },
+        "^context \\S+$": {
+          "$ref": "#/$defs/role"
+        },
+        "^decision \\S+$": {
+          "$ref": "#/$defs/decision"
+        }
+      },
+      "additionalProperties": false
+    },
+    "role": {
+      "description": "How the rows of the candidates or of a context come about.",
+      "type": "object",
+      "properties": {
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "target": {
+          "$ref": "#/$defs/name"
+        },
+        "builtin": {
+          "$ref": "#/$defs/name"
+        },
+        "config": {
+          "type": "object",
+          "properties": {
+            "group by": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "$ref": "#/$defs/name"
+              }
+            }
+          },
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "foreign": {
+          "$ref": "#/$defs/name"
+        },
+        "call": {
+          "$ref": "#/$defs/name"
+        },
+        "query": {
+          "$ref": "#/$defs/name"
+        },
+        "per": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/name"
+            },
+            {
+              "type": "object",
+              "minProperties": 1,
+              "additionalProperties": {
+                "$ref": "#/$defs/name"
+              }
+            }
+          ]
+        },
+        "given schema": {
+          "$ref": "#/$defs/name"
+        },
+        "turn": {
+          "$ref": "#/$defs/name"
+        },
+        "ask": {
+          "$ref": "#/$defs/text"
+        },
+        "answer": {
+          "$ref": "#/$defs/name"
+        },
+        "grain": {
+          "$ref": "#/$defs/name"
+        },
+        "schema": {
+          "$ref": "#/$defs/name"
+        },
+        "on failure of": {
+          "$ref": "#/$defs/name"
+        },
+        "absorbs": {
+          "type": "boolean"
+        },
+        "retries": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "window": {
+          "$ref": "#/$defs/window"
+        },
+        "statements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "from": {
+          "$ref": "#/$defs/text"
+        },
+        "sql": {
+          "$ref": "#/$defs/block"
+        },
+        "pandas": {
+          "$ref": "#/$defs/block"
+        },
+        "ttrb": {
+          "$ref": "#/$defs/block"
+        },
+        "ttrb-cs": {
+          "$ref": "#/$defs/block"
+        },
+        "python": {
+          "$ref": "#/$defs/block"
+        }
+      },
+      "patternProperties": {
+        "^llm \\S+$": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "dependentRequired": {
+        "config": [
+          "builtin"
+        ],
+        "foreign": [
+          "grain",
+          "schema"
+        ],
+        "schema": [
+          "foreign"
+        ],
+        "per": [
+          "query"
+        ],
+        "turn": [
+          "ask",
+          "answer"
+        ],
+        "ask": [
+          "turn"
+        ],
+        "answer": [
+          "turn"
+        ],
+        "absorbs": [
+          "on failure of"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "window": {
+      "description": "Which rows a statement sees at a time.",
+      "type": "object",
+      "properties": {
+        "by": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "over": {
+          "$ref": "#/$defs/name"
+        }
+      },
+      "required": [
+        "by",
+        "over"
+      ],
+      "additionalProperties": false
+    },
+    "decision": {
+      "description": "A rule set of the project, a table of routes, or a tagged text.",
+      "type": "object",
+      "properties": {
+        "ports": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "statements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        },
+        "switch": {
+          "$ref": "#/$defs/name"
+        },
+        "mode": {
+          "$ref": "#/$defs/name"
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/route"
+          }
+        },
+        "else": {
+          "$ref": "#/$defs/elseRoute"
+        },
+        "sql": {
+          "$ref": "#/$defs/block"
+        },
+        "pandas": {
+          "$ref": "#/$defs/block"
+        },
+        "ttrb": {
+          "$ref": "#/$defs/block"
+        },
+        "ttrb-cs": {
+          "$ref": "#/$defs/block"
+        },
+        "python": {
+          "$ref": "#/$defs/block"
+        }
+      },
+      "patternProperties": {
+        "^rules \\S+$": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        }
+      },
+      "required": [
+        "ports"
+      ],
+      "dependentRequired": {
+        "switch": [
+          "routes"
+        ],
+        "routes": [
+          "switch"
+        ],
+        "mode": [
+          "switch"
+        ],
+        "else": [
+          "switch"
+        ],
+        "statements": [
+          "switch"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "route": {
+      "description": "A route and its condition.",
+      "type": "object",
+      "properties": {
+        "route": {
+          "$ref": "#/$defs/name"
+        },
+        "when": {
+          "$ref": "#/$defs/expression"
+        },
+        "because": {
+          "$ref": "#/$defs/text"
+        },
+        "detail": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        }
+      },
+      "required": [
+        "route",
+        "when"
+      ],
+      "additionalProperties": false
+    },
+    "elseRoute": {
+      "description": "The route of a row that no condition takes.",
+      "type": "object",
+      "properties": {
+        "route": {
+          "$ref": "#/$defs/name"
+        },
+        "because": {
+          "$ref": "#/$defs/text"
+        },
+        "detail": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/name"
+          }
+        }
+      },
+      "required": [
+        "route"
+      ],
+      "additionalProperties": false
+    },
+    "workflow": {
+      "description": "A workflow: its headers and its steps.",
+      "type": "object",
+      "properties": {
+        "request": {
+          "$ref": "#/$defs/name"
+        },
+        "result": {
+          "$ref": "#/$defs/name"
+        },
+        "llm": {
+          "$ref": "#/$defs/name"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      },
+      "required": [
+        "steps"
+      ],
+      "additionalProperties": false
+    },
+    "step": {
+      "description": "One step: a call, a let, an if, a switch, a loop, a return or a fail.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "settings": {
+          "description": "A time-out or a number of retries, such as 30 seconds, 2 or none.",
+          "type": "object",
+          "minProperties": 1,
+          "additionalProperties": {
+            "type": [
+              "string",
+              "integer"
+            ]
+          }
+        },
+        "if": {
+          "$ref": "#/$defs/expression"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "else": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        },
+        "switch": {
+          "$ref": "#/$defs/expression"
+        },
+        "cases": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/stepCase"
+          }
+        },
+        "for each": {
+          "$ref": "#/$defs/name"
+        },
+        "in": {
+          "$ref": "#/$defs/name"
+        },
+        "while": {
+          "$ref": "#/$defs/expression"
+        },
+        "return": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "fail": {
+          "$ref": "#/$defs/text"
+        }
+      },
+      "patternProperties": {
+        "^call \\S+$": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "^decide \\S+$": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "^do \\S+$": {
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/expression"
+          }
+        },
+        "^let \\S+$": {
+          "$ref": "#/$defs/expression"
+        }
+      },
+      "minProperties": 1,
+      "dependentRequired": {
+        "if": [
+          "steps"
+        ],
+        "switch": [
+          "cases"
+        ],
+        "cases": [
+          "switch"
+        ],
+        "for each": [
+          "in",
+          "steps"
+        ],
+        "in": [
+          "for each"
+        ],
+        "while": [
+          "steps"
+        ]
+      },
+      "additionalProperties": false
+    },
+    "stepCase": {
+      "description": "A value and the steps for it.",
+      "type": "object",
+      "properties": {
+        "case": {
+          "$ref": "#/$defs/expression"
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/step"
+          }
+        }
+      },
+      "required": [
+        "case",
+        "steps"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

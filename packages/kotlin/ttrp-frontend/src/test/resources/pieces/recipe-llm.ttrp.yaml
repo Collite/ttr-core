@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: Apache-2.0
+recipe:
+  key: [customer.customer_id]
+  candidates c:
+    ports: [out rows]
+    target: erp
+    statements: [rows = load(er.entity.customer)]
+  context x:
+    ports: [in c, out rows]
+    llm remark_type:
+      remark: c.remark
+      order: c.order_number
+    grain: per candidate
+  decision d:
+    ports: [in c]
+    switch: c
+    routes: [{route: yes, when: true}]

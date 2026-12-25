@@ -1,0 +1,10 @@
+// SPDX-License-Identifier: Apache-2.0
+rules r(a: int, b: int) {
+    switch a; b {
+        case 1; 2; 3 : p
+        case z 1     : p
+        case a 1; a 2 : p
+        case 1 : { case 2 : q  else : s }
+        case 4 : { }
+    }
+}

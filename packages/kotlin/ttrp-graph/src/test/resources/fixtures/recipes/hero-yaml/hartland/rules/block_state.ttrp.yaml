@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: Apache-2.0
+rules block_state:
+  inputs:
+    state: text
+  switch: [state]
+  cases:
+    - case: ['"active"']
+      then: active
+      because: the block is active
+    - case: ['"removed", "expired"']
+      then: not_active
+      because: 'the block is already {state}'
+    - case: ['null']
+      then: hand_over
+      because: the block has no state
+  else:
+    then: hand_over
+    because: 'the block is in the state {state}, which no rule covers'

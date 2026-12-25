@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target py """pandas
+rows = customers[customers.region == "east"]
+"""
+    decision d(in c) { c -> switch { yes: true } }
+}

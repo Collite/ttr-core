@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp { rows = load(er.entity.customer) }
+    decision verdict(in c) {
+        j = c -> calc { late = age(since: due) }
+        j -> switch {
+            mode: overlapping
+            release: late < 3 because: "only {late} days" detail: remarks, orders
+            before: is_early
+            else: hold because: "too late"
+        }
+    }
+}

@@ -1,0 +1,14 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp {
+        rows = load(er.entity.customer) -> calc {
+            a = case when x > 1 then "big" when x is not null then 'say "y"' else null end
+            b = cast(x as decimal(12,2)) * (1 + -y) / 2
+            d = if x between 1 and 5 then x not in (1, 2) else age(since: opened, until: :as_of) > days(30)
+            e = count(distinct x) - (a - (b - c))
+            f = working_days(:settlement)
+        }
+    }
+    decision d(in c) { c -> switch { yes: true } }
+}

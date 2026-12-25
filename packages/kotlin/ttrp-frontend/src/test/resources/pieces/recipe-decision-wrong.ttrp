@@ -1,0 +1,13 @@
+// SPDX-License-Identifier: Apache-2.0
+recipe {
+    key: customer.customer_id
+    candidates c(out rows) target erp { rows = load(er.entity.customer) }
+    decision verdict(in c, out rows) {
+        c -> switch {
+            mode: any
+            all: true
+            reason: "because"
+            else: none
+        }
+    }
+}
