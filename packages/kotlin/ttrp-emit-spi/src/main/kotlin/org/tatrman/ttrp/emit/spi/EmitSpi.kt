@@ -31,11 +31,6 @@ interface TtrEmitPlugin {
     /** Explicitly opt in after rebuilding against the current data classes. Old binaries default to revision 0. */
     val spiRevision: Int get() = 0
 
-    val supportsRecipes: Boolean get() = false
-
-    fun emitRecipe(request: RecipeEmitRequest): EmitResult =
-        throw UnsupportedOperationException("$targetId does not support recipes")
-
     val supportsWorkflows: Boolean get() = false
 
     fun emitWorkflow(request: WorkflowEmitRequest): EmitResult =
@@ -51,7 +46,7 @@ interface TtrEmitPlugin {
         /** The current SPI major version. */
         const val SPI_VERSION: Int = 2
 
-        /** Revision 3 (S1.5.2, ⚑R226-A): `DeploymentMeta.startableGroups` — revision 2 shipped in grammar/v0.22.3. */
+        /** The revision of the data classes a plugin is built against; raised when one that an emitter reads changes. */
         const val SPI_REVISION: Int = 3
         val SUPPORTED_VERSIONS: Set<Int> = setOf(1, 2)
     }

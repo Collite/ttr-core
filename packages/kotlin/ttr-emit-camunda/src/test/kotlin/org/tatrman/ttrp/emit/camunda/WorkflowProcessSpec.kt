@@ -55,7 +55,6 @@ class WorkflowProcessSpec :
             val plugin = ServiceLoader.load(TtrEmitPlugin::class.java).single()
             plugin.targetId shouldBe "workflow_engine"
             plugin.supportsWorkflows shouldBe true
-            plugin.supportsRecipes shouldBe false
             shouldThrow<UnsupportedOperationException> { plugin.executorTypeManifest() }
         }
 
