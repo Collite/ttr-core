@@ -34,13 +34,12 @@ sealed interface TargetResolution {
     ) : TargetResolution
 }
 
-/** One immutable, indexed recipe scope shared by checking, approval production and export verification. */
+/** One immutable, indexed recipe scope shared by checking, and approval production. */
 class AutomationScope internal constructor(
     val imports: List<ImportScope>,
     actions: List<AutomationAction>,
     entities: List<Entity>,
     stdlib: List<Entity>,
-    val missingImports: List<String> = emptyList(),
     private val inPackage: (Entity, String) -> Boolean,
 ) {
     private val actionsByName = actions.groupBy { it.qname.name }
@@ -104,8 +103,6 @@ class AutomationScope internal constructor(
                 action.columns.map { it.type }.filter { '.' in it } +
                     listOfNotNull(action.set?.attribute, action.transition?.attribute)
             ).distinct().sorted()
-
-        fun hasDefaults(action: AutomationAction): Boolean = action.properties.any { it.first == "writer_defaults" }
 
         /**
          * Native fulfilment reads an existing obligation: native sink `obligation` plus a transition.

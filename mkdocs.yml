@@ -46,7 +46,6 @@ nav:
       - ttr-concept: reference/units/ttr-concept.md
       - ttr-designer-server: reference/units/ttr-designer-server.md
       - ttr-emit-camunda: reference/units/ttr-emit-camunda.md
-      - ttr-emit-python: reference/units/ttr-emit-python.md
       - ttr-md-agent: reference/units/ttr-md-agent.md
       - ttr-metadata: reference/units/ttr-metadata.md
       - ttr-plan-proto: reference/units/ttr-plan-proto.md

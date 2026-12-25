@@ -112,17 +112,20 @@ object AutomationValidator {
      * @param includeStdlib add the automation stdlib's entities (default: when the project needs it)
      * @param workflows     the names of the project's workflows, which no model file holds: a deployment or a grant of
      *                      any other is an error. Null when the caller cannot know them; then a name is an information
+     * @param recipes       the names of the project's recipes, in the same way for a grant; a recipe that a model file
+     *                      defines is known besides
      */
     @JvmOverloads
     fun validate(
         results: List<ParseResult>,
         includeStdlib: Boolean = AutomationStdlib.isNeededBy(results),
         workflows: Set<String>? = null,
+        recipes: Set<String>? = null,
     ): List<AutomationDiagnostic> {
         // The stdlib goes in FIRST so a project's own `obligation` / `state_history` / `approvals` wins
         // (review-114 M7 — the metadata loader's precedence).
         val docs = if (includeStdlib) listOf(AutomationStdlib.result) + results else results
-        val ctx = Ctx(Index(docs), workflows)
+        val ctx = Ctx(Index(docs), workflows, recipes)
         for (r in results) {
             val automationFile = r.modelDirective?.modelCode == "automation"
             for (def in r.definitions) {
@@ -185,6 +188,7 @@ object AutomationValidator {
     internal class Ctx(
         val ix: Index,
         private val workflows: Set<String>?,
+        private val recipes: Set<String>?,
     ) {
         val out = mutableListOf<AutomationDiagnostic>()
 
@@ -730,13 +734,17 @@ object AutomationValidator {
             what: String,
             v: AutoValue.Id,
         ) {
-            if (!ix.has("recipe", v.ref.path)) {
+            val name = v.ref.path
+            if (ix.has("recipe", name)) return
+            if (recipes == null) {
                 report(
                     "ttr/automation-recipe-precatalog",
-                    "$what: recipe '${v.ref.path}' is not in the catalog yet (accepted by name)",
+                    "$what: recipe '$name' is not in the catalog yet (accepted by name)",
                     v.source,
                     "info",
                 )
+            } else if (name !in recipes) {
+                unknownRef(what, "recipe", "recipe", name, v.source)
             }
         }
 

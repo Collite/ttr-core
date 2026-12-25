@@ -29,9 +29,20 @@ class AutomationOperationsSpec :
                         TtrLoader.parseString(source, "$name.ttrm").also { it.errors shouldBe emptyList() }
                     },
                     workflows = setOf("release_order", "my_orders"),
+                    recipes = setOf("release_stock_block"),
                 ).filter { it.severity != "info" }
 
         "the project as written has no finding" { findings(base) shouldBe emptyList() }
+
+        "a recipe is accepted by name, and that is said, when the names of the recipes are not given" {
+            val world = base.getValue("world").replace("recipe: *", "recipe: release_stock_block")
+            AutomationValidator
+                .validate(
+                    (base + ("world" to world)).map { (name, source) -> TtrLoader.parseString(source, "$name.ttrm") },
+                ).filter { it.code == "ttr/automation-recipe-precatalog" }
+                .map { it.severity to it.message } shouldBe
+                listOf("info" to "grant: recipe 'release_stock_block' is not in the catalog yet (accepted by name)")
+        }
 
         for (case in Json.parseToJsonElement(text("cases.json")).jsonArray.map { it.jsonObject }) {
             fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content

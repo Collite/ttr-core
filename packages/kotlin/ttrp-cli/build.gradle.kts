@@ -19,6 +19,10 @@ kotlin {
 
 tasks.test {
     useJUnitPlatform()
+    // What the live specs run on: a change of it is a reason to run again, and no `--rerun` is needed.
+    for (name in listOf("TTRP_CONFORM_PG", "TTR_CONN_ERP_PG", "TTRP_CONFORM_POLARS")) {
+        inputs.property(name, providers.environmentVariable(name).orElse(""))
+    }
     // Arrow Java (via ttrp-conform's ArrowIo, used by HeroConformLiveTest) needs nio access.
     jvmArgs("--add-opens=java.base/java.nio=ALL-UNNAMED")
     systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")
@@ -74,9 +78,8 @@ dependencies {
     // An application binds its own SLF4J provider; libraries never do (AU-export S1.5.9 / review-340 H1).
     runtimeOnly(libs.slf4j.nop)
     implementation(project(":packages:kotlin:ttr-emit-sql-job"))
-    implementation(project(":packages:kotlin:ttr-emit-python"))
-    implementation(project(":packages:kotlin:ttr-emit-camunda"))
-    implementation(project(":packages:kotlin:ttr-emit-n8n"))
+    // The process of a workflow, in the bundle that `ttrp build` writes.
+    runtimeOnly(project(":packages:kotlin:ttr-emit-camunda"))
     implementation(project(":packages:kotlin:ttrp-frontend"))
     implementation(project(":packages:kotlin:ttrp-graph"))
     implementation(project(":packages:kotlin:ttrp-emit"))

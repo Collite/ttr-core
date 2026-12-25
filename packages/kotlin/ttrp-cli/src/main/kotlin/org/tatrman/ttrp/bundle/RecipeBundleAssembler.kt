@@ -218,9 +218,6 @@ class RecipeBundleAssembler(
         val islands = sqlIslands + foreignIslands
 
         // --- the recipe object: fingerprints, the verdict schema, the generated catalog ---
-        val engine =
-            org.tatrman.ttrp.emit.recipe.RecipeEngineMetadata
-                .capture(plan, model)
         val fingerprints = foreign?.fingerprints ?: RecipeFingerprints.of(plan, model, model.protocol, model.asOf)
         val pieces = RecipePieces.of(plan, model)
         val keyTypes = keyTypes(model, statements)
@@ -297,7 +294,6 @@ class RecipeBundleAssembler(
                 detailColumns,
                 model.document,
                 fingerprints,
-                engine,
                 verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
                 detailOptional = detailExtra.toSet(),
             )
@@ -398,8 +394,6 @@ class RecipeBundleAssembler(
                 protocol = model.protocol,
                 parts = parts.ifEmpty { null },
                 tests = tests.ifEmpty { null },
-                deployments = engine.deployments,
-                executors = engine.executors,
                 foreignEvidence = foreign?.evidence,
                 decision = pieces.decision,
                 llmCalls = pieces.llmCalls.ifEmpty { null },
@@ -461,7 +455,6 @@ class RecipeBundleAssembler(
                     detailColumns,
                     model.document,
                     sealedRecipe.fingerprints,
-                    engine,
                     verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
                     detailOptional = detailExtra.toSet(),
                 )
@@ -516,13 +509,15 @@ class RecipeBundleAssembler(
 
     /**
      * The model objects the recipe reads: every load, an entity as `er.entity.<name>`, a table by its qname, and what an
-     * entity over a query reads itself. A shared query that cannot be read for that is refused: nobody could run it.
+     * entity over a query reads itself.
      */
     private fun objectsRead(
         graph: TtrpGraph,
         model: RecipeModel,
         index: ModelIndex,
     ): List<String> {
+        val unread = RecipeReadCheck.check(graph, model, index)
+        if (unread.isNotEmpty()) throw BundleAssembler.BundleRefused(unread)
         val direct = ForeignRecipeCompiler.directReads(graph)
         val reads = RecipeReads(index)
         val behind =
@@ -531,31 +526,11 @@ class RecipeBundleAssembler(
                     .filterIsInstance<Entity>()
                     .filter { it.qname.name == name.substringAfterLast('.') }
                     .flatMap { entity ->
-                        runCatching { reads.behind(entity) }.getOrElse { e ->
-                            val shared =
-                                model.contexts.firstNotNullOfOrNull { c ->
-                                    c.shared?.takeIf {
-                                        it.entity ==
-                                            entity.qname.name
-                                    }
-                                }
-                                    ?: return@getOrElse emptySet()
-                            throw unreadable(
-                                "the query `${shared.query}` cannot be read: ${e.message}",
-                                shared.location,
-                            )
-                        }
+                        reads.behind(entity)
                     }
             }
         return (direct + behind).distinct().sorted()
     }
-
-    private fun unreadable(
-        message: String,
-        at: SourceLocation,
-    ) = BundleAssembler.BundleRefused(
-        listOf(TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)),
-    )
 
     private fun over(w: org.tatrman.ttrp.ast.Window): String =
         when (val o = w.over) {

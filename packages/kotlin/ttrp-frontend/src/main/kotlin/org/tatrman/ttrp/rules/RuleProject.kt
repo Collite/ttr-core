@@ -70,9 +70,11 @@ object RuleProject {
         val start = root.toAbsolutePath().normalize()
         if (!Files.isDirectory(start)) return emptyList()
         val depth = if (Files.isRegularFile(start.resolve("modeler.toml"))) Int.MAX_VALUE else 1
+        // A walk does not follow a link, not even the one it starts at.
+        val from = start.toRealPath()
         val found = mutableListOf<Path>()
         Files.walkFileTree(
-            start,
+            from,
             emptySet(),
             depth,
             object : SimpleFileVisitor<Path>() {
@@ -81,7 +83,7 @@ object RuleProject {
                     attrs: BasicFileAttributes,
                 ): FileVisitResult {
                     val name = dir.fileName?.toString().orEmpty()
-                    val skipped = dir != start && (name.startsWith(".") || name in SKIPPED)
+                    val skipped = dir != from && (name.startsWith(".") || name in SKIPPED)
                     return if (skipped) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
                 }
 
@@ -99,7 +101,7 @@ object RuleProject {
                 ): FileVisitResult = FileVisitResult.CONTINUE
             },
         )
-        return found.sorted()
+        return found.map { start.resolve(from.relativize(it)) }.sorted()
     }
 
     /** Whether the document at [path] can hold a rule set at all; cheap, so that a whole tree can be asked. */

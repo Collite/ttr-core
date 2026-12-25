@@ -1447,6 +1447,25 @@
     ]
   },
   {
+    "name": "a grant names a recipe of the project",
+    "file": "world",
+    "replace": "recipe: *",
+    "by": "recipe: release_stock_blocks",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "grant: recipe names no recipe 'release_stock_blocks'"
+      ]
+    ]
+  },
+  {
+    "name": "a grant of a recipe that a document writes",
+    "file": "world",
+    "replace": "recipe: *",
+    "by": "recipe: release_stock_block",
+    "expect": []
+  },
+  {
     "name": "a grant names a workflow of the project",
     "file": "world",
     "replace": "def grant { who: role.ops, workflow: release_order,",

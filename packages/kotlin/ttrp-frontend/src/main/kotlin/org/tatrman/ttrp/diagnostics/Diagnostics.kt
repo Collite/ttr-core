@@ -440,11 +440,6 @@ enum class TtrpDiagnosticId(
         "this world's executor does not support per-island `retries` (F-4-ii) — deploy to a platform " +
             "(tatrman) executor, or remove the retries attribute",
     ),
-    TGT_001("TTRP-TGT-001", "Recipe executor capability refusal"),
-    TGT_002("TTRP-TGT-002", "Recipe executor capability refusal"),
-    TGT_003("TTRP-TGT-003", "Recipe executor capability refusal"),
-    TGT_004("TTRP-TGT-004", "Recipe executor capability refusal"),
-    TGT_005("TTRP-TGT-005", "Recipe executor capability refusal"),
 
     /** D-145: `native` is no executor type any more; the estate's process engine (`process_engine`) replaces it. */
     TGT_006("TTRP-TGT-006", "retired executor type: the process engine replaces `native` (D-145)"),
@@ -798,7 +793,7 @@ enum class TtrpDiagnosticId(
         "let the workflow that holds the write depend on the template itself, so that its own text asks for the approval",
     ),
     WF_026("TTRP-WF-026", "make sure that every user who may ask for it has the right to the write"),
-    WF_027("TTRP-WF-027", "name a workflow that a document of this project writes"),
+    WF_027("TTRP-WF-027", "name a workflow or a recipe that a document of this project writes"),
     WF_028("TTRP-WF-028", "write `{ timeout: 30 seconds, retry: 2 }` after a `call`, or one of the two"),
     WF_029(
         "TTRP-WF-029",

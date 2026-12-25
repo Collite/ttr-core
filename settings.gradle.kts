@@ -91,10 +91,8 @@ include(":packages:kotlin:ttr-import")
 include(":packages:kotlin:ttr-security-gen")
 
 
-include(":packages:kotlin:ttr-emit-n8n")
 
 include(":packages:kotlin:ttr-emit-camunda")
 
-include(":packages:kotlin:ttr-emit-python")
 
 include(":packages:kotlin:ttr-emit-sql-job")

@@ -149,6 +149,15 @@ object ContextForms {
         }
 
         private fun entity(): Entity? {
+            index.sharedQueryNames[form.query]?.let { packages ->
+                return fail(
+                    "`${form.query}` is a query of more than one package, ${packages.joinToString(
+                        " and ",
+                    ) { "`$it`" }}; " +
+                        "give one of them another name",
+                    hint = null,
+                )
+            }
             val query =
                 index
                     .objectsInScope(ModelIndex.importsOf(doc))
@@ -298,9 +307,11 @@ object ContextForms {
             vararg args: Expression,
         ): Expression = FunctionCall(CatalogId(function), args.toList(), at)
 
-        private fun fail(message: String): Nothing? {
-            found +=
-                TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at)
+        private fun fail(
+            message: String,
+            hint: String? = TtrpDiagnosticId.REC_105.suggestedAlternative,
+        ): Nothing? {
+            found += TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at, hint)
             return null
         }
     }

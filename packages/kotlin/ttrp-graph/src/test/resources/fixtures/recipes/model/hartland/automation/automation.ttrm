@@ -4,7 +4,7 @@ package hartland.automation
 model automation
 
 // ---- parameters (D-13: a value change is a re-approval of kind `values`) ----
-def parameter tolerance              { type: decimal,  value: 0.01,  label: { en: "Price tolerance", cs: "Cenová tolerance" } }
+def parameter tolerance              { type: { type: decimal, length: 12, precision: 2 }, value: 0.01,  label: { en: "Price tolerance", cs: "Cenová tolerance" } }
 def parameter confirmation_threshold { type: decimal,  value: 50000, label: { en: "Confirmation threshold", cs: "Limit pro potvrzení" } }
 def parameter return_window          { type: days,     value: 30 }
 def parameter abuse_share            { type: decimal,  value: 0.40 }

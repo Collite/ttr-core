@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-// AU exporter: plugin-owned TTR-M manifests; recipe renderers are added by target phase.
+// The process of a workflow as a BPMN file.
 plugins {
     base
     alias(libs.plugins.kotlin.jvm)
@@ -19,30 +19,7 @@ tasks.test {
     systemProperty("updateGolden", System.getProperty("updateGolden") ?: "false")
 }
 
-// Keep the two distributions completely separate: neither engine may borrow the other's classes.
-val embeddedEngines =
-    listOf("camunda" to "7.24.0", "cibseven" to "2.2.0").associate { (engine, version) ->
-        engine to
-            configurations.create("${engine}EmbeddedEngine") {
-                isCanBeConsumed = false
-                isCanBeResolved = true
-                dependencies.add(project.dependencies.create("org.$engine.bpm:$engine-engine:$version"))
-                dependencies.add(project.dependencies.create("org.$engine.bpm:$engine-engine-plugin-connect:$version"))
-                dependencies.add(project.dependencies.create("org.$engine.bpm:$engine-engine-plugin-spin:$version"))
-                dependencies.add(
-                    project.dependencies.create("org.$engine.connect:$engine-connect-http-client:$version"),
-                )
-                dependencies.add(
-                    project.dependencies.create("org.$engine.spin:$engine-spin-dataformat-json-jackson:$version"),
-                )
-                dependencies.add(project.dependencies.create("org.apache.groovy:groovy-jsr223:5.0.3"))
-                dependencies.add(project.dependencies.create("org.apache.groovy:groovy-json:5.0.3"))
-                dependencies.add(project.dependencies.create("com.h2database:h2:2.3.232"))
-                dependencies.add(project.dependencies.create("org.slf4j:slf4j-simple:2.0.17"))
-            }
-    }
-
-// The engine that runs workflows, inside the automation service: without connectors, scripts or Spin.
+// The engine that runs workflows, inside the automation service.
 val workflowEngine =
     configurations.create("workflowEngine") {
         isCanBeConsumed = false
@@ -54,26 +31,16 @@ val workflowEngine =
     }
 
 tasks.test {
-    (embeddedEngines + ("workflow" to workflowEngine)).forEach { (engine, classpath) ->
-        inputs.files(classpath)
-        doFirst { systemProperty("$engine.embedded.classpath", classpath.asPath) }
-    }
+    inputs.files(workflowEngine)
+    doFirst { systemProperty("workflow.embedded.classpath", workflowEngine.asPath) }
     // The texts of the workflows whose processes the specs read and run.
     inputs.dir(project(":packages:kotlin:ttrp-graph").file("src/test/resources/fixtures/recipes/hero"))
 }
 
 dependencies {
     implementation(project(":packages:kotlin:ttrp-emit-spi"))
-    implementation(libs.kotlinx.ser.json)
-    testImplementation(project(":packages:kotlin:ttrp-conform"))
     testImplementation(project(":packages:kotlin:ttrp-emit"))
-    // Language parsers/interpreters only in tests; no target engine/SDK in the exporter artifact.
-    testImplementation("org.camunda.feel:feel-engine:1.19.3")
-    testImplementation("org.camunda.bpm.juel:camunda-juel:7.24.0")
-    testImplementation("org.apache.groovy:groovy:5.0.3")
-    testImplementation("org.camunda.spin:camunda-spin-dataformat-json-jackson:7.24.0")
     testImplementation(libs.bundles.kotest)
-    testImplementation(libs.json.schema.validator)
 }
 
 mavenPublishing {
@@ -86,7 +53,7 @@ mavenPublishing {
     coordinates("org.tatrman", "ttr-emit-camunda", version.toString())
     pom {
         name.set("TTR-P Emit — camunda")
-        description.set("Automation recipe exporter and executor manifests: camunda")
+        description.set("The process of a TTR-P workflow as a BPMN file")
         inceptionYear.set("2026")
         url.set("https://github.com/Collite/ttr-core")
         licenses {

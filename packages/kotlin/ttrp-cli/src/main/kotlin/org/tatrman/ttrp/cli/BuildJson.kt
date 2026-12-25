@@ -8,6 +8,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 
 /**
@@ -34,6 +35,21 @@ object BuildJson {
             buildJsonObject { put("diagnostics", JsonArray(diagnostics.map { diagnostic(it) })) },
         )
 
+    /** What is no finding of a text: the disk refused. */
+    fun failure(
+        file: String,
+        message: String,
+    ): String =
+        pretty.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject {
+                put(
+                    "diagnostics",
+                    JsonArray(listOf(diagnostic(Finding("disk", Severity.ERROR, message, file, 0, 0)))),
+                )
+            },
+        )
+
     /** An emit failure (no checker id): its TTRP-EMT code, at its location when it has one. */
     fun failure(e: org.tatrman.ttrp.emit.TtrpEmitException): String =
         pretty.encodeToString(
@@ -57,13 +73,35 @@ object BuildJson {
             },
         )
 
-    private fun diagnostic(d: TtrpDiagnostic) =
+    /** A project: `{ "bundles": [ { bundle, manifest } … ], "diagnostics": [ … ] }`; no bundles when it was refused. */
+    fun project(r: ModelRepository.Built): String =
+        pretty.encodeToString(
+            JsonObject.serializer(),
+            buildJsonObject {
+                put(
+                    "bundles",
+                    JsonArray(
+                        r.compiled.pieces.zip(r.bundles).map { (piece, dir) ->
+                            buildJsonObject {
+                                put("bundle", dir.toString())
+                                put("manifest", Json.parseToJsonElement(piece.bundle.manifest.toJson()))
+                            }
+                        },
+                    ),
+                )
+                put("diagnostics", JsonArray(r.compiled.findings.map { diagnostic(it) }))
+            },
+        )
+
+    private fun diagnostic(d: TtrpDiagnostic) = diagnostic(Finding.of(d))
+
+    private fun diagnostic(f: Finding) =
         buildJsonObject {
-            put("id", d.id.id)
-            put("severity", d.severity.name)
-            put("message", d.message)
-            put("file", JsonPrimitive(d.location.file))
-            put("line", d.location.line)
-            put("column", d.location.column)
+            put("id", f.id)
+            put("severity", f.severity.name)
+            put("message", f.message)
+            put("file", JsonPrimitive(f.file))
+            put("line", f.line)
+            put("column", f.column)
         }
 }
