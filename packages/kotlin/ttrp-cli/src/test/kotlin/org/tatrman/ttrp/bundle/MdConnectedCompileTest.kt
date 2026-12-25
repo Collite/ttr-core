@@ -83,7 +83,7 @@ class MdConnectedCompileTest :
         test("connected: the bare member resolves against server members; manifest records the fingerprint") {
             val ds = memberDb()
             val server =
-                embeddedServer(CIO, port = 0) {
+                embeddedServer(CIO, port = 0, host = "127.0.0.1") {
                     designerServerModule(DesignerServerDeps.forRepo(projectRoot, memberDataSource = ds), watch = false)
                 }
             server.start(wait = false)
@@ -119,7 +119,7 @@ class MdConnectedCompileTest :
         test("the WS member source round-trips the published Name domain from the server") {
             val ds = memberDb()
             val server =
-                embeddedServer(CIO, port = 0) {
+                embeddedServer(CIO, port = 0, host = "127.0.0.1") {
                     designerServerModule(DesignerServerDeps.forRepo(projectRoot, memberDataSource = ds), watch = false)
                 }
             server.start(wait = false)

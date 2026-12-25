@@ -196,7 +196,15 @@ class BuildCommand : CliktCommand(name = "build") {
             action()
         } catch (e: org.tatrman.ttr.md.resolve.CatalogUnavailable) {
             if (json) echo(BuildJson.failure(emptyList()))
-            echo("ttrp build: ${e.message} — start the server, or omit --connected to compile disconnected", err = true)
+            val reason =
+                e.cause
+                    ?.message
+                    ?.let { ": $it" }
+                    .orEmpty()
+            echo(
+                "ttrp build: ${e.message}$reason — start the server, or omit --connected to compile disconnected",
+                err = true,
+            )
             throw ProgramResult(1)
         } catch (e: BundleAssembler.BundleRefused) {
             if (json) echo(BuildJson.failure(e.diagnostics))
