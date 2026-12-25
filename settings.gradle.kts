@@ -94,5 +94,3 @@ include(":packages:kotlin:ttr-security-gen")
 
 include(":packages:kotlin:ttr-emit-camunda")
 
-
-include(":packages:kotlin:ttr-emit-sql-job")

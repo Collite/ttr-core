@@ -11,7 +11,7 @@ exception is `ts-grammar/v*`: every such tag publishes `@tatrman/grammar` to npm
 
 | Prefix | What it publishes | Internal lane (every tag) | Public lane (`-RELEASE` only) | Workflow |
 |---|---|---|---|---|
-| `grammar/v*` | the Kotlin toolchain bundle: `ttr-parser`, `ttr-writer`, `ttr-semantics`, `ttr-yaml`, `ttr-profile`, `ttr-metadata`, `ttr-metadata-git`, `ttr-snapshot`, `ttr-md-resolver`, the lexicon modules, `ttr-import`, `ttr-metadata-cli`, the report modules, the published TTR-P modules, the seven emit plugins, `ttr-concept` | GitHub Packages (Maven) | Maven Central | `publish.yml` |
+| `grammar/v*` | the Kotlin toolchain bundle: `ttr-parser`, `ttr-writer`, `ttr-semantics`, `ttr-yaml`, `ttr-profile`, `ttr-metadata`, `ttr-metadata-git`, `ttr-snapshot`, `ttr-md-resolver`, the lexicon modules, `ttr-import`, `ttr-metadata-cli`, the report modules, the published TTR-P modules, the four emit plugins, `ttr-concept` | GitHub Packages (Maven) | Maven Central | `publish.yml` |
 | `ttr-parser/v*`, `ttr-semantics/v*`, `ttr-writer/v*` | that one Kotlin artefact | GitHub Packages | Maven Central | `publish.yml` |
 | `translator/v*` | `ttr-plan-proto` and `ttr-translator` | GitHub Packages | Maven Central | `publish.yml` |
 | `validator/v*` | `ttr-validator-spi` | GitHub Packages | Maven Central | `publish.yml` |

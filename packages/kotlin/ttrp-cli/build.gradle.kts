@@ -77,7 +77,6 @@ application {
 dependencies {
     // An application binds its own SLF4J provider; libraries never do (AU-export S1.5.9 / review-340 H1).
     runtimeOnly(libs.slf4j.nop)
-    implementation(project(":packages:kotlin:ttr-emit-sql-job"))
     // The process of a workflow, in the bundle that `ttrp build` writes.
     runtimeOnly(project(":packages:kotlin:ttr-emit-camunda"))
     implementation(project(":packages:kotlin:ttrp-frontend"))
