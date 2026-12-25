@@ -14,7 +14,12 @@
     "labels": "sha256:9f4f7c8b09e811c8155a7c917e90cf9134e05097d04190fea15ce752c4cf342a"
   },
   "uses": [],
-  "files": [],
+  "files": [
+    {
+      "path": "bpmn/format_release.bpmn",
+      "sha256": "sha256:f38d5d5c0440a731b2c3da3d40574d0198d38c39cf266dd11533e8a82e87c323"
+    }
+  ],
   "tests": [],
   "workflow": {
     "request": {
@@ -65,6 +70,12 @@
       }
     },
     "llm": "closed_static_list",
+    "bpmn": {
+      "file": "bpmn/format_release.bpmn",
+      "sha256": "sha256:f38d5d5c0440a731b2c3da3d40574d0198d38c39cf266dd11533e8a82e87c323",
+      "binding": 1,
+      "processKey": "wf_format_release_e13e620dd0d8"
+    },
     "steps": [
       {
         "kind": "let",
@@ -106,6 +117,7 @@
       },
       {
         "kind": "return",
+        "id": "ttr_return_1",
         "value": {
           "outcome": "outcome",
           "message": "message"

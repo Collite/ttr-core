@@ -16,7 +16,27 @@ data class WorkflowManifest(
     val result: JsonObject,
     /** `closed_static_list` · `closed_list_with_params`. */
     val llm: String,
+    val bpmn: WorkflowBpmn,
     val steps: List<WorkflowStepEntry>,
+)
+
+/** The file with the process of the workflow, and of its loops. */
+@Serializable
+data class WorkflowBpmn(
+    val file: String,
+    val sha256: String,
+    /** What the file and the service that runs it agree on. */
+    val binding: Int,
+    /** The id of the workflow's process. */
+    val processKey: String,
+)
+
+/** The workflow a `do` runs. Its process is named here and not in the caller's file. */
+@Serializable
+data class WorkflowCalled(
+    val name: String,
+    val fingerprint: String,
+    val processKey: String,
 )
 
 /** One step. [kind] says which of the fields it has; the others are left out. */
@@ -27,13 +47,15 @@ data class WorkflowStepEntry(
     val name: String? = null,
     /** The step's address in the run: the loops around it and its name; a branch is no part of it. */
     val path: String? = null,
+    /** `return`, `fail`: its end event in the process. */
+    val id: String? = null,
     /** `call`: the `def operation`. */
     val operation: String? = null,
     val write: Boolean? = null,
     /** It may be sent again after an attempt whose outcome is not known. */
     val retryable: Boolean? = null,
     val recipe: NamedFingerprint? = null,
-    val workflow: NamedFingerprint? = null,
+    val workflow: WorkflowCalled? = null,
     /** `decide`: key attribute → reference; empty when the recipe is asked for every candidate. */
     val key: Map<String, String>? = null,
     /** `decide`: `given` context → reference to a set. */
@@ -41,6 +63,8 @@ data class WorkflowStepEntry(
     /** `for_each`: the reference to the set, and the name a round calls its row. */
     val over: String? = null,
     val item: String? = null,
+    /** `for_each`: the id of the process of a round. */
+    val bodyProcessKey: String? = null,
     /** SQL over the inputs of [input]: a value is the parameter `:<name>`, a set a relation of that name. */
     val expr: String? = null,
     @SerialName("in") val input: Map<String, WorkflowInputEntry>? = null,

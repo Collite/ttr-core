@@ -8,6 +8,7 @@ import org.tatrman.ttrp.emit.spi.WorkflowNode
 import org.tatrman.ttrp.emit.spi.WorkflowNodeBranch
 import org.tatrman.ttrp.graph.workflow.CheckedStep
 import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
+import java.util.IdentityHashMap
 
 /** The generated process of a workflow. */
 class WorkflowProcess private constructor(
@@ -19,8 +20,17 @@ class WorkflowProcess private constructor(
     /** Where the file is in the bundle. */
     val path: String,
     val file: String,
+    private val ends: Map<CheckedStep, String>,
 ) {
+    val sha256: String get() = AutomationFingerprints.sha256(file)
+
+    /** The id of the end event that [step] is, a `return` or a `fail` of this workflow. */
+    fun end(step: CheckedStep): String = ends.getValue(step)
+
     companion object {
+        /** The version of what the file and the service that runs it agree on. */
+        const val BINDING = 1
+
         /** The most characters the engine's tables take for a key. */
         const val LONGEST_KEY = 255
 
@@ -38,7 +48,7 @@ class WorkflowProcess private constructor(
             val unnamed = emit(key(w)).value.decodeToString()
             val key = key(w, AutomationFingerprints.sha256(unnamed).substringAfter(':').take(DIGITS))
             val (path, file) = emit(key)
-            return WorkflowProcess(key, path, file.decodeToString())
+            return WorkflowProcess(key, path, file.decodeToString(), ends(w))
         }
 
         /** The process of one round of [loop], in the workflow whose process is [key]. */
@@ -61,16 +71,24 @@ class WorkflowProcess private constructor(
         private fun request(
             w: CheckedWorkflow,
             key: String,
-        ) = WorkflowEmitRequest(w.name, key, Projection(key).nodes(w.steps))
+        ) = WorkflowEmitRequest(w.name, key, Projection(key, ends(w)).nodes(w.steps))
+
+        /**
+         * Each `return` and each `fail`, counted from 1 in the order of the text and over the loops too: `ttr_return_1`,
+         * `ttr_fail_1`. By identity, for two may be written alike.
+         */
+        private fun ends(w: CheckedWorkflow): Map<CheckedStep, String> {
+            val ends = IdentityHashMap<CheckedStep, String>()
+            w.allSteps.filterIsInstance<CheckedStep.Return>().forEachIndexed { i, s -> ends[s] = "ttr_return_${i + 1}" }
+            w.allSteps.filterIsInstance<CheckedStep.Fail>().forEachIndexed { i, s -> ends[s] = "ttr_fail_${i + 1}" }
+            return ends
+        }
     }
 
-    /** Names the ends as they are met in the text: the first `return` is `ttr_return_1`, the first `fail` `ttr_fail_1`. */
     private class Projection(
         private val key: String,
+        private val ends: Map<CheckedStep, String>,
     ) {
-        private var returns = 0
-        private var fails = 0
-
         fun nodes(steps: List<CheckedStep>): List<WorkflowNode> = steps.map(::node)
 
         private fun node(s: CheckedStep): WorkflowNode =
@@ -86,8 +104,8 @@ class WorkflowProcess private constructor(
                     check(last.value == null) { "the last branch of `${s.name}` is the one without a value" }
                     WorkflowNode.Choice(s.name, written.dropLast(1), written.last().steps)
                 }
-                is CheckedStep.Return -> WorkflowNode.Return("ttr_return_${++returns}")
-                is CheckedStep.Fail -> WorkflowNode.Fail("ttr_fail_${++fails}")
+                is CheckedStep.Return -> WorkflowNode.Return(ends.getValue(s))
+                is CheckedStep.Fail -> WorkflowNode.Fail(ends.getValue(s))
             }
     }
 }

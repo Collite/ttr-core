@@ -140,7 +140,8 @@ from the manifest.
   step in the manifest. So a change of the other workflow changes no file but its own.
 - **A call of an operation with `mode: async`** sends the request and then waits for the completion, without holding a thread.
 - **The deadline** is one timer on all steps. It ends the run wherever it is, with every workflow the run started.
-- **Each `return` and each `fail`** is an end of its own: `ttr_return_1`, `ttr_fail_1` and so on, in the order of the text.
+- **Each `return` and each `fail`** is an end of its own: `ttr_return_1`, `ttr_fail_1` and so on, in the order of the text. Its
+  entry in the manifest has this as its `id`.
 
 The process key is `wf_<workflow>_` and twelve digits, which are computed from the file. So one key always means one file, and
 a change that leaves the file as it was, such as another message of a `fail`, keeps the key. A key has at most 255 characters.
@@ -154,7 +155,7 @@ Every finding is an error, except the warning `TTRP-WF-026`. An expression repor
 | `TTRP-WF-001` | another workflow has the name, or the document holds something else |
 | `TTRP-WF-002` | `request` or `result` is missing, unknown or written twice, or `llm:` is no choice |
 | `TTRP-WF-003` | a name is written twice, or is one the compiler makes |
-| `TTRP-WF-004` | the name is taken |
+| `TTRP-WF-004` | the name is taken, holds `__`, or is too long for a process key |
 | `TTRP-WF-005` | there is no such operation |
 | `TTRP-WF-006` | there is no such recipe, or it does not pass its own checks |
 | `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it |

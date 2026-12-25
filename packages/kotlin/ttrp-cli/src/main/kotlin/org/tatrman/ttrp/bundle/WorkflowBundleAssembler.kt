@@ -12,7 +12,7 @@ import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
 import java.nio.file.Files
 import java.nio.file.Path
 
-/** A workflow as a bundle: a folder of its name with the manifest, `kind: workflow`. */
+/** A workflow as a bundle: a folder of its name with the manifest, `kind: workflow`, and its process. */
 class WorkflowBundleAssembler(
     private val toolchainVersion: String = "0.0.0-dev",
     private val writeArtifacts: Boolean = true,
@@ -26,7 +26,8 @@ class WorkflowBundleAssembler(
         val workflow = plan.workflows.single()
         val report = requireNotNull(plan.frontendReport)
         val world = requireNotNull(report.world) { "a workflow compiles against a world" }
-        val pieces = WorkflowPieces(requireNotNull(report.modelIndex), ::fingerprint)
+        val pieces = WorkflowPieces(requireNotNull(report.modelIndex), EmitPluginLoader.builtin(ENGINE), ::fingerprint)
+        val process = pieces.process(workflow)
         val prefix = world.qname.`package`.ifBlank { world.qname.namespace }
         val manifest =
             RunManifest(
@@ -44,7 +45,7 @@ class WorkflowBundleAssembler(
                 waves = emptyList(),
                 connections = emptyList(),
                 displays = emptyList(),
-                files = emptyMap(),
+                files = mapOf(process.path to process.sha256),
                 kind = RunManifest.WORKFLOW,
                 name = workflow.name,
                 fingerprints = pieces.fingerprints(workflow),
@@ -54,7 +55,8 @@ class WorkflowBundleAssembler(
             )
         val dir = outDir.resolve("${workflow.name}.bundle")
         if (writeArtifacts) {
-            Files.createDirectories(dir)
+            Files.createDirectories(dir.resolve(process.path).parent)
+            Files.writeString(dir.resolve(process.path), process.file)
             Files.writeString(dir.resolve("manifest.json"), manifest.toJson())
         }
         return BundleAssembler.BundleResult(dir, manifest, null, plan.diagnostics)
@@ -69,6 +71,9 @@ class WorkflowBundleAssembler(
         ).text
 
     companion object {
+        /** The target whose plugin writes the process. */
+        private const val ENGINE = "workflow_engine"
+
         /** What the checks allow and a bundle cannot hold: several workflows, a name the process has, a recipe without SQL. */
         fun check(plan: TtrpPipeline.PlanResult): List<TtrpDiagnostic> =
             plan.workflows.drop(1).map { w ->

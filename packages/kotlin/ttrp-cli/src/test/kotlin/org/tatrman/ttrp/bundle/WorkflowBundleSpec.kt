@@ -13,9 +13,8 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonArray
-import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -24,6 +23,7 @@ import org.tatrman.ttrp.cli.TtrpCli
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 
 /**
  * The workflows that release a blocked order, compiled to bundles: every field is read from the written file, and a
@@ -261,7 +261,9 @@ class WorkflowBundleSpec :
         "a return and an expression" {
             val m = json(build("release_order"))
             m.o("workflow").all("steps").last() shouldBe
-                parsed("""{"kind":"return","value":{"outcome":"outcome","blocks_left":"blocks_left"}}""")
+                parsed(
+                    """{"kind":"return","id":"ttr_return_1","value":{"outcome":"outcome","blocks_left":"blocks_left"}}""",
+                )
             val left = m.step("blocks_left")
             left.getValue("in") shouldBe parsed("""{"left":{"ref":"left","set":true}}""")
             left.getValue("out") shouldBe parsed("""{"type":"integer"}""")
@@ -342,6 +344,11 @@ class WorkflowBundleSpec :
             changed(workflow, "\"item\": \"block\"", "\"item\": \"block\", \"message\": \"x\"") shouldNotBe
                 emptyList<String>()
             changed(workflow, "\"name\": \"per_block\"", "\"name\": \"ttr_block\"") shouldNotBe emptyList<String>()
+            changed(workflow, "\"name\": \"per_block\"", "\"name\": \"per__block\"") shouldNotBe emptyList<String>()
+            for (field in listOf("binding", "processKey", "bodyProcessKey", "id")) {
+                changed(workflow, "\"$field\": ", "\"other\": ") shouldNotBe emptyList<String>()
+            }
+            changed(workflow, "\"binding\": 1", "\"binding\": 2") shouldNotBe emptyList<String>()
         }
 
         "ttrp check ends with an error for a deployment, and for a grant, of a workflow that nobody writes" {
@@ -381,24 +388,72 @@ class WorkflowBundleSpec :
             }
         }
 
-        "what only an export can say is not in the manifest yet" {
-            val keys = mutableSetOf<String>()
+        "its process is a file of the bundle, and the manifest has its checksum, its binding and its key" {
+            for (name in names) {
+                val b = build(name)
+                val file = b.dir.resolve("bpmn/$name.bpmn")
+                val hash = MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file))
+                val sha = "sha256:" + hash.joinToString("") { "%02x".format(it) }
+                val m = json(b)
+                m.all("files") shouldBe listOf(parsed("""{"path":"bpmn/$name.bpmn","sha256":"$sha"}"""))
+                val bpmn = m.o("workflow", "bpmn")
+                bpmn.keys.toList() shouldContainExactly listOf("file", "sha256", "binding", "processKey")
+                bpmn.s("file") shouldBe "bpmn/$name.bpmn"
+                bpmn.s("sha256") shouldBe sha
+                bpmn.s("binding") shouldBe "1"
+                Files.readString(file) shouldContain
+                    "<process camunda:historyTimeToLive=\"P30D\" id=\"${bpmn.s("processKey")}\""
+                Files.walk(b.dir).use { all -> all.filter(Files::isRegularFile).count() } shouldBe 2
+            }
+        }
 
-            fun collect(e: JsonElement) {
-                when (e) {
-                    is JsonObject -> {
-                        keys += e.keys
-                        e.values.forEach(::collect)
-                    }
-                    is JsonArray -> e.forEach(::collect)
-                    else -> Unit
-                }
-            }
-            // release_order has a loop with a `do` in it: the two steps that a process of their own will stand for
-            for (name in listOf("release_order", "release_blocked_order")) {
-                collect(Json.parseToJsonElement(build(project(), "$workflows/$name.ttrp").manifest.toJson()))
-            }
-            (keys intersect setOf("bpmn", "processKey", "bodyProcessKey")) shouldBe emptySet()
+        "a loop has the key of its body, and a `do` the key of the workflow it runs, which its own file has not" {
+            val b = build("release_order")
+            val m = json(b)
+            val key = m.o("workflow", "bpmn").s("processKey")
+            m.step("per_block").s("bodyProcessKey") shouldBe "${key}__per_block"
+            val file = Files.readString(b.dir.resolve("bpmn/release_order.bpmn"))
+            file shouldContain "id=\"${key}__per_block\""
+            val called = json(build("release_blocked_order")).o("workflow", "bpmn").s("processKey")
+            m.step("released").o("workflow").s("processKey") shouldBe called
+            file shouldNotContain called
+
+            // The called workflow gets another process: its key moves in the caller's manifest, the caller's file stays.
+            val step = "    let message := coalesce("
+            val format = Triple("$workflows/format_release.ttrp", step, "    let more := \"\"\n$step")
+            val before = json(build("release_blocked_order"))
+            val after = json(build("release_blocked_order", format))
+            after.step("answer").o("workflow").s("processKey") shouldNotBe
+                before.step("answer").o("workflow").s("processKey")
+            after.o("workflow", "bpmn") shouldBe before.o("workflow", "bpmn")
+        }
+
+        "each return and each fail has the id of its end event, counted over the whole workflow with its loops" {
+            val file = "$workflows/release_order.ttrp"
+            val loop = "        released := do release_blocked_order(order: request.order, block: block.block_id)\n"
+            val end = "    return { outcome: outcome, blocks_left: blocks_left }"
+            val b =
+                build(
+                    "release_order",
+                    Triple(file, loop, "        if block.block_id < 1 { fail \"no block\" }\n$loop"),
+                    Triple(
+                        file,
+                        end,
+                        "    if blocks_left = 0 {\n    $end\n    }\n" +
+                            "    if blocks_left > 9 { fail \"too many\" }\n$end",
+                    ),
+                )
+            problems(text(b)).shouldBeEmpty()
+            val process = Files.readString(b.dir.resolve("bpmn/release_order.bpmn"))
+            val ends = json(b).o("workflow").flat().filter { it.s("kind") in setOf("return", "fail") }
+            ends.map { it.s("id") to (it["message"]?.jsonPrimitive?.content ?: "return") } shouldContainExactly
+                listOf(
+                    "ttr_fail_1" to "no block",
+                    "ttr_return_1" to "return",
+                    "ttr_fail_2" to "too many",
+                    "ttr_return_2" to "return",
+                )
+            for (e in ends) process shouldContain "<endEvent id=\"${e.s("id")}\""
         }
 
         "a step has no name with two underscores together, whichever step it is" {
@@ -412,16 +467,8 @@ class WorkflowBundleSpec :
                 val out = mutableListOf<String>()
                 // `left` is read again below, so its new name is written there too
                 val text = Files.readString(dir.resolve(file))
-                Files.writeString(
-                    dir.resolve(file),
-                    if ("left__over" in
-                        after
-                    ) {
-                        text.replace("(left)", "(left__over)")
-                    } else {
-                        text
-                    },
-                )
+                val all = if (before == "left := call") text.replace("(left)", "(left__over)") else text
+                Files.writeString(dir.resolve(file), all)
                 TtrpCli.runCheck(dir.resolve(file), { out += it }, dir) shouldBe 1
                 out.single { "TTRP-WF-" in it } shouldContain
                     "TTRP-WF-004"
