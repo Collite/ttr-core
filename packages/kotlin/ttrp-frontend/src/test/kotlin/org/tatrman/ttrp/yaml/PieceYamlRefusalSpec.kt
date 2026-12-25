@@ -46,7 +46,11 @@ class PieceYamlRefusalSpec :
             rule(condition = "&x a = 1", more = "    - {if: *x, then: go}\n"),
             "3:10 Anchors and aliases are not supported",
         )
-        refused("a merge key", "<<: {a: 1}\n" + rule(), "1:0 Mapping keys must be strings; merge keys are not supported")
+        refused(
+            "a merge key",
+            "<<: {a: 1}\n" + rule(),
+            "1:0 Mapping keys must be strings; merge keys are not supported",
+        )
         refused(
             "a tag that makes a text of a number",
             rule(condition = "!!str 5"),
@@ -60,7 +64,11 @@ class PieceYamlRefusalSpec :
         )
         refused("a tag of the reader's own", rule(condition = "!mine a"), "3:10 Unsupported YAML tag !mine")
         refused("a key written twice", rule(more = "      then: other\n"), "5:6 Duplicate mapping key then")
-        refused("a number as a key", "1: x\n" + rule(), "1:0 Mapping keys must be strings; merge keys are not supported")
+        refused(
+            "a number as a key",
+            "1: x\n" + rule(),
+            "1:0 Mapping keys must be strings; merge keys are not supported",
+        )
         refused("a null as a key", "~: x\n" + rule(), "1:0 Mapping keys must be strings; merge keys are not supported")
         refused(
             "a tab for indentation",
@@ -87,8 +95,16 @@ class PieceYamlRefusalSpec :
         refused("no value", rule(condition = ""), "3:9 `if` has no value")
         "a null as a route" { found(rule(then = "null")).single() shouldStartWith "4:12 mismatched input 'null'" }
         refused("a list for a text", rule(condition = "[a, b]"), "3:10 `if` is one text")
-        refused("a number as a reason", rule(more = "      because: 12\n"), "5:15 `because` is a text; write it in quotes")
-        refused("a flag as a reason", rule(more = "      because: true\n"), "5:15 `because` is a text; write it in quotes")
+        refused(
+            "a number as a reason",
+            rule(more = "      because: 12\n"),
+            "5:15 `because` is a text; write it in quotes",
+        )
+        refused(
+            "a flag as a reason",
+            rule(more = "      because: true\n"),
+            "5:15 `because` is a text; write it in quotes",
+        )
 
         "words older YAML reads as flags are names" {
             for (word in listOf("yes", "no", "on", "off", "y", "n")) {
@@ -126,7 +142,11 @@ class PieceYamlRefusalSpec :
             "import: [a.* import b]\n" + rule(),
             "1:13 `import` is not part of this text, which ends before it",
         )
-        refused("a comment that is not closed", rule(condition = "a = 1 /* more"), "3:16 `/` is not part of this text, which ends before it")
+        refused(
+            "a comment that is not closed",
+            rule(condition = "a = 1 /* more"),
+            "3:16 `/` is not part of this text, which ends before it",
+        )
         refused(
             "a name with a call's brackets",
             "workflow w:\n  steps:\n    - name: a\n      call b(x): {}\n",

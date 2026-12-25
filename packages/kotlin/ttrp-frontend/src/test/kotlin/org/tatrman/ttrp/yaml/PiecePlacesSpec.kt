@@ -46,9 +46,16 @@ class PiecePlacesSpec :
                 else -> {
                     if (node is Name) out += node.text to node.location
                     if (node is DottedRef) out += node.parts.joinToString(".") to node.location
-                    if (node is ColumnRef) out += listOfNotNull(node.port, node.column).joinToString(".") to node.location
+                    if (node is ColumnRef) {
+                        out +=
+                            listOfNotNull(node.port, node.column).joinToString(".") to node.location
+                    }
                     for (f in node.javaClass.declaredFields) {
-                        if (java.lang.reflect.Modifier.isStatic(f.modifiers)) continue
+                        if (java.lang.reflect.Modifier
+                                .isStatic(f.modifiers)
+                        ) {
+                            continue
+                        }
                         f.isAccessible = true
                         words(f.get(node), out)
                     }

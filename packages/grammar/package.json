@@ -22,6 +22,7 @@
     "./generated/property-map": "./src/generated/property-map.ts",
     "./schemas/model-yaml.schema.json": "./schemas/model-yaml.schema.json",
     "./schemas/profile.schema.json": "./schemas/profile.schema.json",
+    "./schemas/pieces-yaml.schema.json": "./schemas/pieces-yaml.schema.json",
     "./schemas/canonical-metadata.json": "./schemas/canonical-metadata.json"
   },
   "files": [

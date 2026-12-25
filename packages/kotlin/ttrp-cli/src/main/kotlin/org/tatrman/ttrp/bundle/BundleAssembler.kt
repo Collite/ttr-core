@@ -33,6 +33,7 @@ import org.tatrman.ttrp.project.RecordStaleness
 import org.tatrman.ttrp.project.StatsEntry
 import org.tatrman.ttrp.project.TtrLock
 import org.tatrman.ttrp.project.TtrpManifest
+import org.tatrman.ttrp.yaml.PieceFiles
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -208,7 +209,7 @@ class BundleAssembler(
         compileRecord: CompileRecordSpec?,
         modelRoots: List<ModelRootRef>? = null,
     ): BundleResult {
-        val bundleDir = outDir.resolve(program.substringAfterLast('/').removeSuffix(".ttrp") + ".bundle")
+        val bundleDir = outDir.resolve(PieceFiles.nameOf(program) + ".bundle")
         Files.createDirectories(bundleDir.resolve("islands"))
         Files.createDirectories(bundleDir.resolve("transfers"))
         Files.createDirectories(bundleDir.resolve("schemas"))
@@ -525,7 +526,7 @@ class BundleAssembler(
                 objectsRead = objectsRead,
             )
         Files.writeString(
-            bundleDir.parent.resolve(program.substringAfterLast('/').removeSuffix(".ttrp") + ".compile-record.json"),
+            bundleDir.parent.resolve(PieceFiles.nameOf(program) + ".compile-record.json"),
             record.toJson(),
         )
         return BundleResult(bundleDir, withRunSh, request)

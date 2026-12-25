@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: Apache-2.0
+uses world: hartland.worlds.hero
+import:
+  - hartland.*
+  - hartland.automation.*
+def schema order_request:
+  order: int
+def schema order_answer:
+  outcome: text
+  blocks_left: int
+workflow release_order:
+  request: order_request
+  result: order_answer
+  steps:
+    - name: blocks
+      call read_blocks_of_order:
+        order_number: request.order
+    - name: per_block
+      for each: block
+      in: blocks
+      steps:
+        - name: released
+          do release_blocked_order:
+            order: request.order
+            block: block.block_id
+    - name: left
+      call read_blocks_of_order:
+        order_number: request.order
+    - let blocks_left: count(left)
+    - let outcome: 'case when exists(left) then "blocks left" else "order free" end'
+    - return:
+        outcome: outcome
+        blocks_left: blocks_left

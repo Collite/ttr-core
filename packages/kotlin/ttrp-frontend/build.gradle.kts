@@ -28,6 +28,9 @@ tasks.test {
     val cnHartland = rootProject.file("packages/kotlin/ttr-concept/src/test/resources/worlds/hartland")
     inputs.dir(cnHartland).withPropertyName("cnHartland")
     systemProperty("cnHartland", cnHartland.absolutePath)
+    // PieceSchemaSpec holds the schema of YAML pieces against the reader and against the pieces of the hero project.
+    inputs.file("../../grammar/schemas/pieces-yaml.schema.json").withPropertyName("piecesSchema")
+    inputs.dir("../ttrp-graph/src/test/resources/fixtures/recipes/hero-yaml").withPropertyName("yamlPieces")
 }
 
 // The canonical TTR-P grammar lives in the pnpm workspace beside TTR.g4; the
@@ -102,6 +105,7 @@ dependencies {
     // kept off the published runtime classpath, same as ttr-parser's conformance dump.
     testImplementation(libs.kotlinx.ser.json)
     testImplementation(libs.bundles.kotest)
+    testImplementation(libs.json.schema.validator)
     // Shared world/model fixture project (contracts §8): consume, never duplicate.
     testImplementation(testFixtures(project(":packages:kotlin:ttr-metadata")))
     // The shared `sales-model` MdModel fixture (S1) + InMemoryMemberSnapshot (S2) for the

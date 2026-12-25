@@ -41,6 +41,7 @@ fun main(args: Array<String>) {
             RunCommand(),
             ExplainCommand(),
             CheckCommand(),
+            PrintCommand(),
             TestCommand(),
             ConformCommand(),
             EmitDeterminismCommand(),

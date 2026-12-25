@@ -1,0 +1,50 @@
+# SPDX-License-Identifier: Apache-2.0
+uses world: hartland.worlds.hero
+import:
+  - hartland.*
+  - hartland.automation.*
+def schema block_request:
+  order: int
+  block: int
+workflow release_blocked_order:
+  request: block_request
+  result: release_answer
+  llm: closed_static_list
+  steps:
+    - name: block
+      call read_order_block:
+        block_id: request.block
+    - name: by_type
+      switch: block.block_type
+      cases:
+        - case: '"comment"'
+          steps:
+            - name: comment
+              decide release_comment_block:
+                block_id: request.block
+        - case: '"payment"'
+          steps:
+            - name: payment
+              decide release_payment_block:
+                block_id: request.block
+        - case: '"stock"'
+          steps:
+            - name: stock
+              decide release_stock_block:
+                block_id: request.block
+    - let route: coalesce(comment.route, payment.route, stock.route)
+    - let reason: coalesce(comment.because, payment.because, stock.because)
+    - if: 'route = "release"'
+      steps:
+        - name: release
+          call release_order_block:
+            block_id: request.block
+    - name: answer
+      do format_release:
+        route: route
+        because: reason
+        effect: release.effect
+        reason: release.reason
+    - return:
+        outcome: answer.outcome
+        message: answer.message

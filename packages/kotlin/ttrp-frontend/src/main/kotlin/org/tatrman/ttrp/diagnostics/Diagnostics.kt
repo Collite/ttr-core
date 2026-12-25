@@ -200,6 +200,10 @@ enum class TtrpDiagnosticId(
         "write `calc(name = expression, …)` (or `calc { name = expression }`), and a join's kind once — `kind:` and " +
             "`type:` are one argument",
     ),
+    PRS_010(
+        "TTRP-PRS-010",
+        "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----

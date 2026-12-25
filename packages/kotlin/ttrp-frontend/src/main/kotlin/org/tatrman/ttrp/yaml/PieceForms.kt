@@ -1,0 +1,73 @@
+// SPDX-License-Identifier: Apache-2.0
+
+package org.tatrman.ttrp.yaml
+
+import org.tatrman.ttrp.ast.RecipeDecl
+import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.ast.TtrpDocument
+import org.tatrman.ttrp.ast.WorkflowDecl
+import org.tatrman.ttrp.diagnostics.Severity
+import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.recipe.RecipeCatalog
+import org.tatrman.ttrp.rules.RuleProject
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * A piece has one text. Its other form beside it, or a recipe of its name in the other form anywhere in the project, is
+ * a second text that somebody edits alone. Two rule sets or two workflows of one name are an error in any form, and
+ * their own checks report them.
+ */
+object PieceForms {
+    fun check(
+        root: Path,
+        open: TtrpDocument,
+        openFile: String,
+    ): List<TtrpDiagnostic> {
+        if (!PieceFiles.isDocument(openFile)) return emptyList()
+        val at = pieceOf(open) ?: return emptyList()
+        val own = RuleProject.pathOf(openFile)
+        val beside = PieceFiles.other(own).takeIf { Files.isRegularFile(it) }
+        val others = listOfNotNull(beside) + sameRecipe(root, open, openFile).filterNot { it == beside }
+        return others.map {
+            TtrpDiagnostic(
+                TtrpDiagnosticId.PRS_010,
+                Severity.ERROR,
+                "`$it` is this piece in its other form; keep one of the two",
+                at,
+            )
+        }
+    }
+
+    private fun sameRecipe(
+        root: Path,
+        open: TtrpDocument,
+        openFile: String,
+    ): List<Path> {
+        val name = recipeName(open, openFile) ?: return emptyList()
+        return RuleProject
+            .sources(root, "recipe") { PieceFiles.isYaml(it.toString()) != PieceFiles.isYaml(openFile) }
+            .filter { recipeName(it.document, it.path.toString()) == name }
+            .map { it.path }
+    }
+
+    private fun recipeName(
+        document: TtrpDocument,
+        file: String,
+    ) = document.statements
+        .filterIsInstance<RecipeDecl>()
+        .firstOrNull()
+        ?.let { RecipeCatalog.recipeName(it, file) }
+
+    private fun pieceOf(document: TtrpDocument): SourceLocation? =
+        document.statements.firstNotNullOfOrNull {
+            when (it) {
+                is RecipeDecl -> it.location
+                is RulesDecl -> it.nameLocation
+                is WorkflowDecl -> it.nameLocation
+                else -> null
+            }
+        }
+}

@@ -39,8 +39,10 @@ class PieceCorpusSpec :
         "the corpus is there" { readable.size shouldBeGreaterThan 60 }
 
         "every piece prints as TTR and reads back as the same tree" {
-            readable.mapNotNull { p -> runCatching { PiecePrinter.ttr(parsed(p).document) }.exceptionOrNull()?.let { "$p: $it" } }
-                .shouldBeEmpty()
+            readable
+                .mapNotNull { p ->
+                    runCatching { PiecePrinter.ttr(parsed(p).document) }.exceptionOrNull()?.let { "$p: $it" }
+                }.shouldBeEmpty()
         }
 
         "every file with one piece prints as YAML and reads back as the same tree, without a finding" {

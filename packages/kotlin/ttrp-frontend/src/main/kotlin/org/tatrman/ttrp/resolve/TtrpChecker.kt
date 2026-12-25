@@ -222,6 +222,9 @@ class TtrpChecker(
                 org.tatrman.ttrp.workflow.WorkflowNames
                     .check(manifest.manifestDir, it, doc)
         }
+        diags +=
+            org.tatrman.ttrp.yaml.PieceForms
+                .check(manifest.manifestDir, doc, fileName)
         val world = selection.world
 
         // ---- imports (RES-006) ----

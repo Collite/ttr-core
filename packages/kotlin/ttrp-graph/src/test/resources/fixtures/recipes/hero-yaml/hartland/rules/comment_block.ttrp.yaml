@@ -1,0 +1,38 @@
+# SPDX-License-Identifier: Apache-2.0
+def schema remark:
+  remark_type: closed_list.order_remark_types
+rules comment_block:
+  inputs:
+    state: text
+    remarks: set of remark
+  values:
+    block: 'block_state(state: state)'
+    'n': count(remarks)
+    harmless: 'every(remarks, remark_type in ("release_now", "no_request"))'
+    asks_wait: 'exists(remarks, remark_type = "hold")'
+    untyped: 'exists(remarks, remark_type = "unknown")'
+  switch: [block, harmless, asks_wait, untyped]
+  mode: first
+  cases:
+    - case: ['"not_active"', '-', '-', '-']
+      then: not_active
+      because: '{block.because}'
+    - case: ['"hand_over"', '-', '-', '-']
+      then: hand_over
+      because: '{block.because}'
+    - case: ['-', 'true', '-', '-']
+      then: release
+      because: '{n} remarks, none asks for a change'
+    - case: ['-', '-', 'true', '-']
+      then: keep
+      because: the customer asks to wait
+    - case: ['"active"', '-', '-', 'true']
+      then: hand_over
+      because: a remark could not be read
+      set:
+        remarks_read: 'n'
+  else:
+    then: hand_over
+    because: the customer asks for a change of the order
+    set:
+      remarks_read: 'n'

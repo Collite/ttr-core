@@ -1,3 +1,5 @@
 # SPDX-License-Identifier: Apache-2.0
 # Review the emitter and vectors; these files are deterministically generated.
 packages/grammar/schemas/*.json linguist-generated=true
+# Written by hand.
+packages/grammar/schemas/pieces-yaml.schema.json -linguist-generated

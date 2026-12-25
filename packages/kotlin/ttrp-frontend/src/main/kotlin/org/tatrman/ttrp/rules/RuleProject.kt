@@ -5,6 +5,7 @@ import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.parser.TtrpParser
+import org.tatrman.ttrp.yaml.PieceFiles
 import java.net.URI
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -28,12 +29,13 @@ object RuleProject {
     fun sources(root: Path): List<Source> =
         sources(root, WORD).filter { it.document.statements.any { s -> s is RulesDecl } }
 
-    /** Every document of the project whose text has [word] in it. */
+    /** Every document of the project whose text has [word] in it, of those whose path [among] takes. */
     fun sources(
         root: Path,
         word: String,
+        among: (Path) -> Boolean = { true },
     ): List<Source> =
-        files(root).mapNotNull { path ->
+        files(root).filter(among).mapNotNull { path ->
             val text = Files.readString(path)
             if (word !in text) return@mapNotNull null
             val parsed = TtrpParser.parseString(text, path.toString())
@@ -89,7 +91,7 @@ object RuleProject {
                     file: Path,
                     attrs: BasicFileAttributes,
                 ): FileVisitResult {
-                    if (attrs.isRegularFile && file.toString().endsWith(".ttrp")) found.add(file)
+                    if (attrs.isRegularFile && PieceFiles.isDocument(file.toString())) found.add(file)
                     return FileVisitResult.CONTINUE
                 }
 

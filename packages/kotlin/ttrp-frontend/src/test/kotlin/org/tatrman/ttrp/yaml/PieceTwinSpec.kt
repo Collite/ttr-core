@@ -50,14 +50,23 @@ class PieceTwinSpec :
                     found.size shouldBe ttr.diagnostics.size
                 }
                 words(yaml.document) shouldBe words(ttr.document)
-                yaml.diagnostics.filter { it.location.file != dir.resolve(name + PieceFiles.YAML).toString() }.shouldBeEmpty()
+                yaml.diagnostics
+                    .filter {
+                        it.location.file !=
+                            dir
+                                .resolve(
+                                    name + PieceFiles.YAML,
+                                ).toString()
+                    }.shouldBeEmpty()
             }
 
-            if (name !in refused) "$name: each form prints both" {
-                val ttr = parse(name + PieceFiles.TTR).document
-                val yaml = parse(name + PieceFiles.YAML).document
-                PiecePrinter.ttr(yaml) shouldBe PiecePrinter.ttr(ttr)
-                PiecePrinter.yaml(yaml) shouldBe PiecePrinter.yaml(ttr)
+            if (name !in refused) {
+                "$name: each form prints both" {
+                    val ttr = parse(name + PieceFiles.TTR).document
+                    val yaml = parse(name + PieceFiles.YAML).document
+                    PiecePrinter.ttr(yaml) shouldBe PiecePrinter.ttr(ttr)
+                    PiecePrinter.yaml(yaml) shouldBe PiecePrinter.yaml(ttr)
+                }
             }
         }
     })
