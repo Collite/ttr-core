@@ -263,7 +263,7 @@ class RuleGoldenTests(
         /** A line that begins with the word, or the word as the first of the document, indented or in braces. */
         val HEAD =
             Regex(
-                "^\\x{FEFF}?[\"']?rules\\b|\\A\\x{FEFF}?(?:\\s|#.*\\R|---)*\\{?\\s*[\"']?rules\\b",
+                "^\\x{FEFF}?[\"']?rules\\b|\\A\\x{FEFF}?(?:\\s|#.*\\R|---)*+\\{?\\s*[\"']?rules\\b",
                 RegexOption.MULTILINE,
             )
     }

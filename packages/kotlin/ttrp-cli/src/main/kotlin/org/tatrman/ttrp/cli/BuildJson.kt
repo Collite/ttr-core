@@ -30,6 +30,7 @@ object BuildJson {
             },
         )
 
+    @JvmOverloads
     fun failure(
         diagnostics: List<TtrpDiagnostic>,
         suggestion: Boolean = false,

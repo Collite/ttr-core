@@ -31,8 +31,8 @@ The rest:
 - `ttrp test` names a rule set that cannot be read, also one without a golden file. A file or a directory that may not be read,
   and a text that is no UTF-8, is a line with its name and exit code 1; it was a stack trace. A project given through a link has
   its golden cases. `ttrp check`, `build` and `impact` of a project name a document or
-  a model text that is no UTF-8 too. A command given one document names that one; of a model text it says as before that there is
-  no model.
+  a model text that is no UTF-8 too. A command given one document names that one, and a model text
+  in the directory `models`; of one below another model root it says as before that there is no model.
 - `ttrp build` of a Markdown document shows what to do beside what is wrong, with `--json` as `suggestion`.
 - `ttrp impact` of a shared query has a recipe that names its entity only in `key:`, and a query over tables whose text names
   `er.entity.<name>`.

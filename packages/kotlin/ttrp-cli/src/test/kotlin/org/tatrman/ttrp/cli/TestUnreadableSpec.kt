@@ -41,6 +41,17 @@ class TestUnreadableSpec :
             }
         }
 
+        "a rule set in YAML that cannot be read, after thousands of lines that say nothing" {
+            for (line in listOf("# Nothing.\n", "\n", "  \n")) {
+                ModelProject.with {
+                    write("alone/lonely.ttrp.yaml", line.repeat(20_000) + "  rules lonely:\n    inputs: [\n")
+                    val r = run("test", "$root")
+                    r.ends(1)
+                    r.output shouldContain "alone/lonely.ttrp.yaml:"
+                }
+            }
+        }
+
         "a document in YAML that cannot be read and holds no rule set is not what the command looks for" {
             ModelProject.with {
                 for (text in listOf(
