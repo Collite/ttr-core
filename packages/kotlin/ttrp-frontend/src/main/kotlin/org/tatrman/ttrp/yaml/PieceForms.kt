@@ -41,6 +41,16 @@ object PieceForms {
         }
     }
 
+    /**
+     * What a finding that a name is not in the project adds: the YAML files that hold no piece because of an error, for
+     * the name may be in one of them. Empty when there is none.
+     */
+    fun unread(root: Path): String =
+        RuleProject
+            .sources(root, "") { PieceFiles.isYaml(it.toString()) }
+            .filter { s -> pieceOf(s.document) == null && s.diagnostics.any { it.severity == Severity.ERROR } }
+            .joinToString("") { "; `${it.path}` cannot be read, and may hold it" }
+
     private fun sameRecipe(
         root: Path,
         open: TtrpDocument,

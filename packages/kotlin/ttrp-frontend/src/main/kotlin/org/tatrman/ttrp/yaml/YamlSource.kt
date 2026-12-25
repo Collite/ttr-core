@@ -54,7 +54,7 @@ internal class YamlSource(
             null
         }
 
-    val root: Field? = data?.let { Field("", "", it.value) }?.takeIf { untagged() }
+    val root: Field? = data?.let { Field("", "", it.value) }?.takeIf { untagged() && whole(it) }
 
     fun wrong(
         message: String,
@@ -76,6 +76,25 @@ internal class YamlSource(
                 }.filter { file.points.getOrNull(it.offsetStart) == '!'.code }
         tagged.distinct().forEach { wrong("a tag has no place in a piece; write the value alone", it) }
         return tagged.isEmpty()
+    }
+
+    /** An escape can write one half of a character that takes two (`D800`); no file and no `.ttrp` can hold it. */
+    private fun whole(f: Field): Boolean {
+        val found = mutableListOf<SourceLocation>()
+
+        fun isHalf(text: String) = text.codePoints().anyMatch { it in 0xD800..0xDFFF }
+
+        fun walk(f: Field) {
+            if (isHalf(f.key)) found += atKey(f)
+            when (val v = f.value) {
+                is JsonObject -> entries(f).forEach { walk(it) }
+                is JsonArray -> items(f).forEach { walk(it) }
+                is JsonPrimitive -> if (isHalf(v.content)) found += at(f)
+            }
+        }
+        walk(f)
+        found.forEach { wrong("half a character, which no file can hold", it) }
+        return found.isEmpty()
     }
 
     // ---- places --------------------------------------------------------------------------
@@ -139,6 +158,10 @@ internal class YamlSource(
     fun block(f: Field): Pair<String, TextPlaces>? {
         val text = (f.value as? JsonPrimitive)?.takeIf { it.isString }?.content
         if (text == null) return null.also { wrong("${named(f)} is a text; write it as a block after `|`", at(f)) }
+        val at = at(f)
+        if (file.points[at.offsetStart] != '|'.code && file.breaks(at.offsetStart, at.offsetEnd) > 0) {
+            return null.also { wrong("YAML joins the lines of ${named(f)} here; write it after `|`", at) }
+        }
         if (TAG_END in text || text.endsWith('"')) {
             return null.also {
                 wrong(

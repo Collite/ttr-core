@@ -2,6 +2,7 @@
 
 package org.tatrman.ttrp.yaml
 
+import org.tatrman.ttrp.ast.CellTest
 import org.tatrman.ttrp.ast.DottedRef
 import org.tatrman.ttrp.ast.RuleDecision
 import org.tatrman.ttrp.ast.RuleIf
@@ -74,7 +75,7 @@ internal class RulesYaml(
                 .need("case")
                 ?.let { source.someItems(it) }
                 .orEmpty()
-                .mapNotNull { c -> source.parse(c, true, { it.ruleCell() }) { cell -> ruleCell(cell).read() } }
+                .map { c -> source.parse(c, true, { it.ruleCell() }) { cell -> ruleCell(cell).read() } ?: unread(c) }
         val inner = map.take("cases")
         if (inner != null) {
             val nestedElse = map.take("else")?.let { source.cover(it) }
@@ -85,6 +86,12 @@ internal class RulesYaml(
         map.close()
         return PieceShapes.Case(cells, source.at(f), outcome?.let { { it } }, null)
     }
+
+    /**
+     * A cell with an error, which has been reported. It keeps its place, so the cells after it test their own columns, and
+     * takes only a missing value, so no row below it looks as if it could never be reached.
+     */
+    private fun unread(f: Field) = PieceShapes.Cell(null, source.at(f)) { listOf(CellTest.Missing(source.at(f))) }
 
     private fun branch(f: Field) =
         YamlMap(source, f, YamlBlock.BRANCH).let { map ->

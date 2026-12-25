@@ -182,6 +182,26 @@ class YamlProjectSpec :
             findings(dir, stock) shouldBe listOf("release_stock_block.ttrp.yaml:28:10 TTRP-REC-100")
         }
 
+        "a file that YAML refuses is named to whoever uses what it holds" {
+            listOf(
+                Triple("workflows/release_blocked_order", "workflows/format_release", "TTRP-WF-007"),
+                Triple("workflows/release_blocked_order", "recipes/release_stock_block", "TTRP-WF-006"),
+                Triple("recipes/release_stock_block", "rules/goods_not_in_stock", "TTRP-REC-100"),
+            ).forEach { (user, used, id) ->
+                val dir = project(PieceFiles.YAML)
+                val broken = dir.resolve("hartland/$used${PieceFiles.YAML}")
+                Files.writeString(broken, Files.readString(broken) + "---\nmore: 1\n")
+                val refused =
+                    io.kotest.assertions.throwables.shouldThrow<BundleAssembler.BundleRefused> {
+                        build(dir, "hartland/$user${PieceFiles.YAML}")
+                    }
+                withClue(used) {
+                    val message = refused.diagnostics.single { it.id.id == id }.message
+                    message.substringAfter("; ") shouldBe "`$broken` cannot be read, and may hold it"
+                }
+            }
+        }
+
         // ---- both forms of one name ------------------------------------------------------
 
         fun both(

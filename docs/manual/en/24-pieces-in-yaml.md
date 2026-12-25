@@ -7,7 +7,8 @@ they mean the same, compile to the same bundle and have the same fingerprints. U
 - A project may mix both forms. One piece in both forms is an error (`TTRP-PRS-010`): keep one.
 - A finding names the line and the column in the YAML, also inside an expression or an SQL text.
 - `ttrp print <file>` prints a piece from either form in canonical TTR-P, and `ttrp print --yaml <file>` in canonical YAML.
-  Comments are not printed.
+  Comments and blank lines are not printed, and the world and the imports come first. A file with several rule sets or
+  workflows prints as TTR-P only.
 - A program has no form in YAML.
 
 ## The shape
@@ -173,10 +174,16 @@ A branch, a choice and a loop may have a `name`. See [Workflows](22-workflows.md
 - **A value YAML reads as something else is refused, not guessed.** Numbers, `true`, `false` and `null` may stand without quotes
   where TTR-P spells them the same way. `~`, `True`, `0x1F`, `1e3` and `+5` are errors that name what YAML made of them. `yes`,
   `no` and `on` are ordinary words.
+- **YAML's own quotes are not part of the text.** `case: ["active"]` and `outcome: "active"` name something called `active`;
+  the text is `'"active"'`, with TTR-P's double quotes inside YAML's single ones.
+- **Write a text of several lines after `|`.** Anywhere else, YAML joins its lines into one, and a `//` or `--` comment would
+  take the rest of the text with it. So a text in another language is read after `|` or on one line, and any other text with
+  a `//` comment before a joined line is an error.
 - Put a text in quotes when it begins with `>`, `-`, `[`, `{`, `"` or `@`, or has `: ` or ` #` in it. A condition on a text is best
   written in single quotes: `'state = "active"'`.
 - Each text ends where its value ends: `then: go because "x"` is an error, since the reason has its own key.
-- A reason and any other text between double quotes in TTR-P is one line without a double quote, as it is there.
+- A reason and any other text between double quotes in TTR-P is one line without a double quote, as it is there. An escape
+  for half a character (`D800` to `DFFF` alone) is an error everywhere.
 - Anchors, aliases, merge keys, tags, a second document in the file, a key written twice and a key that is no text are errors.
 
 The keys are in a JSON schema for editors, `@tatrman/grammar/schemas/pieces-yaml.schema.json`. It checks the keys and the

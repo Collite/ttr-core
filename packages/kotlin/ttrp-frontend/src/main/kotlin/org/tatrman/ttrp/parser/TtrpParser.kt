@@ -21,6 +21,7 @@ import org.tatrman.ttrp.expr.catalog.CompositeCatalog
 import org.tatrman.ttrp.expr.catalog.FunctionCatalog
 import org.tatrman.ttrp.parser.generated.TTRPLexer
 import org.tatrman.ttrp.parser.generated.TTRPParser
+import org.tatrman.ttrp.yaml.FileText
 import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttrp.yaml.PieceYamlReader
 import org.tatrman.ttrp.yaml.TextPlaces
@@ -133,6 +134,8 @@ object TtrpParser {
         lexer.removeErrorListeners()
         lexer.addErrorListener(listener)
         val tokens = CommonTokenStream(lexer)
+        tokens.fill()
+        joined(tokens, text, places)?.let { return TextResult(null, listOf(it), emptyList()) }
         val parser = TTRPParser(tokens)
         parser.removeErrorListeners()
         parser.addErrorListener(listener)
@@ -151,6 +154,34 @@ object TtrpParser {
         val walker = TtrpWalker(fileName, text, tokens, catalog, places = places, inRules = inRules)
         val value = walker.build(tree)
         return TextResult(value, walker.diagnostics, walker.conceptForms)
+    }
+
+    /**
+     * A comment to the end of its line, or a text in another language, whose lines YAML has joined: in the text it has
+     * fewer line breaks than in the file, so it holds what stood on a line of its own.
+     */
+    private fun joined(
+        tokens: CommonTokenStream,
+        text: String,
+        places: TextPlaces,
+    ): TtrpDiagnostic? {
+        val own = FileText("", text)
+        val token =
+            tokens.tokens.firstOrNull {
+                (it.type == TTRPLexer.LINE_COMMENT || it.type == TTRPLexer.TAGGED_BLOCK) &&
+                    places.breaks(it.startIndex, it.stopIndex + 1) > own.breaks(it.startIndex, it.stopIndex + 1)
+            } ?: return null
+        return TtrpDiagnostic(
+            id = TtrpDiagnosticId.PRS_001,
+            severity = Severity.ERROR,
+            message =
+                if (token.type == TTRPLexer.LINE_COMMENT) {
+                    "`//` would make a comment of the lines YAML joins to it; write the text after `|`"
+                } else {
+                    "YAML joins the lines of this `\"\"\"` text; write it after `|`"
+                },
+            location = places.span(token.startIndex, token.startIndex + 2),
+        )
     }
 
     fun parseFile(path: Path): TtrpParseResult = parseString(Files.readString(path), path.toString())

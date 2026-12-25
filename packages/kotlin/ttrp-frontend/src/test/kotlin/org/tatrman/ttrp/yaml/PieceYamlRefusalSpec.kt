@@ -161,6 +161,18 @@ class PieceYamlRefusalSpec :
                 "`def schema <name>`, `param <name>`, `rules <name>`, `workflow <name>`",
         )
 
+        "a cell that cannot be read keeps its place, and brings no second finding" {
+            val yaml =
+                "rules r:\n  inputs: {a: text, b: bool, c: bool}\n  switch: [a, b, c]\n  mode: first\n  cases:\n" +
+                    "    - {case: ['-', True, 'true'], then: x}\n    - {case: ['-', '-', '-'], then: y}\n  else: {then: z}\n"
+            val parsed = TtrpParser.parseString(yaml, "piece.ttrp.yaml")
+            val table = (parsed.document.statements.single() as org.tatrman.ttrp.ast.RulesDecl).decisions.single()
+            val row = (table as org.tatrman.ttrp.ast.RuleTable).rows.first()
+            row.cells.map { it.tests.size } shouldBe listOf(0, 1, 1)
+            parsed.diagnostics.map { it.message } shouldBe
+                listOf("YAML reads `True` as `true`; write what you mean in quotes")
+        }
+
         // ---- keys ------------------------------------------------------------------------
 
         refused(

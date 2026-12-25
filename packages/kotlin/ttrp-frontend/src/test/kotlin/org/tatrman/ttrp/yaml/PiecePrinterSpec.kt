@@ -53,6 +53,19 @@ class PiecePrinterSpec :
             }
         }
 
+        "a file with several pieces has no YAML, and prints as TTR" {
+            val document =
+                TtrpParser
+                    .parseString(
+                        "rules a() { if true then x else y }\nworkflow w { fail \"no\" }\n",
+                        "f.ttrp",
+                    ).document
+            shouldThrow<NotPrintable> { PiecePrinter.yaml(document) }.message shouldBe
+                "the file holds 2 pieces, and a YAML file holds one"
+            TreeShape.of(TtrpParser.parseString(PiecePrinter.ttr(document), "f.ttrp").document) shouldBe
+                TreeShape.of(document)
+        }
+
         "a tree that its text would not give back is not printed" {
             val document = TtrpParser.parseString("workflow w { fail \"no\" }\n", "w.ttrp").document
             val workflow = document.statements.single() as WorkflowDecl

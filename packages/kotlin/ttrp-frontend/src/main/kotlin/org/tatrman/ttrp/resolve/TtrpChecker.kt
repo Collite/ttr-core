@@ -189,14 +189,32 @@ class TtrpChecker(
             }
         var ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null
         if (namesRules || doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
-            val documents =
+            val others =
                 org.tatrman.ttrp.rules.RuleProject
-                    .documents(manifest.manifestDir, doc, fileName)
+                    .others(manifest.manifestDir, fileName)
+            // An error in the open text is in this report already, and nothing is built from it.
             val library =
                 org.tatrman.ttrp.rules
                     .RuleSetChecker(modelIndex)
-                    .check(documents)
-            ruleLibrary = library
+                    .check(
+                        listOf(doc) + others.map { it.document },
+                        org.tatrman.ttrp.rules.RuleProject
+                            .misread(others),
+                    )
+            val missing =
+                doc.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
+                    r.decisions.any { d -> d.rules?.let { it.name !in library.written } ?: false }
+                }
+            ruleLibrary =
+                if (missing) {
+                    library.copy(
+                        unread =
+                            org.tatrman.ttrp.yaml.PieceForms
+                                .unread(manifest.manifestDir),
+                    )
+                } else {
+                    library
+                }
             diags += library.diagnosticsOf(fileName)
         }
 

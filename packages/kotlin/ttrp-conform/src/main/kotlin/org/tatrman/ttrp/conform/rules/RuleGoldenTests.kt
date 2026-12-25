@@ -176,7 +176,7 @@ class RuleGoldenTests(
                 } else {
                     null
                 }
-            val library = RuleSetChecker(index).check(sources.map { it.document })
+            val library = RuleSetChecker(index).check(sources.map { it.document }, RuleProject.misread(sources))
             Project(
                 library,
                 sources

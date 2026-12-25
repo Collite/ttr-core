@@ -29,6 +29,10 @@ data class RuleLibrary(
     val diagnostics: List<TtrpDiagnostic>,
     /** Every rule set that is written, with the document it is in; one that is not in [ruleSets] has an error. */
     val written: Map<String, String> = emptyMap(),
+    /** The documents of each rule set that is written more than once; none of them is in [ruleSets]. */
+    val doubled: Map<String, List<String>> = emptyMap(),
+    /** What a finding adds that names a rule set the project does not have. */
+    val unread: String = "",
 ) {
     /** The findings inside [file]: a rule set of another document is that document's to report. */
     fun diagnosticsOf(file: String): List<TtrpDiagnostic> = diagnostics.filter { it.location.file == file }
@@ -53,7 +57,20 @@ class RuleSetChecker(
     /** The uses that close a circle; the circle has been reported for them. */
     private val circular = mutableSetOf<SourceLocation>()
 
-    fun check(documents: List<TtrpDocument>): RuleLibrary {
+    /** The rule sets that no one may use although their own checks say nothing: see [check]. */
+    private val doubled = LinkedHashMap<String, MutableSet<String>>()
+    private var misread: Set<String> = emptySet()
+
+    /**
+     * Checks the rule sets of [documents]. One in a document of [misread], the files in which the parser found an error,
+     * is checked like the others and then given to nobody: what is left of it is not what was written. So is one that is
+     * written twice, for nothing says which of the two is meant.
+     */
+    fun check(
+        documents: List<TtrpDocument>,
+        misread: Set<String> = emptySet(),
+    ): RuleLibrary {
+        this.misread = misread
         for (doc in documents) {
             for (decl in doc.statements.filterIsInstance<RulesDecl>()) {
                 val first = declared[decl.name]
@@ -66,6 +83,7 @@ class RuleSetChecker(
                         )
                     first != null -> {
                         val there = first.second.nameLocation
+                        doubled.getOrPut(decl.name) { linkedSetOf(there.file) } += decl.nameLocation.file
                         twice(decl.name, there, decl.nameLocation)
                         if (there.file != decl.nameLocation.file) twice(decl.name, decl.nameLocation, there)
                     }
@@ -75,7 +93,12 @@ class RuleSetChecker(
         }
         declared.keys.toList().forEach { ruleSet(it) }
         val sound = declared.keys.mapNotNull { name -> checked[name]?.let { name to it } }.toMap()
-        return RuleLibrary(sound, diagnostics.toList(), declared.mapValues { it.value.second.nameLocation.file })
+        return RuleLibrary(
+            sound,
+            diagnostics.toList(),
+            declared.mapValues { it.value.second.nameLocation.file },
+            doubled.mapValues { it.value.toList() },
+        )
     }
 
     private fun report(
@@ -96,7 +119,7 @@ class RuleSetChecker(
         if (name in checked) return checked[name]
         val (doc, decl) = declared.getValue(name)
         underway += name
-        val result = OneRuleSet(doc, decl).check()
+        val result = OneRuleSet(doc, decl).check()?.takeUnless { name in doubled || decl.nameLocation.file in misread }
         underway -= name
         checked[name] = result
         return result

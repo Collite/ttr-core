@@ -6,6 +6,7 @@ import org.tatrman.ttrp.ast.FragmentDecomposition
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.ast.Statement
 import org.tatrman.ttrp.ast.Trivia
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.ast.WorkflowDecl
@@ -20,14 +21,20 @@ object PiecePrinter {
     fun ttr(document: TtrpDocument): String = checked(document, PieceFiles.TTR) { PieceText.write(it) }
 
     /** The canonical YAML of [document]. */
-    fun yaml(document: TtrpDocument): String = checked(document, PieceFiles.YAML) { PieceYaml.write(it) }
+    fun yaml(document: TtrpDocument): String {
+        val pieces = document.statements.count { isPiece(it) }
+        if (pieces > 1) throw NotPrintable("the file holds $pieces pieces, and a YAML file holds one")
+        return checked(document, PieceFiles.YAML) { PieceYaml.write(it) }
+    }
+
+    private fun isPiece(s: Statement) = s is RulesDecl || s is RecipeDecl || s is WorkflowDecl
 
     private fun checked(
         document: TtrpDocument,
         form: String,
         write: (TtrpDocument) -> String,
     ): String {
-        if (document.statements.none { it is RulesDecl || it is RecipeDecl || it is WorkflowDecl }) {
+        if (document.statements.none { isPiece(it) }) {
             throw NotPrintable("the file holds no workflow, recipe or rule set")
         }
         val text = write(document)

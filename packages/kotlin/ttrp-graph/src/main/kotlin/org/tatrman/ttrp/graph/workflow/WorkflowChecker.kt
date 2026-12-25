@@ -74,6 +74,11 @@ sealed interface RecipeLookup {
     data class Broken(
         val file: String,
     ) : RecipeLookup
+
+    /** Written more than once: nothing says which is meant. */
+    data class Doubled(
+        val files: List<String>,
+    ) : RecipeLookup
 }
 
 /**
@@ -83,6 +88,8 @@ sealed interface RecipeLookup {
 class WorkflowChecker(
     private val index: ModelIndex,
     private val recipe: (String) -> RecipeLookup?,
+    /** What a finding adds that names a recipe or a workflow the project does not have. */
+    private val unread: () -> String = { "" },
 ) {
     private val schemas = WorkflowSchemas(index)
     private val diagnostics = mutableListOf<TtrpDiagnostic>()
@@ -724,7 +731,7 @@ class WorkflowChecker(
                     null -> {
                         fail(
                             TtrpDiagnosticId.WF_006,
-                            "no recipe of this project is named `${s.target.text}`",
+                            "no recipe of this project is named `${s.target.text}`${unread()}",
                             s.target.location,
                         )
                         return null
@@ -733,6 +740,16 @@ class WorkflowChecker(
                         fail(
                             TtrpDiagnosticId.WF_006,
                             "the recipe `${s.target.text}` has an error of its own, in ${found.file}",
+                            s.target.location,
+                        )
+                        return null
+                    }
+                    is RecipeLookup.Doubled -> {
+                        fail(
+                            TtrpDiagnosticId.WF_006,
+                            "the recipe `${s.target.text}` is written twice, in ${found.files.joinToString(
+                                " and in ",
+                            )}",
                             s.target.location,
                         )
                         return null
@@ -842,7 +859,11 @@ class WorkflowChecker(
             noneOfItsOwn(s)
             val target = s.target.text
             if (target !in declared) {
-                fail(TtrpDiagnosticId.WF_007, "no workflow of this project is named `$target`", s.target.location)
+                fail(
+                    TtrpDiagnosticId.WF_007,
+                    "no workflow of this project is named `$target`${unread()}",
+                    s.target.location,
+                )
                 return null
             }
             val files = several[target]

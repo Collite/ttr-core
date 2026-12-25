@@ -3,6 +3,7 @@ package org.tatrman.ttrp.rules
 
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.TtrpDocument
+import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.parser.TtrpParser
 import org.tatrman.ttrp.yaml.PieceFiles
@@ -42,15 +43,21 @@ object RuleProject {
             Source(parsed.document, parsed.diagnostics, path)
         }
 
-    /** [open] in place of its file on disk (an editor's unsaved text), beside the project's other documents. */
-    fun documents(
+    /** The project's documents but [openFile], whose text an editor may not have saved. */
+    fun others(
         root: Path,
-        open: TtrpDocument,
         openFile: String,
-    ): List<TtrpDocument> {
+    ): List<Source> {
         val own = pathOf(openFile)
-        return listOf(open) + sources(root).filterNot { isSame(it.path, own) }.map { it.document }
+        return sources(root).filterNot { isSame(it.path, own) }
     }
+
+    /** The files of [sources] in which the parser found an error. */
+    fun misread(sources: List<Source>): Set<String> =
+        sources
+            .filter { s -> s.diagnostics.any { it.severity == Severity.ERROR } }
+            .map { it.document.location.file }
+            .toSet()
 
     /**
      * The file of [address], a path or the `file:` address an editor hands over, in which a space is `%20`. An address
