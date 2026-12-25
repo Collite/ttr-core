@@ -19,6 +19,11 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - `AutomationValidator.validate` (and `validateAutomationProject` in `@tatrman/semantics`) takes an optional set of workflow
   names; with it, a deployment or a grant of an unknown workflow is an error.
 
+### Fixed — a slow connect to the member catalog
+
+- `ttrp build --connected` gives the member catalog its whole 30 s to answer. Until now a connection that took more than 5 s
+  failed the build. When the catalog cannot be read, the message says why and names its address.
+
 ### Changed — names in the automation model are looked up (breaking)
 
 - **A model whose operation names a column that its schemas lack no longer validates**, nor does a prompt that reads an

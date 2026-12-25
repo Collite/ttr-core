@@ -3,6 +3,8 @@ package org.tatrman.ttrp.member
 
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.endpoint
+import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.websocket.DefaultClientWebSocketSession
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocket
@@ -37,11 +39,19 @@ import java.util.concurrent.atomic.AtomicInteger
  * snapshot + stale mid-session). Lives in ttrp-cli, not ttr-metadata (whose runtime classpath bans
  * io.ktor). One short-lived WS session per call over a shared client — [close] shuts the client down.
  */
-class WsMemberSource(
+class WsMemberSource internal constructor(
     private val wsUrl: String,
+    private val sessionTimeoutMs: Long,
 ) : MemberSource,
     AutoCloseable {
-    private val client = HttpClient(CIO) { install(WebSockets) }
+    constructor(wsUrl: String) : this(wsUrl, SESSION_TIMEOUT_MS)
+
+    private val client =
+        HttpClient(CIO) {
+            install(WebSockets)
+            // The engine's own connect limit is 5 s. The session's limit covers the connect, so it is the only one.
+            engine { endpoint { connectTimeout = HttpTimeoutConfig.INFINITE_TIMEOUT_MS } }
+        }
     private val json = Json { ignoreUnknownKeys = true }
     private val ids = AtomicInteger()
 
@@ -88,7 +98,7 @@ class WsMemberSource(
                 // the socket but never answers — a wedged pod, a half-open TCP, or an id-mismatch spin —
                 // fails the compile with MemberSourceUnavailable (→ the GI-19 ladder) instead of hanging
                 // `ttrp build --connected` forever with no timeout anywhere.
-                withTimeout(SESSION_TIMEOUT_MS) {
+                withTimeout(sessionTimeoutMs) {
                     var captured: T? = null
                     client.webSocket(wsUrl) { captured = block(this) }
                     @Suppress("UNCHECKED_CAST")
