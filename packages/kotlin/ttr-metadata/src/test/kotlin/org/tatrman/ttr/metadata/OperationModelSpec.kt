@@ -254,6 +254,12 @@ class OperationModelSpec :
             }
         }
 
+        "a deployment of nothing is told that it may name a workflow or a recipe" {
+            val r = project(w = world.swap("workflow: my_orders, run_as", "run_as"))
+            r.errors.map { it.message }.single { it.startsWith("ttr/automation-deployment-dropped") } shouldBe
+                "ttr/automation-deployment-dropped: deployment 'my_orders' has neither `workflow:` nor `recipe:` — not loaded"
+        }
+
         // What narrows a client, a run or a grant never reads as absent.
         listOf(
             Triple("a client with a malformed may_impersonate", "may_impersonate: true", "may_impersonate: \"no\""),
