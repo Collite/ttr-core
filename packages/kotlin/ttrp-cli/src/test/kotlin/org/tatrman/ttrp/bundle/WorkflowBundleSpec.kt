@@ -295,6 +295,68 @@ class WorkflowBundleSpec :
             }
         }
 
+        "a declared decimal says how many digits it has, and a float does not" {
+            val schemas = "hartland/automation"
+            val changes =
+                arrayOf(
+                    Triple(
+                        "$workflows/release_blocked_order.ttrp",
+                        "def schema block_request { order: int, block: int }",
+                        "def schema block_request { order: int, block: int, sized: decimal(12,4), plain: decimal, share: float }",
+                    ),
+                    Triple(
+                        "$workflows/release_blocked_order.ttrp",
+                        "    let route  :=",
+                        "    let half := request.sized / 2\n    let route  :=",
+                    ),
+                    Triple(
+                        "$schemas/release_schemas.ttrm",
+                        "def column message { type: text }",
+                        "def column message { type: text }, def column open { type: { type: decimal, length: 9, precision: 3 }, optional: true }",
+                    ),
+                )
+            val b = build("release_blocked_order", *changes)
+            val w = json(b).o("workflow")
+            val number = """{"type":"number"}"""
+            w.o("request", "properties").getValue("sized") shouldBe
+                parsed("""{"type":"number","precision":12,"scale":4}""")
+            w.o("request", "properties").getValue("plain") shouldBe
+                parsed("""{"type":"number","precision":19,"scale":2}""")
+            w.o("request", "properties").getValue("share") shouldBe parsed(number)
+            val open = parsed("""{"type":["number","null"],"precision":9,"scale":3}""")
+            w.o("result", "properties").getValue("open") shouldBe open
+            json(b).step("answer").o("out", "properties").getValue("open") shouldBe open
+            // No text declares the type of a computed value.
+            json(b).step("half").getValue("out") shouldBe parsed(number)
+            problems(text(b)).shouldBeEmpty()
+            for ((before, after) in listOf(
+                "\"scale\": 4" to "\"scale\": \"4\"",
+                "\"scale\": 4" to "\"scales\": 4",
+                "\"precision\": 12" to "\"precision\": 0",
+                "\"precision\": 12," to "",
+            )) {
+                withClue(after) {
+                    text(b).split(before).size shouldBe 2
+                    problems(text(b).replace(before, after)).shouldNotBeEmpty()
+                }
+            }
+        }
+
+        "a call's answer has the digits of its columns" {
+            val b =
+                build(
+                    "release_blocked_order",
+                    Triple(
+                        "hartland/automation/operations.ttrm",
+                        "def column block_type { type: text },",
+                        "def column block_type { type: text }, def column due { type: decimal, optional: true }, def column rate { type: float, optional: true },",
+                    ),
+                )
+            val out = json(b).step("block").o("out", "schema", "properties")
+            out.getValue("due") shouldBe parsed("""{"type":["number","null"],"precision":19,"scale":2}""")
+            out.getValue("rate") shouldBe parsed("""{"type":["number","null"]}""")
+        }
+
         "a decision says whether it may answer several rows" {
             val file = "$workflows/release_blocked_order.ttrp"
             val keyed = "stock   := decide release_stock_block(block_id: request.block)"
