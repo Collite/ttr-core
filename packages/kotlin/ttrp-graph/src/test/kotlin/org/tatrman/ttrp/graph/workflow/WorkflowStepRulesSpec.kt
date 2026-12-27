@@ -550,6 +550,29 @@ class WorkflowStepRulesSpec :
                     "int",
                     "$write\nswitch w.effect { case \"refused\": { return { outcome: w.result_code } } }\nfail \"no\"",
                 ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.effect = \"done_confirmed\" { fail \"done\" } else { return { " +
+                        "outcome: w.result_code } }",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nv := call release_order_block(block_id: request.block)\n" +
+                        "if v.effect = \"done_confirmed\" { return { outcome: w.result_code } }\nfail \"no\"",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.reason = \"done_confirmed\" { return { outcome: w.result_code } }\nfail \"no\"",
+                ),
+                // Either of the two may be the one that is missing.
+                Triple(
+                    "c",
+                    "text",
+                    "$read\n$write\nlet c := coalesce(block.remark, w.reason)\nreturn { outcome: c }",
+                ),
                 // Who refused and why is never there after a write that was done.
                 Triple(
                     "w.reason",
@@ -585,6 +608,32 @@ class WorkflowStepRulesSpec :
                 "text" to "if request.block = 1 { let r := \"a\" }\nreturn { outcome: r }",
             )) {
                 withClue(text) { answering(type, text).shouldBeEmpty() }
+            }
+        }
+
+        "a column that the response itself says is optional may be missing after a write that was done" {
+            val operations = "hartland/automation/operations.ttrm"
+            val code = "def column result_code { type: int }"
+            val written =
+                java.nio.file.Files
+                    .readString(f.hero.resolve(operations))
+                    .replace(code, "$code, def column hint { type: text, optional: true }")
+            for ((type, column, says) in listOf(
+                Triple(
+                    "text",
+                    "hint",
+                    listOf("TTRP-WF-030 `w.hint` may be missing, and the result `answer` requires `outcome`"),
+                ),
+                Triple("int", "result_code", emptyList()),
+            )) {
+                val steps = "$write\nif w.effect = \"done_confirmed\" { return { outcome: w.$column } }\nfail \"no\""
+                val text = f.text(steps).replace("schema answer { outcome: text }", "schema answer { outcome: $type }")
+                val dir = f.project(operations to written, f.CASE to text)
+                java.nio.file.Files
+                    .delete(dir.resolve("hartland/automation/operations.yaml"))
+                withClue(column) {
+                    f.plan(dir, f.CASE).diagnostics.map { "${it.id.id} ${it.message}" } shouldBe says
+                }
             }
         }
 

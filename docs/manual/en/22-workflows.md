@@ -134,7 +134,9 @@ The compiler follows every answer of an LLM through the steps. A write depends o
 
 The answer of a golem counts as free text. What an `llm` operation answers is what its `def llm_call` declares, whatever it was asked with,
 together with the conditions and loops the step stands in. So free text, a customer's remark or the words of a golem, may be an
-argument of an `llm` step, and a write may follow the item of a closed list that the step picks.
+argument of an `llm` step, and a write may follow the item of a closed list that the step picks. The same holds for a template: a
+write that follows such an item asks for no approval, also when a template went into the step, and a workflow that hands a template to
+that write through a `do` is refused (`TTRP-WF-025`). A write that takes the template itself still waits for an approval.
 
 A `do` changes nothing here: the workflow it runs is checked again with what this one hands to it. Its write must be allowed by its own `llm:` and by that of every workflow that runs it, and what it returns
 keeps its class.

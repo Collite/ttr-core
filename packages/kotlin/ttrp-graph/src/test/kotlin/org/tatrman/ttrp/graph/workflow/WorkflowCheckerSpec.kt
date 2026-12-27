@@ -603,6 +603,52 @@ class WorkflowCheckerSpec :
                 .map { it.name } shouldBe listOf("d")
         }
 
+        "a write that follows a closed item picked out of a template asks for no approval" {
+            val w =
+                f.checked(
+                    """
+                    typed := call type_change(remark: request.note)
+                    kind := call type_order_remark(remark: typed.change)
+                    if kind.remark_type = "hold" { w := call release_order_block(block_id: request.block) }
+                    $DONE
+                    """,
+                    llm = "closed_list_with_params",
+                )
+            w.taints.getValue("w").spelling shouldBe "closed"
+            w.allSteps
+                .filterIsInstance<CheckedStep.Call>()
+                .filter { w.needsApproval(it) }
+                .shouldBeEmpty()
+        }
+
+        "a template handed through a do to a write that asks for no approval is refused" {
+            fun inner(change: String) =
+                """
+                workflow change_on_hold {
+                    request: ask
+                    result: answer
+                    llm: closed_list_with_params
+                    typed := call type_change(remark: request.note)
+                    kind := call type_order_remark(remark: typed.change)
+                    if kind.remark_type = "hold" {
+                        w := call change_order(block_id: request.block, change: $change)
+                    }
+                    $DONE
+                }
+                """
+            val hand =
+                """
+                wanted := call type_change(remark: request.note)
+                x := do change_on_hold(order: request.order, block: request.block, note: wanted.change)
+                return { outcome: x.outcome }
+                """
+            val both = "closed_list_with_params"
+            f.findings(hand, both, inner("request.note")).single() shouldStartWith
+                "TTRP-WF-025 the write `w` of the workflow `change_on_hold` depends here on a template"
+            // The template itself is an argument of this write, so it asks for an approval by its own text.
+            f.findings(hand, both, inner("typed.change")).shouldBeEmpty()
+        }
+
         "an llm step has the class of the conditions and the loops it stands in" {
             f
                 .findings(
