@@ -517,6 +517,25 @@ class WorkflowCheckerSpec :
                 "TTRP-WF-023 the write `w` follows the typing of `release_comment_block`"
         }
 
+        "an llm step between a silent recipe and a write does not speak for the recipe" {
+            val recipe = "hartland/recipes/release_comment_block.ttrp"
+            val silent =
+                java.nio.file.Files
+                    .readString(f.hero.resolve(recipe))
+                    .replace("write_may_follow_typing: true", "")
+            f
+                .errors(
+                    """
+                    d := decide release_comment_block(block_id: request.block)
+                    t := call type_order_remark(remark: d.route)
+                    if t.remark_type = "release_now" { w := call release_order_block(block_id: request.block) }
+                    $DONE
+                    """,
+                    files = listOf(recipe to silent),
+                ).single() shouldStartWith
+                "TTRP-WF-023 the write `w` follows the typing of `release_comment_block`"
+        }
+
         "the class each step depends on, and the one write that waits for an approval" {
             val w =
                 f.checked(
@@ -558,6 +577,62 @@ class WorkflowCheckerSpec :
                     """
                     words := call ask_words(block_id: request.block)
                     w := call change_order(block_id: request.block, change: words.text)
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is given free text"
+        }
+
+        "what an llm step answers is of the class its call declares, whatever it was asked with" {
+            val w =
+                f.checked(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    t := call type_order_remark(remark: words.text)
+                    if t.remark_type = "release_now" { a := call release_order_block(block_id: request.block) }
+                    c := call type_change(remark: words.text)
+                    d := call change_order(block_id: request.block, change: c.change)
+                    $DONE
+                    """,
+                    llm = "closed_list_with_params",
+                )
+            w.taints.mapValues { it.value.spelling } shouldBe
+                mapOf("words" to "none", "t" to "free", "a" to "closed", "c" to "free", "d" to "templated")
+            w.allSteps
+                .filterIsInstance<CheckedStep.Call>()
+                .filter { w.needsApproval(it) }
+                .map { it.name } shouldBe listOf("d")
+        }
+
+        "an llm step has the class of the conditions and the loops it stands in" {
+            f
+                .findings(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    if length(words.text) > 10 { t := call type_order_remark(remark: request.note) }
+                    if t.remark_type = "release_now" { w := call release_order_block(block_id: request.block) }
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is reached on free text"
+            f
+                .findings(
+                    """
+                    notes := call ask_shop(block_id: request.block)
+                    for each n in notes {
+                        t := call type_order_remark(remark: n.note)
+                        if t.remark_type = "release_now" { w := call release_order_block(block_id: request.block) }
+                    }
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is reached on free text"
+        }
+
+        "a field that an llm call declares free stays free" {
+            f
+                .findings(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    s := call sum_up(remark: words.text)
+                    w := call change_order(block_id: request.block, change: s.summary)
                     $DONE
                     """,
                 ).single() shouldStartWith "TTRP-WF-021 the write `w` is given free text"
