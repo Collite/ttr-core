@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import org.tatrman.ttrp.rules.RuleType
 
 private const val DONE = """return { outcome: request.note }"""
 
@@ -516,6 +517,25 @@ class WorkflowCheckerSpec :
                 "TTRP-WF-023 the write `w` follows the typing of `release_comment_block`"
         }
 
+        "an llm step between a silent recipe and a write does not speak for the recipe" {
+            val recipe = "hartland/recipes/release_comment_block.ttrp"
+            val silent =
+                java.nio.file.Files
+                    .readString(f.hero.resolve(recipe))
+                    .replace("write_may_follow_typing: true", "")
+            f
+                .errors(
+                    """
+                    d := decide release_comment_block(block_id: request.block)
+                    t := call type_order_remark(remark: d.route)
+                    if t.remark_type = "release_now" { w := call release_order_block(block_id: request.block) }
+                    $DONE
+                    """,
+                    files = listOf(recipe to silent),
+                ).single() shouldStartWith
+                "TTRP-WF-023 the write `w` follows the typing of `release_comment_block`"
+        }
+
         "the class each step depends on, and the one write that waits for an approval" {
             val w =
                 f.checked(
@@ -536,6 +556,132 @@ class WorkflowCheckerSpec :
                 .filter { w.needsApproval(it) }
                 .map { it.name } shouldBe
                 listOf("d")
+        }
+
+        "an agent without a response answers one row, its words" {
+            val w =
+                f.checked(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    return { outcome: words.text }
+                    """,
+                )
+            val call = w.steps.first() as CheckedStep.Call
+            call.set shouldBe false
+            call.out.columns shouldBe listOf(WorkflowColumn("text", RuleType.TEXT))
+        }
+
+        "a write does not take an agent's words" {
+            f
+                .findings(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    w := call change_order(block_id: request.block, change: words.text)
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is given free text"
+        }
+
+        "what an llm step answers is of the class its call declares, whatever it was asked with" {
+            val w =
+                f.checked(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    t := call type_order_remark(remark: words.text)
+                    if t.remark_type = "release_now" { a := call release_order_block(block_id: request.block) }
+                    c := call type_change(remark: words.text)
+                    d := call change_order(block_id: request.block, change: c.change)
+                    $DONE
+                    """,
+                    llm = "closed_list_with_params",
+                )
+            w.taints.mapValues { it.value.spelling } shouldBe
+                mapOf("words" to "none", "t" to "free", "a" to "closed", "c" to "free", "d" to "templated")
+            w.allSteps
+                .filterIsInstance<CheckedStep.Call>()
+                .filter { w.needsApproval(it) }
+                .map { it.name } shouldBe listOf("d")
+        }
+
+        "a write that follows a closed item picked out of a template asks for no approval" {
+            val w =
+                f.checked(
+                    """
+                    typed := call type_change(remark: request.note)
+                    kind := call type_order_remark(remark: typed.change)
+                    if kind.remark_type = "hold" { w := call release_order_block(block_id: request.block) }
+                    $DONE
+                    """,
+                    llm = "closed_list_with_params",
+                )
+            w.taints.getValue("w").spelling shouldBe "closed"
+            w.allSteps
+                .filterIsInstance<CheckedStep.Call>()
+                .filter { w.needsApproval(it) }
+                .shouldBeEmpty()
+        }
+
+        "a template handed through a do to a write that asks for no approval is refused" {
+            fun inner(change: String) =
+                """
+                workflow change_on_hold {
+                    request: ask
+                    result: answer
+                    llm: closed_list_with_params
+                    typed := call type_change(remark: request.note)
+                    kind := call type_order_remark(remark: typed.change)
+                    if kind.remark_type = "hold" {
+                        w := call change_order(block_id: request.block, change: $change)
+                    }
+                    $DONE
+                }
+                """
+            val hand =
+                """
+                wanted := call type_change(remark: request.note)
+                x := do change_on_hold(order: request.order, block: request.block, note: wanted.change)
+                return { outcome: x.outcome }
+                """
+            val both = "closed_list_with_params"
+            f.findings(hand, both, inner("request.note")).single() shouldStartWith
+                "TTRP-WF-025 the write `w` of the workflow `change_on_hold` depends here on a template"
+            // The template itself is an argument of this write, so it asks for an approval by its own text.
+            f.findings(hand, both, inner("typed.change")).shouldBeEmpty()
+        }
+
+        "an llm step has the class of the conditions and the loops it stands in" {
+            f
+                .findings(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    if length(words.text) > 10 { t := call type_order_remark(remark: request.note) }
+                    if t.remark_type = "release_now" { w := call release_order_block(block_id: request.block) }
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is reached on free text"
+            f
+                .findings(
+                    """
+                    notes := call ask_shop(block_id: request.block)
+                    for each n in notes {
+                        t := call type_order_remark(remark: n.note)
+                        if t.remark_type = "release_now" { w := call release_order_block(block_id: request.block) }
+                    }
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is reached on free text"
+        }
+
+        "a field that an llm call declares free stays free" {
+            f
+                .findings(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    s := call sum_up(remark: words.text)
+                    w := call change_order(block_id: request.block, change: s.summary)
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is given free text"
         }
 
         "through a do, a write is held to the workflow that holds it and to the one that runs it" {

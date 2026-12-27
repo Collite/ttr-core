@@ -340,7 +340,7 @@ internal object AutomationBuilder {
             val problem =
                 when {
                     badFlags.isNotEmpty() -> "has non-boolean ${badFlags.joinToString { "`$it:`" }}"
-                    b["program"] == null && b["process"] == null -> "has a missing or malformed `workflow:`"
+                    b["program"] == null && b["process"] == null -> "has neither `workflow:` nor `recipe:`"
                     runAs == null -> "has a missing or malformed `run_as:`"
                     target == null -> "has a missing or malformed `target:`"
                     // D-142: it ran a process; the flow moves to the engine, it does not gain a program

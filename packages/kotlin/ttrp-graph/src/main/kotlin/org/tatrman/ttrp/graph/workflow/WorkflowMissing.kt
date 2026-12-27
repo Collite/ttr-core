@@ -43,6 +43,15 @@ internal object WorkflowMissing {
             is RuleExpr.Binding, is RuleExpr.Used, is RuleExpr.Member -> true
         }
 
+    /** The inputs that equal a constant when [condition] is true, each with the constant. */
+    fun equal(condition: RuleExpr): List<Pair<String, String?>> {
+        val op = condition as? RuleExpr.Op ?: return emptyList()
+        if (op.op == "and") return op.args.flatMap { equal(it) }
+        val input = op.args.filterIsInstance<RuleExpr.Input>().singleOrNull()
+        val value = op.args.filterIsInstance<RuleExpr.Const>().singleOrNull()
+        return if (op.op == "=" && input != null && value != null) listOf(input.name to value.text) else emptyList()
+    }
+
     /** The inputs that are not null when [condition] is true or, with [holds] false, when it is not true. */
     fun present(
         condition: RuleExpr,

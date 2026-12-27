@@ -57,9 +57,10 @@ class TtrpTestCliSpec :
             out shouldBe "21 cases: 21 passed, 0 failed"
         }
 
-        "a deployment and a grant of a workflow that nobody writes fail the command, though every case passes" {
+        "a deployment and a grant of what nobody writes fail the command, though every case passes" {
             for ((before, after) in listOf(
                 "        workflow: release_blocked_order,\n" to "        workflow: release_blocks,\n",
+                "        workflow: release_blocked_order,\n" to "        recipe: release_blocks,\n",
                 "workflow: release_blocked_order, as:" to "workflow: release_blocks, as:",
             )) {
                 val dir = Files.createTempDirectory("golden-names")

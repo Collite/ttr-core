@@ -135,7 +135,7 @@ internal class PieceReferences(
         val on = if (piece.kind == "recipe") GrantObject.RECIPE else GrantObject.WORKFLOW
         val grants = w.workflowGrants.count { it.on == on && it.name == piece.name }
         val deployments =
-            w.workflowDeployments.count { piece.kind == "workflow" && it.workflow == piece.name }
+            w.workflowDeployments.count { piece.name == if (on == GrantObject.RECIPE) it.recipe else it.workflow }
         val named =
             listOf(grants to "grant", deployments to "deployment")
                 .filter { it.first > 0 }

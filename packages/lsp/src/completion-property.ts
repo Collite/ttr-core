@@ -59,6 +59,7 @@ const ENGINE_PROPERTIES: Record<string, PropertyInfo[]> = {
   // Grammar 0.23 removed `startable_by` (a grant says who may run a workflow), so it is not offered.
   deployment: [
     { name: 'workflow', type: 'workflow name' },
+    { name: 'recipe', type: 'recipe name, in the place of a workflow' },
     { name: 'user', type: 'gates_writes' },
     { name: 'deadline', type: 'duration' },
     { name: 'review', type: 'route to parameter' },

@@ -94,7 +94,8 @@ one that takes the address to report to, are filled in by the service, so a `cal
 | `do` | the columns of the other workflow's `result` |
 | `let` | its value, read by the bare name |
 
-An operation of the kind `query` or `golem`, and one of the kind `llm` whose call returns `rows`, answers a **set**. A `decide`
+An operation of the kind `query` or `golem`, and one of the kind `llm` whose call returns `rows`, answers a **set**. A golem
+whose operation has no `response` answers one row with its words, in the column `text`. A `decide`
 without its key, or of a recipe with `mode: all`, answers a set too. The bare name of such a step is its set: loop over it,
 or summarise it with `count(blocks)`, `exists(blocks)`, `sum(blocks.amount)` and the other
 [summaries of rule sets](21-rule-sets.md). `<step>.<column>` is the value of its one row. With no row it is a missing value,
@@ -110,10 +111,13 @@ them, or of a block around it, and never one of an `if` or a `switch` that may n
 branch, or read the set before the branch. `<step>.<column>` may be read anywhere, without `the( … )` around it.
 
 **A value that may be missing** and is given where one is required is a warning (`TTRP-WF-030`): an optional column, the
-one value of a set, `refusedBy` and `reason` of a write, an output of a step that may not have run, and what `let` computes from
-them. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, in a
+one value of a set, every output of a write but its `effect`, an output of a step that may not have run, and what `let` computes from
+them. A write that was refused, or whose outcome is not known, answers no column of its `response`. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, in a
 `case` of a `switch` on the reference, after such a `switch` whose `else` ends the run, or
-when a `let` gives a value for that case: `let remark := coalesce(block.remark, "none")`.
+when a `let` gives a value for that case: `let remark := coalesce(block.remark, "none")`. The columns of a write's `response` are also there
+where the condition is that it was done: in `if release.effect = "done_confirmed" { … }` or in that `case` of a `switch` on the `effect`.
+
+A `return` warns only of what a write answers. Of anything else that may be missing it says nothing.
 
 Expressions are those of [rule sets](21-rule-sets.md), with the same meaning.
 
@@ -128,15 +132,20 @@ The compiler follows every answer of an LLM through the steps. A write depends o
 | a template or its parameters | needs `llm: closed_list_with_params` and waits for an approval |
 | an item of a closed list | is allowed; when a recipe read it, the recipe must say `write_may_follow_typing: true` |
 
-The answer of a golem counts as free text. A `do` changes nothing here: the workflow it runs is checked again with what this one
-hands to it. Its write must be allowed by its own `llm:` and by that of every workflow that runs it, and what it returns
+The answer of a golem counts as free text. What an `llm` operation answers is what its `def llm_call` declares, whatever it was asked with,
+together with the conditions and loops the step stands in. So free text, a customer's remark or the words of a golem, may be an
+argument of an `llm` step, and a write may follow the item of a closed list that the step picks. The same holds for a template: a
+write that follows such an item asks for no approval, also when a template went into the step, and a workflow that hands a template to
+that write through a `do` is refused (`TTRP-WF-025`). A write that takes the template itself still waits for an approval.
+
+A `do` changes nothing here: the workflow it runs is checked again with what this one hands to it. Its write must be allowed by its own `llm:` and by that of every workflow that runs it, and what it returns
 keeps its class.
 
 ## Who runs it
 
 A workflow says nothing about identities. A deployment in the world runs it and a grant allows it, both by name; see
 [Automation](19-automation.md). In a project with a `modeler.toml`, a deployment or a grant of a workflow that no document writes
-is an error (`TTRP-WF-027`), and so is a grant of a recipe that no document writes.
+is an error (`TTRP-WF-027`), and so is one of a recipe that no document writes.
 
 ## The bundle
 
@@ -148,6 +157,9 @@ is an error (`TTRP-WF-027`), and so is a grant of a recipe that no document writ
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
 - A `call` has the `timeout` and the `retry` that hold for it: its own, or else its operation's. The `out` of a `call` and of a
   `decide` is `{ schema, set }`, and `set` is true when the step may answer several rows.
+- What a workflow is asked and what a step answers are written as JSON Schema. A `decimal` column has its digits beside the type,
+  `{ "type": "number", "precision": 12, "scale": 2 }`: `precision` in all, `scale` after the point, 19 and 2 when the text
+  names none. A `float` has neither key, and neither has the value of a `let`.
 - `workflow.bpmn` names the process file, `bpmn/<workflow>.bpmn`, with its checksum, its form (`binding: 1`) and its `processKey`.
 
 ## The process
@@ -172,7 +184,7 @@ a change that leaves the file as it was, such as another message of a `fail`, ke
 
 ## Diagnostics
 
-Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. An expression reports the findings of rule sets (`TTRP-RUL-…`).
+Every finding is an error, except the warnings `TTRP-WF-026`, `TTRP-WF-030` and `TTRP-WF-031`. An expression reports the findings of rule sets (`TTRP-RUL-…`).
 
 | id | what is wrong |
 |---|---|
@@ -202,7 +214,8 @@ Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. 
 | `TTRP-WF-024` | a write inside a `do` depends on what this workflow hands over, and one of the two does not allow it |
 | `TTRP-WF-025` | a write inside a `do` would need an approval that its own workflow does not ask for |
 | `TTRP-WF-026` | warning: a deployment on behalf of a user runs a workflow that writes |
-| `TTRP-WF-027` | a deployment or a grant names a workflow, or a grant a recipe, that no document writes |
+| `TTRP-WF-027` | a deployment or a grant names a workflow or a recipe that no document writes |
 | `TTRP-WF-028` | a `timeout` or a `retry` is no such value, or this step cannot have it |
 | `TTRP-WF-029` | a set is read as a whole, and its step may not have run |
 | `TTRP-WF-030` | warning: a value that may be missing is given where one is required |
+| `TTRP-WF-031` | warning: a deployment as the caller or on behalf of a user runs a workflow that asks an agent |

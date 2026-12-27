@@ -58,7 +58,14 @@ def operation change_order {
 
 // An agent that is asked about a block: its answer is a set, and its words are an LLM's.
 def schema block_notes  { columns: [def column block_id { type: int }, def column note { type: text }] }
-def operation ask_shop { kind: golem, write: false, request: block_key, response: block_notes }
+def operation ask_shop {
+    kind: golem, write: false, request: block_key, response: block_notes,
+    agent: "shop", question: "What is noted about block {block_id}?"
+}
+// The same agent, asked for its words alone.
+def operation ask_words {
+    kind: golem, write: false, request: block_key, agent: "shop", question: "What about block {block_id}?"
+}
 
 // A write without a key: it is sent once.
 def operation note_order {

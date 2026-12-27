@@ -242,7 +242,9 @@
                         "type": [
                           "number",
                           "null"
-                        ]
+                        ],
+                        "precision": 38,
+                        "scale": 2
                       }
                     }
                   },

@@ -64,7 +64,11 @@ object AutomationValidator {
     private val APPROVAL_KINDS =
         setOf("recipe", "values", "deployment", "workflow", "rule_set", "context", "llm_call", "personal")
     private val RUN_AS = setOf("on_behalf_of", "caller", "author")
+    private const val RUN_AS_SHAPE = "`identity.<n>`, `on_behalf_of`, `caller` or `author`"
     private val GRANULARITIES = setOf("recipe", "parts", "islands")
+
+    /** What a deployment says of the writes of its workflow alone. */
+    private val WRITES_ONLY = setOf("user", "dry_run")
     private val DEPLOYMENT_FLAGS =
         setOf("dry_run", "enabled", "ungoverned", "allow_restricted_view", "approval_override", "obo_only")
 
@@ -100,7 +104,7 @@ object AutomationValidator {
             "identity" to setOf("principal", "credential"),
             "grant" to setOf("who", "workflow", "recipe", "as"),
             "deployment" to
-                setOf("workflow", "run_as", "user", "deadline", "review", "granularity", "read_ceiling") +
+                setOf("workflow", "recipe", "run_as", "user", "deadline", "review", "granularity", "read_ceiling") +
                 DEPLOYMENT_FLAGS,
             "client" to AutomationOperations.CLIENT_KEYS,
         )
@@ -636,16 +640,12 @@ object AutomationValidator {
             when (val asV = g.body["as"]) {
                 null -> missing(what, "as", g.source)
                 is AutoValue.Id ->
-                    if (asV.ref.path != "author") {
-                        if (asV.parts.firstOrNull() ==
-                            "identity"
-                        ) {
-                            identityRef(what, "as", asV)
-                        } else {
-                            shape(what, "as", "`identity.<n>` or `author`", asV)
-                        }
+                    if (asV.parts.firstOrNull() == "identity") {
+                        identityRef(what, "as", asV)
+                    } else if (asV.ref.path !in RUN_AS) {
+                        shape(what, "as", RUN_AS_SHAPE, asV)
                     }
-                else -> shape(what, "as", "`identity.<n>` or `author`", asV)
+                else -> shape(what, "as", RUN_AS_SHAPE, asV)
             }
         }
 
@@ -657,12 +657,38 @@ object AutomationValidator {
             commonEntries("deployment", what, d.body)
             misplaced("deployment", what, d.body, d.source)
             removed("deployment", what, d.body.entries)
+            val workflow = d.body["workflow"]
+            val recipe = d.body["recipe"]
             // a deployment refused for its `program:` or `process:` is not also told it lacks a workflow
-            when (val v = d.body["workflow"]) {
-                null ->
-                    if (d.body["program"] == null && d.body["process"] == null) missing(what, "workflow", d.source)
-                is AutoValue.Id -> workflowRef(what, v)
-                else -> shape(what, "workflow", "a workflow name", v)
+            if (workflow == null && recipe == null && d.body["program"] == null && d.body["process"] == null) {
+                report("ttr/automation-missing-property", "$what: `workflow:` or `recipe:` is required", d.source)
+            }
+            if (workflow != null && recipe != null) {
+                report(
+                    "ttr/automation-invalid-value",
+                    "$what: a deployment names one of `workflow:`, `recipe:`, not both",
+                    d.source,
+                )
+            }
+            when (workflow) {
+                null -> {}
+                is AutoValue.Id -> workflowRef(what, workflow)
+                else -> shape(what, "workflow", "a workflow name", workflow)
+            }
+            when (recipe) {
+                null -> {}
+                is AutoValue.Id -> recipeRef(what, recipe)
+                else -> shape(what, "recipe", "a recipe name", recipe)
+            }
+            if (recipe != null && workflow == null) {
+                for (e in d.body.entries.filter { it.key in WRITES_ONLY }) {
+                    report(
+                        "ttr/automation-misplaced-property",
+                        "$what: `${e.key}:` does nothing beside `recipe:`, for a recipe writes nothing",
+                        e.source,
+                        "warning",
+                    )
+                }
             }
             when (val target = d.body.target) {
                 null -> {}
@@ -686,7 +712,7 @@ object AutomationValidator {
                 runAs == null -> missing(what, "run_as", d.source)
                 runAs is AutoValue.Id && named -> identityRef(what, "run_as", runAs)
                 (runAs as? AutoValue.Id)?.ref?.path !in RUN_AS ->
-                    shape(what, "run_as", "`identity.<n>`, `on_behalf_of`, `caller` or `author`", runAs)
+                    shape(what, "run_as", RUN_AS_SHAPE, runAs)
             }
             d.body.entries.lastOrNull { it.key == "user" }?.let {
                 if (runAs != null && !named) {

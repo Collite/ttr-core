@@ -6,6 +6,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.string.shouldStartWith
 import org.tatrman.ttrp.diagnostics.Severity
@@ -495,5 +496,201 @@ class WorkflowStepRulesSpec :
             )) {
                 withClue(text) { warned(text).shouldBeEmpty() }
             }
+        }
+
+        // ---- what a write answers ----
+
+        /** What the checks say of a workflow with [steps] whose one result, `outcome`, is [type]. */
+        fun answering(
+            type: String,
+            steps: String,
+        ): List<String> {
+            val text = f.text(steps).replace("schema answer { outcome: text }", "schema answer { outcome: $type }")
+            return f
+                .plan(f.project(f.CASE to text), f.CASE)
+                .diagnostics
+                .map { "${it.id.id} ${it.message}" }
+        }
+
+        val write = "w := call release_order_block(block_id: request.block)"
+
+        "a result that requires what a write answers is a warning, for the write may not have been done" {
+            for ((ref, type, text) in listOf(
+                Triple("w.result_code", "int", "$write\nreturn { outcome: w.result_code }"),
+                Triple("w.reason", "text", "$write\nreturn { outcome: w.reason }"),
+                Triple("w.refusedBy", "text", "$write\nreturn { outcome: w.refusedBy }"),
+                Triple("c", "int", "$write\nlet c := w.result_code\nreturn { outcome: c }"),
+                Triple("e", "int", "$write\nlet c := w.result_code + 1\nlet e := c * 2\nreturn { outcome: e }"),
+                Triple("w.result_code", "int", "if request.block = 1 { $write }\nreturn { outcome: w.result_code }"),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.effect = \"refused\" { return { outcome: w.result_code } } else { fail \"no\" }",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.effect <> \"done_confirmed\" { return { outcome: w.result_code } } " +
+                        "else { fail \"no\" }",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.effect = \"done_confirmed\" or request.block = 1 { return { " +
+                        "outcome: w.result_code } }\n" +
+                        "fail \"no\"",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.effect = \"done_confirmed\" { }\nreturn { outcome: w.result_code }",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nswitch w.effect { case \"refused\": { return { outcome: w.result_code } } }\nfail \"no\"",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.effect = \"done_confirmed\" { fail \"done\" } else { return { " +
+                        "outcome: w.result_code } }",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nv := call release_order_block(block_id: request.block)\n" +
+                        "if v.effect = \"done_confirmed\" { return { outcome: w.result_code } }\nfail \"no\"",
+                ),
+                Triple(
+                    "w.result_code",
+                    "int",
+                    "$write\nif w.reason = \"done_confirmed\" { return { outcome: w.result_code } }\nfail \"no\"",
+                ),
+                // Either of the two may be the one that is missing.
+                Triple(
+                    "c",
+                    "text",
+                    "$read\n$write\nlet c := coalesce(block.remark, w.reason)\nreturn { outcome: c }",
+                ),
+                // Who refused and why is never there after a write that was done.
+                Triple(
+                    "w.reason",
+                    "text",
+                    "$write\nif w.effect = \"done_confirmed\" { return { outcome: w.reason } }\nfail \"no\"",
+                ),
+            )) {
+                withClue(text) {
+                    answering(type, text) shouldBe
+                        listOf("TTRP-WF-030 `$ref` may be missing, and the result `answer` requires `outcome`")
+                }
+            }
+        }
+
+        "a result that takes a write's answer with care, or something else that may be missing, is none" {
+            for ((type, text) in listOf(
+                "int" to "$write\nlet c := coalesce(w.result_code, 9)\nreturn { outcome: c }",
+                "text" to "$write\nreturn { outcome: w.effect }",
+                "text" to "if request.block = 1 { $write }\nreturn { outcome: w.effect }",
+                "int" to "$write\nif w.result_code is null { fail \"no\" }\nreturn { outcome: w.result_code }",
+                "int" to "$write\nif w.effect = \"done_confirmed\" { return { outcome: w.result_code } }\nfail \"no\"",
+                "int" to
+                    "$write\nif request.block = 1 and \"done_confirmed\" = w.effect { return { " +
+                    "outcome: w.result_code } }\n" +
+                    "fail \"no\"",
+                "int" to
+                    "$write\nif w.effect = \"done_confirmed\" { let n := 1 } else { fail \"no\" }\n" +
+                    "return { outcome: w.result_code }",
+                "int" to
+                    "$write\nswitch w.effect { case \"done_confirmed\": { return { outcome: " +
+                    "w.result_code } } }\nfail \"no\"",
+                "text" to "$read\nreturn { outcome: block.remark }",
+                "text" to "if request.block = 1 { let r := \"a\" }\nreturn { outcome: r }",
+            )) {
+                withClue(text) { answering(type, text).shouldBeEmpty() }
+            }
+        }
+
+        "a column that the response itself says is optional may be missing after a write that was done" {
+            val operations = "hartland/automation/operations.ttrm"
+            val code = "def column result_code { type: int }"
+            val written =
+                java.nio.file.Files
+                    .readString(f.hero.resolve(operations))
+                    .replace(code, "$code, def column hint { type: text, optional: true }")
+            for ((type, column, says) in listOf(
+                Triple(
+                    "text",
+                    "hint",
+                    listOf("TTRP-WF-030 `w.hint` may be missing, and the result `answer` requires `outcome`"),
+                ),
+                Triple("int", "result_code", emptyList()),
+            )) {
+                val steps = "$write\nif w.effect = \"done_confirmed\" { return { outcome: w.$column } }\nfail \"no\""
+                val text = f.text(steps).replace("schema answer { outcome: text }", "schema answer { outcome: $type }")
+                val dir = f.project(operations to written, f.CASE to text)
+                java.nio.file.Files
+                    .delete(dir.resolve("hartland/automation/operations.yaml"))
+                withClue(column) {
+                    f.plan(dir, f.CASE).diagnostics.map { "${it.id.id} ${it.message}" } shouldBe says
+                }
+            }
+        }
+
+        "what a write answers is also missing where another step requires it" {
+            val next = "x := do release_order(order: w.result_code)"
+            warned("$write\n$next").single() shouldStartWith
+                "TTRP-WF-030 `w.result_code` may be missing, and the workflow `release_order` requires `order`"
+            warned("$write\nif w.effect = \"done_confirmed\" { $next }").shouldBeEmpty()
+        }
+
+        "a deployment as the caller or on behalf of the user warns of an agent its workflow asks" {
+            val world = "hartland/worlds/hero.ttrm"
+
+            fun deployed(
+                runAs: String,
+                steps: String,
+                more: String = "",
+            ): List<String> {
+                val hero =
+                    java.nio.file.Files
+                        .readString(f.hero.resolve(world))
+                        .replace(
+                            "    def deployment release_blocked_order {",
+                            "    def deployment asked { workflow: case_under_test, run_as: $runAs }\n" +
+                                "    def deployment release_blocked_order {",
+                        )
+                val dir = f.project(world to hero, f.CASE to f.text(steps, more = more))
+                java.nio.file.Files
+                    .delete(dir.resolve("hartland/worlds/hero.yaml"))
+                val p = f.plan(dir, f.CASE)
+                p.ok shouldBe true
+                return p.diagnostics.map { "${it.id.id} ${it.severity} ${it.location.line} ${it.message}" }
+            }
+            val ask = "words := call ask_words(block_id: request.block)\n$done"
+            deployed("caller", ask) shouldBe
+                listOf(
+                    "TTRP-WF-031 WARNING 8 the deployment `asked` runs `case_under_test` as the " +
+                        "caller, and the service " +
+                        "asks no agent then: the step `words` cannot run",
+                )
+            deployed("on_behalf_of", ask).single() shouldContain "runs `case_under_test` on behalf of the user, and"
+            deployed("author", ask).shouldBeEmpty()
+            deployed("identity.automation_decider", ask).shouldBeEmpty()
+            deployed("caller", done).shouldBeEmpty()
+            val inner =
+                """
+                workflow inner_one {
+                    request: ask
+                    result: answer
+                    if request.block = 1 { notes := call ask_shop(block_id: request.block) }
+                    $done
+                }
+                """
+            deployed(
+                "caller",
+                "x := do inner_one(order: request.order, block: request.block, note: request.note)\n$done",
+                inner,
+            ).single() shouldEndWith "the step `notes` of the workflow `inner_one` cannot run"
         }
     })

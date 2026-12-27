@@ -25,7 +25,12 @@ internal class AutomationOperations(
         val body = def.body
         val kind = closed(what, body, "kind", KINDS.keys, def.source)
         for (key in listOf("request", "response")) {
-            if (body[key] == null) ctx.missing(what, key, def.source) else schema(what, key, body.getValue(key))
+            val named = body[key]
+            when {
+                named != null -> schema(what, key, named)
+                // Without `response` an agent answers its words.
+                key != "response" || kind != "golem" -> ctx.missing(what, key, def.source)
+            }
         }
         body["timeout"]?.let { ctx.positiveDuration(what, "timeout", it) }
         body["retry"]?.let { retry(what, it) }
@@ -49,6 +54,7 @@ internal class AutomationOperations(
                 }
                 parameters(what, body)
             }
+            "golem" -> golem(def, what)
             "procedure" -> procedure(def, what)
             "http" -> http(def, what)
         }
@@ -106,6 +112,39 @@ internal class AutomationOperations(
             )
         }
     }
+
+    /** Which agent is asked, and what; each `{slot}` of the question is a column of the request. */
+    private fun golem(
+        def: AutomationDef,
+        what: String,
+    ) {
+        for (key in listOf("agent", "question")) {
+            val v = def.body[key]
+            if (v == null) {
+                val message = "$what: without `$key:` the service refuses a workflow that calls it"
+                ctx.report("ttr/automation-golem-incomplete", message, def.source, "warning")
+            } else if (!isText(v)) {
+                ctx.shape(what, key, "a text", v)
+            }
+        }
+        val question = def.body["question"] as? AutoValue.Str ?: return
+        val asked = columns(def.body, "request") ?: return
+        for (slot in slots(question).filter { it !in asked }) {
+            ctx.report(
+                UNKNOWN,
+                "$what: the question has a slot '{$slot}', which is no column of its request schema",
+                question.source,
+            )
+        }
+    }
+
+    /** The names a text has in braces, each once. */
+    private fun slots(text: AutoValue.Str): List<String> =
+        PLACEHOLDER
+            .findAll(text.raw)
+            .map { it.groupValues[1] }
+            .distinct()
+            .toList()
 
     private fun procedure(
         def: AutomationDef,
@@ -299,11 +338,7 @@ internal class AutomationOperations(
         val params = body["params"]
         if (params != null && params !is AutoValue.Obj) return
         val known = params?.entries.orEmpty().map { it.key }
-        for (name in PLACEHOLDER
-            .findAll(prompt.raw)
-            .map { it.groupValues[1] }
-            .distinct()
-            .filter { it !in known }) {
+        for (name in slots(prompt).filter { it !in known }) {
             ctx.report(UNKNOWN, "$what: the prompt reads '{$name}', which is no parameter", prompt.source)
         }
     }
@@ -388,6 +423,10 @@ internal class AutomationOperations(
                     v.items.forEach { ctx.roleRef(what, "user_roles", it) }
                 }
             else -> ctx.shape(what, "user_roles", "a list of roles", v)
+        }
+        if ((body["may_impersonate"] as? AutoValue.Bool)?.raw == true && body["user_roles"] == null) {
+            val message = "$what: `may_impersonate: true` without `user_roles:` admits no user"
+            ctx.report("ttr/automation-no-user-admitted", message, m.source, "warning")
         }
     }
 
@@ -557,7 +596,7 @@ internal class AutomationOperations(
             mapOf(
                 "procedure" to setOf("connection", "procedure", "idempotency", "returns", "on_error", "code") + ASYNC,
                 "query" to setOf("query"),
-                "golem" to emptySet(),
+                "golem" to setOf("agent", "question"),
                 "llm" to setOf("llm_call"),
                 "http" to
                     setOf("method", "url", "headers", "body", "credential", "idempotency", "returns") + ASYNC,

@@ -59,6 +59,9 @@ const APPROVAL_KINDS = new Set([
   'recipe', 'values', 'deployment', 'workflow', 'rule_set', 'context', 'llm_call', 'personal',
 ]);
 const RUN_AS = new Set(['on_behalf_of', 'caller', 'author']);
+const RUN_AS_SHAPE = '`identity.<n>`, `on_behalf_of`, `caller` or `author`';
+/** What a deployment says of the writes of its workflow alone. */
+const WRITES_ONLY = new Set(['user', 'dry_run']);
 const GRANULARITIES = new Set(['recipe', 'parts', 'islands']);
 const DEPLOYMENT_FLAGS = ['dry_run', 'enabled', 'ungoverned', 'allow_restricted_view', 'approval_override', 'obo_only'];
 const WHO_SHAPE = '`role.<r>`, `identity.<i>`, `user.<u>`, `user "<u>"`, `*` or "*"';
@@ -91,7 +94,7 @@ const KNOWN: Record<string, ReadonlySet<string>> = {
   identity: new Set(['principal', 'credential']),
   grant: new Set(['who', 'workflow', 'recipe', 'as']),
   deployment: new Set([
-    'workflow', 'run_as', 'user', 'deadline', 'review', 'granularity', 'read_ceiling', ...DEPLOYMENT_FLAGS,
+    'workflow', 'recipe', 'run_as', 'user', 'deadline', 'review', 'granularity', 'read_ceiling', ...DEPLOYMENT_FLAGS,
   ]),
   client: CLIENT_KEYS,
 };
@@ -573,12 +576,8 @@ class Ctx {
     }
     const asV = entry(g, 'as');
     if (!asV) this.missing(what, 'as', g.source);
-    else if (asV.kind === 'id') {
-      if (asV.path !== 'author') {
-        if (asV.parts[0] === 'identity') this.identityRef(what, 'as', asV);
-        else this.shape(what, 'as', '`identity.<n>` or `author`', asV);
-      }
-    } else this.shape(what, 'as', '`identity.<n>` or `author`', asV);
+    else if (asV.kind === 'id' && asV.parts[0] === 'identity') this.identityRef(what, 'as', asV);
+    else if (asV.kind !== 'id' || !RUN_AS.has(asV.path)) this.shape(what, 'as', RUN_AS_SHAPE, asV);
   }
 
   private deployment(d: AutoBody & { name: string; source: SourceLocation }, executors: Set<string>): void {
@@ -587,11 +586,25 @@ class Ctx {
     this.misplaced('deployment', what, d, d.source);
     this.removed('deployment', what, d.entries);
     const workflow = entry(d, 'workflow');
+    const recipe = entry(d, 'recipe');
     // a deployment refused for its `program:` or `process:` is not also told it lacks a workflow
-    if (!workflow) {
-      if (!entry(d, 'program') && !entry(d, 'process')) this.missing(what, 'workflow', d.source);
-    } else if (workflow.kind === 'id') this.workflowRef(what, workflow);
-    else this.shape(what, 'workflow', 'a workflow name', workflow);
+    if (!workflow && !recipe && !entry(d, 'program') && !entry(d, 'process')) {
+      this.report('ttr/automation-missing-property', `${what}: \`workflow:\` or \`recipe:\` is required`, d.source);
+    }
+    if (workflow && recipe) {
+      const message = `${what}: a deployment names one of \`workflow:\`, \`recipe:\`, not both`;
+      this.report('ttr/automation-invalid-value', message, d.source);
+    }
+    if (workflow?.kind === 'id') this.workflowRef(what, workflow);
+    else if (workflow) this.shape(what, 'workflow', 'a workflow name', workflow);
+    if (recipe?.kind === 'id') this.recipeRef(what, recipe);
+    else if (recipe) this.shape(what, 'recipe', 'a recipe name', recipe);
+    if (recipe && !workflow) {
+      for (const e of d.entries.filter((x) => WRITES_ONLY.has(x.key))) {
+        const message = `${what}: \`${e.key}:\` does nothing beside \`recipe:\`, for a recipe writes nothing`;
+        this.report('ttr/automation-misplaced-property', message, e.source, 'warning');
+      }
+    }
     const target = d.target;
     if (target && 'path' in target) {
       if (isNativeTarget(target.path, executors)) this.cut(what, CUTS.NATIVE_TARGET, target.source);
@@ -602,7 +615,7 @@ class Ctx {
     if (!runAs) this.missing(what, 'run_as', d.source);
     else if (runAs.kind === 'id' && named) this.identityRef(what, 'run_as', runAs);
     else if (!RUN_AS.has(idPath(runAs) ?? '')) {
-      this.shape(what, 'run_as', '`identity.<n>`, `on_behalf_of`, `caller` or `author`', runAs);
+      this.shape(what, 'run_as', RUN_AS_SHAPE, runAs);
     }
     const user = d.entries.filter((e) => e.key === 'user').pop();
     if (user && runAs && !named) {

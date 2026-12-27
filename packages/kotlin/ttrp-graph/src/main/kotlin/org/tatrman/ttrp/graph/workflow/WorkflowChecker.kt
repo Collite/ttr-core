@@ -197,6 +197,10 @@ class WorkflowChecker(
         val optional: Set<String> = emptySet(),
         /** The one value of a `let` can be null. */
         val mayBeMissing: Boolean = false,
+        /** The columns that a write answers, and the one value of a `let` that can be null because of one. */
+        val ofWrite: Set<String?> = emptySet(),
+        /** The columns that are there once the write is done. */
+        val whenDone: Set<String> = emptySet(),
     )
 
     /** The checks of one workflow. Every problem is reported; the result is null when there was an error. */
@@ -211,6 +215,9 @@ class WorkflowChecker(
 
         /** The condition of an `if` and the value of a `switch`: what they say of the steps in their branches. */
         private val tested = java.util.IdentityHashMap<WorkflowStep, WorkflowExpr>()
+
+        /** The constant of each `case` of a `switch`. */
+        private val constants = java.util.IdentityHashMap<WorkflowStep, List<RuleExpr.Const?>>()
 
         /** Null for a step with an error of its own: what reads it says nothing more. */
         private val outputs = mutableMapOf<String, Output?>()
@@ -249,7 +256,10 @@ class WorkflowChecker(
                 )
             }
             found.writes.forEach { judge(judged, it) }
-            if (sound) onBehalfOf(judged)
+            if (sound) {
+                onBehalfOf(judged)
+                asksAnAgent(judged)
+            }
             return judged.takeIf { sound }
         }
 
@@ -452,7 +462,14 @@ class WorkflowChecker(
                         outputs[name] =
                             value?.let {
                                 val missing = WorkflowMissing.mayBe(it.expr, it.missing())
-                                Output(null, false, it.expr.type ?: RuleType.TEXT, mayBeMissing = missing)
+                                val ofWrite = if (missing && it.missingOfWrite()) setOf(null) else emptySet()
+                                Output(
+                                    null,
+                                    false,
+                                    it.expr.type ?: RuleType.TEXT,
+                                    mayBeMissing = missing,
+                                    ofWrite = ofWrite,
+                                )
                             }
                         value?.let { CheckedStep.Let(name, path + name, it, s.location) }
                     }
@@ -471,7 +488,7 @@ class WorkflowChecker(
                     }
                     is WorkflowStep.Switch -> {
                         val on = here.expression(s.value)?.also { tested[s] = it }
-                        val values = cases(s, on, here)
+                        val values = cases(s, on, here).also { constants[s] = it }
                         val branches =
                             s.cases.mapIndexed { i, c ->
                                 val inner = steps(c.steps, path, around + (s to i), result)
@@ -509,7 +526,7 @@ class WorkflowChecker(
                                 "the result `${result?.name}`",
                                 s.location,
                                 here,
-                                required = false,
+                                result = true,
                             ),
                             s.location,
                         )
@@ -592,7 +609,8 @@ class WorkflowChecker(
             }
             val (timeout, retry) = own(s, name, operation)
             val asked = schemaOf(operation, operation.request, "request", s)
-            val answered = schemaOf(operation, operation.response, "response", s)
+            val words = operation.operationKind == "golem" && operation.response == null
+            val answered = if (words) WORDS else schemaOf(operation, operation.response, "response", s)
             val own = setOfNotNull(operation.idempotency, operation.async?.completionToken)
             s.args.filter { it.name in own }.forEach {
                 fail(
@@ -628,12 +646,20 @@ class WorkflowChecker(
             }
             val set =
                 when (operation.operationKind) {
-                    "query", "golem" -> true
+                    "query" -> true
+                    "golem" -> !words
                     "llm" -> llmRows(operation)
                     else -> false
                 }
-            val optional = optional(answered) + if (writes) setOf(REFUSED_BY, REASON) else emptySet()
-            outputs[name] = Output(columns, set, optional = optional)
+            // A write that was refused, or is not known to be done, answers no column of its response.
+            outputs[name] =
+                if (writes) {
+                    val whenDone = columns.keys - WRITE_OUTPUTS.toSet() - optional(answered)
+                    val ofWrite = columns.keys - EFFECT
+                    Output(columns, set, optional = ofWrite, ofWrite = ofWrite, whenDone = whenDone)
+                } else {
+                    Output(columns, set, optional = optional(answered))
+                }
             return CheckedStep.Call(
                 name,
                 path,
@@ -948,8 +974,8 @@ class WorkflowChecker(
             what: String,
             at: SourceLocation,
             here: Here,
-            /** What is given goes into a piece that is called, and not into the result. */
-            required: Boolean = true,
+            /** What is given goes into the result, where only what a write answers is asked about. */
+            result: Boolean = false,
         ): Map<String, WorkflowRef> {
             val refs = linkedMapOf<String, WorkflowRef>()
             for (arg in args) {
@@ -974,7 +1000,7 @@ class WorkflowChecker(
                         )
                     else -> {
                         refs[arg.name] = ref
-                        if (ref.mayBeMissing && !column.optional && required) {
+                        if (ref.mayBeMissing && !column.optional && (ref.ofWrite || !result)) {
                             report(
                                 TtrpDiagnosticId.WF_030,
                                 "`${ref.text}` may be missing, and $what requires `${arg.name}`",
@@ -1010,12 +1036,24 @@ class WorkflowChecker(
             private val present: Set<String> by lazy {
                 val found = mutableSetOf<String>()
 
+                /** What a write answers is there where its `effect` is that it was done. */
+                fun done(
+                    c: WorkflowExpr,
+                    name: String,
+                    value: String?,
+                ) {
+                    val ref = c.inputs.first { it.name == name }.ref
+                    if (value != DONE || ref.column != EFFECT) return
+                    found += outputs[ref.source]?.whenDone.orEmpty().map { "${ref.source}.$it" }
+                }
+
                 fun told(
                     s: WorkflowStep,
                     holds: Boolean,
                 ) = tested[s]?.let { c ->
                     val names = WorkflowMissing.present(c.expr, holds)
                     found += c.inputs.filter { it.name in names }.map { it.ref.text }
+                    if (holds) WorkflowMissing.equal(c.expr).forEach { (name, value) -> done(c, name, value) }
                 }
 
                 // A case is a constant and never null, so a value that equals one is there.
@@ -1037,7 +1075,12 @@ class WorkflowChecker(
                     }
                     if (branch < 0) break
                     if (inside is WorkflowStep.If) told(inside, holds = branch == 0)
-                    if (inside is WorkflowStep.Switch && branch < inside.cases.size) matched(inside)
+                    if (inside is WorkflowStep.Switch && branch < inside.cases.size) {
+                        matched(inside)
+                        val on = tested[inside]
+                        val name = (on?.expr as? RuleExpr.Input)?.name
+                        if (on != null && name != null) done(on, name, constants[inside]?.get(branch)?.text)
+                    }
                     list = inside.blocks[branch]
                 }
                 found
@@ -1123,7 +1166,8 @@ class WorkflowChecker(
                 if (columns == null) {
                     if (parts.size == 1) {
                         val missing = missing(text, first, output.mayBeMissing)
-                        return WorkflowRef(text, first, null, false, output.value, at, missing)
+                        val ofWrite = missing && null in output.ofWrite
+                        return WorkflowRef(text, first, null, false, output.value, at, missing, ofWrite)
                     }
                     fail(TtrpDiagnosticId.WF_011, "`$first` is one value and has no `${parts[1]}`", at)
                     return null
@@ -1148,7 +1192,8 @@ class WorkflowChecker(
                 }
                 // The one value of a set is null when the set is empty.
                 val missing = missing(text, first, output.set || parts[1] in output.optional)
-                return WorkflowRef(text, first, parts[1], false, type, at, missing)
+                val ofWrite = missing && parts[1] in output.ofWrite
+                return WorkflowRef(text, first, parts[1], false, type, at, missing, ofWrite)
             }
 
             private fun visible(
@@ -1291,6 +1336,12 @@ class WorkflowChecker(
 
         private fun WorkflowExpr.missing() = inputs.filter { it.ref.mayBeMissing }.map { it.name }.toSet()
 
+        /** Whether a value that can be null can be so because of what a write answers. */
+        private fun WorkflowExpr.missingOfWrite(): Boolean {
+            val ofWrite = inputs.filter { it.ref.ofWrite }.map { it.name }.toSet()
+            return WorkflowMissing.mayBe(expr, ofWrite) || !WorkflowMissing.mayBe(expr, missing() - ofWrite)
+        }
+
         // ---- what a write may depend on ----
 
         private fun judge(
@@ -1338,13 +1389,48 @@ class WorkflowChecker(
             }
         }
 
-        private fun onBehalfOf(w: CheckedWorkflow) {
-            if (!w.writes) return
+        private fun deployments(w: CheckedWorkflow) =
             index
                 .objectsByQname.values
                 .filterIsInstance<WorkflowDeployment>()
-                .filter { it.workflow == w.name && it.runAs == WorkflowRunAs.OnBehalfOf }
+                .filter { it.workflow == w.name }
                 .sortedBy { it.qname.name }
+
+        /** The first call of an agent that [w] reaches, itself or through a `do`, with the workflow that holds it. */
+        private fun agentCall(w: CheckedWorkflow): Pair<CheckedWorkflow, CheckedStep.Call>? =
+            w.allSteps.firstNotNullOfOrNull { s ->
+                when (s) {
+                    is CheckedStep.Call -> (w to s).takeIf { s.operation.operationKind == "golem" }
+                    is CheckedStep.Do -> agentCall(s.workflow)
+                    else -> null
+                }
+            }
+
+        /** An agent is asked with the token of a service, and a run as the caller or the user has none. */
+        private fun asksAnAgent(w: CheckedWorkflow) {
+            val (holder, step) = agentCall(w) ?: return
+            val where = "`${step.name}`" + if (holder === w) "" else " of the workflow `${holder.name}`"
+            for (d in deployments(w)) {
+                val whom =
+                    when (d.runAs) {
+                        WorkflowRunAs.Caller -> "as the caller"
+                        WorkflowRunAs.OnBehalfOf -> "on behalf of the user"
+                        else -> continue
+                    }
+                report(
+                    TtrpDiagnosticId.WF_031,
+                    "the deployment `${d.qname.name}` runs `${w.name}` $whom, and the service asks no agent then: " +
+                        "the step $where cannot run",
+                    decl.nameLocation,
+                    Severity.WARNING,
+                )
+            }
+        }
+
+        private fun onBehalfOf(w: CheckedWorkflow) {
+            if (!w.writes) return
+            deployments(w)
+                .filter { it.runAs == WorkflowRunAs.OnBehalfOf }
                 .forEach {
                     report(
                         TtrpDiagnosticId.WF_026,
@@ -1379,7 +1465,14 @@ class WorkflowChecker(
             ).map { Char(it.first)..Char(it.last) }
         private const val REFUSED_BY = "refusedBy"
         private const val REASON = "reason"
-        val WRITE_OUTPUTS = listOf("effect", REFUSED_BY, REASON)
+        private const val EFFECT = "effect"
+
+        /** The `effect` of a write that its target has confirmed. */
+        private const val DONE = "done_confirmed"
+        val WRITE_OUTPUTS = listOf(EFFECT, REFUSED_BY, REASON)
+
+        /** What an agent answers whose operation has no `response`: its words, in one row. */
+        private val WORDS = WorkflowSchema("words", listOf(WorkflowColumn("text", RuleType.TEXT)))
         private const val TIMEOUT = "timeout"
         private const val RETRY = "retry"
         private const val NO_RETRY = "none"

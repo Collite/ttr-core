@@ -54,7 +54,9 @@ class AutomationOperationsSpec :
                 val got = findings(base + (file to source.replace(case.string("replace"), case.string("by"))))
                 val expected =
                     case.getValue("expect").jsonArray.map { e -> e.jsonArray.map { it.jsonPrimitive.content } }
-                got.map { listOf(it.code, it.message) } shouldBe expected
+                // a finding that is no error has its severity beside it
+                got.zip(expected).forEach { (g, e) -> if (e.size > 2) g.severity shouldBe e[2] }
+                got.map { listOf(it.code, it.message) } shouldBe expected.map { it.take(2) }
             }
         }
     })

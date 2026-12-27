@@ -143,11 +143,14 @@ internal class WorkflowTaint(
             calls[s.path] = all
             if (s.writes) writes += Write(s, all, arguments)
             val answered = llmCall(s)?.returns?.fields.orEmpty()
+            // The call declares the class of each answer, whatever was asked; a recipe that lets no write follow its
+            // typing is still in between.
+            val asked = control + Dependence(Taint.NONE, arguments.silent)
             outputs[s.name] =
                 s.out.columns.associate { c ->
                     c.name to
                         when (s.operation.operationKind) {
-                            "llm" -> all + Dependence(answered[c.name]?.let { classOf(it) } ?: Taint.FREE)
+                            "llm" -> asked + Dependence(answered[c.name]?.let { classOf(it) } ?: Taint.FREE)
                             // An agent's words are an LLM's, and no list holds them.
                             "golem" -> all + Dependence(Taint.FREE)
                             else -> all

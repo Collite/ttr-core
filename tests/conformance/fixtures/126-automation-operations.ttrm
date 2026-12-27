@@ -17,7 +17,10 @@ def operation release_order_block {
     retry: 3
 }
 def operation order_block_type { kind: query, write: false, request: block_type_in, response: block_type_out, query: order_block_type, retry: none }
-def operation ask_catalog { kind: golem, write: false, request: question_in, response: answer_out }
+def operation ask_catalog {
+    kind: golem, write: false, request: question_in, response: answer_out,
+    agent: "catalog", question: "What does the catalog say about {item}?"
+}
 def operation type_remark { kind: llm, write: false, request: remark_in, response: remark_out, llm_call: remark_type }
 def operation book_transfer {
     kind: http,

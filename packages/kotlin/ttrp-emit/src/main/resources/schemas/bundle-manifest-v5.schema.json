@@ -1500,10 +1500,10 @@
       ],
       "properties": {
         "request": {
-          "type": "object"
+          "$ref": "#/$defs/workflowRecord"
         },
         "result": {
-          "type": "object"
+          "$ref": "#/$defs/workflowRecord"
         },
         "llm": {
           "enum": [
@@ -1559,6 +1559,38 @@
         },
         "set": {
           "type": "boolean"
+        }
+      }
+    },
+    "workflowRecord": {
+      "description": "The JSON Schema of one row: what a workflow is asked, or what a step or the workflow answers.",
+      "type": "object",
+      "properties": {
+        "properties": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "properties": {
+              "precision": {
+                "description": "How many digits a declared decimal has in all; a float has neither this nor `scale`.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "scale": {
+                "description": "How many of a decimal's digits stand after the point.",
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "dependentRequired": {
+              "precision": [
+                "scale"
+              ],
+              "scale": [
+                "precision"
+              ]
+            }
+          }
         }
       }
     },
@@ -1620,7 +1652,7 @@
               ],
               "properties": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/$defs/workflowRecord"
                 },
                 "set": {
                   "type": "boolean"
@@ -1728,7 +1760,7 @@
               ],
               "properties": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/$defs/workflowRecord"
                 },
                 "set": {
                   "type": "boolean"
@@ -1785,7 +1817,7 @@
               "$ref": "#/$defs/workflowInputs"
             },
             "out": {
-              "type": "object"
+              "$ref": "#/$defs/workflowRecord"
             }
           }
         },

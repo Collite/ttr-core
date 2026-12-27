@@ -2,4 +2,4 @@
 package acme.automation
 model automation
 
-def operation q { kind: golem, request: nope, response: evt }
+def operation q { kind: golem, request: nope, response: evt, agent: "a", question: "What is new?" }

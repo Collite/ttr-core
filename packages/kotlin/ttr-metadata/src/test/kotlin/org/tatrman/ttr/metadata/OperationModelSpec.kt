@@ -21,7 +21,6 @@ import org.tatrman.ttr.metadata.model.LlmReturns
 import org.tatrman.ttr.metadata.model.OperationAsync
 import org.tatrman.ttr.metadata.model.OperationHttp
 import org.tatrman.ttr.metadata.model.OperationReturn
-import org.tatrman.ttr.metadata.model.RunAsRef
 import org.tatrman.ttr.metadata.model.WorkflowRunAs
 import org.tatrman.ttr.metadata.model.World
 import org.tatrman.ttr.metadata.model.WorldSchema
@@ -105,6 +104,9 @@ class OperationModelSpec :
             read.retry shouldBe CallRetry.None
             // a golem that does not say so is a read; a procedure that does not say it says nothing
             r.automation().operation("ask_catalog").write shouldBe false
+            r.automation().operation("ask_catalog").agent shouldBe "catalog"
+            r.automation().operation("ask_catalog").question shouldBe
+                "What is known about block {block_id}, and about {block_id} alone?"
             r.automation().operation("type_remark").llmCall shouldBe "remark_type"
             r.automation().operation("book_transfer").http shouldBe
                 OperationHttp(
@@ -198,10 +200,64 @@ class OperationModelSpec :
                         GrantWho.Role("ops"),
                         GrantObject.WORKFLOW,
                         "release_order",
-                        RunAsRef.Identity("decider"),
+                        WorkflowRunAs.Identity("decider"),
                     ),
-                    listOf(GrantWho.Anyone, GrantObject.RECIPE, null, RunAsRef.Author),
+                    listOf(GrantWho.Anyone, GrantObject.RECIPE, null, WorkflowRunAs.Author),
                 )
+        }
+
+        "a grant is as each of the four values of a deployment's run_as" {
+            listOf(
+                "identity.decider" to WorkflowRunAs.Identity("decider"),
+                "author" to WorkflowRunAs.Author,
+                "on_behalf_of" to WorkflowRunAs.OnBehalfOf,
+                "caller" to WorkflowRunAs.Caller,
+            ).forEach { (written, runAs) ->
+                val r =
+                    project(
+                        w =
+                            world
+                                .swap(
+                                    "workflow: release_order, as: identity.decider",
+                                    "workflow: release_order, as: $written",
+                                ).swap("recipe: *, as: author", "recipe: *, as: $written"),
+                    )
+                r.errors shouldBe emptyList()
+                r.world().workflowGrants.map { it.runAs } shouldContainExactly listOf(runAs, runAs)
+            }
+        }
+
+        "a deployment of a recipe has the recipe in a field of its own" {
+            val r = project(w = world.swap("workflow: my_orders, run_as", "recipe: release_stock_block, run_as"))
+            r.errors shouldBe emptyList()
+            val d = r.world().workflowDeployment("my_orders")!!
+            d.recipe shouldBe "release_stock_block"
+            d.workflow.shouldBeNull()
+            r
+                .world()
+                .workflowDeployment("release_order")!!
+                .recipe
+                .shouldBeNull()
+        }
+
+        listOf(
+            "workflow: my_orders, recipe: release_stock_block, run_as",
+            "workflow: \"my_orders\", recipe: release_stock_block, run_as",
+            "workflow: my_orders, recipe: *, run_as",
+            "recipe: *, run_as",
+            "run_as",
+        ).forEach { written ->
+            "a deployment of `$written` is dropped with a load error" {
+                val r = project(w = world.swap("workflow: my_orders, run_as", written))
+                r.world().workflowDeployments.map { it.qname.name } shouldContainExactly listOf("release_order")
+                r.errors.count { it.message.startsWith("ttr/automation-deployment-dropped") } shouldBe 1
+            }
+        }
+
+        "a deployment of nothing is told that it may name a workflow or a recipe" {
+            val r = project(w = world.swap("workflow: my_orders, run_as", "run_as"))
+            r.errors.map { it.message }.single { it.startsWith("ttr/automation-deployment-dropped") } shouldBe
+                "ttr/automation-deployment-dropped: deployment 'my_orders' has neither `workflow:` nor `recipe:` — not loaded"
         }
 
         // What narrows a client, a run or a grant never reads as absent.
@@ -324,16 +380,17 @@ class OperationModelSpec :
                     )
                 val au = r.automation()
                 return au.operations.map { AutomationFingerprints.operation(it) } +
+                    au.operations.map { "${it.agent} ${it.question}" } +
                     au.llmCalls.map { AutomationFingerprints.llmCall(it, au) } +
                     r.world().clients.map { c ->
                         listOf(c.keycloakClient, c.delivery, c.callbackAddresses, c.userRoles).joinToString()
                     } +
                     r.world().workflowDeployments.map { d ->
-                        listOf(d.workflow, d.runAs, d.target, d.review, d.deadline).joinToString()
+                        listOf(d.workflow, d.recipe, d.runAs, d.target, d.review, d.deadline).joinToString()
                     } + r.world().workflowGrants.map { g -> listOf(g.who, g.on, g.name, g.runAs).joinToString() }
             }
             val ttrm = loaded("ttrm")
-            ttrm.size shouldBe 13
+            ttrm.size shouldBe 21
             loaded("yaml") shouldContainExactly ttrm
         }
         "the release of a blocked order: both forms are twins, load clean, and are the contract as written" {

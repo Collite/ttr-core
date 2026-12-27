@@ -6,6 +6,46 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — recipes that are deployed by themselves, agents that are asked, and decimals with their digits
+
+**The `manifest.json` of a workflow that holds a decimal changes with this version; its fingerprints do not.** A `decimal` column of
+`request`, `result` or a step's `out` has `precision` and `scale` beside its type, `19` and `2` when the text names none. Before, it
+was written as a float is. `schemaVersion` stays 5, and `bundle-manifest-v5.schema.json` knows the two keys and takes neither alone.
+
+**The service that serves a project must know this version before the project uses it.** A service of an earlier version refuses a request
+with a declared decimal, and it refuses the whole project when that holds a deployment with `recipe:`, a grant as `caller` or
+`on_behalf_of`, or a `golem` operation without `response:`.
+
+What is new:
+
+- **A deployment takes `recipe:` in the place of `workflow:`**, for a recipe that is asked for by itself. In `ttr-metadata`
+  `WorkflowDeployment.recipe` holds it, and **`WorkflowDeployment.workflow` may be null now**.
+- **A grant's `as:` takes the four values of `run_as:`**: `identity.<n>`, `on_behalf_of`, `caller` and `author`. **The type of
+  `WorkflowGrant.runAs` is `WorkflowRunAs`**, that of a deployment; it was `RunAsRef`.
+- **An operation of the kind `golem` has `agent:` and `question:`**, a text with `{name}` slots. Its `response:` may be left out; it
+  then answers one row with the agent's words, in the column `text`.
+- **A write may follow what an `llm` step picks out of free text.** The step's answer is of the class its `def llm_call` declares, with the
+  conditions and the loops around the step. Before, the class of its arguments counted too, and such a write was `TTRP-WF-021`
+  or `TTRP-WF-022`. The same holds when a template went into the step, with two effects on workflows of `llm: closed_list_with_params`:
+  - **a write that follows an item picked from a closed list asks for no approval any more.** It did when the step had read a template. The
+    manifest says `"approval": "none"`, and no fingerprint changes. A write that takes the template itself waits for an approval as before;
+  - **a workflow that hands a template to such a write through a `do` is refused** (`TTRP-WF-025`); it was built before.
+
+What is a warning:
+
+- A `golem` operation without `agent:` or `question:` (`ttr/automation-golem-incomplete`): the service refuses a workflow that calls it.
+- A deployment as `caller` or `on_behalf_of` whose workflow asks an agent, itself or through a `do` (`TTRP-WF-031`).
+- A client with `may_impersonate: true` and no `user_roles:` (`ttr/automation-no-user-admitted`): no user can use it.
+- `user:` or `dry_run:` beside `recipe:` in a deployment, for a recipe writes nothing.
+- `TTRP-WF-030` for every output of a write but its `effect`, not only for `refusedBy` and `reason`, and now also in a `return` onto a column
+  that the result requires. `coalesce` quiets it, and `if release.effect = "done_confirmed" { … }` does for the columns of the `response`.
+
+What is an error, in texts that use the new properties:
+
+- A deployment with both `workflow:` and `recipe:`, `agent:` or `question:` on an operation of another kind, a slot of a `question:` that
+  is no column of the `request:`, and an `agent:` or `question:` that is blank or no text. Before, the four were warned of as unknown
+  properties.
+
 ### Fixed — one piece, one text (after grammar 0.23.0)
 
 Three things are errors now, each where a command took one of two texts and did not say so:
