@@ -157,9 +157,9 @@ is an error (`TTRP-WF-027`), and so is one of a recipe that no document writes.
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
 - A `call` has the `timeout` and the `retry` that hold for it: its own, or else its operation's. The `out` of a `call` and of a
   `decide` is `{ schema, set }`, and `set` is true when the step may answer several rows.
-- What a workflow is asked and what a step answers are written as JSON Schema. A `decimal` column has its digits beside the type,
+- What a workflow is asked and what a step answers are written as JSON Schema. A `decimal` has its digits beside the type,
   `{ "type": "number", "precision": 12, "scale": 2 }`: `precision` in all, `scale` after the point, 19 and 2 when the text
-  names none. A `float` has neither key, and neither has the value of a `let`.
+  names none. A decimal that a `let` computes has 38 and its scale. A `number` without the two keys is a `float`.
 - `workflow.bpmn` names the process file, `bpmn/<workflow>.bpmn`, with its checksum, its form (`binding: 1`) and its `processKey`.
 
 ## The process

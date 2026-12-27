@@ -267,7 +267,7 @@ class WorkflowPieces(
                     "properties",
                     JsonObject(
                         s.columns.associate { c ->
-                            val of = scalar(c.type) + digits(c.type)
+                            val of = scalar(c.type)
                             val type = of.getValue("type")
                             c.name to
                                 JsonObject(
@@ -282,22 +282,21 @@ class WorkflowPieces(
                 )
             }
 
+        /** The type of one value. A decimal says how many digits it has, in all and after the point: a number without is a float. */
         private fun scalar(t: RuleType): Map<String, JsonElement> =
             when (t.column.kind) {
                 ColumnType.Kind.BIGINT -> mapOf("type" to JsonPrimitive("integer"))
-                ColumnType.Kind.DECIMAL, ColumnType.Kind.FLOAT -> mapOf("type" to JsonPrimitive("number"))
+                ColumnType.Kind.DECIMAL ->
+                    mapOf(
+                        "type" to JsonPrimitive("number"),
+                        "precision" to JsonPrimitive(t.column.precision),
+                        "scale" to JsonPrimitive(t.column.scale),
+                    )
+                ColumnType.Kind.FLOAT -> mapOf("type" to JsonPrimitive("number"))
                 ColumnType.Kind.BOOL -> mapOf("type" to JsonPrimitive("boolean"))
                 ColumnType.Kind.DATE -> formatted("date")
                 ColumnType.Kind.TIMESTAMP -> formatted("date-time")
                 else -> mapOf("type" to JsonPrimitive("string"))
-            }
-
-        /** How many digits a decimal column has, in all and after the point; a float has no such count. */
-        private fun digits(t: RuleType): Map<String, JsonElement> =
-            if (t.column.kind == ColumnType.Kind.DECIMAL) {
-                mapOf("precision" to JsonPrimitive(t.column.precision), "scale" to JsonPrimitive(t.column.scale))
-            } else {
-                emptyMap()
             }
 
         private fun formatted(format: String) =
