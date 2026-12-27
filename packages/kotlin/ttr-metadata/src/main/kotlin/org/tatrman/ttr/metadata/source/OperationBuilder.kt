@@ -60,6 +60,8 @@ internal object OperationBuilder {
             returns = returns(b["returns"]),
             query = text(b["query"]),
             llmCall = named(b["llm_call"], "llm_call"),
+            agent = (b["agent"] as? AutoValue.Str)?.raw,
+            question = (b["question"] as? AutoValue.Str)?.raw,
             async =
                 if (text(b["mode"]) == "async") {
                     OperationAsync(

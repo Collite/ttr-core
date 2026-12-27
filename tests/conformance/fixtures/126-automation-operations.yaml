@@ -89,6 +89,10 @@ defs:
       -
         response:
           ref: "answer_out"
+      -
+        agent: "catalog"
+      -
+        question: "What does the catalog say about {item}?"
   -
     kind: "operation"
     id: "type_remark"

@@ -182,6 +182,31 @@
                         },
                         "kind": "deployment",
                         "name": "my_orders"
+                    },
+                    {
+                        "entries": {
+                            "deadline": {
+                                "amount": 1,
+                                "kind": "duration",
+                                "unit": "minutes"
+                            },
+                            "recipe": {
+                                "kind": "id",
+                                "parts": [
+                                    "release_stock_block"
+                                ],
+                                "path": "release_stock_block"
+                            },
+                            "run_as": {
+                                "kind": "id",
+                                "parts": [
+                                    "caller"
+                                ],
+                                "path": "caller"
+                            }
+                        },
+                        "kind": "deployment",
+                        "name": "stock_block"
                     }
                 ],
                 "executors": [
@@ -231,6 +256,55 @@
                             },
                             "recipe": {
                                 "kind": "star"
+                            },
+                            "who": {
+                                "kind": "star"
+                            }
+                        },
+                        "kind": "grant"
+                    },
+                    {
+                        "entries": {
+                            "as": {
+                                "kind": "id",
+                                "parts": [
+                                    "on_behalf_of"
+                                ],
+                                "path": "on_behalf_of"
+                            },
+                            "who": {
+                                "kind": "id",
+                                "parts": [
+                                    "role",
+                                    "sales"
+                                ],
+                                "path": "role.sales"
+                            },
+                            "workflow": {
+                                "kind": "id",
+                                "parts": [
+                                    "my_orders"
+                                ],
+                                "path": "my_orders"
+                            }
+                        },
+                        "kind": "grant"
+                    },
+                    {
+                        "entries": {
+                            "as": {
+                                "kind": "id",
+                                "parts": [
+                                    "caller"
+                                ],
+                                "path": "caller"
+                            },
+                            "recipe": {
+                                "kind": "id",
+                                "parts": [
+                                    "release_stock_block"
+                                ],
+                                "path": "release_stock_block"
                             },
                             "who": {
                                 "kind": "star"

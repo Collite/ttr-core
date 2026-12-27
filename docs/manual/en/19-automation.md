@@ -99,6 +99,7 @@ def operation read_order_block { kind: query, write: false, request: block_key, 
 |---|---|---|
 | `write` | all | whether it writes; `query`, `golem` and `llm` are reads |
 | `request`, `response` | all | the `def schema` of the parameters and of the answer; a `golem` without `response` answers its words, one row with the column `text` |
+| `agent`, `question` | `golem` | the agent that is asked, and the question: a text with `{name}` slots, each a column of `request` |
 | `timeout`, `retry` | all | defaults of a call; `retry` is `none` or a number of sends |
 | `connection`, `procedure` | `procedure` | the database, and the procedure's name in exactly two parts, `<schema>.<name>` |
 | `code` | `procedure` | where the return code is read: `return`, or the name of an output parameter |
@@ -116,8 +117,23 @@ and, if you want, `completion_client`) or `poll` (with `status`, a read operatio
 `completion_timeout` limits the wait.
 
 These names are looked up (`ttr/automation-unknown-column`). `idempotency` and `completion_token` name a column of `request`;
-`code`, unless it is `return`, and `reference` name a column of `response`. Every parameter of the LLM call of an `llm` operation
+`code`, unless it is `return`, and `reference` name a column of `response`. Every slot of a `question` is a column of `request`. Every parameter of the LLM call of an `llm` operation
 is a column of its `request`. For `http`, a name of `idempotency` or `completion_token` in quotes is a header and is not looked up.
+
+A golem is asked in its own words, and nothing else of the request is sent:
+
+```ttrm
+def operation ask_shop {
+    kind: golem,
+    request: block_key,
+    agent: "shop",
+    question: "What is noted about block {block_id}?"
+}
+```
+
+Without `agent` or `question` the service refuses a workflow that calls the operation. That is a warning
+(`ttr/automation-golem-incomplete`), not an error. The service asks an agent only in a run as an identity or as the author, see
+`TTRP-WF-031` in [Workflows](22-workflows.md).
 
 ## LLM calls and their lists
 
@@ -182,7 +198,9 @@ def world demo {
 - **Grant** — `who` (a role, a user, an identity or `*`) may run a `workflow:` or a `recipe:` (a name or `*`) **as** one
   of the four values of a deployment's `run_as`: `identity.<n>`, `on_behalf_of`, `caller` or `author`. Unnamed; a grant is
   its triple.
-- **Deployment** — a workflow and how it runs: `run_as: identity.<n> | on_behalf_of | caller | author`. `user: gates_writes`
+- **Deployment** — a workflow and how it runs: `run_as: identity.<n> | on_behalf_of | caller | author`. With `recipe:` in the
+  place of `workflow:` it deploys a recipe that is asked for by itself; it has one of the two. `user` and `dry_run` do nothing
+  beside `recipe:`, because a recipe writes nothing, and are a warning (`ttr/automation-misplaced-property`). `user: gates_writes`
   goes only with a named identity: the writes also need the right of the user the run is for. `deadline` limits the
   run, `review` names for a route the parameter with its sample rate (0 to 1), and `target` need not be written.
 - **Executor types** are names: `process_engine`, `n8n_l1`, `camunda_7`, `camunda_8`, `python_client`,

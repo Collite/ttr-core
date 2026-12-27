@@ -94,7 +94,7 @@ internal object WorkflowMembersBuilder {
             val any = written is AutoValue.Star || (written as? AutoValue.Str)?.raw == "*"
             val name = (written as? AutoValue.Id)?.ref?.path
             val who = AutomationBuilder.grantWho(b["who"])
-            val runAs = AutomationBuilder.runAs(b["as"])?.takeIf { it != RunAsRef.Caller }
+            val runAs = runAs(b["as"])
             if (who == null || runAs == null || (!any && name == null)) {
                 dropped(
                     g.source,
@@ -129,7 +129,9 @@ internal object WorkflowMembersBuilder {
             val name = d.name ?: return@mapNotNull null
             if (!owns(d)) return@mapNotNull null
             val b = d.body
-            val workflow = (b["workflow"] as? AutoValue.Id)?.ref?.path
+            // exactly one object, as for a grant
+            val key = listOf("workflow", "recipe").filter { b[it] != null }.singleOrNull()
+            val deployed = key?.let { (b[it] as? AutoValue.Id)?.ref?.path }
             val runAs = runAs(b["run_as"])
             val target = (b.target as? TargetReferenceValue)?.ref?.path
             val deadline = duration(b["deadline"])
@@ -142,7 +144,7 @@ internal object WorkflowMembersBuilder {
             val problem =
                 when {
                     badFlags.isNotEmpty() -> "has non-boolean ${badFlags.joinToString { "`$it:`" }}"
-                    workflow == null -> "has a missing or malformed `workflow:`"
+                    deployed == null -> "needs one readable `workflow:` or `recipe:`"
                     runAs == null -> "has a missing or malformed `run_as:`"
                     b.target != null && target == null -> "has a malformed `target:`"
                     b["user"] != null && (!gates || runAs !is WorkflowRunAs.Identity) ->
@@ -164,7 +166,8 @@ internal object WorkflowMembersBuilder {
                 b.descriptionLocalized.toLocalizedText(),
                 b.tags,
                 sourceFile,
-                workflow = workflow!!,
+                workflow = deployed.takeIf { key == "workflow" },
+                recipe = deployed.takeIf { key == "recipe" },
                 runAs = runAs!!,
                 target = target,
                 userGatesWrites = gates,

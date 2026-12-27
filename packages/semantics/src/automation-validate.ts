@@ -60,6 +60,8 @@ const APPROVAL_KINDS = new Set([
 ]);
 const RUN_AS = new Set(['on_behalf_of', 'caller', 'author']);
 const RUN_AS_SHAPE = '`identity.<n>`, `on_behalf_of`, `caller` or `author`';
+/** What a deployment says of the writes of its workflow alone. */
+const WRITES_ONLY = new Set(['user', 'dry_run']);
 const GRANULARITIES = new Set(['recipe', 'parts', 'islands']);
 const DEPLOYMENT_FLAGS = ['dry_run', 'enabled', 'ungoverned', 'allow_restricted_view', 'approval_override', 'obo_only'];
 const WHO_SHAPE = '`role.<r>`, `identity.<i>`, `user.<u>`, `user "<u>"`, `*` or "*"';
@@ -92,7 +94,7 @@ const KNOWN: Record<string, ReadonlySet<string>> = {
   identity: new Set(['principal', 'credential']),
   grant: new Set(['who', 'workflow', 'recipe', 'as']),
   deployment: new Set([
-    'workflow', 'run_as', 'user', 'deadline', 'review', 'granularity', 'read_ceiling', ...DEPLOYMENT_FLAGS,
+    'workflow', 'recipe', 'run_as', 'user', 'deadline', 'review', 'granularity', 'read_ceiling', ...DEPLOYMENT_FLAGS,
   ]),
   client: CLIENT_KEYS,
 };
@@ -584,11 +586,25 @@ class Ctx {
     this.misplaced('deployment', what, d, d.source);
     this.removed('deployment', what, d.entries);
     const workflow = entry(d, 'workflow');
+    const recipe = entry(d, 'recipe');
     // a deployment refused for its `program:` or `process:` is not also told it lacks a workflow
-    if (!workflow) {
-      if (!entry(d, 'program') && !entry(d, 'process')) this.missing(what, 'workflow', d.source);
-    } else if (workflow.kind === 'id') this.workflowRef(what, workflow);
-    else this.shape(what, 'workflow', 'a workflow name', workflow);
+    if (!workflow && !recipe && !entry(d, 'program') && !entry(d, 'process')) {
+      this.report('ttr/automation-missing-property', `${what}: \`workflow:\` or \`recipe:\` is required`, d.source);
+    }
+    if (workflow && recipe) {
+      const message = `${what}: a deployment names one of \`workflow:\`, \`recipe:\`, not both`;
+      this.report('ttr/automation-invalid-value', message, d.source);
+    }
+    if (workflow?.kind === 'id') this.workflowRef(what, workflow);
+    else if (workflow) this.shape(what, 'workflow', 'a workflow name', workflow);
+    if (recipe?.kind === 'id') this.recipeRef(what, recipe);
+    else if (recipe) this.shape(what, 'recipe', 'a recipe name', recipe);
+    if (recipe && !workflow) {
+      for (const e of d.entries.filter((x) => WRITES_ONLY.has(x.key))) {
+        const message = `${what}: \`${e.key}:\` does nothing beside \`recipe:\`, for a recipe writes nothing`;
+        this.report('ttr/automation-misplaced-property', message, e.source, 'warning');
+      }
+    }
     const target = d.target;
     if (target && 'path' in target) {
       if (isNativeTarget(target.path, executors)) this.cut(what, CUTS.NATIVE_TARGET, target.source);

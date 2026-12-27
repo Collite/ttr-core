@@ -85,6 +85,30 @@ defs:
               as:
                 ref: "author"
         -
+          kind: "grant"
+          properties:
+            -
+              who:
+                ref: "role.sales"
+            -
+              workflow:
+                ref: "my_orders"
+            -
+              as:
+                ref: "on_behalf_of"
+        -
+          kind: "grant"
+          properties:
+            -
+              who:
+                star: true
+            -
+              recipe:
+                ref: "release_stock_block"
+            -
+              as:
+                ref: "caller"
+        -
           kind: "deployment"
           id: "release_blocked_order"
           properties:
@@ -126,3 +150,17 @@ defs:
             -
               run_as:
                 ref: "on_behalf_of"
+        -
+          kind: "deployment"
+          id: "stock_block"
+          properties:
+            -
+              recipe:
+                ref: "release_stock_block"
+            -
+              run_as:
+                ref: "caller"
+            -
+              deadline:
+                amount: 1
+                unit: "minutes"

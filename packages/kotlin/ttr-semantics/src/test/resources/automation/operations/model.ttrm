@@ -18,7 +18,10 @@ def operation release_block {
     returns: { 0: done, 1: refused "already released" }, timeout: 30 seconds, retry: 3
 }
 def operation read_block { kind: query, write: false, request: block_in, response: block_out, query: block_type, retry: none }
-def operation ask_catalog { kind: golem, request: block_in, response: block_out }
+def operation ask_catalog {
+    kind: golem, request: block_in, response: block_out,
+    agent: "catalog", question: "What is known about block {block_id}, and about {block_id} alone?"
+}
 def operation type_remark { kind: llm, request: remark_in, response: block_out, llm_call: remark_type }
 def operation book_transfer {
     kind: http, method: post, url: "https://bank.acme.example/transfers", headers: { accept: "application/json" },

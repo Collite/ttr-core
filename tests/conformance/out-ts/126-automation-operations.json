@@ -153,12 +153,20 @@
             "name": "ask_catalog",
             "properties": {
                 "entries": {
+                    "agent": {
+                        "kind": "string",
+                        "value": "catalog"
+                    },
                     "kind": {
                         "kind": "id",
                         "parts": [
                             "golem"
                         ],
                         "path": "golem"
+                    },
+                    "question": {
+                        "kind": "string",
+                        "value": "What does the catalog say about {item}?"
                     },
                     "request": {
                         "kind": "id",

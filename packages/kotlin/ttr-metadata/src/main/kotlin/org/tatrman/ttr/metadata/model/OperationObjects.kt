@@ -93,6 +93,9 @@ data class AutomationOperation(
     val async: OperationAsync? = null,
     /** Present for `kind: http`. */
     val http: OperationHttp? = null,
+    /** `golem`: the agent that is asked, and the question with its `{slot}`s, each a column of the request. */
+    val agent: String? = null,
+    val question: String? = null,
 ) : AutomationObject {
     override val kind: String = "operation"
 }
@@ -233,8 +236,8 @@ sealed interface WorkflowRunAs {
 }
 
 /**
- * `def deployment <n> { workflow, run_as, … }`. Loaded FAIL-CLOSED: a missing or malformed `workflow:` or `run_as:`, a
- * non-boolean flag, a `user:` beside anything but a named identity, or a malformed `user:`, `deadline:`, `review:` or
+ * `def deployment <n> { workflow | recipe, run_as, … }`. Loaded FAIL-CLOSED: anything but exactly one readable
+ * `workflow:` or `recipe:`, a missing or malformed `run_as:`, a non-boolean flag, a `user:` beside anything but a named identity, or a malformed `user:`, `deadline:`, `review:` or
  * `target:` drops it (a load error says so).
  */
 data class WorkflowDeployment(
@@ -245,7 +248,8 @@ data class WorkflowDeployment(
     override val tags: List<String> = emptyList(),
     override val sourceFile: String = "",
     override val binding: Binding = Binding.BoundReal,
-    val workflow: String,
+    /** The workflow that is deployed; null for the deployment of a [recipe]. */
+    val workflow: String?,
     val runAs: WorkflowRunAs,
     /** An executor of the world; null when it is not written, for a workflow has one place to run. */
     val target: String? = null,
@@ -259,6 +263,8 @@ data class WorkflowDeployment(
     val enabled: Boolean = true,
     val properties: List<Pair<String, AutoValue>> = emptyList(),
     val sourceLocation: SourceLocation? = null,
+    /** The recipe that is asked for by itself; null for the deployment of a [workflow]. One of the two is set. */
+    val recipe: String? = null,
 ) : ModelObject {
     override val kind: String = "deployment"
 }
@@ -281,7 +287,8 @@ data class WorkflowGrant(
     val who: GrantWho,
     val on: GrantObject,
     val name: String?,
-    val runAs: RunAsRef,
+    /** The `run_as` of the deployments it opens. */
+    val runAs: WorkflowRunAs,
     val sourceLocation: SourceLocation? = null,
 ) : ModelObject {
     override val kind: String = "grant"

@@ -50,8 +50,8 @@
   {
     "name": "an agent answers its words when it has no response",
     "file": "model",
-    "replace": "kind: golem, request: block_in, response: block_out",
-    "by": "kind: golem, request: block_in",
+    "replace": "kind: golem, request: block_in, response: block_out,",
+    "by": "kind: golem, request: block_in,",
     "expect": []
   },
   {
@@ -1098,7 +1098,7 @@
     "expect": [
       [
         "ttr/automation-missing-property",
-        "deployment 'my_orders': `workflow:` is required"
+        "deployment 'my_orders': `workflow:` or `recipe:` is required"
       ]
     ]
   },
@@ -1567,6 +1567,152 @@
       [
         "ttr/automation-removed",
         "grant: CUT-023 a grant's `program:` was removed in grammar 0.23 — use `workflow:` or `recipe:`"
+      ]
+    ]
+  },
+  {
+    "name": "a golem says which agent is asked",
+    "file": "model",
+    "replace": "agent: \"catalog\", ",
+    "by": "",
+    "expect": [
+      [
+        "ttr/automation-golem-incomplete",
+        "operation 'ask_catalog': without `agent:` the service refuses a workflow that calls it",
+        "warning"
+      ]
+    ]
+  },
+  {
+    "name": "a golem says what is asked",
+    "file": "model",
+    "replace": "agent: \"catalog\", question: \"What is known about block {block_id}, and about {block_id} alone?\"",
+    "by": "agent: \"catalog\"",
+    "expect": [
+      [
+        "ttr/automation-golem-incomplete",
+        "operation 'ask_catalog': without `question:` the service refuses a workflow that calls it",
+        "warning"
+      ]
+    ]
+  },
+  {
+    "name": "a slot of a question is a column of the request",
+    "file": "model",
+    "replace": "question: \"What is known about block {block_id}, and about {block_id} alone?\"",
+    "by": "question: \"What about {block_id} and {block}?\"",
+    "expect": [
+      [
+        "ttr/automation-unknown-column",
+        "operation 'ask_catalog': the question has a slot '{block}', which is no column of its request schema"
+      ]
+    ]
+  },
+  {
+    "name": "a question needs no slot",
+    "file": "model",
+    "replace": "question: \"What is known about block {block_id}, and about {block_id} alone?\"",
+    "by": "question: \"What is new?\"",
+    "expect": []
+  },
+  {
+    "name": "an agent is a text",
+    "file": "model",
+    "replace": "agent: \"catalog\"",
+    "by": "agent: catalog",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'ask_catalog': `agent:` must be a text, not catalog"
+      ]
+    ]
+  },
+  {
+    "name": "a question is a text",
+    "file": "model",
+    "replace": "question: \"What is known about block {block_id}, and about {block_id} alone?\"",
+    "by": "question: \" \"",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "operation 'ask_catalog': `question:` must be a text, not \" \""
+      ]
+    ]
+  },
+  {
+    "name": "agent and question belong to a golem",
+    "file": "model",
+    "replace": "kind: llm, request: remark_in",
+    "by": "kind: llm, agent: \"a\", question: \"q\", request: remark_in",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'type_remark': a `llm` operation takes no `agent:`"
+      ],
+      [
+        "ttr/automation-misplaced-property",
+        "operation 'type_remark': a `llm` operation takes no `question:`"
+      ]
+    ]
+  },
+  {
+    "name": "a deployment of a recipe",
+    "file": "world",
+    "replace": "workflow: my_orders, run_as: on_behalf_of",
+    "by": "recipe: release_stock_block, run_as: caller, deadline: 5 minutes, review: { released: sample_released }",
+    "expect": []
+  },
+  {
+    "name": "a deployment names a recipe of the project",
+    "file": "world",
+    "replace": "workflow: my_orders, run_as: on_behalf_of",
+    "by": "recipe: release_stock_blocks, run_as: caller",
+    "expect": [
+      [
+        "ttr/automation-unknown-reference",
+        "deployment 'my_orders': recipe names no recipe 'release_stock_blocks'"
+      ]
+    ]
+  },
+  {
+    "name": "a deployment is of one recipe",
+    "file": "world",
+    "replace": "workflow: my_orders, run_as: on_behalf_of",
+    "by": "recipe: *, run_as: caller",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'my_orders': `recipe:` must be a recipe name, not *"
+      ]
+    ]
+  },
+  {
+    "name": "a deployment is of a workflow or of a recipe, not of both",
+    "file": "world",
+    "replace": "workflow: my_orders, run_as: on_behalf_of",
+    "by": "workflow: my_orders, recipe: release_stock_block, run_as: caller",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'my_orders': a deployment names one of `workflow:`, `recipe:`, not both"
+      ]
+    ]
+  },
+  {
+    "name": "user and dry_run say nothing of a recipe",
+    "file": "world",
+    "replace": "workflow: my_orders, run_as: on_behalf_of",
+    "by": "recipe: release_stock_block, run_as: identity.decider, user: gates_writes, dry_run: true",
+    "expect": [
+      [
+        "ttr/automation-misplaced-property",
+        "deployment 'my_orders': `user:` does nothing beside `recipe:`, for a recipe writes nothing",
+        "warning"
+      ],
+      [
+        "ttr/automation-misplaced-property",
+        "deployment 'my_orders': `dry_run:` does nothing beside `recipe:`, for a recipe writes nothing",
+        "warning"
       ]
     ]
   }

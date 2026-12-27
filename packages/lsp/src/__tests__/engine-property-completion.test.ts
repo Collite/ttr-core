@@ -17,6 +17,6 @@ it('offers egress_url inside the world executor', () => {
 });
 it('offers what a workflow deployment has, and not the removed startable_by', () => {
   const offered = labels('model world\ndef world demo {\n def deployment release {\n  \n }\n}', 3);
-  expect(offered).toEqual(expect.arrayContaining(['workflow', 'user', 'deadline', 'review']));
+  expect(offered).toEqual(expect.arrayContaining(['workflow', 'recipe', 'user', 'deadline', 'review']));
   expect(offered).not.toContain('startable_by');
 });

@@ -19,6 +19,8 @@ def world demo {
     def client night_batch { keycloak_client: "night-batch", delivery: poll }
     def grant { who: role.ops, workflow: release_blocked_order, as: identity.automation_decider }
     def grant { who: *, recipe: *, as: author }
+    def grant { who: role.sales, workflow: my_orders, as: on_behalf_of }
+    def grant { who: *, recipe: release_stock_block, as: caller }
     def deployment release_blocked_order {
         workflow: release_blocked_order,
         target: engine,
@@ -30,4 +32,5 @@ def world demo {
         enabled: true
     }
     def deployment my_orders { workflow: my_orders, run_as: on_behalf_of }
+    def deployment stock_block { recipe: release_stock_block, run_as: caller, deadline: 1 minutes }
 }

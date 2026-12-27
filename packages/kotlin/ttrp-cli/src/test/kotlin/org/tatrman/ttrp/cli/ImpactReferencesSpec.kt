@@ -538,6 +538,16 @@ class ImpactReferencesSpec :
                 r.stderr shouldContain "passed over: the world `hero` names it in 1 grant and 1 deployment"
                 r.stdout shouldNotContain "hero"
                 run("impact", "still_blocked", "--project", "$root").stderr shouldNotContain "passed over"
+                change(
+                    ModelProject.WORLD,
+                    "    def deployment release_blocked_order {",
+                    "    def deployment stock { recipe: release_stock_block, run_as: author }\n" +
+                        "    def deployment release_blocked_order {",
+                )
+                run("impact", "release_stock_block", "--project", "$root").stderr shouldContain
+                    "passed over: the world `hero` names it in 1 deployment"
+                run("impact", "release_blocked_order", "--project", "$root").stderr shouldContain
+                    "names it in 1 grant and 1 deployment"
             }
         }
 

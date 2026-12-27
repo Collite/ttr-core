@@ -47,7 +47,7 @@ const COMMON = ['kind', 'write', 'request', 'response', 'timeout', 'retry'];
 const KINDS = new Map<string, ReadonlySet<string>>([
   ['procedure', new Set(['connection', 'procedure', 'idempotency', 'returns', 'on_error', 'code', ...ASYNC])],
   ['query', new Set(['query'])],
-  ['golem', new Set<string>()],
+  ['golem', new Set(['agent', 'question'])],
   ['llm', new Set(['llm_call'])],
   ['http', new Set(['method', 'url', 'headers', 'body', 'credential', 'idempotency', 'returns', ...ASYNC])],
 ]);
@@ -140,7 +140,8 @@ export class AutomationOperations {
         this.ix.has('llm_call', without(n, 'llm_call.')) ? undefined : 'llm_call',
       );
       this.parameters(what, def);
-    } else if (kind === 'procedure') this.procedure(def, what);
+    } else if (kind === 'golem') this.golem(def, what);
+    else if (kind === 'procedure') this.procedure(def, what);
     else if (kind === 'http') this.http(def, what);
     if (kind === 'procedure' || kind === 'http') {
       if (!write) this.ctx.missing(what, 'write', def.source);
@@ -149,6 +150,26 @@ export class AutomationOperations {
       this.named(what, kind, 'code', def, 'response', 'return');
     } else if (write && isTrue(write)) {
       this.ctx.report(INVALID, `${what}: a \`${kind}\` operation is a read, \`write:\` cannot be true`, write.source);
+    }
+  }
+
+  /** Which agent is asked, and what; each `{slot}` of the question is a column of the request. */
+  private golem(def: AutomationDef, what: string): void {
+    for (const key of ['agent', 'question']) {
+      const v = entry(def, key);
+      if (!v) {
+        const message = `${what}: without \`${key}:\` the service refuses a workflow that calls it`;
+        this.ctx.report('ttr/automation-golem-incomplete', message, def.source, 'warning');
+      } else if (!isText(v)) this.ctx.shape(what, key, 'a text', v);
+    }
+    const question = entry(def, 'question');
+    const text = question && textOf(question);
+    const asked = this.columns(def, 'request');
+    if (!question || text === undefined || !asked) return;
+    for (const slot of new Set([...text.matchAll(PLACEHOLDER)].map((m) => m[1]!))) {
+      if (asked.has(slot)) continue;
+      const message = `${what}: the question has a slot '{${slot}}', which is no column of its request schema`;
+      this.ctx.report(UNKNOWN, message, question.source);
     }
   }
 

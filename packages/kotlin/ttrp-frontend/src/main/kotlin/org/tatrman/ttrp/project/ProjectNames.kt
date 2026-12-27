@@ -67,13 +67,10 @@ object ProjectNames {
         if (!Files.isRegularFile(root.resolve("modeler.toml"))) return emptyList()
         val named =
             index.objectsByQname.values.filterIsInstance<World>().sortedBy { it.qname.name }.flatMap { w ->
-                w.workflowDeployments.map {
-                    Named(
-                        "workflow",
-                        it.workflow,
-                        "deployment `${it.qname.name}`",
-                        it.sourceLocation ?: w.sourceLocation,
-                    )
+                w.workflowDeployments.mapNotNull { d ->
+                    val by = "deployment `${d.qname.name}`"
+                    val at = d.sourceLocation ?: w.sourceLocation
+                    d.workflow?.let { Named("workflow", it, by, at) } ?: d.recipe?.let { Named("recipe", it, by, at) }
                 } +
                     w.workflowGrants.mapNotNull { g ->
                         val kind = if (g.on == GrantObject.WORKFLOW) "workflow" else "recipe"
