@@ -1562,6 +1562,30 @@
         }
       }
     },
+    "workflowValue": {
+      "description": "The type of one value. A `number` without `precision` and `scale` is a float.",
+      "type": "object",
+      "properties": {
+        "precision": {
+          "description": "How many digits a decimal has in all; a float has neither this nor `scale`.",
+          "type": "integer",
+          "minimum": 1
+        },
+        "scale": {
+          "description": "How many of a decimal's digits stand after the point.",
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "dependentRequired": {
+        "precision": [
+          "scale"
+        ],
+        "scale": [
+          "precision"
+        ]
+      }
+    },
     "workflowRecord": {
       "description": "The JSON Schema of one row: what a workflow is asked, or what a step or the workflow answers.",
       "type": "object",
@@ -1569,27 +1593,7 @@
         "properties": {
           "type": "object",
           "additionalProperties": {
-            "type": "object",
-            "properties": {
-              "precision": {
-                "description": "How many digits a declared decimal has in all; a float has neither this nor `scale`.",
-                "type": "integer",
-                "minimum": 1
-              },
-              "scale": {
-                "description": "How many of a decimal's digits stand after the point.",
-                "type": "integer",
-                "minimum": 0
-              }
-            },
-            "dependentRequired": {
-              "precision": [
-                "scale"
-              ],
-              "scale": [
-                "precision"
-              ]
-            }
+            "$ref": "#/$defs/workflowValue"
           }
         }
       }
@@ -1897,7 +1901,7 @@
               "$ref": "#/$defs/workflowInputs"
             },
             "out": {
-              "type": "object"
+              "$ref": "#/$defs/workflowValue"
             }
           }
         },

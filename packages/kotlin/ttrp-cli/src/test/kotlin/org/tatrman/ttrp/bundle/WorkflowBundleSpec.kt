@@ -14,6 +14,7 @@ import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldMatch
 import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
@@ -305,11 +306,6 @@ class WorkflowBundleSpec :
                         "def schema block_request { order: int, block: int, sized: decimal(12,4), plain: decimal, share: float }",
                     ),
                     Triple(
-                        "$workflows/release_blocked_order.ttrp",
-                        "    let route  :=",
-                        "    let half := request.sized / 2\n    let route  :=",
-                    ),
-                    Triple(
                         "$schemas/release_schemas.ttrm",
                         "def column message { type: text }",
                         "def column message { type: text }, def column open { type: { type: decimal, length: 9, precision: 3 }, optional: true }",
@@ -326,8 +322,6 @@ class WorkflowBundleSpec :
             val open = parsed("""{"type":["number","null"],"precision":9,"scale":3}""")
             w.o("result", "properties").getValue("open") shouldBe open
             json(b).step("answer").o("out", "properties").getValue("open") shouldBe open
-            // No text declares the type of a computed value.
-            json(b).step("half").getValue("out") shouldBe parsed(number)
             problems(text(b)).shouldBeEmpty()
             for ((before, after) in listOf(
                 "\"scale\": 4" to "\"scale\": \"4\"",
@@ -340,6 +334,76 @@ class WorkflowBundleSpec :
                     problems(text(b).replace(before, after)).shouldNotBeEmpty()
                 }
             }
+        }
+
+        fun computed(vararg lets: Pair<String, String>) =
+            build(
+                "release_blocked_order",
+                Triple(
+                    "$workflows/release_blocked_order.ttrp",
+                    "def schema block_request { order: int, block: int }",
+                    "def schema block_request { order: int, block: int, sized: decimal(12,4), plain: decimal, share: float }",
+                ),
+                Triple(
+                    "$workflows/release_blocked_order.ttrp",
+                    "    let route  :=",
+                    lets.joinToString("") { (name, value) -> "    let $name := $value\n" } + "    let route  :=",
+                ),
+            )
+
+        "a decimal that a let computes says how many digits it has" {
+            val b =
+                computed(
+                    "same" to "request.sized",
+                    "bare" to "request.plain",
+                    "half" to "request.sized / 2",
+                    "both" to "request.sized + request.plain",
+                    "third" to "request.block / 3",
+                    "twice" to "half * 2",
+                )
+            for ((name, digits) in mapOf(
+                "same" to (12 to 4),
+                "bare" to (19 to 2),
+                "half" to (38 to 6),
+                "both" to (38 to 4),
+                "third" to (38 to 6),
+                "twice" to (38 to 6),
+            )) {
+                withClue(name) {
+                    val (precision, scale) = digits
+                    val step = json(b).step(name)
+                    step.getValue("out") shouldBe
+                        parsed("""{"type":"number","precision":$precision,"scale":$scale}""")
+                    // The value itself is cast to what the keys say.
+                    step.getValue("expr").jsonPrimitive.content shouldEndWith "AS DECIMAL($precision,$scale))"
+                }
+            }
+            problems(text(b)).shouldBeEmpty()
+            val alone = text(computed("half" to "request.sized / 2"))
+            for ((before, after) in listOf(
+                "\"scale\": 6" to "\"scales\": 6",
+                "\"scale\": 6" to "\"scale\": \"6\"",
+            )) {
+                withClue(after) {
+                    alone.split(before).size shouldBe 2
+                    problems(alone.replace(before, after)).shouldNotBeEmpty()
+                }
+            }
+        }
+
+        "a float that a let computes has no digits, and neither has a whole number" {
+            val b =
+                computed(
+                    "same" to "request.share",
+                    "half" to "request.share / 2",
+                    "mixed" to "request.sized + request.share",
+                    "next" to "request.block + 1",
+                )
+            for (name in listOf("same", "half", "mixed")) {
+                withClue(name) { json(b).step(name).getValue("out") shouldBe parsed("""{"type":"number"}""") }
+            }
+            json(b).step("next").getValue("out") shouldBe parsed("""{"type":"integer"}""")
+            problems(text(b)).shouldBeEmpty()
         }
 
         "a call's answer has the digits of its columns" {

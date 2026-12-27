@@ -10,7 +10,9 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 **The `manifest.json` of a workflow that holds a decimal changes with this version; its fingerprints do not.** A `decimal` column of
 `request`, `result` or a step's `out` has `precision` and `scale` beside its type, `19` and `2` when the text names none. Before, it
-was written as a float is. `schemaVersion` stays 5, and `bundle-manifest-v5.schema.json` knows the two keys and takes neither alone.
+was written as a float is. A decimal in a `let` has them too, so a `number` without the two keys is a `float`. A `let` that
+hands a decimal on, picks one of several of the same type or changes only its sign keeps that decimal's digits; any other has `38` and its scale.
+`schemaVersion` stays 5, and `bundle-manifest-v5.schema.json` knows the two keys and takes neither alone.
 
 **The service that serves a project must know this version before the project uses it.** A service of an earlier version refuses a request
 with a declared decimal, and it refuses the whole project when that holds a deployment with `recipe:`, a grant as `caller` or
