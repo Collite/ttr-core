@@ -807,6 +807,7 @@ enum class TtrpDiagnosticId(
         "TTRP-WF-030",
         "ask `is not null` before the step, or give a value for that case: `let x := coalesce(…, …)`",
     ),
+    WF_031("TTRP-WF-031", "let a deployment of this workflow run as `identity.<n>` or as `author`"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

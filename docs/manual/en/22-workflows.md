@@ -111,10 +111,13 @@ them, or of a block around it, and never one of an `if` or a `switch` that may n
 branch, or read the set before the branch. `<step>.<column>` may be read anywhere, without `the( … )` around it.
 
 **A value that may be missing** and is given where one is required is a warning (`TTRP-WF-030`): an optional column, the
-one value of a set, `refusedBy` and `reason` of a write, an output of a step that may not have run, and what `let` computes from
-them. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, in a
+one value of a set, every output of a write but its `effect`, an output of a step that may not have run, and what `let` computes from
+them. A write that was refused, or whose outcome is not known, answers no column of its `response`. The warning goes away when the step stands in `if <reference> is not null { … }`, after `if <reference> is null { fail "…" }`, in a
 `case` of a `switch` on the reference, after such a `switch` whose `else` ends the run, or
-when a `let` gives a value for that case: `let remark := coalesce(block.remark, "none")`.
+when a `let` gives a value for that case: `let remark := coalesce(block.remark, "none")`. The columns of a write's `response` are also there
+where the condition is that it was done: in `if release.effect = "done_confirmed" { … }` or in that `case` of a `switch` on the `effect`.
+
+A `return` warns only of what a write answers. Of anything else that may be missing it says nothing.
 
 Expressions are those of [rule sets](21-rule-sets.md), with the same meaning.
 
@@ -140,7 +143,7 @@ keeps its class.
 
 A workflow says nothing about identities. A deployment in the world runs it and a grant allows it, both by name; see
 [Automation](19-automation.md). In a project with a `modeler.toml`, a deployment or a grant of a workflow that no document writes
-is an error (`TTRP-WF-027`), and so is a grant of a recipe that no document writes.
+is an error (`TTRP-WF-027`), and so is one of a recipe that no document writes.
 
 ## The bundle
 
@@ -179,7 +182,7 @@ a change that leaves the file as it was, such as another message of a `fail`, ke
 
 ## Diagnostics
 
-Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. An expression reports the findings of rule sets (`TTRP-RUL-…`).
+Every finding is an error, except the warnings `TTRP-WF-026`, `TTRP-WF-030` and `TTRP-WF-031`. An expression reports the findings of rule sets (`TTRP-RUL-…`).
 
 | id | what is wrong |
 |---|---|
@@ -209,7 +212,8 @@ Every finding is an error, except the warnings `TTRP-WF-026` and `TTRP-WF-030`. 
 | `TTRP-WF-024` | a write inside a `do` depends on what this workflow hands over, and one of the two does not allow it |
 | `TTRP-WF-025` | a write inside a `do` would need an approval that its own workflow does not ask for |
 | `TTRP-WF-026` | warning: a deployment on behalf of a user runs a workflow that writes |
-| `TTRP-WF-027` | a deployment or a grant names a workflow, or a grant a recipe, that no document writes |
+| `TTRP-WF-027` | a deployment or a grant names a workflow or a recipe that no document writes |
 | `TTRP-WF-028` | a `timeout` or a `retry` is no such value, or this step cannot have it |
 | `TTRP-WF-029` | a set is read as a whole, and its step may not have run |
 | `TTRP-WF-030` | warning: a value that may be missing is given where one is required |
+| `TTRP-WF-031` | warning: a deployment as the caller or on behalf of a user runs a workflow that asks an agent |

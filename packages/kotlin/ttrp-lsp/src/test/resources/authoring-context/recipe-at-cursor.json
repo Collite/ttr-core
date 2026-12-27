@@ -4634,6 +4634,11 @@
       "suggestedAlternative": "ask `is not null` before the step, or give a value for that case: `let x := coalesce(…, …)`"
     },
     {
+      "id": "TTRP-WF-031",
+      "area": "WF",
+      "suggestedAlternative": "let a deployment of this workflow run as `identity.<n>` or as `author`"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"

@@ -57,6 +57,8 @@ data class WorkflowRef(
     val location: SourceLocation,
     /** It can be null when the step runs. */
     val mayBeMissing: Boolean = false,
+    /** It can be null because a write answers it, and may not have been done. */
+    val ofWrite: Boolean = false,
 )
 
 /** What the SQL of an expression calls [ref]: `:name` for a value, a relation of that name for a set. */
