@@ -59,6 +59,7 @@ const APPROVAL_KINDS = new Set([
   'recipe', 'values', 'deployment', 'workflow', 'rule_set', 'context', 'llm_call', 'personal',
 ]);
 const RUN_AS = new Set(['on_behalf_of', 'caller', 'author']);
+const RUN_AS_SHAPE = '`identity.<n>`, `on_behalf_of`, `caller` or `author`';
 const GRANULARITIES = new Set(['recipe', 'parts', 'islands']);
 const DEPLOYMENT_FLAGS = ['dry_run', 'enabled', 'ungoverned', 'allow_restricted_view', 'approval_override', 'obo_only'];
 const WHO_SHAPE = '`role.<r>`, `identity.<i>`, `user.<u>`, `user "<u>"`, `*` or "*"';
@@ -573,12 +574,8 @@ class Ctx {
     }
     const asV = entry(g, 'as');
     if (!asV) this.missing(what, 'as', g.source);
-    else if (asV.kind === 'id') {
-      if (asV.path !== 'author') {
-        if (asV.parts[0] === 'identity') this.identityRef(what, 'as', asV);
-        else this.shape(what, 'as', '`identity.<n>` or `author`', asV);
-      }
-    } else this.shape(what, 'as', '`identity.<n>` or `author`', asV);
+    else if (asV.kind === 'id' && asV.parts[0] === 'identity') this.identityRef(what, 'as', asV);
+    else if (asV.kind !== 'id' || !RUN_AS.has(asV.path)) this.shape(what, 'as', RUN_AS_SHAPE, asV);
   }
 
   private deployment(d: AutoBody & { name: string; source: SourceLocation }, executors: Set<string>): void {
@@ -602,7 +599,7 @@ class Ctx {
     if (!runAs) this.missing(what, 'run_as', d.source);
     else if (runAs.kind === 'id' && named) this.identityRef(what, 'run_as', runAs);
     else if (!RUN_AS.has(idPath(runAs) ?? '')) {
-      this.shape(what, 'run_as', '`identity.<n>`, `on_behalf_of`, `caller` or `author`', runAs);
+      this.shape(what, 'run_as', RUN_AS_SHAPE, runAs);
     }
     const user = d.entries.filter((e) => e.key === 'user').pop();
     if (user && runAs && !named) {

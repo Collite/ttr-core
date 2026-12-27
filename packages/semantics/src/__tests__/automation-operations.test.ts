@@ -14,12 +14,13 @@ interface Case {
   file: string;
   replace: string;
   by: string;
-  expect: [string, string][];
+  /** Code, message, and the severity where it is no error. */
+  expect: [string, string, string?][];
 }
 
 const base: Record<string, string> = Object.fromEntries(['model', 'query', 'world'].map((n) => [n, text(`${n}.ttrm`)]));
 
-function findings(files: Record<string, string>): { code: string; message: string }[] {
+function findings(files: Record<string, string>): { code: string; message: string; severity: string }[] {
   const docs = Object.entries(files).map(([name, source]) => {
     const r = parseString(source, `${name}.ttrm`);
     expect(r.errors).toEqual([]);
@@ -52,7 +53,8 @@ describe('operations, LLM calls, lists, clients, deployments and grants', () => 
       const parts = base[c.file]!.split(c.replace);
       expect(parts).toHaveLength(2);
       const got = findings({ ...base, [c.file]: parts.join(c.by) });
-      expect(got.map((d) => [d.code, d.message])).toEqual(c.expect);
+      expect(got.map((d) => [d.code, d.message])).toEqual(c.expect.map((e) => e.slice(0, 2)));
+      c.expect.forEach((e, i) => { if (e[2]) expect(got[i]!.severity).toBe(e[2]); });
     });
   }
 });

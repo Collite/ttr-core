@@ -25,7 +25,12 @@ internal class AutomationOperations(
         val body = def.body
         val kind = closed(what, body, "kind", KINDS.keys, def.source)
         for (key in listOf("request", "response")) {
-            if (body[key] == null) ctx.missing(what, key, def.source) else schema(what, key, body.getValue(key))
+            val named = body[key]
+            when {
+                named != null -> schema(what, key, named)
+                // Without `response` an agent answers its words.
+                key != "response" || kind != "golem" -> ctx.missing(what, key, def.source)
+            }
         }
         body["timeout"]?.let { ctx.positiveDuration(what, "timeout", it) }
         body["retry"]?.let { retry(what, it) }
@@ -388,6 +393,10 @@ internal class AutomationOperations(
                     v.items.forEach { ctx.roleRef(what, "user_roles", it) }
                 }
             else -> ctx.shape(what, "user_roles", "a list of roles", v)
+        }
+        if ((body["may_impersonate"] as? AutoValue.Bool)?.raw == true && body["user_roles"] == null) {
+            val message = "$what: `may_impersonate: true` without `user_roles:` admits no user"
+            ctx.report("ttr/automation-no-user-admitted", message, m.source, "warning")
         }
     }
 

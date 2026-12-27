@@ -94,7 +94,8 @@ one that takes the address to report to, are filled in by the service, so a `cal
 | `do` | the columns of the other workflow's `result` |
 | `let` | its value, read by the bare name |
 
-An operation of the kind `query` or `golem`, and one of the kind `llm` whose call returns `rows`, answers a **set**. A `decide`
+An operation of the kind `query` or `golem`, and one of the kind `llm` whose call returns `rows`, answers a **set**. A golem
+whose operation has no `response` answers one row with its words, in the column `text`. A `decide`
 without its key, or of a recipe with `mode: all`, answers a set too. The bare name of such a step is its set: loop over it,
 or summarise it with `count(blocks)`, `exists(blocks)`, `sum(blocks.amount)` and the other
 [summaries of rule sets](21-rule-sets.md). `<step>.<column>` is the value of its one row. With no row it is a missing value,
@@ -128,8 +129,7 @@ The compiler follows every answer of an LLM through the steps. A write depends o
 | a template or its parameters | needs `llm: closed_list_with_params` and waits for an approval |
 | an item of a closed list | is allowed; when a recipe read it, the recipe must say `write_may_follow_typing: true` |
 
-The answer of a golem counts as free text. A `do` changes nothing here: the workflow it runs is checked again with what this one
-hands to it. Its write must be allowed by its own `llm:` and by that of every workflow that runs it, and what it returns
+The answer of a golem counts as free text. A `do` changes nothing here: the workflow it runs is checked again with what this one hands to it. Its write must be allowed by its own `llm:` and by that of every workflow that runs it, and what it returns
 keeps its class.
 
 ## Who runs it

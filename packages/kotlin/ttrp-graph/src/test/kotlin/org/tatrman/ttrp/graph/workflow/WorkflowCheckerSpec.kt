@@ -9,6 +9,7 @@ import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldStartWith
+import org.tatrman.ttrp.rules.RuleType
 
 private const val DONE = """return { outcome: request.note }"""
 
@@ -536,6 +537,30 @@ class WorkflowCheckerSpec :
                 .filter { w.needsApproval(it) }
                 .map { it.name } shouldBe
                 listOf("d")
+        }
+
+        "an agent without a response answers one row, its words" {
+            val w =
+                f.checked(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    return { outcome: words.text }
+                    """,
+                )
+            val call = w.steps.first() as CheckedStep.Call
+            call.set shouldBe false
+            call.out.columns shouldBe listOf(WorkflowColumn("text", RuleType.TEXT))
+        }
+
+        "a write does not take an agent's words" {
+            f
+                .findings(
+                    """
+                    words := call ask_words(block_id: request.block)
+                    w := call change_order(block_id: request.block, change: words.text)
+                    $DONE
+                    """,
+                ).single() shouldStartWith "TTRP-WF-021 the write `w` is given free text"
         }
 
         "through a do, a write is held to the workflow that holds it and to the one that runs it" {

@@ -592,7 +592,8 @@ class WorkflowChecker(
             }
             val (timeout, retry) = own(s, name, operation)
             val asked = schemaOf(operation, operation.request, "request", s)
-            val answered = schemaOf(operation, operation.response, "response", s)
+            val words = operation.operationKind == "golem" && operation.response == null
+            val answered = if (words) WORDS else schemaOf(operation, operation.response, "response", s)
             val own = setOfNotNull(operation.idempotency, operation.async?.completionToken)
             s.args.filter { it.name in own }.forEach {
                 fail(
@@ -628,7 +629,8 @@ class WorkflowChecker(
             }
             val set =
                 when (operation.operationKind) {
-                    "query", "golem" -> true
+                    "query" -> true
+                    "golem" -> !words
                     "llm" -> llmRows(operation)
                     else -> false
                 }
@@ -1380,6 +1382,9 @@ class WorkflowChecker(
         private const val REFUSED_BY = "refusedBy"
         private const val REASON = "reason"
         val WRITE_OUTPUTS = listOf("effect", REFUSED_BY, REASON)
+
+        /** What an agent answers whose operation has no `response`: its words, in one row. */
+        private val WORDS = WorkflowSchema("words", listOf(WorkflowColumn("text", RuleType.TEXT)))
         private const val TIMEOUT = "timeout"
         private const val RETRY = "retry"
         private const val NO_RETRY = "none"

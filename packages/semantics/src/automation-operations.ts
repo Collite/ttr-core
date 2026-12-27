@@ -119,8 +119,9 @@ export class AutomationOperations {
     const kind = this.closed(what, def, 'kind', KIND_NAMES, def.source);
     for (const key of ['request', 'response']) {
       const v = entry(def, key);
-      if (!v) this.ctx.missing(what, key, def.source);
-      else this.schema(what, key, v);
+      if (v) this.schema(what, key, v);
+      // Without `response` an agent answers its words.
+      else if (key !== 'response' || kind !== 'golem') this.ctx.missing(what, key, def.source);
     }
     this.callDefaults(what, def);
     const write = entry(def, 'write');
@@ -387,6 +388,10 @@ export class AutomationOperations {
     if (roles?.kind === 'autoList' && roles.items.length > 0) {
       for (const role of roles.items) this.ctx.roleRef(what, 'user_roles', role);
     } else if (roles) this.ctx.shape(what, 'user_roles', 'a list of roles', roles);
+    if (isTrue(impersonate) && !roles) {
+      const message = `${what}: \`may_impersonate: true\` without \`user_roles:\` admits no user`;
+      this.ctx.report('ttr/automation-no-user-admitted', message, m.source, 'warning');
+    }
   }
 
   private clientCallback(what: string, body: AutoBody, at: SourceLocation): void {

@@ -98,7 +98,7 @@ def operation read_order_block { kind: query, write: false, request: block_key, 
 | property | for `kind` | meaning |
 |---|---|---|
 | `write` | all | whether it writes; `query`, `golem` and `llm` are reads |
-| `request`, `response` | all | the `def schema` of the parameters and of the answer |
+| `request`, `response` | all | the `def schema` of the parameters and of the answer; a `golem` without `response` answers its words, one row with the column `text` |
 | `timeout`, `retry` | all | defaults of a call; `retry` is `none` or a number of sends |
 | `connection`, `procedure` | `procedure` | the database, and the procedure's name in exactly two parts, `<schema>.<name>` |
 | `code` | `procedure` | where the return code is read: `return`, or the name of an output parameter |
@@ -177,9 +177,11 @@ def world demo {
 - **Client** — a program that starts runs, known by its `keycloak_client`. `delivery` is `poll` or `callback`; a callback
   goes only to an address under one of `callback_addresses`, as a `webhook` or a `camunda7_message`
   (`callback_message` and `correlate_by` belong to the message). `may_impersonate` (default `false`) lets it act on
-  behalf of a user, and a user needs one of `user_roles` to use it.
-- **Grant** — `who` (a role, a user, an identity or `*`) may run a `workflow:` or a `recipe:` (a name or `*`) **as** an
-  identity or `author`. Unnamed; a grant is its triple.
+  behalf of a user, and a user needs one of `user_roles` to use it. A client that may act for users and names no
+  `user_roles` is a warning (`ttr/automation-no-user-admitted`): no user can use it.
+- **Grant** — `who` (a role, a user, an identity or `*`) may run a `workflow:` or a `recipe:` (a name or `*`) **as** one
+  of the four values of a deployment's `run_as`: `identity.<n>`, `on_behalf_of`, `caller` or `author`. Unnamed; a grant is
+  its triple.
 - **Deployment** — a workflow and how it runs: `run_as: identity.<n> | on_behalf_of | caller | author`. `user: gates_writes`
   goes only with a named identity: the writes also need the right of the user the run is for. `deadline` limits the
   run, `review` names for a route the parameter with its sample rate (0 to 1), and `target` need not be written.

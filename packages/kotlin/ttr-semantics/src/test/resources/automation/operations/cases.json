@@ -38,14 +38,21 @@
   {
     "name": "an operation needs its response",
     "file": "model",
-    "replace": "kind: golem, request: block_in, response: block_out",
-    "by": "kind: golem, request: block_in",
+    "replace": "kind: llm, request: remark_in, response: block_out",
+    "by": "kind: llm, request: remark_in",
     "expect": [
       [
         "ttr/automation-missing-property",
-        "operation 'ask_catalog': `response:` is required"
+        "operation 'type_remark': `response:` is required"
       ]
     ]
+  },
+  {
+    "name": "an agent answers its words when it has no response",
+    "file": "model",
+    "replace": "kind: golem, request: block_in, response: block_out",
+    "by": "kind: golem, request: block_in",
+    "expect": []
   },
   {
     "name": "a request is a schema",
@@ -1040,6 +1047,26 @@
     ]
   },
   {
+    "name": "a client that may act for users names their roles",
+    "file": "world",
+    "replace": ", may_impersonate: true, user_roles: [role.ops]",
+    "by": ", may_impersonate: true",
+    "expect": [
+      [
+        "ttr/automation-no-user-admitted",
+        "client 'camunda': `may_impersonate: true` without `user_roles:` admits no user",
+        "warning"
+      ]
+    ]
+  },
+  {
+    "name": "a client that may not act for users needs no roles",
+    "file": "world",
+    "replace": ", may_impersonate: true, user_roles: [role.ops]",
+    "by": ", may_impersonate: false",
+    "expect": []
+  },
+  {
     "name": "one name in the realm, one client",
     "file": "world",
     "replace": "\"night-batch\"",
@@ -1474,6 +1501,72 @@
       [
         "ttr/automation-unknown-reference",
         "grant: workflow names no workflow 'release_orders'"
+      ]
+    ]
+  },
+  {
+    "name": "a grant of a workflow as author",
+    "file": "world",
+    "replace": "workflow: release_order, as: identity.decider",
+    "by": "workflow: release_order, as: author",
+    "expect": []
+  },
+  {
+    "name": "a grant of a workflow as on_behalf_of",
+    "file": "world",
+    "replace": "workflow: release_order, as: identity.decider",
+    "by": "workflow: release_order, as: on_behalf_of",
+    "expect": []
+  },
+  {
+    "name": "a grant of a workflow as caller",
+    "file": "world",
+    "replace": "workflow: release_order, as: identity.decider",
+    "by": "workflow: release_order, as: caller",
+    "expect": []
+  },
+  {
+    "name": "a grant of a recipe as identity.decider",
+    "file": "world",
+    "replace": "recipe: *, as: author",
+    "by": "recipe: *, as: identity.decider",
+    "expect": []
+  },
+  {
+    "name": "a grant of a recipe as on_behalf_of",
+    "file": "world",
+    "replace": "recipe: *, as: author",
+    "by": "recipe: *, as: on_behalf_of",
+    "expect": []
+  },
+  {
+    "name": "a grant of a recipe as caller",
+    "file": "world",
+    "replace": "recipe: *, as: author",
+    "by": "recipe: *, as: caller",
+    "expect": []
+  },
+  {
+    "name": "a grant is as one of four",
+    "file": "world",
+    "replace": "recipe: *, as: author",
+    "by": "recipe: *, as: somebody",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "grant: `as:` must be `identity.<n>`, `on_behalf_of`, `caller` or `author`, not somebody"
+      ]
+    ]
+  },
+  {
+    "name": "a grant of a program is refused whatever its `as` is",
+    "file": "world",
+    "replace": "recipe: *, as: author",
+    "by": "program: p, as: caller",
+    "expect": [
+      [
+        "ttr/automation-removed",
+        "grant: CUT-023 a grant's `program:` was removed in grammar 0.23 — use `workflow:` or `recipe:`"
       ]
     ]
   }

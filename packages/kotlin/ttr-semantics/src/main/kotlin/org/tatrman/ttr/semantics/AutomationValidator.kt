@@ -64,6 +64,7 @@ object AutomationValidator {
     private val APPROVAL_KINDS =
         setOf("recipe", "values", "deployment", "workflow", "rule_set", "context", "llm_call", "personal")
     private val RUN_AS = setOf("on_behalf_of", "caller", "author")
+    private const val RUN_AS_SHAPE = "`identity.<n>`, `on_behalf_of`, `caller` or `author`"
     private val GRANULARITIES = setOf("recipe", "parts", "islands")
     private val DEPLOYMENT_FLAGS =
         setOf("dry_run", "enabled", "ungoverned", "allow_restricted_view", "approval_override", "obo_only")
@@ -636,16 +637,12 @@ object AutomationValidator {
             when (val asV = g.body["as"]) {
                 null -> missing(what, "as", g.source)
                 is AutoValue.Id ->
-                    if (asV.ref.path != "author") {
-                        if (asV.parts.firstOrNull() ==
-                            "identity"
-                        ) {
-                            identityRef(what, "as", asV)
-                        } else {
-                            shape(what, "as", "`identity.<n>` or `author`", asV)
-                        }
+                    if (asV.parts.firstOrNull() == "identity") {
+                        identityRef(what, "as", asV)
+                    } else if (asV.ref.path !in RUN_AS) {
+                        shape(what, "as", RUN_AS_SHAPE, asV)
                     }
-                else -> shape(what, "as", "`identity.<n>` or `author`", asV)
+                else -> shape(what, "as", RUN_AS_SHAPE, asV)
             }
         }
 
@@ -686,7 +683,7 @@ object AutomationValidator {
                 runAs == null -> missing(what, "run_as", d.source)
                 runAs is AutoValue.Id && named -> identityRef(what, "run_as", runAs)
                 (runAs as? AutoValue.Id)?.ref?.path !in RUN_AS ->
-                    shape(what, "run_as", "`identity.<n>`, `on_behalf_of`, `caller` or `author`", runAs)
+                    shape(what, "run_as", RUN_AS_SHAPE, runAs)
             }
             d.body.entries.lastOrNull { it.key == "user" }?.let {
                 if (runAs != null && !named) {
