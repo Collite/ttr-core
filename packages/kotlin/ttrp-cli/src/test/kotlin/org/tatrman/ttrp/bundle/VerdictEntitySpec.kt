@@ -256,6 +256,13 @@ class VerdictEntitySpec :
             refusesKey("context", ::rulesKeyed)
         }
 
+        "a key column cannot be named as a column of the rule set's island" {
+            refusesKey("because", ::rulesKeyed)
+            for (key in listOf("ttr_refused", "ttr_refused_names", "ttr_explain", "ttr_other")) {
+                refusesKey(key, ::rulesKeyed, "key column `$key` has the name `ttr_…`")
+            }
+        }
+
         "a key column of another name stays in every keyed output, once" {
             for (key in listOf("row_no", "truncated", "because", "ttr_refused")) {
                 withClue(key) {

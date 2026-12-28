@@ -24,6 +24,8 @@ the new shape before such a recipe is built with this version.
   of its attributes is refused (`TTRP-REC-000`). A key column named `step`, `ordinal` or `refused`, which the version before built, is
   refused from this version on. `row_no` and `truncated` are free again; `context` stays refused for a key column,
   because the statement of a route's `detail:` writes a column of that name.
+- **In a recipe that names a rule set a key column cannot be named `because` or begin with `ttr_`** (`TTRP-REC-000`). Such a recipe
+  was built before, with two columns of one name.
 - **The `text` fingerprint of three kinds of recipe changes, so they need a new approval:** a recipe that reads its own past
   verdicts, and one that reads another recipe's verdicts, once it is built with the other's new catalog, because the statement
   names every column of the entity; and a recipe with a foreign island, because its evidence covers the verdict schema.
