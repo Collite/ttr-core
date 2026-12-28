@@ -25,7 +25,7 @@
     },
     {
       "path": "catalog/release_order_verdict.ttrm",
-      "sha256": "sha256:d97af572dc504963d2aed53bc637b39f97a6ff1fe72074fe6c24eac2b7e0b45c"
+      "sha256": "sha256:311675c81ab6eceb0f1b0fc2b0d0e44cfcf92c22ff3e950802c48e75aa0bbdab"
     },
     {
       "path": "islands/overdue.rows.sql",
@@ -781,16 +781,28 @@
           "type": "text"
         },
         {
-          "name": "as_of",
-          "type": "timestamp"
+          "name": "step",
+          "type": "text"
         },
         {
           "name": "order_number",
           "type": "int"
         },
         {
+          "name": "ordinal",
+          "type": "int"
+        },
+        {
           "name": "route",
           "type": "text"
+        },
+        {
+          "name": "refused",
+          "type": "text"
+        },
+        {
+          "name": "as_of",
+          "type": "timestamp"
         },
         {
           "name": "verdict_reason",
@@ -808,9 +820,7 @@
           "name": "written_at",
           "type": "timestamp"
         }
-      ],
-      "detail": "release_order_verdict_detail",
-      "current": "release_order_verdict_current"
+      ]
     },
     "objectsRead": [
       "er.entity.customer_price",

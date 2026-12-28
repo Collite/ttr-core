@@ -173,9 +173,12 @@ CREATE TABLE obligation (
 -- monitor_inbound's verdict entity (RecipeCatalog: run, as_of, the key, route, verdict_reason, …)
 CREATE TABLE monitor_inbound_verdict (
     run text,
-    as_of timestamp,
+    step text,
     line_id integer,
+    ordinal integer,
     route text,
+    refused text,
+    as_of timestamp,
     verdict_reason text,
     parameters_fp text,
     run_as text,

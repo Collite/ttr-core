@@ -127,7 +127,10 @@ class VerdictEntitySpec :
                 withClue(name) {
                     entities(b) shouldContainExactly listOf("${name}_verdict")
                     val schema =
-                        ObjectMapper().readTree(Files.readString(b.dir.resolve("manifest.json"))).at("/recipe/verdictSchema")
+                        ObjectMapper()
+                            .readTree(
+                                Files.readString(b.dir.resolve("manifest.json")),
+                            ).at("/recipe/verdictSchema")
                     schema.fieldNames().asSequence().toList() shouldContainExactly listOf("entity", "columns")
                     schema["entity"].asText() shouldBe "${name}_verdict"
                     schema["columns"].map { "${it["name"].asText()} ${it["type"].asText()}" } shouldBe

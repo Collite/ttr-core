@@ -37,7 +37,7 @@ import java.security.MessageDigest
  * islands/<island>.<port>.sql         one statement per output, SQL over E-R (`schema: er`) — the decision's routes
  *                                     `islands/<decision>.<route>.sql`, their detail `…<route>.<context>.sql`
  * catalog/<recipe>.ttrm               the generated `def recipe` (model automation)
- * catalog/<recipe>_verdict.ttrm       the verdict entities (model er)
+ * catalog/<recipe>_verdict.ttrm       the verdict entity (model er)
  * ```
  *
  * No launcher (the Server runs it), no transfers (one engine, the door), no README before P3 (S3.2 renders it).
@@ -220,24 +220,16 @@ class RecipeBundleAssembler(
         // --- the recipe object: fingerprints, the verdict schema, the generated catalog ---
         val fingerprints = foreign?.fingerprints ?: RecipeFingerprints.of(plan, model, model.protocol, model.asOf)
         val pieces = RecipePieces.of(plan, model)
-        val keyTypes = keyTypes(model, statements)
-        val ownColumns =
-            listOf(OutputColumn("run", "text"), OutputColumn("as_of", "timestamp")) +
-                model.keyColumns.zip(keyTypes).map { (k, t) -> OutputColumn(k, t) } +
-                listOf(
-                    OutputColumn(SwitchLowering.ROUTE, "text"),
-                    OutputColumn(SwitchLowering.VERDICT_REASON, "text"),
-                    OutputColumn("parameters_fp", "text"),
-                    OutputColumn("run_as", "text"),
-                    OutputColumn("written_at", "timestamp"),
-                )
         val ruleValues =
             statements
                 .filter { model.rules != null && it.island == model.decision }
                 .flatMap { it.columns }
                 .filter { it.name in model.rules!!.ruleSet.values }
                 .map { OutputColumn(it.name, catalogType(it.type)) }
-        val verdictColumns = ownColumns + ruleValues
+        val keyColumns = model.keyColumns.zip(keyTypes(model, statements)).map { (k, t) -> OutputColumn(k, t) }
+        val verdictColumns = VERDICT_START + keyColumns + VERDICT_ROW + ruleValues + VERDICT_END
+        val verdictOptional = VERDICT_OPTIONAL + ruleValues.map { it.name }
+        val owned = (VERDICT_START + VERDICT_ROW + VERDICT_END).map { it.name }.toSet()
 
         fun refuseOwnedColumn(message: String): Nothing =
             throw BundleAssembler.BundleRefused(
@@ -250,52 +242,19 @@ class RecipeBundleAssembler(
                     ),
                 ),
             )
-        model.keyColumns.firstOrNull { it in DETAIL_OWN }?.let {
+        model.keyColumns.firstOrNull { it in owned }?.let {
             refuseOwnedColumn("key column `$it` is a name the verdict writer owns")
         }
-        ruleValues.firstOrNull { v -> ownColumns.any { it.name == v.name } }?.let {
+        ruleValues.firstOrNull { it.name in owned || it.name in model.keyColumns }?.let {
             refuseOwnedColumn("the rule set sets a value `${it.name}`, a name the verdict writer owns")
         }
-        val detailStatements =
-            statements.filter { s ->
-                model.routes.any { r -> r.detail.any { s.port == SwitchLowering.detailPort(r.name, it) } }
-            }
-        for (route in model.routes) {
-            for (context in route.detail) {
-                if (detailStatements.any { s ->
-                        s.port == SwitchLowering.detailPort(route.name, context) &&
-                            s.columns.any { it.name == "truncated" }
-                    }
-                ) {
-                    refuseOwnedColumn(
-                        "context `$context`'s rows on route `${route.name}` carry a `truncated` column — " +
-                            "the name is the detail marker's (Core#382)",
-                    )
-                }
-            }
-        }
-        val detailExtra =
-            detailStatements
-                .flatMap { s -> s.columns.map { it.name } }
-                // The writer overrides context run/row_no (review-119 m4); truncated is refused above (Core#382).
-                .filter { it !in model.keyColumns && it !in DETAIL_OWN }
-                .distinct()
-                .sorted()
-        val detailColumns =
-            DETAIL_OWN_COLUMNS.take(1) +
-                model.keyColumns.zip(keyTypes).map { (k, t) -> OutputColumn(k, t) } +
-                DETAIL_OWN_COLUMNS.drop(1) +
-                detailExtra.map { OutputColumn(it, "text") }
         val catalog =
             RecipeCatalogEmitter.emit(
                 model,
-                keyTypes,
                 verdictColumns,
-                detailColumns,
                 model.document,
                 fingerprints,
-                verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
-                detailOptional = detailExtra.toSet(),
+                verdictOptional,
             )
         write(bundleDir, catalog.recipeFile, catalog.recipeText, files)
         write(bundleDir, catalog.verdictFile, catalog.verdictText, files)
@@ -382,13 +341,7 @@ class RecipeBundleAssembler(
                     model.contexts.mapNotNull { c ->
                         c.window?.let { w -> RecipeWindow(c.name, w.by.map { it.text }, over(w)) }
                     },
-                verdictSchema =
-                    VerdictSchema(
-                        entity = "${model.name}_verdict",
-                        columns = verdictColumns,
-                        detail = "${model.name}_verdict_detail",
-                        current = "${model.name}_verdict_current",
-                    ),
+                verdictSchema = VerdictSchema(entity = "${model.name}_verdict", columns = verdictColumns),
                 objectsRead = objectsRead(graph, model, requireNotNull(plan.frontendReport?.modelIndex)),
                 fingerprints = fingerprints,
                 protocol = model.protocol,
@@ -450,13 +403,10 @@ class RecipeBundleAssembler(
             val sealedCatalog =
                 RecipeCatalogEmitter.emit(
                     model,
-                    keyTypes,
                     verdictColumns,
-                    detailColumns,
                     model.document,
                     sealedRecipe.fingerprints,
-                    verdictOptional = setOf(SwitchLowering.VERDICT_REASON) + ruleValues.map { it.name },
-                    detailOptional = detailExtra.toSet(),
+                    verdictOptional,
                 )
             write(bundleDir, sealedCatalog.recipeFile, sealedCatalog.recipeText, files)
             write(bundleDir, sealedCatalog.verdictFile, sealedCatalog.verdictText, files)
@@ -565,16 +515,23 @@ class RecipeBundleAssembler(
         }
 
     private companion object {
-        /** The columns `<recipe>_verdict_detail` writes itself (besides the key). */
-        val DETAIL_OWN_COLUMNS =
+        /** `<recipe>_verdict`: these, the recipe's key, [VERDICT_ROW], the values its rule sets name, [VERDICT_END]. */
+        val VERDICT_START = listOf(OutputColumn("run", "text"), OutputColumn("step", "text"))
+        val VERDICT_ROW =
             listOf(
-                OutputColumn("run", "text"),
+                OutputColumn("ordinal", "int"),
                 OutputColumn(SwitchLowering.ROUTE, "text"),
-                OutputColumn(SwitchLowering.CONTEXT, "text"),
-                OutputColumn("row_no", "int"),
-                OutputColumn("truncated", "bool"),
+                OutputColumn("refused", "text"),
+                OutputColumn("as_of", "timestamp"),
+                OutputColumn(SwitchLowering.VERDICT_REASON, "text"),
             )
-        val DETAIL_OWN = DETAIL_OWN_COLUMNS.map { it.name }.toSet()
+        val VERDICT_END =
+            listOf(
+                OutputColumn("parameters_fp", "text"),
+                OutputColumn("run_as", "text"),
+                OutputColumn("written_at", "timestamp"),
+            )
+        val VERDICT_OPTIONAL = setOf(SwitchLowering.ROUTE, "refused", SwitchLowering.VERDICT_REASON)
         const val NATIVE = "native"
         const val SQL_TEXT = "sql-text"
         const val ER = "er"

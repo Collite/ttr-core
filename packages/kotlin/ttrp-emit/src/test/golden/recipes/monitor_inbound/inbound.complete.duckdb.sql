@@ -26,10 +26,10 @@ FROM (SELECT "t13"."line_id", "t13"."request_number", "t13"."item", "t13"."quant
                                         GROUP BY "p_f7cce9af0"."created_at") AS "t9"
                                     INNER JOIN "p_23e6f28a" ON "t9"."_ttrp_a_n17_0" < "p_23e6f28a"."_ttrp_d_n17_0" AND "p_23e6f28a"."_ttrp_d_n17_0" <= :as_of
                                 GROUP BY "t9"."_ttrp_a_n17_0") AS "t11" ON "t6"."_ttrp_a_n17_0" = "t11"."_ttrp_k_n17_0__ttrp_a_n17_0") AS "t12" ON "t4"."line_id" = "t12"."line_id") AS "t13"
-            LEFT JOIN (SELECT "t14"."line_id", COUNT("p_4fd248ed"."run") AS "reminders"
+            LEFT JOIN (SELECT "t14"."line_id", COUNT("p_2c1cf421"."run") AS "reminders"
                 FROM (SELECT "p_da15c4383"."line_id", "p_da15c4383"."request_number", "p_da15c4383"."item", "p_da15c4383"."quantity", "p_da15c4383"."way", "p_da15c4383"."customer0" AS "customer", "p_da15c4383"."email" AS "customer_email", "p_7d39f2a53"."id" AS "obligation_id", "p_7d39f2a53"."due", "p_7d39f2a53"."state" AS "obligation_state"
                         FROM "p_da15c438" AS "p_da15c4383"
                             INNER JOIN "p_7d39f2a5" AS "p_7d39f2a53" ON "p_7d39f2a53"."entity" = 'return_request_line' AND "p_7d39f2a53"."key" = CAST("p_da15c4383"."line_id" AS VARCHAR(65536)) AND "p_7d39f2a53"."kind" = 'inbound' AND "p_7d39f2a53"."state" IN ('open', 'overdue', 'reopened')) AS "t14"
-                    LEFT JOIN "p_4fd248ed" ON "t14"."line_id" = "p_4fd248ed"."line_id" AND "p_4fd248ed"."route" = 'remind'
+                    LEFT JOIN "p_2c1cf421" ON "t14"."line_id" = "p_2c1cf421"."line_id" AND "p_2c1cf421"."route" = 'remind'
                 GROUP BY "t14"."line_id") AS "t15" ON "t13"."line_id" = "t15"."line_id") AS "t16"
 WHERE "t16"."route" = 'complete'

@@ -9,11 +9,10 @@ import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.yaml.PieceFiles
 
 /**
- * The entities a recipe generates (AU contracts §5.3), as row schemas the resolver can load before the P2
- * compile writes them: `<recipe>_verdict` (and `_verdict_current`, the same columns) and `_verdict_detail`. A
- * recipe reads its own past verdicts — `monitor_inbound`'s `reminded` context counts the `remind` verdicts of
- * earlier runs (AU 17 §4.2). Another recipe's verdicts come from its bundle's catalog, served by Veles.
- * The assembler's detail schema is the source for these writer-owned columns; context columns are not listed here.
+ * The entity a recipe generates, `<recipe>_verdict`, as a row schema the resolver can load before a build writes it. A
+ * recipe reads its own past verdicts — `monitor_inbound`'s `reminded` context counts the `remind` verdicts of earlier
+ * runs. Another recipe's verdicts come from its bundle's catalog. The columns are those the bundle assembler writes; the
+ * values a rule set names are not listed here.
  */
 object RecipeCatalog {
     /** The explicit `recipe:` name, else a stable identifier from the filename without language suffixes. */
@@ -44,27 +43,18 @@ object RecipeCatalog {
         val keys = recipe.key.map { q -> Column(q.parts.last(), keyType(q.parts, model)) }
         val text = TtrpType.Str
         val verdict =
-            listOf(Column("run", text), Column("as_of", TtrpType.Timestamp)) + keys +
+            listOf(Column("run", text), Column("step", text)) + keys +
                 listOf(
+                    Column("ordinal", TtrpType.Integer),
                     Column("route", text),
+                    Column("refused", text),
+                    Column("as_of", TtrpType.Timestamp),
                     Column("verdict_reason", text),
                     Column("parameters_fp", text),
                     Column("run_as", text),
                     Column("written_at", TtrpType.Timestamp),
                 )
-        val detail =
-            listOf(Column("run", text)) + keys +
-                listOf(
-                    Column("route", text),
-                    Column("context", text),
-                    Column("row_no", TtrpType.Integer),
-                    Column("truncated", TtrpType.Bool),
-                )
-        return mapOf(
-            "${name}_verdict" to verdict,
-            "${name}_verdict_current" to verdict,
-            "${name}_verdict_detail" to detail,
-        )
+        return mapOf("${name}_verdict" to verdict)
     }
 
     /** The key attribute's type (`order.order_number` → the entity's attribute type), else text. */
