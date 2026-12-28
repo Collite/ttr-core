@@ -26,6 +26,8 @@ the new shape before such a recipe is built with this version.
   because the statement of a route's `detail:` writes a column of that name.
 - **In a recipe that names a rule set a key column cannot be named `because` or begin with `ttr_`** (`TTRP-REC-000`). Such a recipe
   was built before, with two columns of one name.
+- **A key column's name is compared with the refused names without regard to case:** `Context` is refused as `context` is.
+  A value of a rule set is compared with the key columns in the same way (`TTRP-REC-104`).
 - **The `text` fingerprint of three kinds of recipe changes, so they need a new approval:** a recipe that reads its own past
   verdicts, and one that reads another recipe's verdicts, once it is built with the other's new catalog, because the statement
   names every column of the entity; and a recipe with a foreign island, because its evidence covers the verdict schema.

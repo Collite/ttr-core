@@ -263,6 +263,19 @@ class VerdictEntitySpec :
             }
         }
 
+        "the case of a key column's name makes no difference" {
+            refusesKey("Context", ::switchKeyed, "key column `Context` has the name `context`")
+            refusesKey("Run_As", ::switchKeyed, "key column `Run_As` has the name `run_as`")
+            refusesKey("Because", ::rulesKeyed, "key column `Because` has the name `because`")
+            refusesKey("TTR_refused", ::rulesKeyed, "key column `TTR_refused` has the name `ttr_…`")
+        }
+
+        "a rule set cannot set a value named as a key column, whatever the case" {
+            val refused = shouldThrow<BundleAssembler.BundleRefused> { rulesKeyed("Amount_owed") }
+            refused.diagnostics.single().id shouldBe TtrpDiagnosticId.REC_104
+            refused.message!! shouldContain "sets a value `amount_owed`, and `Amount_owed` is a key column"
+        }
+
         "a key column of another name stays in every keyed output, once" {
             for (key in listOf("row_no", "truncated", "because", "ttr_refused")) {
                 withClue(key) {

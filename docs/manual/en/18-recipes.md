@@ -269,7 +269,7 @@ matching row; `recipe.verdictSchema` of the manifest gives its name and its colu
 
 A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
 a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with
-`ttr_` either. A route's `detail:` is in the manifest; no entity
+`ttr_` either. The case of a key column's name makes no difference. A route's `detail:` is in the manifest; no entity
 is generated for those rows.
 
 **A recipe can read its own past verdicts**, as `er.entity.<recipe>_verdict`, before the first build wrote the entity. Another

@@ -244,13 +244,15 @@ class RecipeBundleAssembler(
             )
 
         /** The name the build writes beside the key that [column] has: it would hide the key, or stand there twice. */
-        fun writtenBesideKey(column: String): String? =
-            when {
-                column in owned || column == SwitchLowering.CONTEXT -> column
-                model.rules != null && column == "because" -> column
-                model.rules != null && column.startsWith("ttr_") -> "ttr_…"
+        fun writtenBesideKey(column: String): String? {
+            val name = column.lowercase()
+            return when {
+                name in owned || name == SwitchLowering.CONTEXT -> name
+                model.rules != null && name == "because" -> name
+                model.rules != null && name.startsWith("ttr_") -> "ttr_…"
                 else -> null
             }
+        }
         for (column in model.keyColumns) {
             writtenBesideKey(column)?.let {
                 refuseOwnedColumn("key column `$column` has the name `$it`, which the build writes beside the key")
