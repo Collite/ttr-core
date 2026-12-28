@@ -42,9 +42,12 @@ class VerdictEntitySpec :
                 outDir = Files.createTempDirectory("verdict-entity"),
             )
 
-        fun hero(name: String): BundleAssembler.BundleResult {
+        fun hero(
+            name: String,
+            from: Path = fixtures.resolve("hero"),
+        ): BundleAssembler.BundleResult {
             val dir = Files.createTempDirectory("hero")
-            fixtures.resolve("hero").toFile().copyRecursively(dir.toFile(), overwrite = true)
+            from.toFile().copyRecursively(dir.toFile(), overwrite = true)
             Files.writeString(dir.resolve("modeler.toml"), "")
             val source = dir.resolve("hartland/recipes/$name.ttrp")
             return BundleAssembler("1.0.0").build(
@@ -197,37 +200,77 @@ class VerdictEntitySpec :
                 .containsAll(listOf("run", "step", "ordinal", "refused")) shouldBe true
         }
 
-        "a key column cannot have a name of the entity's own" {
-            for (key in OWN) {
-                val model = Files.createTempDirectory("owned-key")
-                val original = fixtures.resolve("model")
-                Files.walk(original).use { paths ->
-                    paths.filter { Files.isRegularFile(it) }.forEach { path ->
-                        val target = model.resolve(original.relativize(path))
-                        Files.createDirectories(target.parent)
-                        Files.writeString(target, Files.readString(path).replace("order_number", key))
-                    }
+        /** The files of [from] with the word [column] written as [key]. */
+        fun renamed(
+            from: Path,
+            column: String,
+            key: String,
+        ): Path {
+            val to = Files.createTempDirectory("renamed-key")
+            Files.walk(from).use { paths ->
+                paths.filter { Files.isRegularFile(it) }.forEach { path ->
+                    val target = to.resolve(from.relativize(path))
+                    Files.createDirectories(target.parent)
+                    Files.writeString(target, Files.readString(path).replace(Regex("\\b$column\\b"), key))
                 }
-                val source = Files.readString(fixtures.resolve("base-order.ttrp")).replace("order_number", key)
+            }
+            return to
+        }
+
+        /** A recipe with a switch, and a route that attaches a context, whose key column is [key]. */
+        fun switchKeyed(key: String): BundleAssembler.BundleResult =
+            BundleAssembler("1.0.0").build(
+                source =
+                    Files.readString(fixtures.resolve("base-order.ttrp")).replace(Regex("\\border_number\\b"), key),
+                fileName = "named_key.ttrp",
+                recipeDir = recipes,
+                pipelineManifest = TtrpManifest(world = "hartland.worlds.demo", manifestDir = fixtures),
+                modelsRoot = renamed(fixtures.resolve("model"), "order_number", key),
+                outDir = Files.createTempDirectory("named-key-out"),
+            )
+
+        /** A recipe with a rule set, whose key column is [key]. */
+        fun rulesKeyed(key: String) = hero("release_payment_block", renamed(fixtures.resolve("hero"), "block_id", key))
+
+        fun refusesKey(
+            key: String,
+            build: (String) -> BundleAssembler.BundleResult,
+            message: String = "key column `$key` has the name `$key`",
+        ) = withClue(key) {
+            val refused = shouldThrow<BundleAssembler.BundleRefused> { build(key) }
+            refused.diagnostics.single().id shouldBe TtrpDiagnosticId.REC_000
+            refused.message!! shouldContain message
+        }
+
+        "a key column cannot have a name of the entity's own" {
+            // the switch itself writes the first two, and refuses them before the entity is made
+            for (key in listOf("route", "verdict_reason")) {
+                refusesKey(key, ::switchKeyed, "the decision's rows carry a `$key` column")
+                refusesKey(key, ::rulesKeyed)
+            }
+            for (key in OWN - setOf("route", "verdict_reason")) refusesKey(key, ::switchKeyed)
+        }
+
+        "a key column cannot be named as the column a detail row names its context by" {
+            refusesKey("context", ::switchKeyed)
+            refusesKey("context", ::rulesKeyed)
+        }
+
+        "a key column of another name stays in every keyed output, once" {
+            for (key in listOf("row_no", "truncated", "because", "ttr_refused")) {
                 withClue(key) {
-                    val refused =
-                        shouldThrow<BundleAssembler.BundleRefused> {
-                            BundleAssembler("1.0.0").build(
-                                source = source,
-                                fileName = "owned_key.ttrp",
-                                recipeDir = recipes,
-                                pipelineManifest = TtrpManifest(world = "hartland.worlds.demo", manifestDir = fixtures),
-                                modelsRoot = model,
-                                outDir = Files.createTempDirectory("owned-key-out"),
-                            )
-                        }
-                    refused.diagnostics.single().id shouldBe TtrpDiagnosticId.REC_000
-                    refused.message!! shouldContain "`$key`"
+                    val keyed =
+                        switchKeyed(key)
+                            .manifest.islands
+                            .flatMap { it.outputs.orEmpty() }
+                            .filter { it.keyed == true }
+                    keyed.any { it.port == "hold_ar.overdue" } shouldBe true
+                    keyed.forEach { o -> o.columns.orEmpty().count { it.name.equals(key, true) } shouldBe 1 }
                 }
             }
         }
 
-        "a context a route attaches may have columns of any name" {
+        "a context a route attaches may have a column `run` or `truncated`" {
             val base = Files.readString(fixtures.resolve("base-order.ttrp"))
             val source =
                 base.replace(

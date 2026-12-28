@@ -9,7 +9,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 ### Changed — one verdict entity per recipe
 
 **The service must read this shape before a model is built with this version, and the verdict table must have it.** A service of an
-earlier version writes its verdicts in the old shape, to three entities.
+earlier version writes its verdicts in the old shape, to three entities. A service that serves a recipe which reads verdicts must write
+the new shape before such a recipe is built with this version.
 
 - **`<recipe>_verdict` is the only entity a build generates for a recipe.** `<recipe>_verdict_detail` and `<recipe>_verdict_current` are
   gone. A recipe that reads one of them is refused as for any unknown entity (`TTRP-RES-001`). A route's `detail:` stays in the
@@ -20,10 +21,12 @@ earlier version writes its verdicts in the old shape, to three entities.
   allows the two, so a manifest built before stays valid. In `ttrp-emit` `VerdictSchema.detail` and `.current` may be null, and
   `RecipeCatalogEmitter.emit` takes no key types and nothing of the detail.
 - **Names of key columns and named values:** `step`, `ordinal` and `refused` are the entity's own now, and a key column named as any
-  of its attributes is refused (`TTRP-REC-000`). `context`, `row_no` and `truncated` are free again.
-- **The `text` fingerprint of two kinds of recipe changes, so they need a new approval:** a recipe that reads its own past verdicts,
-  because its statement names every column of the entity; and a recipe with a foreign island, because its evidence covers the
-  verdict schema. No other fingerprint changes.
+  of its attributes is refused (`TTRP-REC-000`). A key column named `step`, `ordinal` or `refused`, which the version before built, is
+  refused from this version on. `row_no` and `truncated` are free again; `context` stays refused for a key column,
+  because the statement of a route's `detail:` writes a column of that name.
+- **The `text` fingerprint of three kinds of recipe changes, so they need a new approval:** a recipe that reads its own past
+  verdicts, and one that reads another recipe's verdicts, once it is built with the other's new catalog, because the statement
+  names every column of the entity; and a recipe with a foreign island, because its evidence covers the verdict schema.
 
 ### Added — recipes that are deployed by themselves, agents that are asked, and decimals with their digits
 

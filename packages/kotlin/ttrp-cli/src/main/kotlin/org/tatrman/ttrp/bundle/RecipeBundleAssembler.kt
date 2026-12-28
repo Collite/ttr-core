@@ -242,8 +242,13 @@ class RecipeBundleAssembler(
                     ),
                 ),
             )
-        model.keyColumns.firstOrNull { it in owned }?.let {
-            refuseOwnedColumn("key column `$it` is a name the verdict writer owns")
+
+        /** The name the build writes beside the key that [column] has: it would hide the key, or stand there twice. */
+        fun writtenBesideKey(column: String): String? = column.takeIf { it in owned || it == SwitchLowering.CONTEXT }
+        for (column in model.keyColumns) {
+            writtenBesideKey(column)?.let {
+                refuseOwnedColumn("key column `$column` has the name `$it`, which the build writes beside the key")
+            }
         }
         ruleValues.firstOrNull { it.name in owned || it.name in model.keyColumns }?.let {
             refuseOwnedColumn("the rule set sets a value `${it.name}`, a name the verdict writer owns")
