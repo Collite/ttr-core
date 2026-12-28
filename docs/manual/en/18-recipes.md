@@ -251,5 +251,29 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
   its answer must fit.
 
+### The verdict entity
+
+The generated catalog holds one entity for the recipe's verdicts, `<recipe>_verdict`. It has one row per run, step, candidate and
+matching row; `recipe.verdictSchema` of the manifest gives its name and its columns.
+
+| attribute | |
+|---|---|
+| `run`, `step` | key: the run, and the step of the workflow that asked for the verdict |
+| the key's columns | key: the candidate |
+| `ordinal` | key: 0, 1, … among a candidate's rows; more than one only in a table of `mode: all` |
+| `route` | the route; empty for a candidate that got none |
+| `refused` | why the candidate got none; empty for one with a route |
+| `as_of`, `verdict_reason` | the instant the run read the data as of; the route's `because:` |
+| the named values | what the rule sets `set` |
+| `parameters_fp`, `run_as`, `written_at` | the fingerprint of the parameters, the identity of the run, the time of the row |
+
+A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
+a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with
+`ttr_` either. The case of a key column's name makes no difference. A route's `detail:` is in the manifest; no entity
+is generated for those rows.
+
+**A recipe can read its own past verdicts**, as `er.entity.<recipe>_verdict`, before the first build wrote the entity. Another
+recipe's verdicts are read from its bundle's catalog.
+
 Versions 3 and 4 are what older toolchains wrote. `ttrp build` with a [project](23-projects.md) writes the bundles of all its
 documents.

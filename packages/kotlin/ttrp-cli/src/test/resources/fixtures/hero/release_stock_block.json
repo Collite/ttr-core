@@ -31,7 +31,7 @@
     },
     {
       "path": "catalog/release_stock_block_verdict.ttrm",
-      "sha256": "sha256:fede2c0a1357d5d976e00c564514c6964ec0be3fe3135f9adabbf9795fadb92e"
+      "sha256": "sha256:7783d60e9991b9e2c1027b4dd3f3b00b18e254b9a93ea04be4dabb94139e889d"
     },
     {
       "path": "islands/blocks.blocks.sql",
@@ -264,11 +264,15 @@
           "type": "text"
         },
         {
-          "name": "as_of",
-          "type": "timestamp"
+          "name": "step",
+          "type": "text"
         },
         {
           "name": "block_id",
+          "type": "int"
+        },
+        {
+          "name": "ordinal",
           "type": "int"
         },
         {
@@ -276,8 +280,24 @@
           "type": "text"
         },
         {
+          "name": "refused",
+          "type": "text"
+        },
+        {
+          "name": "as_of",
+          "type": "timestamp"
+        },
+        {
           "name": "verdict_reason",
           "type": "text"
+        },
+        {
+          "name": "lines_missing",
+          "type": "int"
+        },
+        {
+          "name": "pieces_short",
+          "type": "int"
         },
         {
           "name": "parameters_fp",
@@ -290,18 +310,8 @@
         {
           "name": "written_at",
           "type": "timestamp"
-        },
-        {
-          "name": "lines_missing",
-          "type": "int"
-        },
-        {
-          "name": "pieces_short",
-          "type": "int"
         }
-      ],
-      "detail": "release_stock_block_verdict_detail",
-      "current": "release_stock_block_verdict_current"
+      ]
     },
     "objectsRead": [
       "er.entity.customer_order",

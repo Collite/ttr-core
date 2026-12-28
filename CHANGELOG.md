@@ -6,6 +6,32 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — one verdict entity per recipe
+
+**The service must read this shape before a model is built with this version, and the verdict table must have it.** A service of an
+earlier version writes its verdicts in the old shape, to three entities. A service that serves a recipe which reads verdicts must write
+the new shape before such a recipe is built with this version.
+
+- **`<recipe>_verdict` is the only entity a build generates for a recipe.** `<recipe>_verdict_detail` and `<recipe>_verdict_current` are
+  gone. A recipe that reads one of them is refused as for any unknown entity (`TTRP-RES-001`). A route's `detail:` stays in the
+  language and in the manifest.
+- **Its key is `run`, `step`, the recipe's key and `ordinal`**, in this order. `route` is no key any more and may be empty; `refused`
+  says why a candidate got no route. The named values stand before `parameters_fp`; they were last.
+- **`recipe.verdictSchema` has `entity` and `columns`** and neither `detail` nor `current`. `schemaVersion` stays 5; the schema still
+  allows the two, so a manifest built before stays valid. In `ttrp-emit` `VerdictSchema.detail` and `.current` may be null, and
+  `RecipeCatalogEmitter.emit` takes no key types and nothing of the detail.
+- **Names of key columns and named values:** `step`, `ordinal` and `refused` are the entity's own now, and a key column named as any
+  of its attributes is refused (`TTRP-REC-000`). A key column named `step`, `ordinal` or `refused`, which the version before built, is
+  refused from this version on. `row_no` and `truncated` are free again; `context` stays refused for a key column,
+  because the statement of a route's `detail:` writes a column of that name.
+- **In a recipe that names a rule set a key column cannot be named `because` or begin with `ttr_`** (`TTRP-REC-000`). Such a recipe
+  was built before, with two columns of one name.
+- **A key column's name is compared with the refused names without regard to case:** `Context` is refused as `context` is.
+  A value of a rule set is compared with the key columns in the same way (`TTRP-REC-104`).
+- **The `text` fingerprint of three kinds of recipe changes, so they need a new approval:** a recipe that reads its own past
+  verdicts, and one that reads another recipe's verdicts, once it is built with the other's new catalog, because the statement
+  names every column of the entity; and a recipe with a foreign island, because its evidence covers the verdict schema.
+
 ### Added — recipes that are deployed by themselves, agents that are asked, and decimals with their digits
 
 **The `manifest.json` of a workflow that holds a decimal changes with this version; its fingerprints do not.** A `decimal` column of

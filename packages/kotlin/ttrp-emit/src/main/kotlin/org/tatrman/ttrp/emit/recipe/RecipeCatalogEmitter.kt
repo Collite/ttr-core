@@ -6,25 +6,16 @@ import org.tatrman.ttrp.bundle.RecipeFingerprints
 import org.tatrman.ttrp.graph.recipe.RecipeModel
 
 /**
- * A recipe's generated catalog (AU-core-P2 · S2.3 T4; D-25, D-27, D-77, D-105; contracts §5.3) — TTR-M the bundle
- * carries under `catalog/` and Veles serves once `/refresh` loads it: the recipe as an automation object, and the three
- * entities its writer keeps. TTR-M holds one `model` per file, so it is two files (a deviation from §5.3's one):
+ * A recipe's generated catalog — TTR-M the bundle carries under `catalog/` and a service loads with it: the recipe as an
+ * automation object, and the entity its verdicts are written to. TTR-M holds one `model` per file, so it is two files:
  *
  * - `catalog/<recipe>.ttrm` — `model automation`: `def recipe <name> { key, parameters, roles, routes, kinds, mode,
  *   document, fingerprints }`;
- * - `catalog/<recipe>_verdict.ttrm` — `model er`: `<recipe>_verdict` (run, as_of, the key, route, verdict_reason,
- *   parameters_fp, run_as, written_at — run, key and route its key), `<recipe>_verdict_detail` (run, the key, route,
- *   context, row_no — the writer numbers the rows, D-77 — truncated: bool, a non-key flag distinguishing the
- *   detail-limit marker row from data rows, and every `detail:` context's columns, as text) and
- *   `<recipe>_verdict_current` (the verdict's columns: the latest run per key, all its routes — a table the writer
- *   maintains, D-105, not a `def query`).
+ * - `catalog/<recipe>_verdict.ttrm` — `model er`: `<recipe>_verdict`, one row per run, step, candidate and matching row.
+ *   Its key is run, step, the recipe's key and ordinal. `route` is empty for a candidate that got none, and `refused` says
+ *   why; `verdict_reason` is empty for a route without `because:`, a named value for a route that does not set it.
  *
- * Context columns are optional: marker rows omit them, and rows from another context may not carry them.
- * `verdict_reason` is optional on both verdict entities for routes without `because:`. Writer-owned columns stay
- * required, and key columns are never optional.
- *
- * The entities carry no er2db binding — like the automation stdlib, the deploying world's automation storage holds
- * them (§5.3's `automation_pg` binding is the world's, not the bundle's).
+ * The entity carries no er2db binding: the automation storage of the deploying world holds it.
  */
 object RecipeCatalogEmitter {
     data class Catalog(
@@ -36,13 +27,10 @@ object RecipeCatalogEmitter {
 
     fun emit(
         model: RecipeModel,
-        keyTypes: List<String>,
         verdictColumns: List<OutputColumn>,
-        detailColumns: List<OutputColumn>,
         document: String?,
         fingerprints: RecipeFingerprints,
         verdictOptional: Set<String> = emptySet(),
-        detailOptional: Set<String> = emptySet(),
     ): Catalog {
         val name = model.name
         val pkg = (model.programPackage ?: "automation") + ".generated"
@@ -68,7 +56,6 @@ object RecipeCatalogEmitter {
                 )
                 append("}\n")
             }
-        val keys = model.keyColumns.zip(keyTypes)
         val verdict =
             buildString {
                 append(header)
@@ -77,29 +64,9 @@ object RecipeCatalogEmitter {
                 entity(
                     this,
                     "${name}_verdict",
-                    "The verdicts of the recipe `$name`: one row per run, key and route (D-27).",
+                    "The verdicts of the recipe `$name`: one row per run, step, candidate and matching row.",
                     verdictColumns,
-                    keyOf =
-                        keys.map { it.first } + listOf("run", "route"),
-                    optional = verdictOptional,
-                )
-                append('\n')
-                entity(
-                    this,
-                    "${name}_verdict_detail",
-                    "The rows of the `detail:` contexts the routes of `$name` attach, per run, key and route (D-77).",
-                    detailColumns,
-                    keyOf = emptyList(),
-                    optional = detailOptional,
-                )
-                append('\n')
-                entity(
-                    this,
-                    "${name}_verdict_current",
-                    "The latest verdict per key of the recipe `$name`, all its routes (D-105).",
-                    verdictColumns,
-                    keyOf =
-                        keys.map { it.first } + listOf("route"),
+                    keyOf = listOf("run", "step") + model.keyColumns + "ordinal",
                     optional = verdictOptional,
                 )
             }

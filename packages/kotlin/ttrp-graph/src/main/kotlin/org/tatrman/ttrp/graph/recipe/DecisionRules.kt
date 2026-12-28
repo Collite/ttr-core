@@ -118,10 +118,11 @@ internal class DecisionRules(
     private fun checkValueNames(
         ruleSet: CheckedRuleSet,
         call: RuleSetCall,
-    ) = ruleSet.values.keys.filter { it in keyColumns }.forEach {
+    ) = ruleSet.values.keys.forEach { value ->
+        val key = keyColumns.firstOrNull { it.equals(value, ignoreCase = true) } ?: return@forEach
         fail(
             TtrpDiagnosticId.REC_104,
-            "`${ruleSet.name}` sets a value `$it`, and `$it` is a key column of the recipe",
+            "`${ruleSet.name}` sets a value `$value`, and `$key` is a key column of the recipe",
             call.nameLocation,
         )
     }

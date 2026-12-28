@@ -162,13 +162,15 @@ data class RecipeWindow(
     val over: String,
 )
 
-/** The verdict entities the writer keeps (§5.3): `<recipe>_verdict` and its `_detail`, `_current`. */
+/** The entity a recipe's verdicts are written to: `<recipe>_verdict`. */
 @Serializable
 data class VerdictSchema(
     val entity: String,
     val columns: List<OutputColumn>,
-    val detail: String,
-    val current: String,
+    /** Of older toolchains only, as [current]: the entity of the rows a route's `detail:` attached. */
+    val detail: String? = null,
+    /** The entity of the latest verdict per key. */
+    val current: String? = null,
 )
 
 /**
