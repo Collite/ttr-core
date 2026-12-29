@@ -9,7 +9,7 @@
   },
   "name": "release_stock_block",
   "fingerprints": {
-    "text": "sha256:250553acbd271a340e4f91d810737d55f91c6c4bb067f3be34a60339cae440ef",
+    "text": "sha256:2e90b0f72f809e7591e90c831e31156c9f77316b8cc1040d9fd7125b3883cb41",
     "values": "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
     "labels": "sha256:c5985d4819d01c27144228b6f91efd7151c6400f12fd6860a81e45070da767fc"
   },
@@ -27,7 +27,7 @@
     },
     {
       "path": "catalog/release_stock_block.ttrm",
-      "sha256": "sha256:32a5c1dc7f0a3391d46f2e47a5daab84cbe2144bbe963030778e390282fd9f27"
+      "sha256": "sha256:4595c0c0d83a5d8d248c5c8684d48e74896bdf693960b69255a752d5e4a2bd6d"
     },
     {
       "path": "catalog/release_stock_block_verdict.ttrm",
@@ -320,7 +320,7 @@
       "er.entity.stock"
     ],
     "fingerprints": {
-      "text": "sha256:250553acbd271a340e4f91d810737d55f91c6c4bb067f3be34a60339cae440ef",
+      "text": "sha256:2e90b0f72f809e7591e90c831e31156c9f77316b8cc1040d9fd7125b3883cb41",
       "values": "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
       "labels": "sha256:c5985d4819d01c27144228b6f91efd7151c6400f12fd6860a81e45070da767fc"
     },

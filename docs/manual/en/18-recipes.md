@@ -244,10 +244,12 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 `schemaVersion: 5`, `kind: recipe`. The schema is `schemas/bundle-manifest-v5.schema.json` in `org.tatrman:ttrp-emit`.
 
 - `fingerprints` — the recipe's `text`, `values` (its parameters) and `labels` (its reasons).
+  See [What a fingerprint covers](#what-a-fingerprint-covers).
 - `uses` — every rule set, shared context, LLM call and list the recipe names, each with its own fingerprint. None of
   them is part of the recipe's.
 - `files` — every file of the folder with its `sha256`.
-- `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table.
+- `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table. A rule set has
+  `lists`: for each input that is an item of a closed list, the name of the list.
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
   its answer must fit.
 
@@ -277,3 +279,17 @@ recipe's verdicts are read from its bundle's catalog.
 
 Versions 3 and 4 are what older toolchains wrote. `ttrp build` with a [project](23-projects.md) writes the bundles of all its
 documents.
+
+## What a fingerprint covers
+
+An approval is given to a fingerprint, so it holds until something changes that the piece reads, decides on or does.
+
+- The `text` of a recipe covers its logic and its statements. The statements name entities, so the text also covers what these are
+  bound to: the table, the view or the query, and the column behind each attribute that a statement names.
+- Where an entity is bound to a query, the content of the query is covered, and what the query reads itself, and so on through.
+  Queries that read each other in a circle are an error.
+- A shared query covers the same for its own text. The recipe that reads it does not: the shared query is approved on its own.
+- An attribute that no statement names is not covered, so a new one asks for no approval. A statement with `*` names every
+  attribute, and so does a join that the compiler writes, of the entities it joins. In the text of a query a name counts wherever
+  it stands as a word.
+- A `description:` and a `label:` are never covered, nor is the file in which a definition stands. A connection is covered by its name.

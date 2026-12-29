@@ -19,11 +19,22 @@ data class NamedFingerprint(
     val fingerprint: String,
 )
 
+@Serializable
+data class RecipeRuleSet(
+    val name: String,
+    val fingerprint: String,
+    /**
+     * The closed list that an input of it is an item of: by the input's name, or `<input>.<column>` where the input is a
+     * set. Null (omitted) where it has none, and in a manifest of an earlier version.
+     */
+    val lists: Map<String, String>? = null,
+)
+
 /** How the decision decides. A decision that ends with its own `switch` has no rule sets and no engine of its own. */
 @Serializable
 data class RecipeDecision(
     /** The rule sets lowered into the decision island: the one it names first, then those that one uses, by name. */
-    val ruleSets: List<NamedFingerprint>,
+    val ruleSets: List<RecipeRuleSet>,
     /** `duckdb`, where a rule set decides; null (omitted) for a `switch`, which its island's engine runs. */
     val engine: String? = null,
     /** The island has the columns `ttr_refused`, `ttr_refused_names` and `ttr_explain`. */

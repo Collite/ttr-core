@@ -449,6 +449,7 @@ object ForeignRecipeCompiler {
                 "asOf" to str(model.asOf),
                 "protocol" to str(model.protocol),
                 "objectsRead" to array(directReads(requireNotNull(plan.graph))),
+                "bindings" to str(hash(RecipeFingerprints.reads(plan, model, statements))),
                 "execution" to execution,
             )
         val evidence = evidence(inner, execution)
@@ -556,7 +557,7 @@ object ForeignRecipeCompiler {
 
     fun base(inner: JsonObject): String = hash("ttrp-recipe-foreign-base/2\n" + canonical(inner) + "\n")
 
-    fun text(evidence: JsonObject): String = hash("ttrp-recipe-text/5\n" + canonical(evidence) + "\n")
+    fun text(evidence: JsonObject): String = hash("ttrp-recipe-text/7\n" + canonical(evidence) + "\n")
 
     const val EVIDENCE_VERSION = 2
 

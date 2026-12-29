@@ -154,6 +154,10 @@ is an error (`TTRP-WF-027`), and so is one of a recipe that no document writes.
 
 - `fingerprints` covers the workflow's text and the operations it calls. A recipe or a workflow it names has its own
   fingerprint, in `uses`.
+- The fingerprint of an operation covers its properties and what it names: the text and the parameters of its query with
+  [what that reads](18-recipes.md#what-a-fingerprint-covers), the columns of its schemas, and the operation under `status:` with
+  what that one names. It does not cover a `description:` or a `label:`, nor an LLM call, which has a fingerprint of its own. A
+  connection, a client and an agent are covered by their names.
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
 - A `call` has the `timeout` and the `retry` that hold for it: its own, or else its operation's. The `out` of a `call` and of a
   `decide` is `{ schema, set }`, and `set` is true when the step may answer several rows.

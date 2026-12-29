@@ -6,6 +6,25 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — what a fingerprint covers
+
+**Every recipe, every shared query and every operation that names a schema or a query gets a new fingerprint with this version and
+needs a new approval, and so does each workflow that calls such an operation.** Build the bundles again. The fingerprints of rule
+sets, LLM calls and lists stay.
+
+- **The fingerprint of an operation covers the content of what it names:** its `def query` (language, dialect, text, parameters,
+  `skipSecurity`), the columns of the `def schema`s under `request`, `response` and `body`, and the operation under `status:` with
+  what that one names. A `description:` and a `label:` are covered nowhere.
+- **The fingerprint of a recipe, a shared query and an operation covers what the entities it reads are bound to:** the table, view or
+  query, the binding's `whereFilter`, and the column behind each attribute that a statement names; of such a query its content and
+  what it reads, and so on through. With `*` every attribute counts. Queries that read each other are an error. The byte recipes are
+  `ttrp-recipe-text/6`, `/7` with a foreign island, and `ttrp-shared-context/2`; the evidence of a foreign island has `bindings`.
+- **`AutomationFingerprints.operation(o, model)` in `ttr-metadata` takes the model** that holds what the operation names. A name
+  that leads to nothing, or to two, is an error; in a build it is `TTRP-WF-005`.
+- **`recipe.decision.ruleSets[].lists` in a recipe's manifest** names the closed list that an input of the rule set is an item of.
+  `schemaVersion` stays 5 and the field is optional, so a manifest built before stays valid. In `ttrp-emit` the entries are
+  `RecipeRuleSet`.
+
 ### Changed — one verdict entity per recipe
 
 **The service must read this shape before a model is built with this version, and the verdict table must have it.** A service of an

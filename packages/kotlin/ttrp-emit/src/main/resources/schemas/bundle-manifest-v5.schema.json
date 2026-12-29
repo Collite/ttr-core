@@ -1024,7 +1024,28 @@
             "ruleSets": {
               "type": "array",
               "items": {
-                "$ref": "#/$defs/namedFingerprint"
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "fingerprint"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string"
+                  },
+                  "fingerprint": {
+                    "$ref": "#/$defs/sha256"
+                  },
+                  "lists": {
+                    "description": "The closed list that an input is an item of, by the input's name or `<input>.<column>`.",
+                    "type": "object",
+                    "minProperties": 1,
+                    "additionalProperties": {
+                      "type": "string"
+                    }
+                  }
+                }
               }
             },
             "engine": {

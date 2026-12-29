@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -165,6 +166,63 @@ class HeroRecipeBundleSpec :
             d.s("explain") shouldBe "true"
             d.o("mode").mapValues { it.value.jsonPrimitive.content } shouldBe
                 mapOf("block_state" to "exclusive", "comment_block" to "first")
+        }
+
+        "the decision: beside each rule set the closed list that an input of it is an item of" {
+            val text = Files.readString(build("release_comment_block").dir.resolve("manifest.json"))
+            val m = Json.parseToJsonElement(text).jsonObject
+            val sets =
+                m
+                    .o("recipe", "decision")
+                    .getValue("ruleSets")
+                    .jsonArray
+                    .map { it.jsonObject }
+            sets.single { it.s("name") == "comment_block" }.getValue("lists") shouldBe
+                Json.parseToJsonElement("""{"remarks.remark_type":"order_remark_types"}""")
+            sets.filter { "lists" in it }.map { it.s("name") } shouldContainExactly listOf("comment_block")
+            // A manifest that does not name them stays one of version 5.
+            val without = JsonObject(sets.single { it.s("name") == "comment_block" } - "lists")
+            val recipe = m.o("recipe")
+            val decision = recipe.o("decision")
+            val old =
+                JsonObject(
+                    m + (
+                        "recipe" to
+                            JsonObject(
+                                recipe + (
+                                    "decision" to
+                                        JsonObject(
+                                            decision + (
+                                                "ruleSets" to
+                                                    JsonArray(
+                                                        sets.map {
+                                                            if (it.s("name") ==
+                                                                "comment_block"
+                                                            ) {
+                                                                without
+                                                            } else {
+                                                                it
+                                                            }
+                                                        },
+                                                    )
+                                            ),
+                                        )
+                                ),
+                            )
+                    ),
+                ).toString()
+            JsonSchemaFactory
+                .getInstance(SpecVersion.VersionFlag.V202012)
+                .getSchema(javaClass.getResourceAsStream("/schemas/bundle-manifest-v5.schema.json")!!)
+                .validate(ObjectMapper().readTree(old))
+                .map { it.message }
+                .shouldBeEmpty()
+            RunManifest
+                .fromJson(old)
+                .recipe!!
+                .decision!!
+                .ruleSets
+                .map { it.name } shouldBe sets.map { it.s("name") }
         }
 
         "the LLM call: what it reads, what it answers, and a schema whose list has every item and unknown" {
@@ -346,6 +404,45 @@ class HeroRecipeBundleSpec :
                     after.uses() shouldBe before.uses()
                 }
             }
+        }
+
+        "what an entity is bound to moves whatever reads it: the recipe's text or the shared query's fingerprint" {
+            val binding = "hartland/model/er2db.ttrm"
+
+            /** Whether the text of the recipe [name] moves, and the pieces it uses that do. */
+            fun moved(
+                name: String,
+                vararg changes: Triple<String, String, String>,
+            ): Pair<Boolean, List<String>> {
+                val before = json(build(name))
+                val after = json(build(name, *changes))
+                val pieces = after.getValue("uses").jsonArray - before.getValue("uses").jsonArray.toSet()
+                return (before.o("fingerprints").s("text") != after.o("fingerprints").s("text")) to
+                    pieces.map { it.jsonObject.s("kind") + " " + it.jsonObject.s("name") }
+            }
+            val state = Triple(binding, "order_block.ob_state", "order_block.ob_state_2")
+            moved("release_stock_block", state) shouldBe (true to emptyList())
+            moved("still_blocked", state) shouldBe (true to emptyList())
+            moved(
+                "release_stock_block",
+                Triple(binding, "table: db.dbo.stock }", "table: db.dbo.order_line }"),
+            ) shouldBe
+                (true to emptyList())
+            // only the shared query reads the invoices
+            moved("release_payment_block", Triple(binding, "invoice.iv_paid", "invoice.iv_paid_2")) shouldBe
+                (false to listOf("context open_invoices"))
+            // an attribute that no statement names
+            moved("still_blocked", Triple(binding, "order_block.ob_block_type", "order_block.ob_block_type_2")) shouldBe
+                (false to emptyList())
+            val more = "def attribute state { type: text }"
+            moved("still_blocked", Triple(entities, more, "$more, def attribute more { type: int }")) shouldBe
+                (false to emptyList())
+            // an entity that the recipe does not read
+            moved(
+                "release_stock_block",
+                Triple(binding, "order_remark.om_remark ", "order_remark.om_remark_2 "),
+            ) shouldBe
+                (false to emptyList())
         }
 
         "a changed text of the recipe moves its text" {

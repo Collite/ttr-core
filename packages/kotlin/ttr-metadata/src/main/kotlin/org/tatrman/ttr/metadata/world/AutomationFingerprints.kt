@@ -8,6 +8,8 @@ import org.tatrman.ttr.metadata.model.AutomationOperation
 import org.tatrman.ttr.metadata.model.AutomationProgram
 import org.tatrman.ttr.metadata.model.AutomationSchema
 import org.tatrman.ttr.metadata.model.LlmFieldClass
+import org.tatrman.ttr.metadata.model.Model
+import org.tatrman.ttr.metadata.model.QualifiedName
 import org.tatrman.ttr.metadata.model.RunAsRef
 import org.tatrman.ttr.metadata.model.WorldDeployment
 import org.tatrman.ttr.parser.model.AutoEntry
@@ -56,10 +58,89 @@ object AutomationFingerprints {
         )
 
     /**
-     * An operation's: its kind and every property of its contract; `description:` and `label:` are not covered. The
-     * order of the properties does not count, the order inside one (the codes of `returns:`) does.
+     * An operation's: every property it is written with, and the content of what it names in [model]: the columns of its
+     * schemas, its query with what that reads ([ModelReads]), and the operation under `status:` with what that one
+     * names. An LLM call has a fingerprint of its own; a connection, a client and an agent are the estate's. The order
+     * of the properties does not count, the order inside one (the codes of `returns:`) does. `description:` and
+     * `label:` are covered nowhere. A name that leads to nothing, or to two, is an error.
      */
-    fun operation(o: AutomationOperation): String = sha256(properties(o))
+    fun operation(
+        o: AutomationOperation,
+        model: Model,
+    ): String = sha256(operation(o, model, emptyList()))
+
+    private fun operation(
+        o: AutomationOperation,
+        model: Model,
+        askedBy: List<AutomationOperation>,
+    ): String {
+        val what = "operation '${o.qname.name}'"
+        require(askedBy.none { it.qname == o.qname }) { "$what asks itself for its status" }
+        val schemas =
+            listOf("request" to o.request, "response" to o.response, "body" to o.http?.body).mapNotNull { (key, name) ->
+                name?.let { "$key ${schema(it, what, o.qname.`package`, model)}" }
+            }
+        val query = o.query?.let { query(it, what, model) }
+        val status =
+            o.async?.status?.let { name ->
+                val all =
+                    model.schemas.values
+                        .filterIsInstance<AutomationSchema>()
+                        .flatMap { it.operations }
+                val asked = one(all, name, what, "operation", o.qname.`package`) { it.qname }
+                "status ${operation(asked, model, askedBy + o)}"
+            }
+        return (listOf(properties(o)) + schemas + listOfNotNull(query, status)).joinToString("\n")
+    }
+
+    /** The columns in their order: a row of the schema is written in it. */
+    private fun schema(
+        name: String,
+        what: String,
+        near: String,
+        model: Model,
+    ): String {
+        val s =
+            one(model.rowSchemas.values, name, what, "schema", near) {
+                QualifiedName(name = it.name, `package` = it.pkg)
+            }
+        val columns =
+            s.columns.joinToString(", ") { c ->
+                val digits = listOf(c.length, c.precision).joinToString(",") { it?.toString() ?: "" }
+                "${c.name}: ${c.type}${if (digits == ",") "" else "($digits)"}${if (c.optional) " optional" else ""}"
+            }
+        return "schema ${s.name} { $columns }"
+    }
+
+    private fun query(
+        name: String,
+        what: String,
+        model: Model,
+    ): String {
+        val q = one(model.queries.values, name, what, "query", near = null) { it.qname }
+        // Whoever runs it reads its text over the entities.
+        return listOf(ModelReads.content(q), ModelReads(model).of(q, overEntities = true)).joinToString("\n")
+    }
+
+    /** The one of [all] that is written [name]: with its package, else in the package [near], else the only one of the name. */
+    private fun <T> one(
+        all: Collection<T>,
+        name: String,
+        what: String,
+        kind: String,
+        near: String?,
+        qname: (T) -> QualifiedName,
+    ): T {
+        val full = all.filter { o -> qname(o).let { name == it.dotted() || name == "${it.`package`}.${it.name}" } }
+        val simple = all.filter { qname(it).name == name }
+        val found =
+            full
+                .ifEmpty { simple.filter { near != null && qname(it).`package` == near } }
+                .ifEmpty { simple }
+        require(found.isNotEmpty()) { "$what names no $kind '$name'" }
+        require(found.size == 1) { "$what names the $kind '$name', and the model has ${found.size} of that name" }
+        return found.single()
+    }
 
     /**
      * An LLM call's: every property it is written with, and every item of every list its `returns:` names — a changed

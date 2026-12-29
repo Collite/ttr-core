@@ -541,6 +541,37 @@ class WorkflowBundleSpec :
                 (emptySet<String>() to setOf("recipe release_stock_block"))
         }
 
+        "what an operation it calls names moves the operation and its values: the query's text, a column of a schema" {
+            val before = json(build("release_blocked_order"))
+
+            fun moved(vararg changes: Triple<String, String, String>): Pair<Set<String>, List<String>> {
+                val after = json(build("release_blocked_order", *changes))
+                val prints =
+                    before.o("fingerprints").keys.filter {
+                        before.o("fingerprints")[it] !=
+                            after.o("fingerprints")[it]
+                    }
+                return prints.toSet() to (after.all("uses") - before.all("uses").toSet()).map { it.s("name") }
+            }
+            val query = "hartland/queries/order_block.ttrm"
+            moved(
+                Triple(query, "where block_id = {block_id}", "where block_id = {block_id} and remark is not null"),
+            ) shouldBe
+                (setOf("values") to listOf("read_order_block"))
+            moved(Triple(query, "The type of an order block", "What an order block is")) shouldBe
+                (emptySet<String>() to emptyList())
+            moved(
+                Triple("hartland/automation/operations.ttrm", "action_id { type: text }", "action_id { type: string }"),
+            ).second shouldBe listOf("release_order_block")
+        }
+
+        "a workflow whose operation names a query the model does not have is no bundle" {
+            val file = "hartland/automation/operations.ttrm"
+            shouldThrow<BundleAssembler.BundleRefused> {
+                build("release_blocked_order", Triple(file, "query: order_block_type", "query: order_block_types"))
+            }.diagnostics.joinToString { it.message } shouldContain "order_block_types"
+        }
+
         "an operation it calls moves its values" {
             val file = "hartland/automation/blocks_of_order.ttrm"
             val before = json(build("release_order"))

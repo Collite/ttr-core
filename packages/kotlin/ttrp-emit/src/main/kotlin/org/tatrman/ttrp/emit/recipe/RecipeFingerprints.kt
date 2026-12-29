@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.recipe
 
+import org.tatrman.ttr.metadata.world.ModelReads
 import org.tatrman.ttrp.bundle.RecipeFingerprints
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
@@ -17,12 +18,13 @@ import java.security.MessageDigest
 /**
  * A recipe's three fingerprints. The byte recipe is a contract (the service compares them to the approved ones):
  *
- * - **text** — `sha256` over, each followed by `\n`: the line `ttrp-recipe-text/4`; the recipe's lowered graph as
+ * - **text** — `sha256` over, each followed by `\n`: the line `ttrp-recipe-text/6`; the recipe's lowered graph as
  *   [NormalizedGraphJson] writes it (canonical: no node ids, no source locations — whitespace and comments never
  *   reach it); one line per windowed context, sorted, `window=<context>|by=a,b|over=<over>`; one line per piece the
  *   recipe names, sorted ([pieces]); the lines `key=…`, `as_of=…`, `mode=…`, `protocol=…`, and
  *   `write_may_follow_typing` when the text says so; then every SQL artifact (direct output, part, combine) but the
- *   lowered rule set, sorted by path, as `path` + `\n` + its text. The `verdict_reason` the switch lowering wrote
+ *   lowered rule set, sorted by path, as `path` + `\n` + its text; then what the statements read of the model ([reads]).
+ *   The `verdict_reason` the switch lowering wrote
  *   ([RecipeModel.reasonNodes] — those nodes only, never a column of that name elsewhere) is the placeholder `{}` in the
  *   graph the json and the statements are taken from — a `because:` is explanation, not logic. Parameter values never
  *   reach it (statements bind them), nor does the content of a rule set, a shared context or an LLM call: each is
@@ -57,7 +59,7 @@ object RecipeFingerprints {
         asOf: String,
     ): String {
         val masked = masked(requireNotNull(plan.graph), model.reasonNodes)
-        val text = StringBuilder("ttrp-recipe-text/4\n")
+        val text = StringBuilder("ttrp-recipe-text/6\n")
         text.append(NormalizedGraphJson.write(masked)).append('\n')
         // a window scopes a set-level context — logic, though no statement spells it
         model.contexts
@@ -74,15 +76,38 @@ object RecipeFingerprints {
         text.append("protocol=${esc(protocol)}\n")
         if (model.writeMayFollowTyping) text.append("write_may_follow_typing\n")
         val sqlFiles = linkedMapOf<String, String>()
-        RecipeStatements
-            .plan(plan.copy(graph = masked))
-            .filterNot { model.rules != null && it.island == model.decision }
-            .forEach { s ->
-                sqlFiles[s.file] = s.sql
-                s.parts.forEach { p -> sqlFiles[p.file] = p.sql }
-            }
+        val statements =
+            RecipeStatements
+                .plan(plan.copy(graph = masked))
+                .filterNot { model.rules != null && it.island == model.decision }
+        statements.forEach { s ->
+            sqlFiles[s.file] = s.sql
+            s.parts.forEach { p -> sqlFiles[p.file] = p.sql }
+        }
         sqlFiles.toSortedMap().forEach { (file, sql) -> text.append("$file\n$sql\n") }
+        text.append(reads(plan, model, statements)).append('\n')
         return sha256(text)
+    }
+
+    /**
+     * What the entities that the recipe loads are bound to, for its statements name entities and their attributes only.
+     * The entity of a shared context is not among them: it is approved with the context.
+     */
+    fun reads(
+        plan: TtrpPipeline.PlanResult,
+        model: RecipeModel,
+        statements: List<RecipeStatement>,
+    ): String {
+        val index = plan.frontendReport?.modelIndex ?: return ""
+        val texts = statements.flatMap { s -> listOf(s.sql) + s.parts.map { it.sql } }
+        val loaded =
+            ForeignRecipeCompiler
+                .directReads(requireNotNull(plan.graph))
+                .filter { it.startsWith("er.") }
+                .map { it.substringAfterLast('.') }
+                .toSet()
+        val shared = model.contexts.mapNotNull { it.shared?.entity }.toSet()
+        return ModelReads(index.snapshot.model).of(texts, loaded, apart = shared)
     }
 
     /**
