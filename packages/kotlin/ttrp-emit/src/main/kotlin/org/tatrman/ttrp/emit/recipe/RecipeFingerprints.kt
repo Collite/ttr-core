@@ -90,7 +90,8 @@ object RecipeFingerprints {
     }
 
     /**
-     * What the entities that the recipe loads are bound to, for its statements name entities and their attributes only.
+     * What the entities that the recipe loads are bound to, for its statements name entities and their attributes only, and
+     * the columns of a table that it loads itself.
      * The entity of a shared context is not among them: it is approved with the context.
      */
     fun reads(
@@ -100,14 +101,11 @@ object RecipeFingerprints {
     ): String {
         val index = plan.frontendReport?.modelIndex ?: return ""
         val texts = statements.flatMap { s -> listOf(s.sql) + s.parts.map { it.sql } }
-        val loaded =
-            ForeignRecipeCompiler
-                .directReads(requireNotNull(plan.graph))
-                .filter { it.startsWith("er.") }
-                .map { it.substringAfterLast('.') }
-                .toSet()
+        val (entities, tables) =
+            ForeignRecipeCompiler.directReads(requireNotNull(plan.graph)).partition { it.startsWith("er.") }
+        val loaded = entities.map { it.substringAfterLast('.') }.toSet()
         val shared = model.contexts.mapNotNull { it.shared?.entity }.toSet()
-        return ModelReads(index.snapshot.model).of(texts, loaded, apart = shared)
+        return ModelReads(index.snapshot.model).of(texts, loaded, apart = shared, tables = tables.toSet())
     }
 
     /**

@@ -6,8 +6,10 @@ import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
 import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.ErSchema
+import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.Model
 import org.tatrman.ttr.metadata.model.QualifiedName
+import org.tatrman.ttr.metadata.model.Query
 
 /**
  * Which bindings of [model] are those of an entity and of an attribute. A binding may write the package of what it names,
@@ -35,6 +37,15 @@ class EntityBindings(
     }
 
     fun of(attribute: Attribute): List<Er2DbAttributeMapping> = byAttribute[attribute.qname].orEmpty()
+
+    /** The query that [entity] is bound to, or every one of its name; none for an entity on a table or a view. */
+    fun queriesOf(entity: Entity): List<Query> =
+        of(entity)
+            .mapNotNull { (it.target as? MappingTarget.SqlQuery)?.qname }
+            .flatMap { target ->
+                // A binding may say `db.query` of a query that is loaded under its own schema.
+                model.queries[target]?.let(::listOf) ?: model.queries.values.filter { it.qname.name == target.name }
+            }.distinct()
 
     /** An error if a binding means [entity] or an attribute of it, and is written so that it is the binding of nothing. */
     fun check(entity: Entity) {

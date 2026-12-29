@@ -334,6 +334,137 @@ class HeroRecipeBundleSpec :
             }
         }
 
+        "an attribute bound twice is refused where the recipe reads its entity, naming the attribute" {
+            val twice =
+                Triple(
+                    "hartland/model/er2db.ttrm",
+                    "def er2db_attribute stock_quantity_map",
+                    "def er2db_attribute again { attribute: er.entity.stock.quantity, " +
+                        "target: { column: db.dbo.stock.st_item } }\ndef er2db_attribute stock_quantity_map",
+                )
+            shouldThrow<IllegalStateException> { build("release_stock_block", twice) }.message!!.let {
+                it shouldContain "TTRP-REC-105"
+                it shouldContain "the attribute 'stock.quantity' is bound twice; keep one binding"
+            }
+        }
+
+        // A binding of an attribute may write a package in front of it; the entity is one over a shared query.
+        fun amountIs(column: String) =
+            Triple(
+                "hartland/model/er2db.ttrm",
+                "def er2db_entity stock_map",
+                "def er2db_attribute owed_map { attribute: hartland.er.entity.open_invoice.open_amount, " +
+                    "target: { column: db.dbo.open_invoices.$column } }\ndef er2db_entity stock_map",
+            )
+
+        "a shared context: the column behind an attribute, bound with a package in front, moves its fingerprint" {
+            fun number(column: String): String {
+                val change = amountIs(column)
+                return json(build("release_payment_block", change))
+                    .getValue("uses")
+                    .jsonArray
+                    .map { it.jsonObject }
+                    .single { it.s("kind") == "context" }
+                    .s("fingerprint")
+            }
+            number("open_amount") shouldNotBe number("invoice_id")
+            shouldThrow<IllegalStateException> { number("nowhere") }.message!! shouldContain
+                "the query `open_invoices` returns no column `nowhere`, which `open_amount` of the entity"
+        }
+
+        "a saved query that the condition of a binding reads: what it reads is listed, and its text counts" {
+            fun rows(sql: String) =
+                Triple(
+                    "hartland/model/er2db.ttrm",
+                    "target: { table: db.dbo.stock }",
+                    "target: { table: db.dbo.stock }, whereFilter: { sql: \"$sql\" }",
+                )
+            val filter = rows("st_item in (select invoice_id from obj.query.open_invoices)")
+            val name = "release_stock_block"
+            val before = json(build(name, filter))
+            before.reads() shouldContainExactly
+                listOf("customer_order", "invoice", "order_block", "order_line", "stock").map { "er.entity.$it" }
+            json(build(name)).reads().contains("er.entity.invoice") shouldBe false
+            val other = json(build(name, filter, Triple(entities, "i.status = 'open'", "i.status <> 'paid'")))
+            other.o("fingerprints").s("text") shouldNotBe before.o("fingerprints").s("text")
+            // through one over tables
+            val byTables =
+                Triple(
+                    entities,
+                    "def entity open_invoice {",
+                    "def query late { description: \"x\", sourceText: \"\"\"sql\n" +
+                        "SELECT i.item FROM er.entity.order_line i\n\"\"\" }\n" +
+                        "def entity open_invoice {",
+                )
+            val tables =
+                Triple(
+                    "hartland/model/db.ttrm",
+                    "def table stock {",
+                    "def query late_items { description: \"x\", sourceText: \"\"\"sql\n" +
+                        "SELECT item FROM obj.query.late\n\"\"\" }\ndef table stock {",
+                )
+            val through =
+                build(
+                    "still_blocked",
+                    byTables,
+                    tables,
+                    Triple(
+                        "hartland/model/er2db.ttrm",
+                        "target: { table: db.dbo.order_block }",
+                        "target: { table: db.dbo.order_block }, " +
+                            "whereFilter: { sql: \"ob_block_id in (select item from obj.query.late_items)\" }",
+                    ),
+                )
+            json(through).reads().contains("er.entity.order_line") shouldBe true
+
+            shouldThrow<IllegalStateException> {
+                build(name, rows("st_item in (select \\\"x\\\" from U&\\\"\\\\0061\\\")"))
+            }.message!!.let {
+                it shouldContain "TTRP-REC-105"
+                it shouldContain "the binding of the entity 'stock' writes a name with escapes"
+            }
+        }
+
+        "a table that a recipe loads itself: the type of a column it names, and whether that is optional" {
+            fun stock(column: String) =
+                build(
+                    "release_stock_block",
+                    Triple(
+                        "hartland/recipes/release_stock_block.ttrp",
+                        "er.entity.stock s ON s.item",
+                        "hartland.model.db.stock s ON s.st_item",
+                    ),
+                    Triple(
+                        "hartland/recipes/release_stock_block.ttrp",
+                        "l.quantity - s.quantity",
+                        "l.quantity - s.st_quantity",
+                    ),
+                    Triple("hartland/recipes/release_stock_block.ttrp", "s.quantity < l", "s.st_quantity < l"),
+                    Triple("hartland/model/db.ttrm", "def column st_quantity { type: int }", column),
+                )
+            val plain = json(stock("def column st_quantity { type: int }"))
+            plain.reads().first() shouldBe "db.dbo.stock"
+            val optional = json(stock("def column st_quantity { type: int, optional: true }"))
+            optional.o("fingerprints").s("text") shouldNotBe plain.o("fingerprints").s("text")
+        }
+
+        "a recipe's statement cannot read a saved query by its name" {
+            val said = "TTRP-RES-001"
+            for ((written, error) in listOf(
+                "obj.query.open_invoices" to said,
+                "er.query.open_invoices" to said,
+                "hartland.model.er.open_invoices" to said,
+                // a name alone is not looked for, and nothing can be said of its rows
+                "open_invoices" to "whose type is not known",
+            )) {
+                val change = Triple("hartland/recipes/release_stock_block.ttrp", "er.entity.stock s", "$written s")
+                withClue(written) {
+                    shouldThrow<IllegalStateException> { build("release_stock_block", change) }.message!! shouldContain
+                        error
+                }
+            }
+        }
+
         "a manifest that lists a file twice is refused" {
             val text = build("still_blocked").manifest.toJson()
             val file = "\"path\": \"islands/blocks.blocks.sql\""
@@ -453,6 +584,11 @@ class HeroRecipeBundleSpec :
                 (true to emptyList())
             // only the shared query reads the invoices
             moved("release_payment_block", Triple(binding, "invoice.iv_paid", "invoice.iv_paid_2")) shouldBe
+                (false to listOf("context open_invoices"))
+            moved(
+                "release_payment_block",
+                Triple(entities, "def query open_invoices { ", "def query open_invoices { skipSecurity: true, "),
+            ) shouldBe
                 (false to listOf("context open_invoices"))
             // an attribute that no statement names
             moved("still_blocked", Triple(binding, "order_block.ob_block_type", "order_block.ob_block_type_2")) shouldBe

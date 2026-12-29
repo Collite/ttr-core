@@ -235,6 +235,43 @@ class OperationFingerprintSpec :
             (print(load(filtered), "read_block") == print(load(other), "read_block")) shouldBe false
         }
 
+        "a saved query that the condition of a binding reads, and what that one reads" {
+            fun rows(sql: String) =
+                whole.getValue(binding).replace(
+                    "target: { table: db.dbo.t_block }",
+                    "target: { table: db.dbo.t_block }, whereFilter: { sql: \"$sql\" }",
+                )
+            val filtered =
+                whole + (binding to rows("c_id in (select result_code from obj.query.done_jobs)"))
+            val before = print(load(filtered), "read_block")
+
+            fun moves(
+                file: String,
+                old: String,
+                new: String,
+            ) = withClue(old) {
+                filtered.getValue(file).split(old).size shouldBe 2
+                val other = filtered + (file to filtered.getValue(file).replace(old, new))
+                (print(load(other), "read_block") == before) shouldBe false
+            }
+            moves(er, "where r.result_code > 0", "where r.result_code > 1")
+            moves(binding, "db.dbo.t_raw.c_remark", "db.dbo.t_raw.c_remark_2")
+            // named, and read by nobody here
+            movedOver(er, "where r.result_code > 0", "where r.result_code > 1") shouldBe
+                setOf("read_job", "start_release")
+
+            val round =
+                filtered +
+                    (er to filtered.getValue(er).replace("from er.entity.raw r", "from er.entity.block r"))
+            shouldThrow<IllegalArgumentException> { print(load(round), "read_block") }.message!! shouldContain
+                "queries 'done_jobs' read each other in a circle"
+            // what an entity with a fingerprint of its own is taken by is in that one
+            val statements = listOf("select state from block")
+            ModelReads(load(filtered)).of(statements, setOf("block")) shouldContain "query done_jobs {"
+            ModelReads(load(filtered)).of(statements, setOf("block"), apart = setOf("block")) shouldNotContain
+                "done_jobs"
+        }
+
         "a new attribute that the query does not name moves nothing; one of an entity read with `*` does" {
             movedOver(
                 er,
@@ -264,6 +301,31 @@ class OperationFingerprintSpec :
                 whole + (queries to whole.getValue(queries).replace("from job where", "from obj.query.done_jobs where"))
             val other = named + (er to named.getValue(er).replace("where r.result_code > 0", "where r.result_code > 1"))
             (print(load(named), "read_job") == print(load(other), "read_job")) shouldBe false
+        }
+
+        "a saved query in a text of another language counts by its name alone" {
+            fun over(language: String) =
+                whole +
+                    (
+                        queries to
+                            whole
+                                .getValue(queries)
+                                .replace(
+                                    "language: SQL,\n    sourceText: \"select state",
+                                    "language: $language,\n    sourceText: \"select state",
+                                ).replace("from block where", "from block, done_jobs where")
+                    )
+
+            fun moves(language: String): Boolean {
+                val with = over(language)
+                with.getValue(queries) shouldContain
+                    "language: $language,\n    sourceText: \"select state, amount from block, done"
+                val other =
+                    with + (er to with.getValue(er).replace("where r.result_code > 0", "where r.result_code > 1"))
+                return print(load(with), "read_block") != print(load(other), "read_block")
+            }
+            moves("DATAFRAME_DSL") shouldBe true
+            moves("SQL") shouldBe false
         }
 
         "a query in another language reads every attribute of its entities, for it need not write `*`" {
@@ -573,6 +635,22 @@ class OperationFingerprintSpec :
                 "the entity 'block' is bound twice; keep one binding"
         }
 
+        "an attribute bound twice is an error with its name, and bound twice to the same is none" {
+            val first =
+                "def er2db_attribute again { attribute: er.entity.block.note, " +
+                    "target: { column: db.dbo.t_block.c_note } }\n"
+            val third = first.replace("again", "once_more")
+            val other = first.replace("c_note", "c_note_2")
+
+            fun with(vararg more: String) = load(whole + (binding to whole.getValue(binding) + more.joinToString("")))
+            print(with(first), "read_block") shouldBe bound["read_block"]
+            listOf(with(other), with(other, third), with(other.replace(" er.", " bank.er."))).forEach { m ->
+                shouldThrow<IllegalArgumentException> { print(m, "read_block") }.message shouldBe
+                    "the attribute 'block.note' is bound twice; keep one binding"
+                print(m, "read_job") shouldBe bound["read_job"]
+            }
+        }
+
         "a binding is found with the package in front of what it names, and without" {
             val db = "shop/model/db.ttrm"
             val tables =
@@ -767,6 +845,24 @@ class OperationFingerprintSpec :
             reads.of(listOf("select state from block", "select * from others"), setOf("block")) shouldNotContain
                 "c_note"
             reads.of(listOf("select * from others"), setOf("block")) shouldContain "c_note"
+        }
+
+        "a table that a recipe reads itself: the columns that its statements name, each with its type and `optional`" {
+            fun of(
+                sql: String,
+                column: String = "def column c_state { type: text }",
+            ): String {
+                val db =
+                    "package shop\nmodel db schema dbo\n\ndef table T_Block { columns: [$column, " +
+                        "def column c_raw { type: int }] }\n"
+                val m = load(whole + ("shop/model/db.ttrm" to db))
+                return ModelReads(m).of(listOf(sql), emptySet(), tables = setOf("db.dbo.T_Block"))
+            }
+            val named = "select b.c_state from T_Block b"
+            of(named) shouldBe "columns db.dbo.t_block { c_state: text }"
+            of(named, "def column c_state { type: text, optional: true }") shouldBe
+                "columns db.dbo.t_block { c_state: text optional }"
+            of("select b.* from T_Block b") shouldBe "columns db.dbo.t_block { c_state: text; c_raw: int }"
         }
 
         "each property of the query that changes what it answers" {

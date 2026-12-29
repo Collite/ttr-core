@@ -297,7 +297,7 @@ An approval is given to a fingerprint, so it holds until something changes that 
   the text does not show which attributes it reads, every attribute counts. A name written with escapes (`U&"…"`) is an error.
 - A relation or a foreign key that is new or changed between two things a piece reads asks for its approval again, for a join
   without a condition takes its condition from there.
-- Two different bindings of one entity are an error, and so is a binding of something that is read when its name leads to nothing
-  in the model.
+- Two different bindings of one entity or attribute are an error, and so is a binding of something that is read when its name
+  leads to nothing in the model.
 - The database schema that `modeler.toml` gives a table (`db-schema`) is not covered.
 - A `description:` and a `label:` are never covered, nor is the file in which a definition stands. A connection is covered by its name.

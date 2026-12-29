@@ -45,6 +45,7 @@ import org.tatrman.ttr.metadata.model.Relation
 import org.tatrman.ttr.metadata.model.SchemaCode
 import org.tatrman.ttr.metadata.model.WhereFilter
 import org.tatrman.ttr.metadata.world.ModelReads
+import org.tatrman.ttrp.emit.recipe.RecipePieces
 import java.time.Instant
 import org.tatrman.plan.v1.QualifiedName as WireName
 import org.tatrman.plan.v1.SchemaCode as WireSchema
@@ -101,7 +102,17 @@ class ModelReadsGuardSpec :
                 "c_note" to "text",
                 "c_more" to "int",
             )
-        val onTables = mapOf("block" to "t_block", "stock" to "t_stock", "place" to "t_place", "third" to "t_third")
+        val onTables =
+            mapOf(
+                "block" to "t_block",
+                "stock" to "t_stock",
+                "place" to "t_place",
+                "third" to "t_third",
+                "picked" to "t_picked",
+            )
+
+        /** The condition of the binding of `picked`: it reads a saved query. */
+        val byQuery = WhereFilter.Sql("c_id in (select c_id from obj.query.good_q)", 1, 0)
 
         /** The attributes of [entity]; the last two have no `line`, by which others meet them. */
         fun of(entity: String) =
@@ -170,7 +181,17 @@ class ModelReadsGuardSpec :
                 ),
                 onTables.flatMap { (e, t) ->
                     listOf(
-                        Er2DbEntityMapping("$e.map", er("$e.map"), entity = er(e), target = MappingTarget.Table(db(t))),
+                        Er2DbEntityMapping(
+                            "$e.map",
+                            er("$e.map"),
+                            entity = er(e),
+                            target = MappingTarget.Table(db(t)),
+                            whereFilter =
+                                byQuery.takeIf {
+                                    e ==
+                                        "picked"
+                                },
+                        ),
                     ) +
                         of(e).map { (a, _) ->
                             Er2DbAttributeMapping(
@@ -186,6 +207,7 @@ class ModelReadsGuardSpec :
                     },
                 listOf(
                     query(SchemaCode.DB, "ready_q", "select c_id as id, c_qty as qty from t_block where c_line > 0"),
+                    query(SchemaCode.DB, "good_q", "select c_id from t_third where c_qty > 0"),
                     query(SchemaCode.ER, "kept_q", "select id, qty from block where note is null"),
                     query(SchemaCode.ER, "total_q", "select id, line, sum(qty) as total from block group by id, line"),
                 ).associateBy { it.qname },
@@ -281,7 +303,10 @@ class ModelReadsGuardSpec :
             )
         }
 
-        /** [m] with the plans of its queries, those over tables first; a table with a condition is a query over it. */
+        /**
+         * [m] with the plans of its queries: those over tables, then the conditions of the bindings, which may read them, then
+         * those over entities. A table with a condition is a query over it.
+         */
         fun whole(m: Model): ModelHandle {
             val filters =
                 m.mappings.filterIsInstance<Er2DbEntityMapping>().mapNotNull { b ->
@@ -293,7 +318,8 @@ class ModelReadsGuardSpec :
                     }
                 }
             var bodies = emptyMap<WireName, PlanNode>()
-            for ((name, q) in (filters + m.queries.toList()).sortedBy { it.first.schemaCode == SchemaCode.ER }) {
+            val (overEntities, overTables) = m.queries.toList().partition { it.first.schemaCode == SchemaCode.ER }
+            for ((name, q) in overTables + filters + overEntities) {
                 val lane = if (name.schemaCode == SchemaCode.ER) WireSchema.ER else WireSchema.DB
                 val plan =
                     Translator(handle(m, bodies))
@@ -323,15 +349,21 @@ class ModelReadsGuardSpec :
 
         // ---- the corpus ----
 
-        /** [text] and what it reads: attributes as `entity.attribute`, through the queries behind an entity too. */
+        /**
+         * [text] and what it reads: attributes as `entity.attribute`, through the queries behind an entity too. The entity
+         * [shared] is a shared context there, with a number of its own.
+         */
         class Statement(
             val text: String,
             vararg val reads: String,
+            val shared: String? = null,
         ) {
             /** It may take an attribute by its place. */
             val byPlace = "*" in text || "as o(" in text
         }
         val all = { e: String -> of(e).map { "$e.${it.first}" }.toTypedArray() }
+        val behindReady = arrayOf("block.id", "block.qty", "block.line")
+        val behindKept = arrayOf("block.id", "block.qty", "block.note")
         val corpus =
             listOf(
                 Statement("select id, qty from block", "block.id", "block.qty"),
@@ -381,10 +413,30 @@ class ModelReadsGuardSpec :
                     "block.id",
                     "stock.id",
                 ),
-                Statement("select id, qty from ready", "ready.id", "ready.qty"),
-                Statement("select id from ready where qty is null", "ready.id", "ready.qty"),
-                Statement("select count(qty) as n from ready", "ready.qty"),
-                Statement("select id, qty from kept", "kept.id", "kept.qty", "block.id", "block.qty", "block.note"),
+                Statement("select id, qty from ready", "ready.id", "ready.qty", *behindReady),
+                Statement("select id from ready where qty is null", "ready.id", "ready.qty", *behindReady),
+                Statement("select count(qty) as n from ready", "ready.qty", *behindReady),
+                Statement("select id, qty from kept", "kept.id", "kept.qty", *behindKept),
+                Statement("select id, qty from picked", "picked.id", "picked.qty", "third.id", "third.qty"),
+                Statement("select id, qty from ready", "ready.id", "ready.qty", *behindReady, shared = "ready"),
+                Statement("select id, qty from kept", "kept.id", "kept.qty", *behindKept, shared = "kept"),
+                Statement(
+                    "select k.qty, s.note from kept k join stock s on k.id = s.id",
+                    "kept.id",
+                    "kept.qty",
+                    "stock.id",
+                    "stock.note",
+                    *behindKept,
+                    shared = "kept",
+                ),
+                Statement(
+                    "select id, qty from picked",
+                    "picked.id",
+                    "picked.qty",
+                    "third.id",
+                    "third.qty",
+                    shared = "picked",
+                ),
                 Statement(
                     "select t.total, b.note from obj.query.total_q t join block b",
                     "block.id",
@@ -658,6 +710,9 @@ class ModelReadsGuardSpec :
                                     "the rows of an entity",
                                     b.copy(whereFilter = WhereFilter.Sql("c_line = 1", 1, 0)),
                                 )
+                                if (b.whereFilter == null) {
+                                    other("the rows of an entity, by a query", b.copy(whereFilter = byQuery))
+                                }
                             } else {
                                 other("the query of an entity", b.copy(target = MappingTarget.Table(db("t_block"))))
                             }
@@ -721,6 +776,7 @@ class ModelReadsGuardSpec :
                                         " from ",
                                         ", 1 as one from ",
                                     ).replace("group by id, line", "group by id, line having sum(qty) > 1")
+                                    .replace("c_qty > 0", "c_qty > 1")
                             m.copy(queries = m.queries + (q.qname to q.copy(sourceText = text)))
                         },
                     )
@@ -759,7 +815,18 @@ class ModelReadsGuardSpec :
                 fun fingerprint(
                     m: Model,
                     s: Statement,
-                ) = ModelReads(m).of(query(SchemaCode.ER, "the_statement", s.text), overEntities = true)
+                ): String {
+                    val shared =
+                        s.shared
+                            ?: return ModelReads(
+                                m,
+                            ).of(query(SchemaCode.ER, "the_statement", s.text), overEntities = true)
+                    // the recipe has one number, and the shared context another; either may be the one that moves
+                    val entity = (m.schemas.getValue("er") as ErSchema).entities.getValue(er(shared))
+                    val loaded = entities.map { it.qname.name }.filter { Regex("\\b$it\\b").containsMatchIn(s.text) }
+                    return ModelReads(m).of(listOf(s.text), loaded.toSet(), apart = setOf(shared)) + "\n" +
+                        RecipePieces.fingerprint(entity, m)
+                }
                 val held = corpus.associateWith { fingerprint(base, it) }
                 val moved = mutableSetOf<String>()
                 val missed =

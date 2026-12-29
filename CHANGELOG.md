@@ -21,9 +21,9 @@ sets, LLM calls and lists stay.
   its column. The key's attributes always count, and so does one with the name of an attribute that a join goes by. With `*` every
   attribute counts, and their order, and so it is where the text does not show which attributes it reads. A relation or a foreign key
   between two things that are read is covered too: a new one or a changed one asks for the approval again. Queries that read each
-  other are an error, and so is a name written with escapes (`U&"…"`). Two different bindings of one entity are an error, and so is
-  a binding of something that is read when its name leads to nothing in the model. The byte recipes are `ttrp-recipe-text/6`, `/7`
-  with a foreign island, and `ttrp-shared-context/2`; the evidence of a foreign island has `bindings`.
+  other are an error, and so is a name written with escapes (`U&"…"`). Two different bindings of one entity or attribute are
+  an error, and so is a binding of something that is read when its name leads to nothing in the model. The byte recipes are
+  `ttrp-recipe-text/6`, `/7` with a foreign island, and `ttrp-shared-context/2`; the evidence of a foreign island has `bindings`.
 - **`AutomationFingerprints.operation(o, model)` in `ttr-metadata` takes the model** that holds what the operation names. A name
   that leads to nothing, or to two, is an error; in a build it is `TTRP-WF-005`.
 - **`recipe.decision.ruleSets[].lists` in a recipe's manifest** names the closed list that an input of the rule set is an item of.

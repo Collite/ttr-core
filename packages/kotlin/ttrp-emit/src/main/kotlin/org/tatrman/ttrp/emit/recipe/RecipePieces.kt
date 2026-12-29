@@ -7,6 +7,7 @@ import org.tatrman.ttr.metadata.model.AutomationSchema
 import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.LlmFieldClass
+import org.tatrman.ttr.metadata.model.Model
 import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttr.metadata.world.AutomationFingerprints
 import org.tatrman.ttr.metadata.world.ModelReads
@@ -95,44 +96,22 @@ class RecipePieces private constructor(
                 index.objectsByQname.values
                     .filterIsInstance<Entity>()
                     .single { it.qname.name == c.entity && (index.bindingTarget(it) as? Query)?.qname?.name == c.query }
-            val query = index.bindingTarget(entity) as Query
             return RecipeSharedContext(
                 c.query,
                 c.entity,
                 c.per.map { (key, column) -> RecipePer(key, column) },
-                fingerprint(query, entity, index),
+                fingerprint(entity, index.snapshot.model),
             )
         }
 
         /**
-         * The query's text, what the entity says of it (its key, its columns and the query's column behind each) and what
-         * the query reads itself ([ModelReads]).
+         * The entity with every attribute, the query's column behind each and the condition of its binding; the query; and
+         * what these read themselves ([ModelReads]).
          */
         fun fingerprint(
-            query: Query,
             entity: Entity,
-            index: ModelIndex,
-        ): String =
-            AutomationFingerprints.sha256(
-                buildString {
-                    append("ttrp-shared-context/2\n")
-                    append("query ${query.qname.name} ${query.sourceLanguage} ${query.dialect ?: ""}\n")
-                    append(query.sourceText.trim()).append('\n')
-                    append("entity ${entity.qname.name}\n")
-                    entity.attributes.forEach { a ->
-                        val name = a.qname.name.substringAfterLast('.')
-                        val column =
-                            index
-                                .erToDb(a.qname)
-                                .dbQname
-                                ?.name
-                                ?.substringAfterLast('.') ?: name
-                        append("$name ${a.type} ${a.length ?: ""} ${a.precision ?: ""} ")
-                        append("${if (a.isKey) "key " else ""}${if (a.nullable) "optional " else ""}<- $column\n")
-                    }
-                    append(ModelReads(index.snapshot.model).of(query)).append('\n')
-                },
-            )
+            model: Model,
+        ): String = AutomationFingerprints.sha256("ttrp-shared-context/2\n${ModelReads(model).of(entity)}\n")
 
         private fun llm(
             c: LlmContext,

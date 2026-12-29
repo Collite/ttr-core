@@ -17,7 +17,7 @@
     {
       "kind": "context",
       "name": "open_invoices",
-      "fingerprint": "sha256:b91d013ba32a25e92639cd011c42b2edfdd3a50e037cbfd472f7020eb2350e7d"
+      "fingerprint": "sha256:7f75ba636b43f65dc5d1f3d0fd0945c7dbea4c42a39b282b33fcbf12df70ee2b"
     },
     {
       "kind": "rule_set",
@@ -263,7 +263,7 @@
                 "candidate": "customer"
               }
             ],
-            "fingerprint": "sha256:b91d013ba32a25e92639cd011c42b2edfdd3a50e037cbfd472f7020eb2350e7d"
+            "fingerprint": "sha256:7f75ba636b43f65dc5d1f3d0fd0945c7dbea4c42a39b282b33fcbf12df70ee2b"
           }
         }
       ],
