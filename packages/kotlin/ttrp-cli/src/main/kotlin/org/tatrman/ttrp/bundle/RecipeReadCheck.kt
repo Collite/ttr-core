@@ -3,6 +3,7 @@ package org.tatrman.ttrp.bundle
 
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Query
+import org.tatrman.ttr.metadata.world.ModelReads
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -26,10 +27,12 @@ internal object RecipeReadCheck {
         val shared = model.contexts.mapNotNull { it.shared }.associateBy { it.entity }
         return loads(graph).flatMap { (name, at) ->
             index.objectsByQname.values.filterIsInstance<Entity>().filter { it.qname.name == name }.flatMap { entity ->
-                val query = (index.bindingTarget(entity) as? Query)?.qname?.name
+                val target = index.bindingTarget(entity) as? Query
+                val query = target?.qname?.name
                 val context = shared[name]
                 try {
                     reads.behind(entity)
+                    target?.let { ModelReads(index.snapshot.model).of(it) }
                     if (context == null) {
                         emptyList()
                     } else {

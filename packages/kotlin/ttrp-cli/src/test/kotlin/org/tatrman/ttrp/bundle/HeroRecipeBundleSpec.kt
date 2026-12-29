@@ -311,6 +311,15 @@ class HeroRecipeBundleSpec :
                 "`open_invoices`"
         }
 
+        "a query behind an entity that writes a name with escapes is refused at its place, naming the query" {
+            val escaped =
+                Triple("hartland/model/er.ttrm", "SELECT i.customer,", "SELECT i.U&\"\\0063ustomer\" AS customer,")
+            shouldThrow<IllegalStateException> { build("release_payment_block", escaped) }.message!!.let {
+                it shouldContain "TTRP-REC-105 18: the query `open_invoices` cannot be read: "
+                it shouldContain "writes a name with escapes"
+            }
+        }
+
         "a manifest that lists a file twice is refused" {
             val text = build("still_blocked").manifest.toJson()
             val file = "\"path\": \"islands/blocks.blocks.sql\""
@@ -443,6 +452,84 @@ class HeroRecipeBundleSpec :
                 Triple(binding, "order_remark.om_remark ", "order_remark.om_remark_2 "),
             ) shouldBe
                 (false to emptyList())
+        }
+
+        "a relation between two entities that are read moves whatever reads them, also where no `join` is written" {
+            val still = "hartland/recipes/still_blocked.ttrp"
+            val end = "// The open invoices of every customer. A recipe that reads them says which customers."
+
+            fun relation(
+                from: String,
+                to: String,
+            ) = Triple(
+                entities,
+                end,
+                "def relation read_together { from: er.entity.${from.substringBefore('.')}, " +
+                    "to: er.entity.${to.substringBefore('.')}, " +
+                    "join: [{ from: er.entity.$from, to: er.entity.$to }] }\n$end",
+            )
+
+            fun json(
+                name: String,
+                changes: List<Triple<String, String, String>>,
+            ) = json(build(name, *changes.toTypedArray()))
+
+            fun JsonObject.shared() =
+                getValue("uses").jsonArray.filter { it.jsonObject.s("kind") == "context" }.toString()
+            val decision = "    decision verdict(in blocks) {"
+
+            fun crossed(rows: String) =
+                Triple(
+                    still,
+                    decision,
+                    "    context extra(in blocks, out rows) target erp {\n        s = load(er.entity.stock)\n" +
+                        "        $rows, right: s, type: cross) -> select(block_id, item)\n    }\n\n$decision",
+                )
+            listOf(
+                crossed("b = load(er.entity.order_block)\n        rows = join(left: b"),
+                crossed("rows = join(left: blocks"),
+            ).forEach { cross ->
+                val before = json("still_blocked", listOf(cross, relation("order_block.block_id", "stock.item")))
+                val after = json("still_blocked", listOf(cross, relation("order_block.block_id", "stock.quantity")))
+                withClue(cross.third) {
+                    after.o("fingerprints").s("text") shouldNotBe before.o("fingerprints").s("text")
+                }
+            }
+
+            // the shared query's own
+            val comma =
+                Triple(
+                    entities,
+                    "FROM er.entity.invoice i\nWHERE i.status = 'open'",
+                    "FROM er.entity.invoice i, er.entity.customer_order o\nWHERE i.status = 'open'",
+                )
+            val own =
+                listOf("customer", "order_number").map {
+                    json("release_payment_block", listOf(comma, relation("invoice.customer", "customer_order.$it")))
+                }
+            own[1].shared() shouldNotBe own[0].shared()
+
+            // one between the entity of a shared query and the recipe's own is the recipe's
+            val between =
+                listOf("customer", "invoice_id").map {
+                    json("release_payment_block", listOf(relation("customer_order.customer", "open_invoice.$it")))
+                }
+            between[1].shared() shouldBe between[0].shared()
+            between[1].o("fingerprints").s("text") shouldNotBe between[0].o("fingerprints").s("text")
+
+            // and so is a foreign key between their tables
+            val db = "hartland/model/db.ttrm"
+
+            fun key(column: String) =
+                Triple(
+                    db,
+                    "model db schema dbo\n",
+                    "model db schema dbo\n\ndef fk paid_by { from: [db.dbo.invoice.$column], " +
+                        "to: [db.dbo.customer_order.co_customer] }\n",
+                )
+            val keyed = listOf("iv_customer", "iv_paid").map { json("release_payment_block", listOf(key(it))) }
+            keyed[1].shared() shouldBe keyed[0].shared()
+            keyed[1].o("fingerprints").s("text") shouldNotBe keyed[0].o("fingerprints").s("text")
         }
 
         "a changed text of the recipe moves its text" {

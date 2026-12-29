@@ -231,7 +231,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |
 | `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
-| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound |
+| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound; a query behind an entity that cannot be read |
 | `TTRP-REC-106` | a given context with a body, without the key, or read by something other than a rule set |
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
@@ -291,5 +291,8 @@ An approval is given to a fingerprint, so it holds until something changes that 
 - A shared query covers the same for its own text. The recipe that reads it does not: the shared query is approved on its own.
 - An attribute that no statement names is not covered, so a new one asks for no approval. A statement with `*` names every
   attribute, and so does a join that the compiler writes, of the entities it joins. In the text of a query a name counts wherever
-  it stands as a word.
+  it stands as a word, and where the text does not show which attributes it reads, every attribute counts. A name written with
+  escapes (`U&"…"`) is an error.
+- A relation or a foreign key that is new or changed between two things a piece reads asks for its approval again, for a join
+  without a condition takes its condition from there.
 - A `description:` and a `label:` are never covered, nor is the file in which a definition stands. A connection is covered by its name.
