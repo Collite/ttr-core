@@ -285,7 +285,8 @@ documents.
 An approval is given to a fingerprint, so it holds until something changes that the piece reads, decides on or does.
 
 - The `text` of a recipe covers its logic and its statements. The statements name entities, so the text also covers what these are
-  bound to: the table, the view or the query, and the column behind each attribute that a statement names.
+  bound to: the table, the view or the query, the binding's `whereFilter` with the saved queries it reads, and the column behind
+  each attribute that a statement names.
 - Where an entity is bound to a query, the content of the query is covered, and what the query reads itself, and so on through.
   Queries that read each other in a circle are an error.
 - A shared query covers the same for its own text. The recipe that reads it does not: the shared query is approved on its own.

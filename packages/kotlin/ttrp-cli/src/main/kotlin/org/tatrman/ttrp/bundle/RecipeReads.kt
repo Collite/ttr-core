@@ -49,7 +49,8 @@ internal class RecipeReads(
                             .firstOrNull()
                             ?.qname
                             ?.name
-                    throw IllegalArgumentException("the query `$query` behind `${next.qname.name}`: ${e.message}")
+                    val what = if (query == null) "the condition of the binding of" else "the query `$query` behind"
+                    throw IllegalArgumentException("$what `${next.qname.name}`: ${e.message}")
                 }
             val reads = sortedSetOf<String>().also { all -> plans.forEach { visit(it, all) } }
             found += reads

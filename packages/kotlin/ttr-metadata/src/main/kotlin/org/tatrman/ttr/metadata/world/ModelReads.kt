@@ -109,7 +109,7 @@ class ModelReads(
 
     /** The saved queries that the rows of [entity] are taken by: those that its `whereFilter` reads. */
     fun queriesOfRows(entity: Entity): List<Query> =
-        conditions(entity).flatMap { by -> saved(by).filter { by.reads(it.qname.name, "obj") } }.distinct()
+        conditions(entity).flatMap { by -> saved(by).filter { by.under("obj", it.qname.name) } }.distinct()
 
     /**
      * The queries over entities that the rows of [entity] come from by the way of tables: those that its `whereFilter` reads,
@@ -122,7 +122,7 @@ class ModelReads(
             val q = open.removeFirst()
             if (!seen.add(q) || isOverEntities(q)) continue
             val by = named(q)
-            open += saved(by).filter { by.reads(it.qname.name, "obj") }
+            open += saved(by).filter { by.under("obj", it.qname.name) }
         }
         return seen.filter(::isOverEntities)
     }

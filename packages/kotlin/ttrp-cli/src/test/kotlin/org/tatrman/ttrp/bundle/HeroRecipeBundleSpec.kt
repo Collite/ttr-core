@@ -387,35 +387,64 @@ class HeroRecipeBundleSpec :
             json(build(name)).reads().contains("er.entity.invoice") shouldBe false
             val other = json(build(name, filter, Triple(entities, "i.status = 'open'", "i.status <> 'paid'")))
             other.o("fingerprints").s("text") shouldNotBe before.o("fingerprints").s("text")
-            // through one over tables
-            val byTables =
+
+            // through one over tables, however a text writes it among others
+            fun through(
+                late: String,
+                rows: String = "ob_block_id in (select item from obj.query.late_items)",
+            ) = build(
+                "still_blocked",
                 Triple(
                     entities,
                     "def entity open_invoice {",
                     "def query late { description: \"x\", sourceText: \"\"\"sql\n" +
                         "SELECT i.item FROM er.entity.order_line i\n\"\"\" }\n" +
                         "def entity open_invoice {",
-                )
-            val tables =
+                ),
                 Triple(
                     "hartland/model/db.ttrm",
                     "def table stock {",
-                    "def query late_items { description: \"x\", sourceText: \"\"\"sql\n" +
-                        "SELECT item FROM obj.query.late\n\"\"\" }\ndef table stock {",
+                    "def query late_items { description: \"x\", sourceText: \"\"\"sql\n$late\n\"\"\" }\ndef table stock {",
+                ),
+                Triple(
+                    "hartland/model/er2db.ttrm",
+                    "target: { table: db.dbo.order_block }",
+                    "target: { table: db.dbo.order_block }, whereFilter: { sql: \"$rows\" }",
+                ),
+            )
+            val after = "select l.item from stock s, obj.query.late l where l.item = s.st_item"
+            for (made in listOf(
+                through("SELECT item FROM obj.query.late"),
+                through(after),
+                through("SELECT st_item AS item FROM stock", rows = "ob_block_id in ($after)"),
+            )) {
+                json(made).reads() shouldContainExactly listOf("er.entity.order_block", "er.entity.order_line")
+            }
+            // a query over tables is not expanded, and an error in it stands at the recipe's place all the same
+            shouldThrow<IllegalStateException> {
+                through("SELECT U&\"\\0069tem\" AS item FROM stock")
+            }.message!!.let {
+                it shouldContain "TTRP-REC-105"
+                it shouldContain "query 'late_items' writes a name with escapes"
+            }
+            // the entity stands behind the one that the recipe reads
+            val behind =
+                Triple(
+                    "hartland/model/er2db.ttrm",
+                    "target: { table: db.dbo.invoice }",
+                    "target: { table: db.dbo.invoice }, " +
+                        "whereFilter: { sql: \"iv_paid in (select x from obj.query.nobody)\" }",
                 )
-            val through =
-                build(
-                    "still_blocked",
-                    byTables,
-                    tables,
-                    Triple(
-                        "hartland/model/er2db.ttrm",
-                        "target: { table: db.dbo.order_block }",
-                        "target: { table: db.dbo.order_block }, " +
-                            "whereFilter: { sql: \"ob_block_id in (select item from obj.query.late_items)\" }",
-                    ),
+            val nobody =
+                Triple(
+                    entities,
+                    "def entity open_invoice {",
+                    "def query nobody { description: \"x\", sourceText: \"\"\"sql\n" +
+                        "SELECT x FROM er.entity.nowhere\n\"\"\" }\n" +
+                        "def entity open_invoice {",
                 )
-            json(through).reads().contains("er.entity.order_line") shouldBe true
+            shouldThrow<IllegalStateException> { build("release_payment_block", behind, nobody) }
+                .message!! shouldContain "the condition of the binding of `invoice`: "
 
             shouldThrow<IllegalStateException> {
                 build(name, rows("st_item in (select \\\"x\\\" from U&\\\"\\\\0061\\\")"))
