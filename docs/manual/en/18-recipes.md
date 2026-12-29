@@ -289,10 +289,15 @@ An approval is given to a fingerprint, so it holds until something changes that 
 - Where an entity is bound to a query, the content of the query is covered, and what the query reads itself, and so on through.
   Queries that read each other in a circle are an error.
 - A shared query covers the same for its own text. The recipe that reads it does not: the shared query is approved on its own.
-- An attribute that no statement names is not covered, so a new one asks for no approval. A statement with `*` names every
-  attribute, and so does a join that the compiler writes, of the entities it joins. In the text of a query a name counts wherever
-  it stands as a word, and where the text does not show which attributes it reads, every attribute counts. A name written with
-  escapes (`U&"…"`) is an error.
+- Of an attribute that is covered, its type, `optional`, `isKey` and the column behind it count, and of that column its type and
+  `optional`. The attributes of an entity's key are always covered. Where every attribute is read, their order counts too.
+- An attribute that no statement names is not covered, so a new one asks for no approval, unless it has the name of an attribute by
+  which two of the things that are read are joined, or of a key. A statement with `*` names every attribute, and so does a join
+  that the compiler writes, of the entities it joins. In the text of a query a name counts wherever it stands as a word, and where
+  the text does not show which attributes it reads, every attribute counts. A name written with escapes (`U&"…"`) is an error.
 - A relation or a foreign key that is new or changed between two things a piece reads asks for its approval again, for a join
   without a condition takes its condition from there.
+- Two different bindings of one entity are an error, and so is a binding of something that is read when its name leads to nothing
+  in the model.
+- The database schema that `modeler.toml` gives a table (`db-schema`) is not covered.
 - A `description:` and a `label:` are never covered, nor is the file in which a definition stands. A connection is covered by its name.

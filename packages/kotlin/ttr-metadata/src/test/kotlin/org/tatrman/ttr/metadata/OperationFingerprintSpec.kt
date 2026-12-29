@@ -14,8 +14,10 @@ import org.tatrman.ttr.metadata.model.ModelDescriptor
 import org.tatrman.ttr.metadata.reconcile.ModelReconciler
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
+import org.tatrman.ttr.metadata.source.YamlFileSource
 import org.tatrman.ttr.metadata.world.AutomationFingerprints
 import org.tatrman.ttr.metadata.world.ModelReads
+import org.tatrman.ttr.yaml.CanonicalYaml
 import java.nio.file.Files
 
 /** An operation's fingerprint covers the content of what the operation names. */
@@ -71,14 +73,18 @@ class OperationFingerprintSpec :
                     """.trimIndent() + "\n",
             )
 
-        fun load(all: Map<String, String>): Model {
+        fun load(
+            all: Map<String, String>,
+            yaml: Boolean = false,
+        ): Model {
             val root = Files.createTempDirectory("operation-fingerprints")
             for ((rel, content) in all) {
-                val p = root.resolve(rel)
+                val p = root.resolve(if (yaml) rel.replace(".ttrm", ".yaml") else rel)
                 Files.createDirectories(p.parent)
-                Files.writeString(p, content)
+                Files.writeString(p, if (yaml) CanonicalYaml.write(CanonicalYaml.fromTtr(content, rel)) else content)
             }
-            val source = FileBasedSource("shop", 100, LocalFsStorage(id = "shop", rootPath = root))
+            val storage = LocalFsStorage(id = "shop", rootPath = root)
+            val source = if (yaml) YamlFileSource("shop", 100, storage) else FileBasedSource("shop", 100, storage)
             return ModelReconciler(ModelDescriptor(id = "d", name = "d")).reconcile(listOf(source.load())).model
         }
 
@@ -337,6 +343,12 @@ class OperationFingerprintSpec :
             return print(load(with), "read_block") != print(load(other), "read_block")
         }
 
+        /** Two attributes as they stand one below the other in the entity. */
+        fun orderOf(
+            one: String,
+            two: String,
+        ) = "$one,\n        $two"
+
         "a relation between two entities that are read, whatever stands between them" {
             val relation =
                 "\ndef relation block_raw { from: er.entity.block, to: er.entity.raw, " +
@@ -420,6 +432,292 @@ class OperationFingerprintSpec :
             val own = keyed.getValue(db).replace("to: [db.dbo.t_raw.c_code]", "to: [db.dbo.t_block.c_id]")
             sees("select b.state from block b, old_block o", db, column, other, keyed + (db to own)) shouldBe true
             sees("select b.state from block b", db, column, other, keyed) shouldBe false
+        }
+
+        val third =
+            """
+
+            def entity third { attributes: [def attribute third_id { type: int }, def attribute x { type: text }] }
+            def relation block_raw {
+                from: er.entity.block, to: er.entity.raw,
+                join: [{ from: er.entity.block.block_id, to: er.entity.raw.result_code }]
+            }
+            def relation block_third {
+                from: er.entity.block, to: er.entity.third,
+                join: [{ from: er.entity.block.amount, to: er.entity.third.third_id }]
+            }
+            """.trimIndent() + "\n"
+        val meeting = whole + (er to whole.getValue(er) + third)
+
+        "the key of an entity, whether a text names it or not" {
+            val sql = "select state from block"
+            sees(sql, er, "block_id { type: int, isKey: true }", "block_id { type: int }") shouldBe true
+            sees(sql, er, "amount { type: int }", "amount { type: int, isKey: true }") shouldBe true
+        }
+
+        "`optional` of an attribute that counts" {
+            val marked =
+                whole + (er to whole.getValue(er).replace("note { type: text }", "note { type: text, optional: true }"))
+            val change = "note { type: text, optional: true }" to "note { type: text }"
+            sees("select state from block where note is null", er, change.first, change.second, marked) shouldBe true
+            sees("select state from block", er, change.first, change.second, marked) shouldBe false
+            // a recipe's own statement
+            val plain = ModelReads(load(whole)).of(listOf("select note from block"), setOf("block"))
+            (ModelReads(load(marked)).of(listOf("select note from block"), setOf("block")) == plain) shouldBe false
+        }
+
+        "the type and `optional` of a column: behind an attribute that counts, and in a query over tables" {
+            val db = "shop/model/db.ttrm"
+            val tables =
+                """
+                package shop.model
+                model db schema dbo
+
+                def table t_block {
+                    columns: [
+                        def column c_state { type: text }, def column c_note { type: text, optional: true },
+                        def column block_id { type: int }, def column c_other { type: int }
+                    ]
+                }
+                def view v_raw { columns: [def column c_code { type: int }, def column c_text { type: text }] }
+                def query old_blocks { language: SQL, sourceText: "select b.c_note as state from t_block b where b.c_other > 1" }
+                def query all_raw { language: SQL, sourceText: "select * from v_raw" }
+                """.trimIndent() + "\n"
+            val more =
+                """
+
+                def entity old_block {
+                    binding: { target: { query: db.query.old_blocks } }, attributes: [def attribute state { type: text }]
+                }
+                def entity old_raw {
+                    binding: { target: { query: db.query.all_raw } }, attributes: [def attribute c_code { type: int }]
+                }
+                """.trimIndent() + "\n"
+            val with = whole + (db to tables) + (er to whole.getValue(er) + more)
+
+            fun column(
+                sql: String,
+                old: String,
+                new: String,
+            ) = withClue("$sql: $new") { sees(sql, db, old, new, with) }
+            val state = "c_state { type: text }"
+            val note = "c_note { type: text, optional: true }"
+            val other = "c_other { type: int }"
+            column("select state from block", state, "c_state { type: int }") shouldBe true
+            column("select state from block", state, "c_state { type: text, optional: true }") shouldBe true
+            // a key's column that bears the attribute's own name
+            column("select state from block", "block_id { type: int }", "block_id { type: text }") shouldBe true
+            column("select state from block", note, "c_note { type: text }") shouldBe false
+            column("select state from block", other, "c_other { type: text }") shouldBe false
+            column("select state from old_block", note, "c_note { type: text }") shouldBe true
+            column("select state from old_block", other, "c_other { type: text }") shouldBe true
+            column("select state from old_block", state, "c_state { type: int }") shouldBe false
+            // a view, read whole: every column, and their order
+            val code = "def column c_code { type: int }"
+            val text = "def column c_text { type: text }"
+            column("select c_code from old_raw", text, "def column c_text { type: int }") shouldBe true
+            column("select c_code from old_raw", "$code, $text", "$text, $code") shouldBe true
+            // the condition of a binding, which does not name its table
+            val bare = "target: { table: db.dbo.t_block }"
+            val filtered =
+                with +
+                    (binding to with.getValue(binding).replace(bare, "$bare, whereFilter: { sql: \"c_other = 1\" }"))
+            sees("select state from block", db, other, "c_other { type: text }", filtered) shouldBe true
+            sees("select state from block", db, note, "c_note { type: text }", filtered) shouldBe false
+            // a text over entities that reads a table by its whole name
+            column("select b.c_note from db.dbo.t_block b", note, "c_note { type: text }") shouldBe true
+        }
+
+        "a new attribute with the name of an end of a join, on whichever of the entities it is" {
+            val remark = "def attribute remark { type: text }"
+            val sql = "select b.state, r.job_id, t.x from block b, raw r, third t"
+
+            fun new(name: String) =
+                withClue(name) { sees(sql, er, remark, "$remark, def attribute $name { type: int }", meeting) }
+            new("amount") shouldBe true
+            new("Third_id") shouldBe true
+            // the name of a key
+            new("block_id") shouldBe true
+            new("another") shouldBe false
+            // by a foreign key, whose columns are behind attributes of other names
+            val keyed =
+                whole +
+                    (
+                        "shop/model/db.ttrm" to
+                            "package shop.model\nmodel db schema dbo\n\n" +
+                            "def fk block_raw_key { from: [db.dbo.t_block.c_note], to: [db.dbo.t_raw.c_remark] }\n"
+                    )
+            val kept = "def attribute kept { type: bool }, $remark"
+            val two = "select b.state, r.job_id from block b, raw r"
+            sees(two, er, kept, "def attribute note { type: int }, $kept", keyed) shouldBe true
+            sees(two, er, kept, "def attribute c_note { type: int }, $kept", keyed) shouldBe true
+            sees(two, er, kept, "def attribute another { type: int }, $kept", keyed) shouldBe false
+        }
+
+        "the order of the attributes, where a text may take them by their place" {
+            val amount = "def attribute amount { type: int }"
+            val note = "def attribute note { type: text }"
+
+            fun order(sql: String) = withClue(sql) { sees(sql, er, orderOf(amount, note), orderOf(note, amount)) }
+            order("select * from block union all select * from raw") shouldBe true
+            order("select o.c2 from block as o(c1, c2, c3, c4)") shouldBe true
+            order("select amount, note from block") shouldBe false
+        }
+
+        "an entity bound twice is an error with its name, and bound twice to the same is none" {
+            val again = "def er2db_entity block_again { entity: er.entity.block, target: { table: db.dbo.t_block } }\n"
+            val same = whole + (binding to whole.getValue(binding) + again)
+            print(load(same), "read_block") shouldBe bound["read_block"]
+            val other = same + (binding to whole.getValue(binding) + again.replace("t_block }", "t_block_2 }"))
+            shouldThrow<IllegalArgumentException> { print(load(other), "read_block") }.message shouldBe
+                "the entity 'block' is bound twice; keep one binding"
+        }
+
+        "a binding is found with the package in front of what it names, and without" {
+            val db = "shop/model/db.ttrm"
+            val tables =
+                """
+                package shop
+                model db schema dbo
+
+                def table T_Block { columns: [def column c_state { type: text }, def column c_raw { type: int }] }
+                def table t_raw { columns: [def column c_remark { type: text }, def column c_code { type: int }] }
+                def fk block_raw_key { from: [db.dbo.T_Block.c_raw], to: [db.dbo.t_raw.c_code] }
+                """.trimIndent() + "\n"
+            val relation =
+                "def relation block_raw { from: er.entity.block, to: er.entity.raw, " +
+                    "join: [{ from: er.entity.block.block_id, to: er.entity.raw.result_code }] }\n"
+            val sql = "select b.state, r.job_id from block b, raw r, job j where b.amount = {block_id}"
+            val plain =
+                whole +
+                    (
+                        queries to
+                            files
+                                .getValue(
+                                    queries,
+                                ).replace("select state, amount from block where block_id = {block_id}", sql)
+                    ) +
+                    (er to whole.getValue(er).replace("package shop.model", "package shop") + relation) +
+                    (
+                        binding to
+                            whole
+                                .getValue(
+                                    binding,
+                                ).replace("package shop.model", "package shop")
+                                .replace("t_block", "T_Block")
+                    ) +
+                    (db to tables)
+            plain.getValue(queries) shouldContain sql
+
+            /** Every reference of the entities and the bindings, or those that [which] finds, with the package in front. */
+            fun packaged(which: String) =
+                plain.mapValues { (file, text) ->
+                    if (file != er && file != binding) {
+                        text
+                    } else {
+                        Regex("(?<=: |\\[)(?=$which)").replace(text, "shop.")
+                    }
+                }
+            for (yaml in listOf(false, true)) {
+                val expected = prints(load(plain, yaml))
+                listOf("er\\.entity", "er\\.query", "db\\.dbo", "er\\.|db\\.").forEach { which ->
+                    withClue("$which, yaml $yaml") {
+                        val with = packaged(which)
+                        (with == plain) shouldBe false
+                        prints(load(with, yaml)) shouldBe expected
+                    }
+                }
+                val full = packaged("er\\.|db\\.")
+
+                fun moves(
+                    file: String,
+                    old: String,
+                    new: String,
+                ) = withClue("$old, yaml $yaml") {
+                    full.getValue(file).split(old).size shouldBe 2
+                    val other = full + (file to full.getValue(file).replace(old, new))
+                    (prints(load(other, yaml))["read_block"] == expected["read_block"]) shouldBe false
+                }
+                moves(binding, "{ table: shop.db.dbo.T_Block }", "{ table: shop.db.dbo.t_raw }")
+                moves(binding, "T_Block.c_state", "T_Block.c_raw")
+                moves(er, "where d.kept", "where not d.kept")
+                moves(db, "c_state { type: text }", "c_state { type: int }")
+                moves(db, "from: [db.dbo.T_Block.c_raw]", "from: [db.dbo.T_Block.c_state]")
+                moves(er, "from: shop.er.entity.block.block_id", "from: shop.er.entity.block.amount")
+            }
+            // a column written under another table is that of the entity's own
+            val under = plain + (binding to plain.getValue(binding).replace("T_Block.c_state", "t_raw.c_state"))
+            val own = under + (db to tables.replace("c_state { type: text }", "c_state { type: int }"))
+            (print(load(under), "read_block") == print(load(own), "read_block")) shouldBe false
+            // the kind of a table in its name
+            val kind = plain + (binding to plain.getValue(binding).replace("db.dbo.", "db.dbo.table."))
+            val typed = kind + (db to tables.replace("c_state { type: text }", "c_state { type: int }"))
+            (print(load(kind), "read_block") == print(load(typed), "read_block")) shouldBe false
+        }
+
+        "of two entities of one name, each in its package, the one that is read has its own binding" {
+            val one = "def er2db_entity block_map { entity: er.entity.block, target: { table: db.dbo.t_block } }"
+            val own = one.replace("er.entity", "shop.er.entity")
+            val text = whole.getValue(binding)
+            text shouldContain one
+            val other =
+                mapOf(
+                    "bank/er.ttrm" to
+                        "package bank\nmodel er\n\ndef entity block { attributes: [def attribute note { type: text }] }\n",
+                    "bank/er2db.ttrm" to
+                        "package bank\nmodel binding\n\n" +
+                        "def er2db_entity bank_block { entity: bank.er.entity.block, target: { table: db.dbo.b_block } }\n",
+                )
+            val both =
+                whole + other + (er to whole.getValue(er).replace("package shop.model", "package shop")) +
+                    (binding to text.replace("package shop.model", "package shop").replace(one, own))
+            val m = load(both)
+            val held = ModelReads(m).of(listOf("select note from block"), setOf("block"))
+            val ofBank =
+                "package bank" in
+                    both.entries
+                        .single { (f, _) ->
+                            m.schemas.values
+                                .flatMap { it.objects().toList() }
+                                .single { it.kind == "entity" && it.qname.name == "block" }
+                                .sourceFile
+                                .endsWith(f)
+                        }.value
+            held shouldContain if (ofBank) "db.dbo.b_block" else "db.dbo.t_block"
+            held shouldNotContain if (ofBank) "db.dbo.t_block" else "db.dbo.b_block"
+        }
+
+        "a binding that leads to nothing is an error where the entity is read, with the name to write" {
+            fun said(
+                old: String,
+                new: String,
+            ): String? {
+                whole.getValue(binding) shouldContain old
+                val m = load(whole + (binding to whole.getValue(binding).replace(old, new)))
+                return runCatching { print(m, "read_block") }.exceptionOrNull()?.message
+            }
+            val entity = "the binding 'block_map' does not lead to the entity 'block'; write `er.entity.block`"
+            listOf("shop.model.er.entity.block,", "bank.er.entity.block,", "er.entity.Block,").forEach {
+                withClue(it) { said("er.entity.block,", it) shouldBe entity }
+            }
+            listOf("shop.model.er.entity.block.state", "block.state").forEach {
+                withClue(it) {
+                    said("er.entity.block.state", it) shouldBe
+                        "the binding 'block_state' does not lead to the attribute 'block.state'; " +
+                        "write `er.entity.block.state`"
+                }
+            }
+            // one of an entity that nobody reads, and one of nothing that has a name here
+            said("er.entity.raw,", "bank.er.entity.raw,") shouldBe null
+            said("er.entity.raw,", "er.entity.nothing,") shouldBe null
+        }
+
+        "a saved query behind an entity that has a fingerprint of its own is left out" {
+            val saved =
+                whole + (er to whole.getValue(er).replace("from er.entity.done d", "from obj.query.done_jobs d"))
+            val statements = listOf("select job_id from job")
+            ModelReads(load(saved)).of(statements, setOf("job")) shouldContain "query done_jobs {"
+            ModelReads(load(saved)).of(statements, setOf("job"), apart = setOf("job")) shouldNotContain "done_jobs"
         }
 
         "a name in any case, in quotes, or in letters that are the same in capitals" {
@@ -525,6 +823,15 @@ class OperationFingerprintSpec :
                 "select o.c2 from er.entity.block o (c1, c2, c3, c4)",
                 "select o.c2 from \"block\" as \"o\" (c1, c2, c3, c4)",
                 "select o.c2 from (block) as o(c1, c2, c3, c4)",
+                "select \"o\"\"x\".c2 from block as \"o\"\"x\"(c1, c2, c3, c4)",
+                "select [o]]x].c2 from block as [o]]x](c1, c2, c3, c4)",
+                "select `o``x`.c2 from block `o``x` (c1, c2, c3, c4)",
+                "select o\u0301.c2 from block as o\u0301(c1, c2, c3, c4)",
+                "select o\u0301.c2 from block o\u0301 (c1, c2, c3, c4)",
+                "select coalesce(*) from block",
+                "select coalesce( * ) as x, count(*) as n from block",
+                "select state from block tablesample bernoulli(10)",
+                "select state from block for system_time as of '2026-01-01'",
                 "select b. // all\n * from block b",
                 "select top 3 * // b\nfrom block",
                 "select state as \"a//b\", /* a */ * /* b */ from block",
@@ -533,6 +840,7 @@ class OperationFingerprintSpec :
             ).forEach { withClue(it) { all(it) shouldBe true } }
             listOf(
                 "select count(*) from block",
+                "select COUNT ( * ) as n, state from block group by state having count(*) > 1",
                 "select 2 * amount from block",
                 "select state /* the state */ from block -- all",
                 "select state from block where state = '*'",

@@ -10,14 +10,14 @@
   "name": "release_blocked_order",
   "fingerprints": {
     "text": "sha256:acf9f6a507656ce30c84205a049638a6c605d97af1af27d2a2e4b784993c0380",
-    "values": "sha256:e09911b4f02e6828aebbb8a893fe2be2e8d80b4e0d9fc2275ebc8f7878580138",
+    "values": "sha256:eeb277f91223ee663bd3f4d41e087b8b4ae9b7bafefa2be6012141ad44c269b3",
     "labels": "sha256:9f4f7c8b09e811c8155a7c917e90cf9134e05097d04190fea15ce752c4cf342a"
   },
   "uses": [
     {
       "kind": "operation",
       "name": "read_order_block",
-      "fingerprint": "sha256:92db2b71dc7951c57e0bdeed0adad135878219920723f5c4093c3438c23ae254"
+      "fingerprint": "sha256:c1a49630f12a8696add568bc0fdf75d3ee007d0db4100930cc76e26517752f5f"
     },
     {
       "kind": "operation",
@@ -27,17 +27,17 @@
     {
       "kind": "recipe",
       "name": "release_comment_block",
-      "fingerprint": "sha256:1a9b0198c9c65bcc7a679753a9c9896f987af0608f34173084f9b8bf040c6843"
+      "fingerprint": "sha256:3b53d2b6237cbc4648751d9efbae677dd27d5bd116662cff5e229ffd7832e65e"
     },
     {
       "kind": "recipe",
       "name": "release_payment_block",
-      "fingerprint": "sha256:3ca2edcba57793574d32d70d1ba76aefde72fd0fb6a1a3f8aa9246866c304a45"
+      "fingerprint": "sha256:706154c48706299da977f885771e43a097cacbae532ac397cc32ff7a3918904f"
     },
     {
       "kind": "recipe",
       "name": "release_stock_block",
-      "fingerprint": "sha256:2e90b0f72f809e7591e90c831e31156c9f77316b8cc1040d9fd7125b3883cb41"
+      "fingerprint": "sha256:c9888dde2a7d4fb9c4f4c146cfe1220af5eca9ed0fab37e93f7fde2c81bb06d7"
     },
     {
       "kind": "workflow",
@@ -157,7 +157,7 @@
                 "path": "comment",
                 "recipe": {
                   "name": "release_comment_block",
-                  "fingerprint": "sha256:1a9b0198c9c65bcc7a679753a9c9896f987af0608f34173084f9b8bf040c6843"
+                  "fingerprint": "sha256:3b53d2b6237cbc4648751d9efbae677dd27d5bd116662cff5e229ffd7832e65e"
                 },
                 "key": {
                   "block_id": "request.block"
@@ -209,7 +209,7 @@
                 "path": "payment",
                 "recipe": {
                   "name": "release_payment_block",
-                  "fingerprint": "sha256:3ca2edcba57793574d32d70d1ba76aefde72fd0fb6a1a3f8aa9246866c304a45"
+                  "fingerprint": "sha256:706154c48706299da977f885771e43a097cacbae532ac397cc32ff7a3918904f"
                 },
                 "key": {
                   "block_id": "request.block"
@@ -263,7 +263,7 @@
                 "path": "stock",
                 "recipe": {
                   "name": "release_stock_block",
-                  "fingerprint": "sha256:2e90b0f72f809e7591e90c831e31156c9f77316b8cc1040d9fd7125b3883cb41"
+                  "fingerprint": "sha256:c9888dde2a7d4fb9c4f4c146cfe1220af5eca9ed0fab37e93f7fde2c81bb06d7"
                 },
                 "key": {
                   "block_id": "request.block"

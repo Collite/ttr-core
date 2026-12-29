@@ -9,7 +9,7 @@
   },
   "name": "release_comment_block",
   "fingerprints": {
-    "text": "sha256:1a9b0198c9c65bcc7a679753a9c9896f987af0608f34173084f9b8bf040c6843",
+    "text": "sha256:3b53d2b6237cbc4648751d9efbae677dd27d5bd116662cff5e229ffd7832e65e",
     "values": "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
     "labels": "sha256:0559ea8fa21f6e429550e1ea7683ea3d89f37a2ae6f87100462fe8432fa95e7e"
   },
@@ -42,7 +42,7 @@
     },
     {
       "path": "catalog/release_comment_block.ttrm",
-      "sha256": "sha256:0d5ae511644c71232ebb635daed6deecfc7c83e0eceebb20afc8375c31151a57"
+      "sha256": "sha256:f8f1c2221f87d1e5576926772ba84c48d5ee8fb5329bf51ee02076384fbbfbda"
     },
     {
       "path": "catalog/release_comment_block_verdict.ttrm",
@@ -334,7 +334,7 @@
       "er.entity.order_remark"
     ],
     "fingerprints": {
-      "text": "sha256:1a9b0198c9c65bcc7a679753a9c9896f987af0608f34173084f9b8bf040c6843",
+      "text": "sha256:3b53d2b6237cbc4648751d9efbae677dd27d5bd116662cff5e229ffd7832e65e",
       "values": "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
       "labels": "sha256:0559ea8fa21f6e429550e1ea7683ea3d89f37a2ae6f87100462fe8432fa95e7e"
     },

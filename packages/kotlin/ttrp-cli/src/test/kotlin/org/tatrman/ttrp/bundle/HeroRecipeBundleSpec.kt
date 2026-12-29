@@ -320,6 +320,20 @@ class HeroRecipeBundleSpec :
             }
         }
 
+        "an entity bound twice is refused where the recipe reads it, naming the entity" {
+            val twice =
+                Triple(
+                    "hartland/model/er2db.ttrm",
+                    "def er2db_entity order_block_map",
+                    "def er2db_entity again { entity: er.entity.order_block, target: { table: db.dbo.stock } }\n" +
+                        "def er2db_entity order_block_map",
+                )
+            shouldThrow<IllegalStateException> { build("release_stock_block", twice) }.message!!.let {
+                it shouldContain "TTRP-REC-105"
+                it shouldContain "the entity 'order_block' is bound twice; keep one binding"
+            }
+        }
+
         "a manifest that lists a file twice is refused" {
             val text = build("still_blocked").manifest.toJson()
             val file = "\"path\": \"islands/blocks.blocks.sql\""

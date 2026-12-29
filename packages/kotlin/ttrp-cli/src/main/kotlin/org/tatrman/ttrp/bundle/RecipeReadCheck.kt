@@ -31,6 +31,11 @@ internal object RecipeReadCheck {
                 val query = target?.qname?.name
                 val context = shared[name]
                 try {
+                    ModelReads(index.snapshot.model).checkBound(entity)
+                } catch (e: IllegalArgumentException) {
+                    return@flatMap listOf(error(e.message.orEmpty(), context?.location ?: at))
+                }
+                try {
                     reads.behind(entity)
                     target?.let { ModelReads(index.snapshot.model).of(it) }
                     if (context == null) {

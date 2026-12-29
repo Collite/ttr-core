@@ -17,10 +17,13 @@ sets, LLM calls and lists stay.
   what that one names. A `description:` and a `label:` are covered nowhere.
 - **The fingerprint of a recipe, a shared query and an operation covers what the entities it reads are bound to:** the table, view or
   query, the binding's `whereFilter`, and the column behind each attribute that a statement names; of such a query its content and
-  what it reads, and so on through. With `*` every attribute counts, and so it does where the text does not show which attributes it
-  reads. A relation or a foreign key between two things that are read is covered too: a new one or a changed one asks for the
-  approval again. Queries that read each other are an error, and so is a name written with escapes (`U&"…"`). The byte recipes are
-  `ttrp-recipe-text/6`, `/7` with a foreign island, and `ttrp-shared-context/2`; the evidence of a foreign island has `bindings`.
+  what it reads, and so on through. Of an attribute that counts, its type, `optional` and `isKey` do, and the type and `optional` of
+  its column. The key's attributes always count, and so does one with the name of an attribute that a join goes by. With `*` every
+  attribute counts, and their order, and so it is where the text does not show which attributes it reads. A relation or a foreign key
+  between two things that are read is covered too: a new one or a changed one asks for the approval again. Queries that read each
+  other are an error, and so is a name written with escapes (`U&"…"`). Two different bindings of one entity are an error, and so is
+  a binding of something that is read when its name leads to nothing in the model. The byte recipes are `ttrp-recipe-text/6`, `/7`
+  with a foreign island, and `ttrp-shared-context/2`; the evidence of a foreign island has `bindings`.
 - **`AutomationFingerprints.operation(o, model)` in `ttr-metadata` takes the model** that holds what the operation names. A name
   that leads to nothing, or to two, is an error; in a build it is `TTRP-WF-005`.
 - **`recipe.decision.ruleSets[].lists` in a recipe's manifest** names the closed list that an input of the rule set is an item of.

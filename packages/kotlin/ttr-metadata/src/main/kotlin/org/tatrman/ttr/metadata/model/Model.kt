@@ -39,6 +39,11 @@ data class Model(
      * `areas` precedent): TTR-P reads them to hold `display(<name>)` rows to a declared shape.
      */
     val rowSchemas: Map<String, RowSchemaRecord> = emptyMap(),
+    /**
+     * The package of each source file, by [ModelObject.sourceFile]: its `package` directive, else the directory's. The
+     * names of the objects do not have it. Empty for a model that was not loaded from files.
+     */
+    val packages: Map<String, String> = emptyMap(),
 ) {
     /** Resolve a subject area by its bare name, or null if unknown. */
     fun areaByName(name: String): AreaRecord? = areas[name]

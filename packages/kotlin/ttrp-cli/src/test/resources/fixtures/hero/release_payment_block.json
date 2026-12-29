@@ -9,7 +9,7 @@
   },
   "name": "release_payment_block",
   "fingerprints": {
-    "text": "sha256:3ca2edcba57793574d32d70d1ba76aefde72fd0fb6a1a3f8aa9246866c304a45",
+    "text": "sha256:706154c48706299da977f885771e43a097cacbae532ac397cc32ff7a3918904f",
     "values": "sha256:251d40f588dfd6d251b17efd63db474a701b3a46a2fb37317e081fdc5e5d13e5",
     "labels": "sha256:ff3e1365008a0dfc652a2fd33a28db4c1bcb2b519efa5f1b9f139b9c0b0b0843"
   },
@@ -17,7 +17,7 @@
     {
       "kind": "context",
       "name": "open_invoices",
-      "fingerprint": "sha256:88de3f522e31802e725cbac9939b37d907d30d6ee3b5d24bd6b21024533ba26a"
+      "fingerprint": "sha256:b91d013ba32a25e92639cd011c42b2edfdd3a50e037cbfd472f7020eb2350e7d"
     },
     {
       "kind": "rule_set",
@@ -32,7 +32,7 @@
     },
     {
       "path": "catalog/release_payment_block.ttrm",
-      "sha256": "sha256:3f6fe608a099e60f4cea03c4bd1530d237464cfbf67c8645bc5cc681403016f0"
+      "sha256": "sha256:b5fe85a3823b308fb08809c051b93bc3a8fb706e580b112247890d4636ca1837"
     },
     {
       "path": "catalog/release_payment_block_verdict.ttrm",
@@ -263,7 +263,7 @@
                 "candidate": "customer"
               }
             ],
-            "fingerprint": "sha256:88de3f522e31802e725cbac9939b37d907d30d6ee3b5d24bd6b21024533ba26a"
+            "fingerprint": "sha256:b91d013ba32a25e92639cd011c42b2edfdd3a50e037cbfd472f7020eb2350e7d"
           }
         }
       ],
@@ -346,7 +346,7 @@
       "er.entity.order_block"
     ],
     "fingerprints": {
-      "text": "sha256:3ca2edcba57793574d32d70d1ba76aefde72fd0fb6a1a3f8aa9246866c304a45",
+      "text": "sha256:706154c48706299da977f885771e43a097cacbae532ac397cc32ff7a3918904f",
       "values": "sha256:251d40f588dfd6d251b17efd63db474a701b3a46a2fb37317e081fdc5e5d13e5",
       "labels": "sha256:ff3e1365008a0dfc652a2fd33a28db4c1bcb2b519efa5f1b9f139b9c0b0b0843"
     },

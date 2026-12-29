@@ -198,6 +198,10 @@ class ModelReconciler(
                 drillMaps = drillMaps,
                 areas = areas,
                 rowSchemas = rowSchemas,
+                packages =
+                    sorted.flatMap { it.loadedFiles }.associate {
+                        it.storageFile.path to (it.declaredPackage ?: it.computedPackage)
+                    },
             )
 
         // v2.2 — post-reconcile validation. Needs the assembled Model so it can

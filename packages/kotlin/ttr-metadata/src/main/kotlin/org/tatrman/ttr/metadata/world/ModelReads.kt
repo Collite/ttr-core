@@ -4,16 +4,16 @@ package org.tatrman.ttr.metadata.world
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.AttributeMappingTarget
+import org.tatrman.ttr.metadata.model.DbColumn
 import org.tatrman.ttr.metadata.model.DbForeignKey
 import org.tatrman.ttr.metadata.model.DbSchema
 import org.tatrman.ttr.metadata.model.Entity
-import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
-import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.ErSchema
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.Model
 import org.tatrman.ttr.metadata.model.QualifiedName
 import org.tatrman.ttr.metadata.model.Query
+import org.tatrman.ttr.metadata.model.Relation
 import org.tatrman.ttr.metadata.model.SchemaCode
 import org.tatrman.ttr.metadata.model.WhereFilter
 
@@ -29,7 +29,12 @@ import org.tatrman.ttr.metadata.model.WhereFilter
  * A join without a condition takes one from the model: a relation of the two entities, or a foreign key of the tables below
  * them, which the translator looks for when the queries behind the entities are in their place. So everything that is read,
  * at whatever depth, is one set, and each relation and each foreign key between two of the set counts, however a text joins
- * them. The attributes at their ends count too, named or not.
+ * them. The attributes at their ends count too, named or not, and so does every attribute that has the name of one: with that
+ * name twice on a side the translator finds no condition. A saved query meets an entity by its key, so the key counts always.
+ *
+ * Of an attribute that counts there is its type, whether it is optional or of the key, and the column behind it with that
+ * one's type; the translator writes another condition by each. Where a text reads all, they stand in the model's order, for a
+ * text may take them by their place.
  */
 class ModelReads(
     private val model: Model,
@@ -38,12 +43,17 @@ class ModelReads(
         model.schemas.values
             .filterIsInstance<ErSchema>()
             .flatMap { it.entities.values }
-    private val bindings = model.mappings.filterIsInstance<Er2DbEntityMapping>().groupBy { it.entity }
-    private val columns = model.mappings.filterIsInstance<Er2DbAttributeMapping>().groupBy { it.attribute }
-    private val keys =
-        model.schemas.values
-            .filterIsInstance<DbSchema>()
-            .flatMap { it.foreignKeys.values }
+    private val bindings = EntityBindings(model)
+    private val databases = model.schemas.values.filterIsInstance<DbSchema>()
+    private val keys = databases.flatMap { it.foreignKeys.values }
+
+    /** The columns of each table and view by its name in small letters, in the model's order. */
+    private val tableColumns: Map<String, List<DbColumn>> =
+        databases
+            .flatMap { d ->
+                d.tables.values.map { it.qname to it.columns } + d.views.values.map { it.qname to it.columns }
+            }.groupBy({ it.first.dotted().lowercase() }, { it.second })
+            .mapValues { it.value.flatten() }
 
     /** What the text of [query] reads. The text of an operation's query is over entities, [overEntities], wherever it stands. */
     fun of(
@@ -71,6 +81,16 @@ class ModelReads(
         return walk.render(root = null)
     }
 
+    /**
+     * [entity] is bound once, for the translator takes one of two and nobody has said which one; and no binding that means
+     * it leads to nothing.
+     */
+    fun checkBound(entity: Entity) {
+        bindings.check(entity)
+        val targets = bindings.of(entity).map { it.target to it.whereFilter?.let(::filter) }.distinct()
+        require(targets.size < 2) { "the entity '${entity.qname.name}' is bound twice; keep one binding" }
+    }
+
     /** A query to read; of one that stands [aside] only what it reaches counts, for its content is covered elsewhere. */
     private class Step(
         val query: Query,
@@ -84,6 +104,12 @@ class ModelReads(
         val open = ArrayDeque<Step>()
         private val queries = linkedMapOf<QualifiedName, Query>()
         private val attributes = linkedMapOf<Entity, MutableSet<Attribute>>()
+
+        /** The columns that count of each table, which a query over tables names. */
+        private val named = linkedMapOf<String, MutableSet<DbColumn>>()
+
+        /** The entities and tables of which a text reads all, and so perhaps by the place. */
+        private val whole = mutableSetOf<Any>()
         private val next = mutableMapOf<QualifiedName, MutableSet<QualifiedName>>()
         private val aside = mutableSetOf<QualifiedName>()
         private val reached = mutableSetOf<QualifiedName>()
@@ -96,27 +122,39 @@ class ModelReads(
         ) {
             val out = under || entity.qname.name in apart
             reached += entity.qname
-            bindings[entity.qname].orEmpty().forEach { m ->
-                when (val t = m.target) {
-                    is MappingTarget.Table -> tables += t.qname.dotted().lowercase()
-                    is MappingTarget.View -> tables += t.qname.dotted().lowercase()
-                    is MappingTarget.SqlQuery -> Unit
-                }
-            }
+            checkBound(entity)
+            tables += tablesOf(entity)
             if (!out) {
                 val all = by.star || by.renames(entity.qname.name)
+                if (all) whole += entity
                 attributes.getOrPut(entity) { linkedSetOf() } +=
                     entity.attributes.filter { all || by.has(simple(it)) }
+                rows(entity)
             }
             queriesBehind(entity).forEach { open += Step(it, isOverEntities(it), out) }
         }
 
+        /** The binding's own condition is a text over its table, which it need not name, and over others, which it does. */
+        private fun rows(entity: Entity) {
+            for (f in bindings.of(entity).mapNotNull { it.whereFilter as? WhereFilter.Sql }) {
+                val by = Named(f.sql)
+                require(!by.escaped) {
+                    "the binding of the entity '${entity.qname.name}' writes a name with escapes, U&\"…\"; write the name as it is"
+                }
+                columns(by, overEntities = false, always = tablesOf(entity))
+                tables += keysIn(by)
+            }
+        }
+
+        /** The tables that [by] names and that a foreign key stands at. */
+        private fun keysIn(by: Named) = keys.flatMap { ends(it) }.filter { by.has(it.substringAfterLast('.')) }
+
         fun render(root: Query?): String {
             while (open.isNotEmpty()) step(open.removeFirst())
             circle()
-            val joins = relations() + foreignKeys()
+            val joins = joins()
             val lines =
-                attributes.entries.map { (e, named) -> entity(e, named) }.sorted() + joins +
+                attributes.entries.map { (e, named) -> entity(e, named, e in whole) }.sorted() + joins + tables() +
                     queries.values
                         .filter { it.qname != root?.qname }
                         .map { content(it) }
@@ -131,12 +169,13 @@ class ModelReads(
                 return
             }
             val named = Named(s.query.sourceText, s.query.sourceLanguage.equals("sql", ignoreCase = true))
+            if (!s.aside) columns(named, s.overEntities)
             val behind = if (s.aside) linkedSetOf() else next.getOrPut(s.query.qname) { linkedSetOf() }
             require(!named.escaped) {
                 "query '${s.query.qname.name}' writes a name with escapes, U&\"…\"; write the name as it is"
             }
             // a table may stand in a text over entities too
-            tables += keys.flatMap { ends(it) }.filter { named.has(it.substringAfterLast('.')) }
+            tables += keysIn(named)
             if (named.has("obj")) {
                 model.queries.values.filter { named.has(it.qname.name) && it.qname != s.query.qname }.forEach {
                     open += Step(it, isOverEntities(it), s.aside)
@@ -171,56 +210,123 @@ class ModelReads(
             next.keys.toList().forEach { visit(it, emptyList()) }
         }
 
-        private fun relations(): List<String> {
-            val used =
+        /** The columns that a query over tables reads. A text over entities may read a table by its whole name. */
+        private fun columns(
+            by: Named,
+            overEntities: Boolean,
+            always: List<String> = emptyList(),
+        ) {
+            for ((table, columns) in tableColumns) {
+                val name = table.substringAfterLast('.')
+                if (table !in always && (!by.has(name) || (overEntities && !by.under("db", name)))) continue
+                val all = by.star || by.renames(name)
+                if (all) whole += table
+                named.getOrPut(table) { linkedSetOf() } += columns.filter { all || by.has(simple(it.qname)) }
+            }
+        }
+
+        /** The relations and the keys between two of what is read; the attributes and the columns at their ends count. */
+        private fun joins(): List<String> {
+            val relations =
                 model.schemas.values
                     .filterIsInstance<ErSchema>()
                     .flatMap { it.relations.values }
-                    .filter { it.fromEntity in reached && it.toEntity in reached }
-            val ends = used.flatMap { it.joinPairs }.flatMap { listOf(it.fromAttr, it.toAttr) }.toSet()
-            attributes.forEach { (e, named) -> named += e.attributes.filter { it.qname in ends } }
-            return used
-                .map { r ->
-                    val on = r.joinPairs.map { "${it.fromAttr.dotted()} = ${it.toAttr.dotted()}" }.sorted()
-                    "relation ${r.fromEntity.dotted()} ${r.toEntity.dotted()} on [${on.joinToString(", ")}]"
-                }.sorted()
+                    .filter { r -> listOf(r.fromEntity, r.toEntity).all { it.copy(`package` = "") in reached } }
+            val used = keys.filter { k -> ends(k).all { it in tables } }
+            val columnEnds = used.flatMap { it.fromColumns + it.toColumns }.map { simple(it).lowercase() }.toSet()
+
+            fun isEnd(a: Attribute) = (columnsOf(a) + simple(a)).any { it.lowercase() in columnEnds }
+            val read = entities.filter { it.qname in reached }.flatMap { it.attributes }
+            val ends =
+                relations.flatMap { it.joinPairs }.flatMap { listOf(simple(it.fromAttr), simple(it.toAttr)) } +
+                    read.filter { it.isKey || isEnd(it) }.map(::simple)
+            val names = ends.map { it.lowercase() }.toSet()
+            attributes.forEach { (e, counted) ->
+                // Behind a query the column of a key may have any name, so there every attribute of the entity is an end.
+                val all = used.isNotEmpty() && queriesBehind(e).isNotEmpty()
+                counted += e.attributes.filter { all || simple(it).lowercase() in names || isEnd(it) }
+            }
+            for (table in named.keys + attributes.keys.flatMap(::tablesOf)) {
+                val met = tableColumns[table].orEmpty().filter { simple(it.qname).lowercase() in columnEnds }
+                named.getOrPut(table) { linkedSetOf() } += met
+            }
+            return relations.map(::relation).sorted() + used.map(::key).sorted()
         }
 
-        /** Behind a query the column of a key may have any name, so there every attribute of the entity is an end. */
-        private fun foreignKeys(): List<String> {
-            val used = keys.filter { k -> ends(k).all { it in tables } }
-            if (used.isEmpty()) return emptyList()
-            val ends = used.flatMap { it.fromColumns + it.toColumns }.map { it.name.substringAfterLast('.') }
-            attributes.forEach { (e, named) ->
-                named +=
-                    e.attributes.filter { a ->
-                        queriesBehind(e).isNotEmpty() ||
-                            (columnsOf(a) + simple(a)).any { c -> ends.any { it.equals(c, ignoreCase = true) } }
+        /** Each table that is read, with the columns that count: those a query names and those behind an attribute. */
+        private fun tables(): List<String> {
+            attributes.forEach { (e, counted) ->
+                val bound = tablesOf(e)
+                counted.forEach { a ->
+                    val written =
+                        bindings.of(a).mapNotNull { (it.target as? AttributeMappingTarget.Column)?.qname }
+                    // The translator takes the last part of a column's name, and the table is the entity's.
+                    val names = written.map(::simple).ifEmpty { listOf(simple(a)) }
+                    val behind =
+                        written.map { it.dotted().lowercase() } +
+                            bound.flatMap { t -> names.map { "$t.${it.lowercase()}" } }
+                    behind.toSet().forEach { column ->
+                        val table = column.substringBeforeLast('.')
+                        named.getOrPut(table) { linkedSetOf() } +=
+                            tableColumns[table].orEmpty().filter { it.qname.dotted().lowercase() == column }
                     }
+                }
             }
-            return used
-                .map { k ->
-                    "foreign_key ${k.fromColumns.map { it.dotted() }} ${k.toColumns.map { it.dotted() }}"
+            return named
+                .filterValues { it.isNotEmpty() }
+                .map { (table, counted) ->
+                    val columns = tableColumns.getValue(table).filter { it in counted }
+                    val lines =
+                        columns.map {
+                            "${simple(
+                                it.qname,
+                            )}: ${it.dataType}${if (it.nullable) " optional" else ""}"
+                        }
+                    "columns $table { ${(if (table in whole) lines else lines.sorted()).joinToString("; ")} }"
                 }.sorted()
         }
     }
 
+    private fun relation(r: Relation): String {
+        val on = r.joinPairs.map { "${it.fromAttr.dotted()} = ${it.toAttr.dotted()}" }.sorted()
+        return "relation ${r.fromEntity.dotted()} ${r.toEntity.dotted()} on [${on.joinToString(", ")}]"
+    }
+
+    private fun key(k: DbForeignKey) =
+        "foreign_key ${k.fromColumns.map { it.dotted() }} ${k.toColumns.map { it.dotted() }}"
+
+    /** The table or the view that [e] is bound to, in small letters; none for one on a query. */
+    private fun tablesOf(e: Entity): List<String> =
+        bindings.of(e).mapNotNull { m ->
+            when (val t = m.target) {
+                is MappingTarget.Table -> table(t.qname)
+                is MappingTarget.View -> table(t.qname)
+                is MappingTarget.SqlQuery -> null
+            }
+        }
+
+    /** The name of a table in small letters; its kind may stand in it, `db.dbo.table.orders`. */
+    private fun table(q: QualifiedName): String {
+        val name = q.dotted().lowercase()
+        val plain = q.copy(name = q.name.substringAfter('.')).dotted().lowercase()
+        return if (name !in tableColumns && KIND.containsMatchIn(q.name) && plain in tableColumns) plain else name
+    }
+
     /** The tables a key stands between, in small letters. */
     private fun ends(k: DbForeignKey): Set<String> =
-        (k.fromColumns + k.toColumns).map { it.dotted().substringBeforeLast('.').lowercase() }.toSet()
+        (k.fromColumns + k.toColumns).map { table(it.copy(name = it.name.substringBeforeLast('.', ""))) }.toSet()
 
     private fun columnsOf(a: Attribute): List<String> =
-        columns[a.qname]
-            .orEmpty()
-            .mapNotNull { (it.target as? AttributeMappingTarget.Column)?.qname?.name?.substringAfterLast('.') }
+        bindings.of(a).mapNotNull { (it.target as? AttributeMappingTarget.Column)?.qname?.let(::simple) }
 
     private fun entity(
         e: Entity,
-        named: Set<Attribute>,
+        counted: Set<Attribute>,
+        inOrder: Boolean,
     ): String {
         val bound =
-            bindings[e.qname]
-                .orEmpty()
+            bindings
+                .of(e)
                 .map { m ->
                     val target =
                         when (val t = m.target) {
@@ -232,20 +338,22 @@ class ModelReads(
                 }.distinct()
                 .sorted()
         val behind =
-            named.map { a ->
+            e.attributes.filter { it in counted }.map { a ->
                 val column =
-                    columns[a.qname]
-                        .orEmpty()
+                    bindings
+                        .of(a)
                         .map { m ->
                             when (val t = m.target) {
                                 is AttributeMappingTarget.Column -> t.qname.dotted()
                                 is AttributeMappingTarget.Expression -> JsonPrimitive(t.raw).toString()
                             }
                         }.distinct()
-                        .sorted()
-                "${simple(a)}: ${a.type} ${a.length ?: ""} ${a.precision ?: ""} <- ${column.joinToString(" | ")}"
+                val marks = (if (a.isKey) "key " else "") + (if (a.nullable) "optional " else "")
+                "${simple(a)}: ${a.type} ${a.length ?: ""} ${a.precision ?: ""} $marks<- ${column.joinToString(" | ")}"
             }
-        return "entity ${e.qname.name} = ${bound.joinToString(" | ")} { ${behind.sorted().joinToString("; ")} }"
+        return "entity ${e.qname.name} = ${bound.joinToString(
+            " | ",
+        )} { ${(if (inOrder) behind else behind.sorted()).joinToString("; ")} }"
     }
 
     private fun filter(f: WhereFilter): String =
@@ -259,8 +367,8 @@ class ModelReads(
         }
 
     private fun queriesBehind(e: Entity): List<Query> =
-        bindings[e.qname]
-            .orEmpty()
+        bindings
+            .of(e)
             .mapNotNull { (it.target as? MappingTarget.SqlQuery)?.qname }
             .flatMap { target ->
                 // A binding may say `db.query` of a query that is loaded under its own schema.
@@ -268,9 +376,13 @@ class ModelReads(
             }.distinct()
 
     companion object {
+        private val KIND = Regex("^(?:table|view)\\.")
+
         private fun isOverEntities(q: Query) = q.qname.schemaCode == SchemaCode.ER
 
-        private fun simple(a: Attribute) = a.qname.name.substringAfterLast('.')
+        private fun simple(a: Attribute) = simple(a.qname)
+
+        private fun simple(q: QualifiedName) = q.name.substringAfterLast('.')
 
         /** All of a query that changes what it answers, on one line. */
         fun content(q: Query): String {
@@ -321,6 +433,16 @@ class ModelReads(
                 !Regex("$written\\s*(?:\\([^()]*\\)\\s*)?as\\s*\\(", RegexOption.IGNORE_CASE).containsMatchIn(plain)
         }
 
+        /** [name] stands under [catalog], as `db.dbo.orders` does. */
+        fun under(
+            catalog: String,
+            name: String,
+        ): Boolean =
+            Regex(
+                part("\\b$catalog") + part("[\\p{L}\\p{N}_]+") + "[\"`\\[]?${Regex.escape(name)}(?![\\p{L}\\p{N}_])",
+                RegexOption.IGNORE_CASE,
+            ).containsMatchIn(plain)
+
         /** [name] has its columns named anew by their place, `block as b(one, two)`, so each of them may be read. */
         fun renames(name: String): Boolean =
             Regex("(?:${Regex.escape(name)}[\"`\\]]?|\\))\\s*(?:\\bas\\b\\s*)?$ALIAS\\s*\\(", RegexOption.IGNORE_CASE)
@@ -339,17 +461,19 @@ class ModelReads(
             val ALL =
                 listOf("natural", "table", "tablesample", "system_time", "pivot", "unpivot", "match_recognize")
 
-            /** A name in quotes, or a word that may not stand there for another reason. */
+            /** A name in quotes, which may hold the quote twice, or a word that may not stand there for another reason. */
             const val ALIAS =
-                "(?:\"[^\"]*\"|`[^`]*`|\\[[^\\]]*]|\\b(?!(?:where|on|using|and|or|not|in|over|filter|union|except|" +
+                "(?:\"(?:[^\"]|\"\")*\"|`(?:[^`]|``)*`|\\[(?:[^\\]]|]])*]|" +
+                    "(?<![\\p{L}\\p{N}_])(?!(?:where|on|using|and|or|not|in|over|filter|union|except|" +
                     "intersect|minus|having|when|then|else|as|like|between|values|select|all|any|some|exists)\\b)" +
-                    "[\\p{L}_][\\p{L}\\p{N}_$]*)"
+                    "[^\\s(),.;:=<>+*/%|!&'\"`\\[\\]-]+)"
             const val QUOTES = "'\"[`"
             val COMMENT_MARK = Regex("--|//|/\\*")
             val COMMENT = Regex("(?:--|//)[^\\r\\n]*|/\\*.*?\\*/", RegexOption.DOT_MATCHES_ALL)
             val STAR =
                 Regex(
-                    "(?:\\b(?:select|distinct|all)|[,.])\\s*\\*|\\*\\s*(?:\\bfrom\\b|[,;]|$)|(?<!\\()\\*\\s*\\)",
+                    "(?:\\b(?:select|distinct|all)|[,.])\\s*\\*|\\*\\s*(?:\\bfrom\\b|[,;]|$)|" +
+                        "(?<!\\bcount\\s{0,9}\\(\\s{0,9})\\*\\s*\\)",
                     RegexOption.IGNORE_CASE,
                 )
         }

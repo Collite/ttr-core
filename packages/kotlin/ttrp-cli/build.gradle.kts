@@ -147,6 +147,8 @@ dependencies {
     testImplementation(libs.json.schema.validator)
     // Shared world/model fixture project (contracts §8) for the CLI component test.
     testImplementation(testFixtures(project(":packages:kotlin:ttr-metadata")))
+    // The translator over a model in memory, for what a fingerprint must hold of the model (ModelReadsGuardSpec).
+    testImplementation(testFixtures(project(":packages:kotlin:ttr-translator")))
     // S6-B connected-compile E2E: boot a real ttr-designer-server on a port + an in-memory H2 member DB.
     testImplementation(project(":packages:kotlin:ttr-designer-server"))
     testImplementation(libs.ktor.server.cio)

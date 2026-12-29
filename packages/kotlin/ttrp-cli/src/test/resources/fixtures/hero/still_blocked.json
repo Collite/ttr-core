@@ -9,7 +9,7 @@
   },
   "name": "still_blocked",
   "fingerprints": {
-    "text": "sha256:34eb3e4100ca6e41628ba6aacd4fcf9d2d963e609b758aaf9c2bf9ddcecdd11a",
+    "text": "sha256:a52cac458deaae1adecaf0deac4983f7efd52c1ca004b43a31f95e71e3c48475",
     "values": "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
     "labels": "sha256:251ca1d767febf1243efb1fb88df4dff9913046738dd85b2bd5bde0c1de51529"
   },
@@ -27,7 +27,7 @@
     },
     {
       "path": "catalog/still_blocked.ttrm",
-      "sha256": "sha256:fac8f2ac04b8e3fcaeae275a7aae528be7013f92e93566f9a9760c5d592fe784"
+      "sha256": "sha256:088368a4501bea7f58a4346801c26159d173589169b3ebbb977070e097e2686b"
     },
     {
       "path": "catalog/still_blocked_verdict.ttrm",
@@ -249,7 +249,7 @@
       "er.entity.order_block"
     ],
     "fingerprints": {
-      "text": "sha256:34eb3e4100ca6e41628ba6aacd4fcf9d2d963e609b758aaf9c2bf9ddcecdd11a",
+      "text": "sha256:a52cac458deaae1adecaf0deac4983f7efd52c1ca004b43a31f95e71e3c48475",
       "values": "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
       "labels": "sha256:251ca1d767febf1243efb1fb88df4dff9913046738dd85b2bd5bde0c1de51529"
     },
