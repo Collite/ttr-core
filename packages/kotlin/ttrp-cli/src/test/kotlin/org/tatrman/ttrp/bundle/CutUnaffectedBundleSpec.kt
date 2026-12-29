@@ -22,6 +22,7 @@ import java.security.MessageDigest
  * Re-recording writes all four recipes' stripped digests, preserving the complete golden.
  * The verdict entity in the shape of its key re-recorded every verdict catalog and manifest, and for monitor_inbound, which
  * reads its own verdicts, the statements over them and the recipe's catalog.
+ * The recipe's text over what its entities are bound to re-recorded every catalog and manifest.
  * AU S2.4f (D-249/D-251) re-recorded decide_return's README + manifest: its `expect` (obligation) `due` in working
  * days declares the calendar read (`er.entity.date_dim` in `objectsRead` and under "What it reads").
  */

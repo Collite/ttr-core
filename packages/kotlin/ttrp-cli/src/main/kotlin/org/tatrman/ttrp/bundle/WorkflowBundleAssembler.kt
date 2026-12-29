@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
+import org.tatrman.ttr.metadata.world.AutomationFingerprints
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -74,7 +75,10 @@ class WorkflowBundleAssembler(
         /** The target whose plugin writes the process. */
         private const val ENGINE = "workflow_engine"
 
-        /** What the checks allow and a bundle cannot hold: several workflows, a name the process has, a recipe without SQL. */
+        /**
+         * What the checks allow and a bundle cannot hold: several workflows, a name the process has, a recipe without SQL,
+         * an operation that names what the model does not have.
+         */
         fun check(plan: TtrpPipeline.PlanResult): List<TtrpDiagnostic> =
             plan.workflows.drop(1).map { w ->
                 TtrpDiagnostic(
@@ -83,7 +87,7 @@ class WorkflowBundleAssembler(
                     "a document builds one workflow; give `${w.name}` a document of its own",
                     w.decl.nameLocation,
                 )
-            } + plan.workflows.flatMap { keys(it) + recipes(it) }
+            } + plan.workflows.flatMap { keys(it) + recipes(it) + operations(it, plan) }
 
         /** What a step may be called is the checker's; the length of a key is the process's. */
         private fun keys(w: CheckedWorkflow): List<TtrpDiagnostic> =
@@ -96,6 +100,28 @@ class WorkflowBundleAssembler(
                     loop?.location ?: w.decl.nameLocation,
                 )
             }
+
+        private fun operations(
+            w: CheckedWorkflow,
+            plan: TtrpPipeline.PlanResult,
+        ): List<TtrpDiagnostic> {
+            val model =
+                plan.frontendReport
+                    ?.modelIndex
+                    ?.snapshot
+                    ?.model ?: return emptyList()
+            return w.allSteps.filterIsInstance<CheckedStep.Call>().distinctBy { it.operation.qname }.mapNotNull { s ->
+                val problem = runCatching { AutomationFingerprints.operation(s.operation, model) }.exceptionOrNull()
+                problem?.let {
+                    TtrpDiagnostic(
+                        TtrpDiagnosticId.WF_005,
+                        Severity.ERROR,
+                        "the ${it.message}",
+                        s.location,
+                    )
+                }
+            }
+        }
 
         private fun recipes(w: CheckedWorkflow): List<TtrpDiagnostic> =
             w.allSteps.filterIsInstance<CheckedStep.Decide>().distinctBy { it.recipe.fileName }.flatMap { s ->

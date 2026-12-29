@@ -7,8 +7,10 @@ import org.tatrman.ttr.metadata.model.AutomationSchema
 import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.LlmFieldClass
+import org.tatrman.ttr.metadata.model.Model
 import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttr.metadata.world.AutomationFingerprints
+import org.tatrman.ttr.metadata.world.ModelReads
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.bundle.NamedFingerprint
@@ -21,6 +23,7 @@ import org.tatrman.ttrp.bundle.RecipeLlmInput
 import org.tatrman.ttrp.bundle.RecipeLlmOutput
 import org.tatrman.ttrp.bundle.RecipeLlmParam
 import org.tatrman.ttrp.bundle.RecipePer
+import org.tatrman.ttrp.bundle.RecipeRuleSet
 import org.tatrman.ttrp.bundle.RecipeSharedContext
 import org.tatrman.ttrp.bundle.UsedPiece
 import org.tatrman.ttrp.graph.TtrpPipeline
@@ -28,6 +31,7 @@ import org.tatrman.ttrp.graph.recipe.ContextInfo
 import org.tatrman.ttrp.graph.recipe.LlmContext
 import org.tatrman.ttrp.graph.recipe.RecipeModel
 import org.tatrman.ttrp.resolve.ModelIndex
+import org.tatrman.ttrp.rules.CheckedRuleSet
 
 /** The pieces a recipe names, as its manifest records them: each approved on its own fingerprint, not the recipe's. */
 class RecipePieces private constructor(
@@ -77,7 +81,7 @@ class RecipePieces private constructor(
                         mode = mapOf(name to if (model.switchMode == "overlapping") "all" else "exclusive"),
                     )
             return RecipeDecision(
-                rules.all.map { NamedFingerprint(it.name, it.fingerprint) },
+                rules.all.map { RecipeRuleSet(it.name, it.fingerprint, listsOf(it).ifEmpty { null }) },
                 engine = "duckdb",
                 explain = true,
                 mode = rules.all.associate { it.name to it.mode.spelling },
@@ -92,40 +96,22 @@ class RecipePieces private constructor(
                 index.objectsByQname.values
                     .filterIsInstance<Entity>()
                     .single { it.qname.name == c.entity && (index.bindingTarget(it) as? Query)?.qname?.name == c.query }
-            val query = index.bindingTarget(entity) as Query
             return RecipeSharedContext(
                 c.query,
                 c.entity,
                 c.per.map { (key, column) -> RecipePer(key, column) },
-                fingerprint(query, entity, index),
+                fingerprint(entity, index.snapshot.model),
             )
         }
 
-        /** The query's text and what the entity says of it: its key, its columns and the query's column behind each. */
+        /**
+         * The entity with every attribute, the query's column behind each and the condition of its binding; the query; and
+         * what these read themselves ([ModelReads]).
+         */
         fun fingerprint(
-            query: Query,
             entity: Entity,
-            index: ModelIndex,
-        ): String =
-            AutomationFingerprints.sha256(
-                buildString {
-                    append("ttrp-shared-context/1\n")
-                    append("query ${query.qname.name} ${query.sourceLanguage} ${query.dialect ?: ""}\n")
-                    append(query.sourceText.trim()).append('\n')
-                    append("entity ${entity.qname.name}\n")
-                    entity.attributes.forEach { a ->
-                        val name = a.qname.name.substringAfterLast('.')
-                        val column =
-                            index
-                                .erToDb(a.qname)
-                                .dbQname
-                                ?.name
-                                ?.substringAfterLast('.') ?: name
-                        append("$name ${a.type} ${a.length ?: ""} ${a.precision ?: ""} ")
-                        append("${if (a.isKey) "key " else ""}${if (a.nullable) "optional " else ""}<- $column\n")
-                    }
-                },
-            )
+            model: Model,
+        ): String = AutomationFingerprints.sha256("ttrp-shared-context/2\n${ModelReads(model).of(entity)}\n")
 
         private fun llm(
             c: LlmContext,
@@ -208,11 +194,18 @@ class RecipePieces private constructor(
                 model.rules
                     ?.all
                     .orEmpty()
-                    .flatMap { r -> r.inputs.flatMap { listOfNotNull(it.type) + it.columns.orEmpty().values } }
-                    .mapNotNull { it.closedList }
+                    .flatMap { listsOf(it).values }
                     .map { automation.named<AutomationClosedList>(it, null) }
             return (answered + asked).distinctBy { it.qname }
         }
+
+        /** The closed list that each input of [rules], or a column of it, is an item of. */
+        private fun listsOf(rules: CheckedRuleSet): Map<String, String> =
+            rules.inputs
+                .flatMap { i ->
+                    listOf(i.name to i.type) + i.columns.orEmpty().map { (column, type) -> "${i.name}.$column" to type }
+                }.mapNotNull { (name, type) -> type?.closedList?.let { name to it } }
+                .toMap()
 
         private inline fun <reified T : AutomationObject> AutomationSchema.named(
             name: String,

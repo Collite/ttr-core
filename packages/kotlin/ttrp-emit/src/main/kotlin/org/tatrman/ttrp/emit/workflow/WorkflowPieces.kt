@@ -46,7 +46,7 @@ import org.tatrman.ttrp.workflow.WorkflowText
  * approved on, and [plugin] writes the processes.
  */
 class WorkflowPieces(
-    index: ModelIndex,
+    private val index: ModelIndex,
     private val plugin: TtrEmitPlugin,
     private val recipe: (TtrpPipeline.PlanResult) -> String,
 ) {
@@ -67,7 +67,7 @@ class WorkflowPieces(
      *
      * - **text** — `sha256` over `ttrp-workflow-text/1`, its canonical text and the columns of its request and result;
      * - **values** — over `ttrp-workflow-values/1` and, by name, each operation it calls: the fingerprint of its
-     *   definition and the columns of the schemas it is asked and answered with;
+     *   definition with what that names, and the columns of the schemas it is asked and answered with;
      * - **labels** — over `ttrp-workflow-labels/1`: a workflow has no text that only explains.
      *
      * Each part ends with a newline. A recipe or a workflow it names moves none of them: `uses` holds theirs.
@@ -79,7 +79,7 @@ class WorkflowPieces(
             listOf("ttrp-workflow-values/1") +
                 w.calls().sortedBy { it.operation.qname.name }.distinctBy { it.operation.qname }.map { c ->
                     val schemas = listOfNotNull(c.request, c.out).joinToString(" ") { columns(it) }
-                    "${c.operation.qname.name} ${AutomationFingerprints.operation(c.operation)} $schemas"
+                    "${c.operation.qname.name} ${print(c.operation)} $schemas"
                 }
         return RecipeFingerprints(sha256(text), sha256(values), sha256(listOf("ttrp-workflow-labels/1")))
     }
@@ -97,8 +97,10 @@ class WorkflowPieces(
             }.distinct()
             .sortedWith(compareBy({ it.kind }, { it.name }))
 
+    private fun print(o: AutomationOperation) = AutomationFingerprints.operation(o, index.snapshot.model)
+
     private fun operation(o: AutomationOperation): List<UsedPiece> {
-        val own = UsedPiece("operation", o.qname.name, AutomationFingerprints.operation(o))
+        val own = UsedPiece("operation", o.qname.name, print(o))
         val call = o.llmCall?.let { named<AutomationLlmCall>("llm_call", it, o) } ?: return listOf(own)
         val lists =
             call.returns?.fields?.values.orEmpty().mapNotNull {

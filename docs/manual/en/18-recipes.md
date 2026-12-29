@@ -231,7 +231,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |
 | `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
-| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound |
+| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound; a query behind an entity that cannot be read |
 | `TTRP-REC-106` | a given context with a body, without the key, or read by something other than a rule set |
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
@@ -244,10 +244,12 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 `schemaVersion: 5`, `kind: recipe`. The schema is `schemas/bundle-manifest-v5.schema.json` in `org.tatrman:ttrp-emit`.
 
 - `fingerprints` — the recipe's `text`, `values` (its parameters) and `labels` (its reasons).
+  See [What a fingerprint covers](#what-a-fingerprint-covers).
 - `uses` — every rule set, shared context, LLM call and list the recipe names, each with its own fingerprint. None of
   them is part of the recipe's.
 - `files` — every file of the folder with its `sha256`.
-- `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table.
+- `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table. A rule set has
+  `lists`: for each input that is an item of a closed list, the name of the list.
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
   its answer must fit.
 
@@ -277,3 +279,26 @@ recipe's verdicts are read from its bundle's catalog.
 
 Versions 3 and 4 are what older toolchains wrote. `ttrp build` with a [project](23-projects.md) writes the bundles of all its
 documents.
+
+## What a fingerprint covers
+
+An approval is given to a fingerprint, so it holds until something changes that the piece reads, decides on or does.
+
+- The `text` of a recipe covers its logic and its statements. The statements name entities, so the text also covers what these are
+  bound to: the table, the view or the query, the binding's `whereFilter` with the saved queries it reads, and the column behind
+  each attribute that a statement names.
+- Where an entity is bound to a query, the content of the query is covered, and what the query reads itself, and so on through.
+  Queries that read each other in a circle are an error.
+- A shared query covers the same for its own text. The recipe that reads it does not: the shared query is approved on its own.
+- Of an attribute that is covered, its type, `optional`, `isKey` and the column behind it count, and of that column its type and
+  `optional`. The attributes of an entity's key are always covered. Where every attribute is read, their order counts too.
+- An attribute that no statement names is not covered, so a new one asks for no approval, unless it has the name of an attribute by
+  which two of the things that are read are joined, or of a key. A statement with `*` names every attribute, and so does a join
+  that the compiler writes, of the entities it joins. In the text of a query a name counts wherever it stands as a word, and where
+  the text does not show which attributes it reads, every attribute counts. A name written with escapes (`U&"…"`) is an error.
+- A relation or a foreign key that is new or changed between two things a piece reads asks for its approval again, for a join
+  without a condition takes its condition from there.
+- Two different bindings of one entity or attribute are an error, and so is a binding of something that is read when its name
+  leads to nothing in the model.
+- The database schema that `modeler.toml` gives a table (`db-schema`) is not covered.
+- A `description:` and a `label:` are never covered, nor is the file in which a definition stands. A connection is covered by its name.

@@ -8,6 +8,7 @@ import org.tatrman.translator.orchestrator.ParseResult
 import org.tatrman.translator.orchestrator.Translator
 import org.tatrman.translator.params.SqlParam
 import org.tatrman.ttr.metadata.model.*
+import org.tatrman.ttr.metadata.world.EntityBindings
 import org.tatrman.plan.v1.QualifiedName as WireName
 import org.tatrman.plan.v1.SchemaCode as WireSchema
 
@@ -17,6 +18,7 @@ internal class SnapshotQueryHandle(
     private val lane: SchemaCode,
 ) : ModelHandle {
     private val db = model.schemas.values.filterIsInstance<DbSchema>()
+    private val bindings = EntityBindings(model)
     private val er = model.schemas.values.filterIsInstance<ErSchema>()
     private val tables =
         db.flatMap { s ->
@@ -156,9 +158,7 @@ internal class SnapshotQueryHandle(
         }
 
     override fun entityMapping(entityQname: WireName): EntityMapping? {
-        val mapping =
-            model.mappings.filterIsInstance<Er2DbEntityMapping>().firstOrNull { wire(it.entity) == entityQname }
-                ?: return null
+        val mapping = entity(entityQname)?.let(bindings::of)?.firstOrNull() ?: return null
         return when (val target = mapping.target) {
             is MappingTarget.Table -> EntityMapping.ToTable(wire(target.qname))
             is MappingTarget.View -> EntityMapping.ToTable(wire(target.qname))
@@ -167,18 +167,15 @@ internal class SnapshotQueryHandle(
     }
 
     override fun attributeColumnRenames(entityQname: WireName): Map<String, String> =
-        model.mappings
-            .filterIsInstance<Er2DbAttributeMapping>()
-            .mapNotNull { m ->
-                val target = m.target as? AttributeMappingTarget.Column ?: return@mapNotNull null
-                if (m.attribute.name.substringBeforeLast('.') ==
-                    entityQname.name
-                ) {
-                    m.attribute.name.substringAfterLast('.') to target.qname.name.substringAfterLast('.')
-                } else {
-                    null
-                }
+        entity(entityQname)
+            ?.attributes
+            .orEmpty()
+            .mapNotNull { a ->
+                val column = bindings.of(a).mapNotNull { it.target as? AttributeMappingTarget.Column }.lastOrNull()
+                column?.let { a.qname.name.substringAfterLast('.') to it.qname.name.substringAfterLast('.') }
             }.toMap()
+
+    private fun entity(name: WireName) = er.flatMap { it.entities.values }.firstOrNull { wire(it.qname) == name }
 
     override fun savedQueries(
         schemaCode: WireSchema,

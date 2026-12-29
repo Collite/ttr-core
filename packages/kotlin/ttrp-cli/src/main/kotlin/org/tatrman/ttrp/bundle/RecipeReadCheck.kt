@@ -2,7 +2,8 @@
 package org.tatrman.ttrp.bundle
 
 import org.tatrman.ttr.metadata.model.Entity
-import org.tatrman.ttr.metadata.model.Query
+import org.tatrman.ttr.metadata.world.EntityBindings
+import org.tatrman.ttr.metadata.world.ModelReads
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -19,17 +20,29 @@ import org.tatrman.ttrp.resolve.ModelIndex
 internal object RecipeReadCheck {
     fun check(
         graph: TtrpGraph,
-        model: RecipeModel,
+        recipe: RecipeModel,
         index: ModelIndex,
     ): List<TtrpDiagnostic> {
+        val model = index.snapshot.model
         val reads = RecipeReads(index)
-        val shared = model.contexts.mapNotNull { it.shared }.associateBy { it.entity }
+        val shared = recipe.contexts.mapNotNull { it.shared }.associateBy { it.entity }
         return loads(graph).flatMap { (name, at) ->
             index.objectsByQname.values.filterIsInstance<Entity>().filter { it.qname.name == name }.flatMap { entity ->
-                val query = (index.bindingTarget(entity) as? Query)?.qname?.name
+                val query =
+                    EntityBindings(model)
+                        .queriesOf(entity)
+                        .firstOrNull()
+                        ?.qname
+                        ?.name
                 val context = shared[name]
                 try {
+                    ModelReads(model).checkBound(entity)
+                } catch (e: IllegalArgumentException) {
+                    return@flatMap listOf(error(e.message.orEmpty(), context?.location ?: at))
+                }
+                try {
                     reads.behind(entity)
+                    ModelReads(model).of(entity)
                     if (context == null) {
                         emptyList()
                     } else {
@@ -42,8 +55,13 @@ internal object RecipeReadCheck {
                         }
                     }
                 } catch (e: IllegalArgumentException) {
-                    val behind = if (context == null) ", which the entity `$name` is," else ""
-                    listOf(error("the query `$query`$behind cannot be read: ${e.message}", context?.location ?: at))
+                    val what =
+                        when {
+                            query == null -> "what the entity `$name` is taken by"
+                            context == null -> "the query `$query`, which the entity `$name` is,"
+                            else -> "the query `$query`"
+                        }
+                    listOf(error("$what cannot be read: ${e.message}", context?.location ?: at))
                 }
             }
         }

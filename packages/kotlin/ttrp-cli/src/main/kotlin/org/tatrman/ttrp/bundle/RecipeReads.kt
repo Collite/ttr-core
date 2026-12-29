@@ -7,20 +7,27 @@ import org.tatrman.plan.v1.PlanNode
 import org.tatrman.translate.v1.Language
 import org.tatrman.translator.orchestrator.ParseResult
 import org.tatrman.translator.orchestrator.Translator
+import org.tatrman.ttr.metadata.model.AttributeMappingTarget
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttr.metadata.model.SchemaCode
+import org.tatrman.ttr.metadata.world.EntityBindings
+import org.tatrman.ttr.metadata.world.ModelReads
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.plan.v1.SchemaCode as WireSchema
 
 /**
  * What an entity over a query of the entity level reads itself. Whoever runs a recipe expands such an entity to the text
- * of its query and checks every entity in it, so the manifest's list has them too. A query over tables is not expanded.
+ * of its query and checks every entity in it, so the manifest's list has them too. A query over tables is not expanded, but
+ * it may read one of the entity level, and so may the condition of a binding.
  */
 internal class RecipeReads(
     private val index: ModelIndex,
 ) {
-    private val handle by lazy { SnapshotQueryHandle(index.snapshot.model, SchemaCode.ER) }
+    private val model = index.snapshot.model
+    private val bindings = EntityBindings(model)
+    private val rows = ModelReads(model)
+    private val handle by lazy { SnapshotQueryHandle(model, SchemaCode.ER) }
 
     /** The entities behind [entity], through queries on queries, as `er.entity.<name>`; none for one on a table. */
     fun behind(entity: Entity): Set<String> {
@@ -29,16 +36,23 @@ internal class RecipeReads(
         val seen = mutableSetOf(entity.qname)
         while (open.isNotEmpty()) {
             val next = open.removeFirst()
-            val plan =
+            val plans =
                 try {
-                    plan(next) ?: continue
+                    // the condition of its binding and a query over tables may read queries of the entity level too
+                    listOfNotNull(plan(next)) + rows.entityQueriesByTables(next).map { plan(it) }
                 } catch (e: IllegalArgumentException) {
                     if (next === entity) throw e
                     // The translator leaves an entity as it stands when its own query cannot be read, and says nothing.
-                    val query = index.bindingTarget(next)?.qname?.name
-                    throw IllegalArgumentException("the query `$query` behind `${next.qname.name}`: ${e.message}")
+                    val query =
+                        bindings
+                            .queriesOf(next)
+                            .firstOrNull()
+                            ?.qname
+                            ?.name
+                    val what = if (query == null) "the condition of the binding of" else "the query `$query` behind"
+                    throw IllegalArgumentException("$what `${next.qname.name}`: ${e.message}")
                 }
-            val reads = sortedSetOf<String>().also { visit(plan, it) }
+            val reads = sortedSetOf<String>().also { all -> plans.forEach { visit(it, all) } }
             found += reads
             open +=
                 index.objectsByQname.values.filterIsInstance<Entity>().filter {
@@ -67,9 +81,11 @@ internal class RecipeReads(
             .map { a ->
                 val name = a.qname.name.substringAfterLast('.')
                 val bound =
-                    index
-                        .erToDb(a.qname)
-                        .dbQname
+                    bindings
+                        .of(a)
+                        .mapNotNull { it.target as? AttributeMappingTarget.Column }
+                        .lastOrNull()
+                        ?.qname
                         ?.name
                         ?.substringAfterLast('.')
                 name to (bound ?: name)
@@ -94,7 +110,7 @@ internal class RecipeReads(
 
     /** The plan of the query behind [entity]; null for an entity that no query of the entity level is behind. */
     private fun plan(entity: Entity): PlanNode? {
-        val query = index.bindingTarget(entity) as? Query ?: return null
+        val query = bindings.queriesOf(entity).firstOrNull() ?: return null
         return if (query.qname.schemaCode == SchemaCode.ER) plan(query) else null
     }
 

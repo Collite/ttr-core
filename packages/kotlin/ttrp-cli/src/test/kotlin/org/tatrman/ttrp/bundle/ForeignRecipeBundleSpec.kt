@@ -164,6 +164,32 @@ class ForeignRecipeBundleSpec :
             Files.readString(a.resolve("islands/way.reject_abuse.sql")) shouldBe
                 Files.readString(b.resolve("islands/way.reject_abuse.sql"))
         }
+        test("the column behind an attribute that a statement names moves the text, and that of another one does not") {
+            val binding = models.resolve("hartland/binding/er2db.ttrm")
+            val before = Files.readString(binding)
+
+            fun text(
+                from: String,
+                to: String,
+            ): String {
+                check(before.split(from).size == 2) { from }
+                Files.writeString(binding, before.replace(from, to))
+                return try {
+                    build()
+                        .second
+                        .getValue("fingerprints")
+                        .jsonObject
+                        .getValue("text")
+                        .jsonPrimitive.content
+                } finally {
+                    Files.writeString(binding, before)
+                }
+            }
+            val line = "db.dbo.return_request_line.rl"
+            val now = text("${line}_quantity ", "${line}_quantity ")
+            (text("${line}_quantity ", "${line}_line_no ") == now) shouldBe false
+            text("${line}_reason ", "${line}_state ") shouldBe now
+        }
         test("explanation edits preserve executable bytes and text approval") {
             val (a, am) = build()
             val (b, bm) = build(Files.readString(fixture).replace("above the limit", "over the threshold"))

@@ -317,16 +317,17 @@ class OperationModelSpec :
         }
 
         "an operation's fingerprint covers every property, and not the order they are written in" {
+            val whole = project().model
             val base = project().automation()
             for (o in base.operations) {
-                val print = AutomationFingerprints.operation(o)
+                val print = AutomationFingerprints.operation(o, whole)
                 for (i in o.properties.indices) {
                     val without = o.copy(properties = o.properties.filterIndexed { j, _ -> j != i })
-                    AutomationFingerprints.operation(without) shouldNotBe print
+                    AutomationFingerprints.operation(without, whole) shouldNotBe print
                 }
-                AutomationFingerprints.operation(o.copy(properties = o.properties.reversed())) shouldBe print
+                AutomationFingerprints.operation(o.copy(properties = o.properties.reversed()), whole) shouldBe print
             }
-            val print = AutomationFingerprints.operation(base.operation("release_block"))
+            val print = AutomationFingerprints.operation(base.operation("release_block"), whole)
             listOf(
                 "\"erp.release_block\"" to "\"erp.release_block_2\"",
                 "1: refused \"already released\"" to "2: refused \"already released\"",
@@ -334,11 +335,11 @@ class OperationModelSpec :
                 "timeout: 30 seconds, retry: 3" to "timeout: 30 seconds, retry: 4",
             ).forEach { (old, new) ->
                 val changed = project(model.swap(old, new)).automation().operation("release_block")
-                AutomationFingerprints.operation(changed) shouldNotBe print
+                AutomationFingerprints.operation(changed, whole) shouldNotBe print
             }
             // moving the text moves nothing
             val moved = project("// a line above\n$model").automation().operation("release_block")
-            AutomationFingerprints.operation(moved) shouldBe print
+            AutomationFingerprints.operation(moved, whole) shouldBe print
         }
 
         "an LLM call's fingerprint covers its properties and every item of every list it names" {
@@ -370,6 +371,31 @@ class OperationModelSpec :
         }
 
         "both forms of one model load to the same objects and the same fingerprints" {
+            // What the fixture's operations name and the fixture does not have.
+            val schemas =
+                listOf(
+                    "release_block_in",
+                    "release_block_out",
+                    "block_type_in",
+                    "block_type_out",
+                    "question_in",
+                    "answer_out",
+                    "remark_in",
+                    "remark_out",
+                    "transfer_in",
+                    "transfer_out",
+                )
+            val named =
+                "package acme.automation\nmodel automation\n\n" +
+                    schemas.joinToString("") { "def schema $it { columns: [def column id { type: int }] }\n" } +
+                    "def operation transfer_status { kind: query, request: transfer_in, response: transfer_out, " +
+                    "query: order_block_type }\n"
+            val namedQuery =
+                "package acme.queries\nmodel query\n\n" +
+                    "def query order_block_type { language: SQL, sourceText: \"select 1\" }\n"
+
+            fun yamlOf(text: String) = CanonicalYaml.write(CanonicalYaml.fromTtr(text, "named.ttrm"))
+
             fun loaded(ext: String): List<String> {
                 val fixtures = locate("tests/conformance/fixtures")
                 val r =
@@ -377,9 +403,11 @@ class OperationModelSpec :
                         "acme/automation/m.$ext" to
                             Files.readString(fixtures.resolve("126-automation-operations.$ext")),
                         "acme/worlds/w.$ext" to Files.readString(fixtures.resolve("127-automation-clients.$ext")),
+                        "acme/automation/named.$ext" to if (ext == "yaml") yamlOf(named) else named,
+                        "acme/queries/named.$ext" to if (ext == "yaml") yamlOf(namedQuery) else namedQuery,
                     )
                 val au = r.automation()
-                return au.operations.map { AutomationFingerprints.operation(it) } +
+                return au.operations.map { AutomationFingerprints.operation(it, r.model) } +
                     au.operations.map { "${it.agent} ${it.question}" } +
                     au.llmCalls.map { AutomationFingerprints.llmCall(it, au) } +
                     r.world().clients.map { c ->
@@ -390,7 +418,7 @@ class OperationModelSpec :
                     } + r.world().workflowGrants.map { g -> listOf(g.who, g.on, g.name, g.runAs).joinToString() }
             }
             val ttrm = loaded("ttrm")
-            ttrm.size shouldBe 21
+            ttrm.size shouldBe 23
             loaded("yaml") shouldContainExactly ttrm
         }
         "the release of a blocked order: both forms are twins, load clean, and are the contract as written" {
@@ -434,7 +462,7 @@ class OperationModelSpec :
 
             fun prints(r: ReconciliationResult) =
                 r.automation().let { au ->
-                    au.operations.map(AutomationFingerprints::operation) +
+                    au.operations.map { AutomationFingerprints.operation(it, r.model) } +
                         au.llmCalls.map { AutomationFingerprints.llmCall(it, au) }
                 }
             prints(loaded("yaml")) shouldBe prints(loaded("ttrm"))
