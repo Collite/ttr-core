@@ -19,12 +19,14 @@ object CaseChecks {
     /** The outcomes of a write: the fields each has to have, and those it may have. */
     private val OUTCOMES: Map<String, Pair<List<String>, List<String>>> =
         linkedMapOf(
-            "Returned" to (listOf("code") to listOf("outs")),
+            "Returned" to (listOf("code", "outs") to emptyList()),
             "Refused" to (listOf("by", "reason") to listOf("code")),
             "NotSent" to (listOf("reason", "again") to listOf("code")),
             "NoAnswer" to (listOf("reason") to emptyList()),
             "TargetError" to (listOf("message") to listOf("code")),
         )
+    private val ROUND = arrayOf("step", "round", "item", "outcome", "failedAt")
+    private val FAILURE = arrayOf("step", "kind", "message")
     private const val OUTCOME = "outcome"
     private const val AFTER_SKIPPED = "afterSkippedWrite"
 
@@ -34,7 +36,24 @@ object CaseChecks {
     fun check(
         file: CaseFile.Runs,
         piece: CasePiece,
-    ): List<CaseFinding> = file.cases.flatMap { Of(piece).run(it) }
+    ): List<CaseFinding> = file.cases.flatMap { asked(it, file.piece) + Of(piece).run(it) }
+
+    /** A case asks for the piece of its file: with another one it would be an answer of the wrong one. */
+    private fun asked(
+        c: RunCase,
+        piece: CasePieceName,
+    ): List<CaseFinding> =
+        listOf(CaseFile.WORKFLOW, CaseFile.RECIPE).mapNotNull { kind ->
+            val named = c.request.fields[kind] ?: return@mapNotNull null
+            val name = (named as? CaseValue.Text)?.text
+            if (kind == piece.kind && name == piece.name) return@mapNotNull null
+            val other = if (name == null) "no $kind" else "the $kind `$name`"
+            CaseFinding(
+                TtrpDiagnosticId.CASE_002,
+                c.request.lineOf(kind),
+                "`request:` asks for $other, and the file is for the $piece",
+            )
+        }
 
     /** A warning for each case that was made on another text of the piece than the one with [fingerprint]. */
     fun olderThan(
@@ -158,7 +177,9 @@ object CaseChecks {
             val reads = a.fields["reads"] ?: throw CaseFileException(a.line, "the answer to `$path` has `reads:`")
             val read = fields(reads, "$path, reads")
             val unnamed =
-                read.fields.filterKeys { it !in step.reads }.map { (n, v) -> columnsOf(CaseFile.rows(v, "the read `$n`")) }
+                read.fields
+                    .filterKeys { it !in step.reads }
+                    .map { (n, v) -> columnsOf(CaseFile.rows(v, "the read `$n`")) }
             for ((name, value) in read.fields) {
                 val rows = CaseFile.rows(value, "the read `$name`")
                 val now = step.reads[name]
@@ -267,12 +288,27 @@ object CaseChecks {
                     when (field) {
                         "again" -> "`true` or `false`".takeUnless { isFlag(value) }
                         "outs" -> "a mapping".takeUnless { value is CaseValue.Fields }
-                        "code" -> "one value, or null".takeIf { value is CaseValue.Fields || value is CaseValue.Items }
+                        "code" -> code(value, isNumber = name == "Returned")
                         else -> "a text".takeUnless { value is CaseValue.Text }
                     }
                 if (why != null) wrong(a.lineOf(field), "`$field:` of the write `$path` is $why")
             }
         }
+
+        /** What `code:` is, when [value] is not that. A procedure returns a number; the others are codes as they were told. */
+        private fun code(
+            value: CaseValue,
+            isNumber: Boolean,
+        ): String? =
+            when {
+                value is CaseValue.Null -> null
+                isNumber -> "a whole number, or null".takeIf { value.isQuoted() || value.said()?.toIntOrNull() == null }
+                else -> "a text, or null".takeIf { value.said() == null }
+            }
+
+        private fun CaseValue.said(): String? = (this as? CaseValue.Text)?.text
+
+        private fun CaseValue.isQuoted() = this is CaseValue.Text && quoted
 
         /** A dry run skipped each write. With an outcome in the case none was, and the expected result has to say so too. */
         private fun skipped(c: RunCase) {
@@ -280,7 +316,7 @@ object CaseChecks {
                 val effect = entry as? CaseValue.Fields ?: continue
                 val path = (effect.fields["step"] as? CaseValue.Text)?.text ?: continue
                 val outcome = (c.responses.fields[path] as? CaseValue.Fields)?.fields?.get(OUTCOME)
-                if (outcome !is CaseValue.Text || (effect.fields["effect"] as? CaseValue.Text)?.text != "skipped") continue
+                if (outcome !is CaseValue.Text || effect.fields["effect"]?.said() != "skipped") continue
                 found +=
                     CaseFinding(
                         TtrpDiagnosticId.CASE_007,
@@ -302,12 +338,32 @@ object CaseChecks {
                 step(step.text, step.line)
             }
             for (list in listOf("decisions", "refused", "effects", "rounds")) {
-                for (entry in (result.fields[list] as? CaseValue.Items)?.items.orEmpty()) {
+                val value = result.fields[list] ?: continue
+                val entries = value as? CaseValue.Items
+                if (entries == null) {
+                    fail(TtrpDiagnosticId.CASE_001, result.lineOf(list), "`$list:` of `result:` is a list")
+                    continue
+                }
+                for (item in entries.items) {
+                    val entry = item as? CaseValue.Fields
+                    if (entry == null || entry.fields["step"] !is CaseValue.Text) {
+                        val said = "an entry of `$list:` is a mapping that names its `step:`"
+                        fail(TtrpDiagnosticId.CASE_001, item.line, said)
+                        continue
+                    }
+                    if (list == "rounds") reading { entry.only("an entry of `rounds:`", *ROUND) }
                     named(entry)
                     if (list == "rounds") named(entry, "failedAt")
                 }
             }
-            named(result.fields["failure"])
+            val failure = result.fields["failure"] ?: return
+            if (failure is CaseValue.Null) return
+            if (failure !is CaseValue.Fields) {
+                val said = "`failure:` of `result:` is a mapping, or null"
+                return fail(TtrpDiagnosticId.CASE_001, result.lineOf("failure"), said)
+            }
+            reading { failure.only("`failure:`", *FAILURE) }
+            named(failure)
         }
     }
 

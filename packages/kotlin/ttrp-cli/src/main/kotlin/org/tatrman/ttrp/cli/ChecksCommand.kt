@@ -49,7 +49,9 @@ class ChecksCommand(
             "a piece to check, `workflow:…`, `recipe:…` or `llm_call:…`; as often as needed. " +
                 "Without one: what the branch changed",
     ).multiple()
-    private val out by option("--out", metavar = "file", help = "where the service's answer is written").path().required()
+    private val out by option("--out", metavar = "file", help = "where the service's answer is written")
+        .path()
+        .required()
     private val timeout by option("--timeout", metavar = "seconds", help = "how long to wait for the end (1800)")
         .long()
         .restrictTo(1L..86_400L)
@@ -68,9 +70,8 @@ class ChecksCommand(
         // A header takes no other character, and the refusal of the library would say the token.
         if (token?.all { it in '!'..'~' } == false) unknown("$TOKEN holds something else than a token")
         if (Files.isDirectory(out)) unknown("$out is a directory; `--out` names a file")
+        kept { place() }
         val end = System.nanoTime() + Duration.ofSeconds(timeout).toNanos()
-        // An answer of an earlier check would be taken for this one's.
-        Files.deleteIfExists(out)
         val http =
             HttpClient
                 .newBuilder()
@@ -78,16 +79,32 @@ class ChecksCommand(
                 .connectTimeout(left(end))
                 .build()
         val (bytes, answer) = answer(http, base, start(http, base, end), end)
-        Files.createDirectories(out.toAbsolutePath().parent)
-        Files.write(out, bytes)
+        kept { Files.write(out, bytes) }
         echo("the answer of the service is in $out")
         throw ProgramResult(verdict(answer))
     }
 
+    /** Makes sure of the place of the answer before the check begins, for that may take half an hour. */
+    private fun place() {
+        Files.createDirectories(out.toAbsolutePath().parent)
+        // An answer of an earlier check would be taken for this one's.
+        Files.deleteIfExists(out)
+        Files.createFile(out)
+        Files.delete(out)
+    }
+
+    private fun kept(action: () -> Unit) =
+        try {
+            action()
+        } catch (e: IOException) {
+            unknown("the answer cannot be written to $out (${e::class.simpleName})")
+        }
+
     /** Where the service is. A token goes over no line that others can read. */
     private fun address(): String {
         val uri = runCatching { URI(service) }.getOrNull()
-        if (uri?.host == null || uri.scheme !in setOf("http", "https") || uri.userInfo != null || uri.query != null) {
+        val isPlain = uri != null && listOf(uri.userInfo, uri.query, uri.fragment).all { it == null }
+        if (uri?.host == null || uri.scheme !in setOf("http", "https") || !isPlain) {
             unknown("`--service` is an address such as `https://automation.example.com`")
         }
         if (uri.scheme == "http" && token != null && uri.host !in LOCAL) {
@@ -183,7 +200,8 @@ class ChecksCommand(
         for (s in scores) {
             val call = "llm_call:${s.text("llmCall")}"
             val score = s.text("score")
-            say(if (score == null) "NOT MEASURED $call: ${s.text("reason") ?: "no reason is given"}" else "$call: $score")
+            val not = "NOT MEASURED $call: ${s.text("reason") ?: "no reason is given"}"
+            say(if (score == null) not else "$call: $score")
         }
         val calls = measured.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
         val seen = cases.mapNotNull { it.text("piece") } + calls

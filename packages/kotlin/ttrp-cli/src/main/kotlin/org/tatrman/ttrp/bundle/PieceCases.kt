@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
+import org.tatrman.ttr.md.resolve.MemberCatalog
 import org.tatrman.ttr.metadata.model.AutomationClosedList
 import org.tatrman.ttr.metadata.model.AutomationLlmCall
 import org.tatrman.ttrp.ast.SourceLocation
@@ -13,6 +14,8 @@ import org.tatrman.ttrp.cases.CasePieceName
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.project.TtrpManifest
 import org.tatrman.ttrp.resolve.ModelIndex
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
@@ -83,13 +86,43 @@ internal class PieceCases private constructor(
                 val beside = directoryOf(call) ?: continue
                 for ((path, text) in cases(beside)) {
                     val named = CasePieceName(CaseFile.LLM_CALL, call.qname.name)
-                    val file = read(path, text) { if (it.piece == named) found += said(path, it) }
+                    val file = read(path, text) { if (it.piece == null || it.piece == named) found += said(path, it) }
                     if (file !is CaseFile.GoldenSet || file.piece != named) continue
                     found += check(path, file, call, index)
                     take(path, text)
                 }
             }
             return PieceCases(files, found, own)
+        }
+
+        /**
+         * What a build of the document [source] at [file] says of its cases, and nothing else of it. Nothing is written. For
+         * a recipe or a workflow that builds.
+         */
+        fun findings(
+            source: String,
+            file: Path,
+            manifest: TtrpManifest,
+            modelsRoot: Path,
+            members: MemberCatalog? = null,
+        ): List<TtrpDiagnostic> {
+            val said =
+                try {
+                    BundleAssembler()
+                        .build(
+                            source = source,
+                            fileName = "$file",
+                            pipelineManifest = manifest,
+                            modelsRoot = modelsRoot,
+                            outDir = file.parent,
+                            recipeDir = file.parent,
+                            writeArtifacts = false,
+                            pipeline = TtrpPipeline(manifest, modelsRoot, memberCatalog = members),
+                        ).diagnostics
+                } catch (e: BundleAssembler.BundleRefused) {
+                    e.diagnostics
+                }
+            return said.filter { it.id.code.startsWith(CODES) }
         }
 
         /** The case files of `tests/` in [directory] with their texts, by their names. */
@@ -166,5 +199,8 @@ internal class PieceCases private constructor(
         )
 
         private val YAML = setOf("yaml", "yml")
+
+        /** How the codes begin of what is said of a case. */
+        private const val CODES = "TTRP-CASE-"
     }
 }

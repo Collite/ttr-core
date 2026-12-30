@@ -104,7 +104,8 @@ of it. The `automation` service answers such a case for a dry run. It is run by 
 the compiler reads it, holds it against the piece and puts it into the bundle. ([Rule sets](21-rule-sets.md#golden-cases-ttrp-test)
 have cases of their own kind, which `ttrp test` runs.)
 
-The cases of a piece stand in one or more YAML files in a `tests` directory beside the text that defines it:
+The cases of a piece stand in one or more files in a `tests` directory beside the text that defines it. The name of such a file ends
+with `.yaml` or `.yml`:
 
 ```yaml
 piece: { kind: workflow, name: release_order }
@@ -117,7 +118,7 @@ cases:
       per_block[0]/released/block: { rows: [ { block_type: payment, remark: null } ] }
       per_block[0]/released/payment:
         reads: { p_4f798033: [ { block_id: 7, order_number: 3, state: active, customer: 12 } ] }
-      per_block[0]/released/release: { outcome: Returned, code: 0 }
+      per_block[0]/released/release: { outcome: Returned, code: 0, outs: {} }
       left: { rows: [] }
     written: [ "per_block[0]/released/release" ]
     result:
@@ -134,6 +135,9 @@ cases:
   warns and says which name to write (`TTRP-CASE-007`).
 - What an LLM answered a recipe stands under `answers:`, by the name of the context:
   `answers: { typing: { rows: [ … ] } }`.
+- `request:` asks for the piece that stands at the top.
+- `result:` has `status:` (`done`, `partial` or `failed`) and what you expect of `returned`, `decisions`, `refused`, `effects`, `rounds`
+  and `failure`. What you leave out is not compared.
 - `asOf:` is the time of the run. `piece.fingerprint` in a case says which text of the piece it was made on.
 
 **A dry run does not write, so nobody knows how the write would have ended**: its case has `outcome: null` there. Write the
@@ -141,7 +145,7 @@ outcome yourself and name the step under `written:`. Until then the build refuse
 
 | `outcome:` | with |
 |---|---|
-| `Returned` | `code:`, which may be null, and `outs:` |
+| `Returned` | `code:`, a number or null, and `outs:`, what the procedure gave back by name, `{}` for nothing |
 | `Refused` | `by:`, `reason:`, and `code:` if there was one |
 | `NotSent` | `reason:`, `again: true` or `false`, and `code:` if there was one |
 | `NoAnswer` | `reason:` |
@@ -171,7 +175,7 @@ A bundle has the file unchanged, with its checksum. No fingerprint moves by it, 
 | code | what is wrong |
 |---|---|
 | `TTRP-CASE-001` | the file cannot be read: no YAML, an unknown or a missing name, a case over 1 MiB, an anchor or a tag |
-| `TTRP-CASE-002` | the project has no such piece, or the file is not beside the text that defines it |
+| `TTRP-CASE-002` | the project has no such piece, the file is not beside the text that defines it, or `request:` asks for another piece |
 | `TTRP-CASE-003` | a step that the piece does not have, or one that asks nobody |
 | `TTRP-CASE-004` | the outcome of a write: nobody has said it, or it has other fields |
 | `TTRP-CASE-005` | a column, a parameter or an item that the model does not have |
@@ -186,7 +190,8 @@ ttrp checks --service https://automation.example.com --slot my-branch --out chec
 ```
 
 The service has to have the branch loaded. It runs the cases of what the branch changed and of every piece that uses it, or
-those of each `--piece workflow:<name>`, `recipe:<name>` or `llm_call:<name>`. The command waits for the end, at most
+those of each `--piece workflow:<name>`, `recipe:<name>` or `llm_call:<name>`. **Naming an LLM call lets the service send the texts
+of its golden set to the model of that call, also when nobody has approved that model yet.** The command waits for the end, at most
 `--timeout` seconds (1800), and writes the answer as it came. The token is read from the environment variable
 `TTR_AUTOMATION_TOKEN` alone, and a redirect is not followed. A token is sent over `https` only, or to this machine.
 

@@ -25,7 +25,7 @@ class CaseFileSpec :
                     |    request: {}
                     |    asOf: 2026-12-30T08:00:00Z
                     |    responses: { block: { rows: [ $response ] } }
-                    |    result: {}
+                    |    result: { status: done }
                     """.trimMargin(),
                 ).single()
             val block = case.responses.fields.getValue("block") as CaseValue.Fields
@@ -113,7 +113,7 @@ class CaseFileSpec :
 
         "a file that is no case file but tries to be one is refused by its line" {
             val head = "piece: { kind: workflow, name: release }\n"
-            val whole = "name: one, request: {}, asOf: 2026-12-30T08:00:00Z, responses: {}, result: {}"
+            val whole = "name: one, request: {}, asOf: 2026-12-30T08:00:00Z, responses: {}, result: { status: done }"
             for ((text, line, why) in listOf(
                 Triple("$head\n", 1, "no `cases:`"),
                 Triple("${head}cases: []\n", 2, "no case"),
@@ -123,9 +123,12 @@ class CaseFileSpec :
                 Triple("piece: { kind: rule_set, name: a }\ncases: []\n", 1, "`rules:`"),
                 Triple("piece: { kind: program, name: a }\ncases: []\n", 1, "`program`"),
                 Triple("${head}cases:\n  - { ${whole.replace("name: one, ", "")} }\n", 3, "`name:`"),
-                Triple("${head}cases:\n  - { ${whole.replace(", result: {}", "")} }\n", 3, "`result:`"),
+                Triple("${head}cases:\n  - { ${whole.replace(", result: { status: done }", "")} }\n", 3, "`result:`"),
                 Triple("${head}cases:\n  - { ${whole.replace("T08:00:00Z", "")} }\n", 3, "`asOf:`"),
                 Triple("${head}cases:\n  - { $whole, respones: {} }\n", 3, "`respones:`"),
+                Triple("${head}cases:\n  - { ${whole.replace("status: done", "")} }\n", 3, "`status:`"),
+                Triple("${head}cases:\n  - { ${whole.replace("status: done", "status: ok")} }\n", 3, "`done`"),
+                Triple("${head}cases:\n  - { ${whole.replace("done }", "done, decisons: [] }")} }\n", 3, "`decisons:`"),
                 Triple("${head}cases:\n  - { $whole }\n  - { $whole }\n", 4, "two cases are named `one`"),
                 Triple("${head}cases:\n  - { $whole, name: two }\n", 3, "`name:` is written twice"),
                 Triple("${head}cases:\n  - &a { $whole }\n", 3, "anchor"),
@@ -152,10 +155,10 @@ class CaseFileSpec :
                 |    request: {}
                 |    asOf: "2026-12-30T08:00:00Z"
                 |    responses: {}
-                |    result: {}
+                |    result: { status: done }
                 """.trimMargin()
             runs(text("""{"kind": "workflow", "name": "release", "fingerprint": "sha256:ab"}""")).single().let {
-                it.fingerprint shouldBe "sha256:ab"
+                it.fingerprint?.text shouldBe "sha256:ab"
                 it.line shouldBe 3
             }
             refused(text("{ kind: workflow, name: other }")).line shouldBe 4
@@ -165,7 +168,8 @@ class CaseFileSpec :
         "a person says which outcomes they wrote" {
             val text =
                 "piece: { kind: workflow, name: release }\ncases:\n  - { name: one, request: {}, " +
-                    "asOf: 2026-12-30T08:00:00Z, responses: {}, result: {}, written: [ release, 'a[0]/b' ] }\n"
+                    "asOf: 2026-12-30T08:00:00Z, responses: {}, result: { status: done }, " +
+                    "written: [ release, 'a[0]/b' ] }\n"
             runs(text).single().written.map { it.text } shouldContainExactly listOf("release", "a[0]/b")
         }
 
@@ -175,7 +179,7 @@ class CaseFileSpec :
                 bytes: Int,
             ) = "  - {name: $name, request: {}, asOf: 2026-12-30T08:00:00Z, " +
                 "responses: {a: \"${"ž".repeat(bytes / 2)}\"}," +
-                " result: {}}\n"
+                " result: { status: done }}\n"
             val head = "piece: { kind: workflow, name: release }\ncases:\n"
             runs(head + case("a", 1_000_000) + case("b", 1_000_000)).size shouldBe 2
             val e = refused(head + case("a", 10) + case("b", 1_100_000))

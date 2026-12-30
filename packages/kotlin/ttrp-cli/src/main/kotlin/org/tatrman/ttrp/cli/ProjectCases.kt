@@ -25,6 +25,7 @@ import java.nio.file.attribute.BasicFileAttributes
  */
 internal class ProjectCases(
     private val root: Path,
+    /** Without a text whose recipe has its bundle from another one: the cases beside it would be in none. */
     private val sources: List<RuleProject.Source>,
     private val index: ModelIndex,
     /** The calls that a piece asks; null when that is not known, for a piece has an error. */
@@ -100,18 +101,21 @@ internal class ProjectCases(
         return if (directory.startsWith(from)) from.relativize(directory) else directory
     }
 
-    /** Every YAML file in a directory `tests` below the root, without the directories that no project reads. */
+    /** Every YAML file in a directory `tests` below the root, without what a build made. */
     private fun files(): List<Path> {
+        // A walk does not follow a link, not even the one it starts at.
+        val from = root.toRealPath()
         val found = mutableListOf<Path>()
         Files.walkFileTree(
-            root,
+            from,
             object : SimpleFileVisitor<Path>() {
                 override fun preVisitDirectory(
                     dir: Path,
                     attrs: BasicFileAttributes,
                 ): FileVisitResult {
                     val name = "${dir.fileName}"
-                    val skipped = dir != root && (name.startsWith(".") || name in RuleProject.SKIPPED)
+                    val skipped =
+                        dir != from && (name.startsWith(".") || name in RuleProject.SKIPPED || isBundle(dir, name))
                     return if (skipped) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
                 }
 
@@ -124,6 +128,12 @@ internal class ProjectCases(
                 }
             },
         )
-        return found.sorted()
+        return found.map { root.resolve(from.relativize(it)) }.sorted()
     }
+
+    /** A bundle has the cases of its piece, and a build may leave it in the project. */
+    private fun isBundle(
+        dir: Path,
+        name: String,
+    ) = name.endsWith(".bundle") && Files.isRegularFile(dir.resolve("manifest.json"))
 }

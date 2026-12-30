@@ -207,6 +207,8 @@ class ModelRepository private constructor(
                 findings += Finding(BUILD, Severity.ERROR, e.message ?: "the document does not build", file, 1, 0)
             }
         }
+        // The texts of which another one gives the bundle.
+        val twins = mutableSetOf<Path>()
         for (same in pieces.groupBy { it.name }.values.filter { it.size > 1 && it.all(Piece::isDerived) }) {
             val first = same.first()
             val differing = same.drop(1).filterNot { RecipeTwins.isOne(first.bundle.manifest, it.bundle.manifest) }
@@ -217,6 +219,7 @@ class ModelRepository private constructor(
                     Finding.of(PieceForms.differ(it.document, first.document, it.name, at, where))
                 }
             pieces -= same.drop(1).toSet()
+            twins += same.drop(1).map { it.document }
         }
         // Also where a file system takes two names for one.
         for (same in pieces.groupBy { it.folder.lowercase() }.values.filter { it.size > 1 }) {
@@ -235,7 +238,8 @@ class ModelRepository private constructor(
             val asked = pieces.flatMap { it.uses }.filter { it.kind == CaseFile.LLM_CALL }.map { it.name }
             // A piece with an error has no bundle that says which calls it asks.
             val known = findings.none { it.severity == Severity.ERROR }
-            findings += ProjectCases(root, sources, index, asked.toSet().takeIf { known }).findings(findings.toList())
+            val whole = sources.filterNot { it.path in twins }
+            findings += ProjectCases(root, whole, index, asked.toSet().takeIf { known }).findings(findings.toList())
         }
         return Compiled(
             pieces.sortedBy { it.folder },

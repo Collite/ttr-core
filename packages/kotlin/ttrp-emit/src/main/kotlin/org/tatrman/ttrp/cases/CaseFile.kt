@@ -78,6 +78,11 @@ sealed class CaseFile(
         const val WORKFLOW = "workflow"
         const val LLM_CALL = "llm_call"
 
+        /** What an expected result may name, and how a run may have ended. */
+        private val RESULT =
+            listOf("status", "returned", "decisions", "refused", "effects", "rounds", "failure").toTypedArray()
+        private val STATUS = listOf("done", "partial", "failed")
+
         /** The most bytes of one case. */
         const val MAX_BYTES = 1024 * 1024
 
@@ -180,9 +185,20 @@ sealed class CaseFile(
                     throw CaseFileException(asOf.line, "`asOf:` is the time of the run, as `2026-12-30T08:00:00Z`")
                 },
                 c.mapping("responses"),
-                c.mapping("result"),
+                expected(c.mapping("result")),
                 c.fields["written"]?.let(::steps).orEmpty(),
             )
+        }
+
+        /** A name that no result has would be an expectation that nobody looks at. */
+        private fun expected(result: CaseValue.Fields): CaseValue.Fields {
+            result.only("`result:`", *RESULT)
+            val status = result.fields["status"]
+            if ((status as? CaseValue.Text)?.text !in STATUS) {
+                val how = STATUS.joinToString { "`$it`" }
+                throw CaseFileException(result.lineOf("status"), "`result:` has `status:`, one of $how")
+            }
+            return result
         }
 
         private fun steps(v: CaseValue): List<CaseValue.Text> {

@@ -145,12 +145,20 @@ class PieceCasesSpec :
                     listOf(RETURNED, "outcome: null", "004", "nobody has said how"),
                     listOf(RETURNED, "outcome: Done", "004", "`Done`"),
                     listOf(RETURNED, "outcome: returned, code: 0", "004", "`returned`"),
-                    listOf(RETURNED, "outcome: Returned", "004", "`code:`"),
+                    listOf(RETURNED, "outcome: Returned, outs: {}", "004", "`code:`"),
+                    listOf(RETURNED, "outcome: Returned, code: 0", "004", "`outs:`"),
+                    listOf(RETURNED, "outcome: Returned, code: ok, outs: {}", "004", "`code:`"),
                     listOf(RETURNED, "outcome: NoAnswer, code: 0, reason: lost", "004", "`code:`"),
                     listOf(RETURNED, "outcome: Refused, reason: no", "004", "`by:`"),
                     listOf(RETURNED, "outcome: NotSent, reason: no, again: maybe", "004", "`again:`"),
                     listOf(RETURNED, "outcome: TargetError, code: SP001", "004", "`message:`"),
                     listOf(RETURNED, "rows: []", "004", "`release`"),
+                    // What was asked, and what is expected.
+                    listOf(ASKS, "request: { workflow: release_order", "002", "`release_order`"),
+                    listOf(ASKS, "request: { recipe: $WORKFLOW", "002", "the recipe `"),
+                    listOf("effects: [ { step: release,", "effects: [ { stp: release,", "001", "`step:`"),
+                    listOf("status: done\n", "status: done\n      failure: { why: no }\n", "001", "`why:`"),
+                    listOf("status: done\n", "status: done\n      rounds: {}\n", "001", "`rounds:`"),
                     // What a step was answered.
                     listOf("remark: null", "remarks: null", "005", "`remarks`"),
                     listOf("block_id: 7, state: active", "block_id: 7, status: active", "005", "`status`"),
@@ -170,8 +178,19 @@ class PieceCasesSpec :
                         r.output shouldContain "TTRP-CASE-$id"
                         r.output shouldContain why
                     }
-                    // The document alone says the same.
-                    run("build", "$root/hartland/workflows/$WORKFLOW.ttrp", "--out", "$bundles").ends(1)
+                    // The document alone says the same, also when nothing is to be written.
+                    val alone = "$root/hartland/workflows/$WORKFLOW.ttrp"
+                    for (args in listOf(
+                        listOf("build", alone, "--out", "$bundles"),
+                        listOf("build", alone, "--check"),
+                        listOf("check", alone),
+                    )) {
+                        val one = run(*args.toTypedArray())
+                        withClue("$args: ${one.output}") {
+                            one.statusCode shouldBe 1
+                            one.output shouldContain "TTRP-CASE-$id"
+                        }
+                    }
                 }
             }
         }
@@ -180,7 +199,7 @@ class PieceCasesSpec :
             ModelProject.with {
                 for (outcome in listOf(
                     "outcome: Returned, code: 0, outs: { result_code: 0 }",
-                    "outcome: Returned, code: null",
+                    "outcome: Returned, code: null, outs: {}",
                     "outcome: Refused, by: policy, reason: no right",
                     "outcome: Refused, by: policy, reason: no right, code: PERMISSION_DENIED",
                     "outcome: NotSent, reason: busy, again: true",
@@ -231,7 +250,7 @@ class PieceCasesSpec :
             ModelProject.with {
                 fun case(answers: String) =
                     "piece: { kind: recipe, name: $COMMENT }\ncases:\n" +
-                        "  - { name: a, request: {}, asOf: 2026-12-30T08:00:00Z, result: {}, " +
+                        "  - { name: a, request: {}, asOf: 2026-12-30T08:00:00Z, result: { status: done }, " +
                         "responses: { decide: { reads: {}, answers: $answers } } }\n"
                 write("$RECIPES/a.yaml", case("{ typing: { rows: [ { block_id: 7, remark_type: hold } ] } }"))
                 build().ends(0)
@@ -279,7 +298,8 @@ class PieceCasesSpec :
                 write(
                     "$RECIPES/a.yaml",
                     "piece: { kind: recipe, name: $COMMENT }\ncases:\n" +
-                        "  - { name: a, request: {}, asOf: 2026-12-30T08:00:00Z, responses: {}, result: {} }\n",
+                        "  - { name: a, request: {}, asOf: 2026-12-30T08:00:00Z, responses: {}, " +
+                        "result: { status: done } }\n",
                 )
                 val r = build()
                 r.ends(1)
@@ -309,6 +329,64 @@ class PieceCasesSpec :
                     }
                     run("build", "$root", "--check").ends(1)
                 }
+            }
+        }
+
+        "what a build left in the project holds no cases of the project" {
+            ModelProject.with {
+                write("$WORKFLOWS/released.yaml", blocked())
+                write("bundles/$WORKFLOW.bundle/tests/released.yaml", blocked())
+                build().ends(1)
+                write("bundles/$WORKFLOW.bundle/manifest.json", "{}")
+                build().ends(0)
+            }
+        }
+
+        "a project that is reached by a link is looked through as well" {
+            ModelProject.with {
+                write("$WORKFLOWS/a.yaml", blocked().replace("name: $WORKFLOW", "name: release_it"))
+                val link = Files.createSymbolicLink(root.resolveSibling("link"), root)
+                val r = run("build", "$link", "--check")
+                r.ends(1)
+                r.output shouldContain "link/$WORKFLOWS/a.yaml:1"
+                r.output shouldContain "no workflow"
+            }
+        }
+
+        "of two texts that derive one recipe, the cases stand beside the one that gives the bundle" {
+            ModelProject.with {
+                build().ends(0)
+                val case = state(reads("still_blocked").keys.single())
+                val text = Files.readString(root.resolve("hartland/recipes/still_blocked.ttrp"))
+                Files.delete(root.resolve("hartland/recipes/still_blocked.ttrp"))
+                for (language in listOf("en", "cs")) {
+                    write("text/$language/still_blocked.ttrp", text)
+                    write("text/$language/still_blocked.ttrd", "{}")
+                }
+                val kept =
+                    listOf("en", "cs").filter { language ->
+                        write("text/$language/tests/state.yaml", case)
+                        val r = build()
+                        Files.delete(root.resolve("text/$language/tests/state.yaml"))
+                        if (r.statusCode == 0) {
+                            manifest("still_blocked").tests() shouldContainExactly listOf("tests/state.yaml")
+                        } else {
+                            r.output shouldContain "text/$language/tests/state.yaml:1"
+                            r.output shouldContain "TTRP-CASE-002"
+                        }
+                        r.statusCode == 0
+                    }
+                kept.size shouldBe 1
+            }
+        }
+
+        "a golden set that cannot be read at all is told of by a build of one recipe that asks the call" {
+            ModelProject.with {
+                write("$CALLS/remarks.yaml", "piece: { kind: llm_call\n")
+                val r = run("build", "$root/hartland/recipes/$COMMENT.ttrp", "--out", "$bundles")
+                r.ends(1)
+                r.output shouldContain "remarks.yaml:"
+                r.output shouldContain "TTRP-CASE-001"
             }
         }
 
@@ -362,8 +440,9 @@ private const val COMMENT = "release_comment_block"
 private const val WORKFLOWS = "hartland/workflows/tests"
 private const val RECIPES = "hartland/recipes/tests"
 private const val CALLS = "hartland/automation/tests"
+private const val ASKS = "request: { workflow: $WORKFLOW"
 private const val ASKED = "text: please wait"
-private const val RETURNED = "outcome: Returned, code: 0"
+private const val RETURNED = "outcome: Returned, code: 0, outs: {}"
 private const val READS = "    responses:"
 
 private fun blocked(decision: String = "payment: { reads: {} }") =
@@ -376,7 +455,7 @@ private fun blocked(decision: String = "payment: { reads: {} }") =
     |    responses:
     |      block: { rows: [ { block_type: payment, remark: null } ] }
     |      $decision
-    |      release: { outcome: Returned, code: 0 }
+    |      release: { $RETURNED }
     |    written: [ release ]
     |    result:
     |      status: done

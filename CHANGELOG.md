@@ -8,7 +8,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ### Added — golden cases of recipes, workflows and LLM calls
 
-- **A YAML or JSON file in `tests/` that begins with `piece:` holds the cases of a recipe or a workflow, or the golden set of a
+- **A file `tests/*.yaml` that begins with `piece:` holds, in YAML or in JSON, the cases of a recipe or a workflow, or the golden set of a
   `def llm_call`.** `ttrp build` holds each case against the piece and names the file and the line of what does not fit: a step, a
   column, the outcome of a write (`TTRP-CASE-001` to `-007`). `CaseFile` in `ttrp-emit` reads such a file for other programs too.
 - **A workflow's bundle has its cases now,** unchanged, in `tests/`, with their checksums in the manifest. No fingerprint moves.

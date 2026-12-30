@@ -46,7 +46,7 @@ sealed interface CaseValue {
     data class Items(
         val items: List<CaseValue>,
         override val line: Int,
-        /** How many bytes each of [items] has in the file. */
+        /** How many bytes each of [items] has in the file. Only for `cases:`. */
         internal val sizes: List<Int> = emptyList(),
     ) : CaseValue
 
@@ -105,7 +105,7 @@ internal object CaseYaml {
             } catch (e: YamlEngineException) {
                 throw CaseFileException(1, "it is no YAML: ${e.message}")
             }
-        return Reader(text).value(root)
+        return Reader(text).value(root, top = true)
     }
 
     private class Reader(
@@ -113,7 +113,11 @@ internal object CaseYaml {
     ) {
         private val ascii = text.all { it.code < 0x80 }
 
-        fun value(n: Node): CaseValue {
+        fun value(
+            n: Node,
+            top: Boolean = false,
+            measured: Boolean = false,
+        ): CaseValue {
             if (n.anchor.isPresent) {
                 throw CaseFileException(line(n), "an anchor (`&`) has no place in a case: write it out")
             }
@@ -126,7 +130,7 @@ internal object CaseYaml {
                 }
                 is SequenceNode -> {
                     plain(n, Tag.SEQ)
-                    CaseValue.Items(n.value.map(::value), line, n.value.map(::size))
+                    CaseValue.Items(n.value.map { value(it) }, line, if (measured) sizes(n.value) else emptyList())
                 }
                 is MappingNode -> {
                     plain(n, Tag.MAP)
@@ -135,7 +139,8 @@ internal object CaseYaml {
                     for (t in n.value) {
                         val key = (value(t.keyNode) as? CaseValue.Text)?.text
                         key ?: throw CaseFileException(line(t.keyNode), "a name is a text")
-                        if (fields.put(key, value(t.valueNode)) != null) {
+                        val said = value(t.valueNode, measured = top && key == "cases")
+                        if (fields.put(key, said) != null) {
                             throw CaseFileException(line(t.keyNode), "`$key:` is written twice")
                         }
                         lines[key] = line(t.keyNode)
@@ -155,16 +160,23 @@ internal object CaseYaml {
 
         private fun line(n: Node): Int = n.startMark.map { it.line + 1 }.orElse(1)
 
-        /** The bytes of [n] as it stands in the file. */
-        private fun size(n: Node): Int {
-            val from = n.startMark.map { it.index }.orElse(0)
-            val to = n.endMark.map { it.index }.orElse(from)
-            if (ascii) return to - from
-            val start = text.offsetByCodePoints(0, from)
-            return text
-                .substring(start, text.offsetByCodePoints(start, to - from))
-                .toByteArray()
-                .size
+        /** The bytes of each of [all] as it stands in the file. A mark counts characters, and a string may have two for one. */
+        private fun sizes(all: List<Node>): List<Int> {
+            // They follow one another, so the file is gone through once.
+            var characters = 0
+            var at = 0
+
+            fun place(mark: Int): Int {
+                at = if (ascii) mark else text.offsetByCodePoints(at, mark - characters)
+                characters = mark
+                return at
+            }
+            return all.map { n ->
+                val from = n.startMark.map { it.index }.orElse(0)
+                val to = n.endMark.map { it.index }.orElse(from)
+                val (start, end) = place(from) to place(to)
+                if (ascii) end - start else text.substring(start, end).toByteArray().size
+            }
         }
     }
 }

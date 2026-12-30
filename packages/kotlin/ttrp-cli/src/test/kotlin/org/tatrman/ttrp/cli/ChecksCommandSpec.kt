@@ -150,9 +150,27 @@ class ChecksCommandSpec :
                 }
                 s.asked.size shouldBe 0
             }
-            for (address in listOf("automation", "ftp://a.example", "https://me:pass@a.example", "http://a.example")) {
+            for (address in listOf(
+                "automation",
+                "ftp://a.example",
+                "https://me:pass@a.example",
+                "http://a.example",
+                "https://a.example/a#b",
+            )) {
                 val r = run(address, Files.createTempDirectory("checks").resolve("a.json"))
                 withClue(address) { r.ends(2) }
+            }
+        }
+
+        "an answer without a place ends with 2, and no check is begun for it" {
+            Service(DONE).use { s ->
+                val file = Files.writeString(Files.createTempDirectory("checks").resolve("a"), "x")
+                run(s.address, file.resolve("answer.json")).let {
+                    it.ends(2)
+                    it.output shouldContain "cannot be written"
+                }
+                s.asked.size shouldBe 0
+                Files.readString(file) shouldBe "x"
             }
         }
 
