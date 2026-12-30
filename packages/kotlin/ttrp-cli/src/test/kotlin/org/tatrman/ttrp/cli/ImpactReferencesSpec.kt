@@ -212,6 +212,22 @@ class ImpactReferencesSpec :
                     listOf("context large_invoices  reads its entity open_invoice"),
                 ) { stacked("large_invoice", "er.entity.open_invoice") },
                 Row(
+                    "a shared query whose entity is bound with the package in front",
+                    "open_invoices",
+                    listOf("context large_invoices  reads its entity open_invoice"),
+                ) {
+                    stacked("large_invoice", "er.entity.open_invoice")
+                    change(ModelProject.MODEL, "    binding: { target: { query: er.query.open_invoices } },\n", "")
+                    append(
+                        "hartland/model/er2db.ttrm",
+                        """
+                        def er2db_entity open_invoice_map {
+                            entity: hartland.model.er.entity.open_invoice, target: { query: er.query.open_invoices }
+                        }
+                        """,
+                    )
+                },
+                Row(
                     "a shared query names another",
                     "open_invoices",
                     listOf("context large_invoices", "recipe owed  through context large_invoices"),

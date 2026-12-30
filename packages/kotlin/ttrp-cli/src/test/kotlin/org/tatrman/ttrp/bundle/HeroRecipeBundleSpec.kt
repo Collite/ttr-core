@@ -330,7 +330,8 @@ class HeroRecipeBundleSpec :
                 )
             shouldThrow<IllegalStateException> { build("release_stock_block", twice) }.message!!.let {
                 it shouldContain "TTRP-REC-105"
-                it shouldContain "the entity 'order_block' is bound twice; keep one binding"
+                it shouldContain
+                    "the entity 'order_block' is bound twice, by 'again' and 'order_block_map'; keep one binding"
             }
         }
 
@@ -344,7 +345,9 @@ class HeroRecipeBundleSpec :
                 )
             shouldThrow<IllegalStateException> { build("release_stock_block", twice) }.message!!.let {
                 it shouldContain "TTRP-REC-105"
-                it shouldContain "the attribute 'stock.quantity' is bound twice; keep one binding"
+                it shouldContain
+                    "the attribute 'stock.quantity' is bound twice, by 'again' and 'stock_quantity_map'; " +
+                    "keep one binding"
             }
         }
 

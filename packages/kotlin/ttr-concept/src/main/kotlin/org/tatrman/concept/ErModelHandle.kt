@@ -19,13 +19,12 @@ import org.tatrman.translator.framework.SavedQueryBody
 import org.tatrman.translator.framework.SurfaceType
 import org.tatrman.ttr.metadata.model.AttributeMappingTarget
 import org.tatrman.ttr.metadata.model.DbSchema
-import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
-import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.ErSchema
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.Model
 import org.tatrman.ttr.metadata.model.QualifiedName as MetadataName
 import org.tatrman.ttr.metadata.model.SchemaCode as MetadataSchemaCode
+import org.tatrman.ttr.metadata.world.EntityBindings
 
 /**
  * A ttr-metadata [Model] as the translator's [ModelHandle] (CN-P3 S3.4, A-CN-46): the er tier (`er.entity.<e>`, its
@@ -45,6 +44,7 @@ class ErModelHandle(
     private val db: DbSchema? = model.schemas["db"] as? DbSchema
     private val er: ErSchema? = model.schemas["er"] as? ErSchema
     private val defaultNamespace: String = db?.namespace ?: "dbo"
+    private val bindings = EntityBindings(model)
 
     private val declaredTables: Map<QualifiedName, ModelTable> by lazy {
         db
@@ -150,11 +150,7 @@ class ErModelHandle(
             }.orEmpty()
 
     override fun entityMapping(entityQname: QualifiedName): EntityMapping? {
-        val explicit =
-            model.mappings.filterIsInstance<Er2DbEntityMapping>().firstOrNull {
-                it.entity.name ==
-                    entityQname.name
-            }
+        val explicit = bindings.ofEntity(erName(entityQname.name)).firstOrNull()
         return when (val t = explicit?.target) {
             is MappingTarget.Table -> explicitTable(t.qname)?.let { EntityMapping.ToTable(it.qname) }
             is MappingTarget.View -> EntityMapping.ToTable(table(bare(t.qname.name)))
@@ -182,9 +178,12 @@ class ErModelHandle(
     }
 
     override fun attributeColumnRenames(entityQname: QualifiedName): Map<String, String> =
-        model.mappings
-            .filterIsInstance<Er2DbAttributeMapping>()
-            .filter { it.attribute.name.substringBeforeLast('.') == entityQname.name }
+        er
+            ?.entities
+            ?.get(erName(entityQname.name))
+            ?.attributes
+            .orEmpty()
+            .flatMap(bindings::of)
             .mapNotNull { m ->
                 val column =
                     (m.target as? AttributeMappingTarget.Column)?.qname?.name?.substringAfterLast('.')
@@ -286,6 +285,8 @@ class ErModelHandle(
                 .setName(qualified)
                 .build()
     }
+
+    private fun erName(entity: String) = MetadataName(MetadataSchemaCode.ER, "entity", entity)
 
     private fun table(name: String): QualifiedName =
         QualifiedName

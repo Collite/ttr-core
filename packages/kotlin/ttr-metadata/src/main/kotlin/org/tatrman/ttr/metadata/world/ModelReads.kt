@@ -86,26 +86,8 @@ class ModelReads(
         return walk.render(root = null)
     }
 
-    /**
-     * [entity] is bound once, for the translator takes one of two and nobody has said which one; and no binding that means
-     * it leads to nothing.
-     */
-    fun checkBound(entity: Entity) {
-        bindings.check(entity)
-        val targets = bindings.of(entity).map { it.target to it.whereFilter?.let(::filter) }.distinct()
-        require(targets.size < 2) { "the entity '${entity.qname.name}' is bound twice; keep one binding" }
-        for (a in entity.attributes) {
-            require(
-                bindings
-                    .of(a)
-                    .map { it.target }
-                    .distinct()
-                    .size < 2,
-            ) {
-                "the attribute '${a.qname.name}' is bound twice; keep one binding"
-            }
-        }
-    }
+    /** [entity] is bound once and no binding that means it leads to nothing, [EntityBindings.check]. */
+    fun checkBound(entity: Entity) = bindings.check(entity)
 
     /** The saved queries that the rows of [entity] are taken by: those that its `whereFilter` reads. */
     fun queriesOfRows(entity: Entity): List<Query> =
@@ -377,11 +359,10 @@ class ModelReads(
         }
 
     /** The name of a table in small letters; its kind may stand in it, `db.dbo.table.orders`. */
-    private fun table(q: QualifiedName): String {
-        val name = q.dotted().lowercase()
-        val plain = q.copy(name = q.name.substringAfter('.')).dotted().lowercase()
-        return if (name !in tableColumns && KIND.containsMatchIn(q.name) && plain in tableColumns) plain else name
-    }
+    private fun table(q: QualifiedName): String =
+        EntityBindings.readings(q).map { it.dotted().lowercase() }.let { all ->
+            all.firstOrNull { it in tableColumns } ?: all.first()
+        }
 
     /** The tables a key stands between, in small letters. */
     private fun ends(k: DbForeignKey): Set<String> =
@@ -438,8 +419,6 @@ class ModelReads(
         }
 
     companion object {
-        private val KIND = Regex("^(?:table|view)\\.")
-
         private fun isOverEntities(q: Query) = q.qname.schemaCode == SchemaCode.ER
 
         private fun simple(a: Attribute) = simple(a.qname)

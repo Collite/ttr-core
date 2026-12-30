@@ -4,10 +4,9 @@ package org.tatrman.ttr.metadata.writability
 import org.tatrman.ttr.metadata.model.AttributeMappingTarget
 import org.tatrman.ttr.metadata.model.DbTable
 import org.tatrman.ttr.metadata.model.Entity
-import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
-import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.Model
+import org.tatrman.ttr.metadata.world.EntityBindings
 
 /**
  * EN-P1.2 — the writability classifier (FO contracts §7 / demand `ttrm-md-declarations.md` §3). Per
@@ -30,10 +29,9 @@ object WritabilityClassifier {
                 .values
                 .filterIsInstance<Entity>()
                 .sortedBy { it.qname.dotted() }
-        val entMappings = model.mappings.filterIsInstance<Er2DbEntityMapping>().associateBy { it.entity }
-        val attrMappings = model.mappings.filterIsInstance<Er2DbAttributeMapping>().associateBy { it.attribute }
+        val bindings = EntityBindings(model)
         val objects = model.objectByQname()
-        val verdicts = entities.map { classifyEntity(it, objects, entMappings, attrMappings) }
+        val verdicts = entities.map { classifyEntity(it, objects, bindings) }
         return WritabilityPayload(modelVersion = model.version.value, entities = verdicts)
     }
 
@@ -44,8 +42,7 @@ object WritabilityClassifier {
     private fun classifyEntity(
         e: Entity,
         objects: Map<org.tatrman.ttr.metadata.model.QualifiedName, org.tatrman.ttr.metadata.model.ModelObject>,
-        entMappings: Map<org.tatrman.ttr.metadata.model.QualifiedName, Er2DbEntityMapping>,
-        attrMappings: Map<org.tatrman.ttr.metadata.model.QualifiedName, Er2DbAttributeMapping>,
+        bindings: EntityBindings,
     ): EntityWritability {
         val q = e.qname.dotted()
 
@@ -55,7 +52,7 @@ object WritabilityClassifier {
         }
 
         val em =
-            entMappings[e.qname]
+            bindings.of(e).lastOrNull()
                 ?: return notWritable(
                     q,
                     WhyNotCode.NO_DECLARED_WRITEBACK,
@@ -73,14 +70,15 @@ object WritabilityClassifier {
                 "rung-v2",
             )
         }
-        val tableName = target.qname.name
+        val baseTable = bindings.target(target.qname)
+        val tableName = baseTable.name
 
         // Resolve each attribute's target column; a computed expression or a foreign-table column
         // breaks identity binding.
         val binding = LinkedHashMap<String, String>()
         for (attr in e.attributes) {
             val attrName = attr.qname.name.substringAfterLast('.')
-            when (val at = attrMappings[attr.qname]?.target) {
+            when (val at = bindings.of(attr).lastOrNull()?.target) {
                 is AttributeMappingTarget.Expression ->
                     return notWritable(
                         q,
@@ -89,7 +87,7 @@ object WritabilityClassifier {
                         null,
                     )
                 is AttributeMappingTarget.Column -> {
-                    val col = at.qname.name // "TABLE.COLUMN"
+                    val col = bindings.target(at.qname).name // "TABLE.COLUMN"
                     val colTable = table(col)
                     if (colTable.isNotEmpty() && colTable != tableName) {
                         return notWritable(
@@ -108,7 +106,7 @@ object WritabilityClassifier {
         // Key preservation: the entity's key attributes must map exactly onto the base table's PK. A base
         // table that does not resolve, or declares no primary key, has no key to preserve — there is no
         // basis for keyed writeback, so it is NOT writable (§7 fail-closed — this gate must never fail open).
-        val dbTable = objects[target.qname] as? DbTable
+        val dbTable = objects[baseTable] as? DbTable
         if (dbTable == null) {
             return notWritable(
                 q,
