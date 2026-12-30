@@ -2043,6 +2043,8 @@ object Reference {
      *    `qname(schema, namespace, "<owner>.<member>")` — see GH #53 (these previously misparsed to
      *    `package=schema-token, schemaCode=UNSPECIFIED`, so fuzzy attributes silently lost their
      *    er2db column mapping).
+     *  - **package.schema.namespace.name with a package of several parts**, `shop.model.er.entity.store` — neither
+     *    `parts[0]` nor `parts[1]` is a schema token; the first later one that is ends the package.
      * A 3-part path is `schema.namespace.name`; 2-part and 1-part fall back to the defaults.
      */
     fun toQname(
@@ -2056,22 +2058,34 @@ object Reference {
             2 -> FileBasedSource.qname(defaultSchema, parts[0], parts[1])
             3 -> FileBasedSource.qname(parts[0], parts[1], parts[2])
             else ->
-                // `automation` is a tier of the model but never a reference's schema token: a package
-                // segment named `automation` (`plant.automation.order.state`) stays a name (review-114 B1).
-                // Nor is `cn` (grammar 0.17): concept refs resolve in ttr-semantics, never here, and a db schema
-                // or package segment named `cn` keeps the reading it had.
-                if (org.tatrman.ttr.metadata.model
-                        .parseSchemaCode(parts[1])
-                        .let { it != null && it !in REFERENCE_EXCLUDED_TIERS }
-                ) {
+                if (isSchema(parts[1])) {
                     // package.schema.namespace.name (stock vocabulary)
                     FileBasedSource.qname(parts[1], parts[2], parts.drop(3).joinToString("."), parts[0])
                 } else {
                     // schema.namespace.name — the name carries the remaining dotted segments
-                    FileBasedSource.qname(parts[0], parts[1], parts.drop(2).joinToString("."))
+                    val plain = FileBasedSource.qname(parts[0], parts[1], parts.drop(2).joinToString("."))
+                    val schema = (2..parts.size - 3).firstOrNull { isSchema(parts[it]) }
+                    if (schema == null || plain.schemaCode != org.tatrman.ttr.metadata.model.SchemaCode.UNSPECIFIED) {
+                        plain
+                    } else {
+                        FileBasedSource.qname(
+                            parts[schema],
+                            parts[schema + 1],
+                            parts.drop(schema + 2).joinToString("."),
+                            parts.take(schema).joinToString("."),
+                        )
+                    }
                 }
         }
     }
+
+    // `automation` is a tier of the model but never a reference's schema token: a package segment named `automation`
+    // (`plant.automation.order.state`) stays a name. Nor is `cn` (grammar 0.17): concept refs resolve in
+    // ttr-semantics, never here, and a db schema or package segment named `cn` keeps the reading it had.
+    private fun isSchema(part: String): Boolean =
+        org.tatrman.ttr.metadata.model
+            .parseSchemaCode(part)
+            .let { it != null && it !in REFERENCE_EXCLUDED_TIERS }
 }
 
 // ----- Phase 2.2 helpers -----

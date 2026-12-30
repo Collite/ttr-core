@@ -765,6 +765,15 @@ class OperationFingerprintSpec :
             held shouldNotContain if (ofBank) "db.dbo.t_block" else "db.dbo.b_block"
         }
 
+        "a binding that writes a package of two parts in front counts like one without" {
+            val plain = print(load(whole), "read_block")
+            for (name in listOf("er.entity.block,", "er.entity.block.state")) {
+                whole.getValue(binding) shouldContain name
+                val named = whole + (binding to whole.getValue(binding).replace(name, "shop.model.$name"))
+                withClue(name) { print(load(named), "read_block") shouldBe plain }
+            }
+        }
+
         "a binding that leads to nothing is an error where the entity is read, with the name to write" {
             fun said(
                 old: String,
@@ -775,10 +784,10 @@ class OperationFingerprintSpec :
                 return runCatching { print(m, "read_block") }.exceptionOrNull()?.message
             }
             val entity = "the binding 'block_map' does not lead to the entity 'block'; write `er.entity.block`"
-            listOf("shop.model.er.entity.block,", "bank.er.entity.block,", "er.entity.Block,").forEach {
+            listOf("bank.er.entity.block,", "bank.model.er.entity.block,", "er.entity.Block,").forEach {
                 withClue(it) { said("er.entity.block,", it) shouldBe entity }
             }
-            listOf("shop.model.er.entity.block.state", "block.state").forEach {
+            listOf("er.entity.block.State", "block.state").forEach {
                 withClue(it) {
                     said("er.entity.block.state", it) shouldBe
                         "the binding 'block_state' does not lead to the attribute 'block.state'; " +
