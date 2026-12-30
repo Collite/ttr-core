@@ -609,7 +609,9 @@ class TtrpChecker(
                 ctx.refOperands[ref.location]?.let { scope[it] }
                     ?: ref.port?.let { ports[it] }
                     ?: input
-            columns.firstOrNull { it.name == ref.column }?.expression?.let {
+            val named = columns.filter { it.name == ref.column }
+            if (named.any { it.expression == null }) continue // a column of that name is carried
+            named.firstOrNull()?.expression?.let {
                 ctx.diags += diag(TtrpDiagnosticId.RES_005, "attribute `$it` $BOUND_TO_EXPRESSION", ref.location)
             }
         }
@@ -1458,7 +1460,9 @@ class TtrpChecker(
         // column of the unknown side was then reported "not in scope" (TTRP-EXP-001) downstream.
         if (left == null || right == null) return null
         val combined = left + right
-        return combined.distinctBy { it.name }
+        // One name, bound to an expression on one side: no row carries that one, so the other side's is the column.
+        val carried = combined.filter { it.expression == null }.map { it.name }.toSet()
+        return combined.filter { it.expression == null || it.name !in carried }.distinctBy { it.name }
     }
 
     /**

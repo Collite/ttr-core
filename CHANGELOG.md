@@ -24,7 +24,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   the editor marks its declaration. A path with such a package in front was read as another name. In a folder
   such as `model/er/` the tools write no declaration any more: the fix for a missing one, the two suggestions to rewrite one,
   the completion after `package`, `migrate-to-packages` and the edit operations gave `package model.er`. None is called
-  missing there now, and the last two write the short path, `er.entity.order`.
+  missing there now, and the edit operations write the short path, `er.entity.order`.
 
 ### Fixed — a binding may write the package of what it binds
 

@@ -228,6 +228,34 @@ class PackagedBindingSpec :
             }
         }
 
+        "of two joined attributes with one name the one that is bound to an expression hides nothing" {
+            val with =
+                models { file, before ->
+                    when (file) {
+                        binding ->
+                            before + "def er2db_attribute sales_txn.total { attribute: er.entity.sales_txn.total, " +
+                                "target: { expression: \"amount * 1.2\" } }\n"
+                        er -> before.replace(REGION, "$REGION, def attribute total { type: decimal }")
+                        else -> before
+                    }
+                }
+            for ((left, right) in listOf("sales_txn" to "big_sale", "big_sale" to "sales_txn")) {
+                val (a, b) = if (left == "sales_txn") "region" to "buyer" else "buyer" to "region"
+
+                fun selected(of: String) =
+                    check(
+                        with,
+                        "import erp.er.*\ncontainer c(out result) target polars {\n    a = load($left)\n" +
+                            "    b = load($right)\n    j = join(left: a, right: b, on: left.$a = right.$b)\n" +
+                            "    result = select($of, total)\n}\n",
+                    ).errors.map { it.id.id }
+                withClue("$left, $right") {
+                    selected("j").shouldBeEmpty()
+                    selected(if (left == "sales_txn") "a" else "b") shouldBe listOf("TTRP-RES-005")
+                }
+            }
+        }
+
         "a binding that means the entity or the attribute and does not lead to it is an error with the name to write" {
             for (name in listOf("bank.er.entity.big_sale,", "er.entity.Big_Sale,")) {
                 said("er.entity.big_sale,", name) shouldBe
