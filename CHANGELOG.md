@@ -45,7 +45,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   member vocabularies, the model handle of `ttr-concept` and `ttr-report-cli` ask it. `Reference.toQname` reads a package of
   several parts.
 
-### Changed — ttr-translator: a table's own schema in the SQL for PostgreSQL
+### Changed — ttr-translator 0.16.0: a table's own schema in the SQL for PostgreSQL
 
 **A table whose model names its database schema is written with it for PostgreSQL too, so a table outside the connection's search
 path can be read and written.** The SQL of such a table changes from `"ITEM"` to `"Sales"."ITEM"`, in reads, in row writes with their
