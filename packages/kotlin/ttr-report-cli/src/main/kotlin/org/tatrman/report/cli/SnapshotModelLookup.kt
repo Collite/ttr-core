@@ -8,6 +8,7 @@ import org.tatrman.report.ParamKind
 import org.tatrman.translator.wire.PlanNodeDecoder
 import org.tatrman.report.ReportException
 import org.tatrman.ttr.metadata.model.*
+import org.tatrman.ttr.metadata.world.EntityBindings
 import org.tatrman.translator.framework.*
 import org.tatrman.translator.orchestrator.Translator
 import org.tatrman.translator.orchestrator.ParseResult
@@ -133,6 +134,7 @@ private class SnapshotQueryHandle(
 ) : ModelHandle {
     private val db = model.schemas.values.filterIsInstance<DbSchema>()
     private val er = model.schemas.values.filterIsInstance<ErSchema>()
+    private val bindings = EntityBindings(model)
     private val tables =
         db.flatMap { s ->
             s.tables.values.map { t ->
@@ -262,29 +264,25 @@ private class SnapshotQueryHandle(
         }
 
     override fun entityMapping(entityQname: WireName): EntityMapping? {
-        val mapping =
-            model.mappings.filterIsInstance<Er2DbEntityMapping>().firstOrNull { wire(it.entity) == entityQname }
-                ?: return null
+        val mapping = entity(entityQname)?.let(bindings::of)?.firstOrNull() ?: return null
         return when (val target = mapping.target) {
-            is MappingTarget.Table -> EntityMapping.ToTable(wire(target.qname))
-            is MappingTarget.View -> EntityMapping.ToTable(wire(target.qname))
+            is MappingTarget.Table -> EntityMapping.ToTable(wire(bindings.target(target.qname)))
+            is MappingTarget.View -> EntityMapping.ToTable(wire(bindings.target(target.qname)))
             is MappingTarget.SqlQuery -> EntityMapping.ToQuery(obj(target.qname.name))
         }
     }
 
     override fun attributeColumnRenames(entityQname: WireName): Map<String, String> =
-        model.mappings
-            .filterIsInstance<Er2DbAttributeMapping>()
+        entity(entityQname)
+            ?.attributes
+            .orEmpty()
+            .flatMap(bindings::of)
             .mapNotNull { m ->
                 val target = m.target as? AttributeMappingTarget.Column ?: return@mapNotNull null
-                if (m.attribute.name.substringBeforeLast('.') ==
-                    entityQname.name
-                ) {
-                    m.attribute.name.substringAfterLast('.') to target.qname.name.substringAfterLast('.')
-                } else {
-                    null
-                }
+                m.attribute.name.substringAfterLast('.') to target.qname.name.substringAfterLast('.')
             }.toMap()
+
+    private fun entity(name: WireName) = er.flatMap { it.entities.values }.firstOrNull { wire(it.qname) == name }
 
     override fun savedQueries(
         schemaCode: WireSchema,

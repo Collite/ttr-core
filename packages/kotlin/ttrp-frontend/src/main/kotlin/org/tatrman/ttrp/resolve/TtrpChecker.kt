@@ -801,7 +801,11 @@ class TtrpChecker(
                 // er entity → db table via er2db (E-d early rewrite, mandatory provenance).
                 val binding = modelIndex!!.erToDb(obj.qname)
                 val physical = modelIndex.bindingTarget(obj)
-                if (physical !is DbTable &&
+                // Of a recipe the build says it, with the rest of what the recipe reads.
+                val wrong = if (ctx.recipeEntities.isEmpty()) modelIndex.bindingError(obj) else null
+                if (wrong != null) {
+                    ctx.diags += diag(TtrpDiagnosticId.RES_005, wrong, loc)
+                } else if (physical !is DbTable &&
                     physical !is org.tatrman.ttr.metadata.model.Query &&
                     physical !is org.tatrman.ttr.metadata.model.DbView
                 ) {

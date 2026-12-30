@@ -7,8 +7,6 @@ import org.tatrman.ttr.metadata.model.AttributeMappingTarget
 import org.tatrman.ttr.metadata.model.DbColumn
 import org.tatrman.ttr.metadata.model.DbTable
 import org.tatrman.ttr.metadata.model.Entity
-import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
-import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.ModelObject
 import org.tatrman.ttr.metadata.model.QualifiedName
@@ -21,6 +19,7 @@ import org.tatrman.ttr.metadata.search.SearchIndex
 import org.tatrman.ttr.metadata.search.SearchIndexHolder
 import org.tatrman.ttr.metadata.search.SearchQuery
 import org.tatrman.ttr.metadata.search.postProcess
+import org.tatrman.ttr.metadata.world.EntityBindings
 
 /**
  * MD2 pull-down: the reusable query logic the metadata service embedded inside its gRPC
@@ -102,7 +101,7 @@ class MetadataQuery(
      * binding packages; world-hosted scoping is the caller's policy (MD5).
      */
     fun erToDb(erQname: QualifiedName): ErBindingResult {
-        val attrTarget = attrMappingByAttr[erQname]
+        val attrTarget = columnOf(erQname)
         if (attrTarget != null) {
             val (colQname, srcFile) = attrTarget
             val chain = mutableListOf<BindingStep>()
@@ -111,14 +110,14 @@ class MetadataQuery(
             val entityName = erQname.name.substringBeforeLast('.', "")
             if (entityName.isNotEmpty()) {
                 val entityQ = erQname.copy(name = entityName)
-                entMappingByEntity[entityQ]?.let { (tableQ, entSrc) ->
+                sourceOf(entityQ)?.let { (tableQ, entSrc) ->
                     chain += BindingStep(entityQ, tableQ, entSrc)
                 }
             }
             chain += BindingStep(erQname, colQname, srcFile)
             return ErBindingResult(dbQname = colQname, chain = chain)
         }
-        val entTarget = entMappingByEntity[erQname]
+        val entTarget = sourceOf(erQname)
         if (entTarget != null) {
             val (tableQ, srcFile) = entTarget
             return ErBindingResult(dbQname = tableQ, chain = listOf(BindingStep(erQname, tableQ, srcFile)))
@@ -292,35 +291,30 @@ class MetadataQuery(
                 .filter { it.search.indexed }
                 .map { it.qname }
                 .toSet()
-        val mappingByAttr =
-            snapshot.model.mappings
-                .asSequence()
-                .filterIsInstance<Er2DbAttributeMapping>()
-                .associateBy { it.attribute }
         buildSet {
             for (attr in indexedAttrs) {
-                (mappingByAttr[attr]?.target as? AttributeMappingTarget.Column)?.let { add(it.qname) }
+                val target = bindings.ofAttribute(attr).lastOrNull()?.target
+                (target as? AttributeMappingTarget.Column)?.let { add(bindings.target(it.qname)) }
             }
         }
     }
 
-    // er2db lookup indexes (E-d). Value = (db qname, binding def's source file).
-    private val entMappingByEntity: Map<QualifiedName, Pair<QualifiedName, String?>> by lazy {
-        snapshot.model.mappings
-            .filterIsInstance<Er2DbEntityMapping>()
-            .associate { m -> m.entity to (mappingTargetQname(m.target) to m.sourceFile.ifEmpty { null }) }
-    }
+    private val bindings by lazy { EntityBindings(snapshot.model) }
 
-    private val attrMappingByAttr: Map<QualifiedName, Pair<QualifiedName, String?>> by lazy {
-        snapshot.model.mappings
-            .filterIsInstance<Er2DbAttributeMapping>()
+    // er2db lookup (E-d): the db qname and the binding def's source file.
+    private fun sourceOf(entity: QualifiedName): Pair<QualifiedName, String?>? =
+        bindings.ofEntity(entity).lastOrNull()?.let { m ->
+            bindings.target(mappingTargetQname(m.target)) to m.sourceFile.ifEmpty { null }
+        }
+
+    private fun columnOf(attribute: QualifiedName): Pair<QualifiedName, String?>? =
+        bindings
+            .ofAttribute(attribute)
             .mapNotNull { m ->
                 (m.target as? AttributeMappingTarget.Column)?.let {
-                    m.attribute to
-                        (it.qname to m.sourceFile.ifEmpty { null })
+                    bindings.target(it.qname) to m.sourceFile.ifEmpty { null }
                 }
-            }.toMap()
-    }
+            }.lastOrNull()
 
     private val bindingPackages: List<String> by lazy {
         snapshot.model.mappings

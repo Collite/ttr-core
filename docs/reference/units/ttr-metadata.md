@@ -47,6 +47,21 @@ reads `[schemas.dbo]`), so one handle can mean different schemas in different so
 `default-schema`, `[defaults].schema` or slot resolution; refs and qnames keep the handle (`db.dbo.Studium`). Those
 stay with the TypeScript editor (`@tatrman/semantics`).
 
+## Bindings: which ones are those of an entity
+
+`EntityBindings(model)` in `org.tatrman.ttr.metadata.world` is the one place that compares the names of `er2db`
+bindings. `of(entity)` and `of(attribute)` give the bindings, `ofEntity(name)` and `ofAttribute(name)` do so by name,
+and `target(name)` gives the object that a target leads to.
+
+- A binding may write the package in front, `shop.er.entity.order`, and the package may have several parts. The
+  binding of an entity counts for the entity of that package, the binding of an attribute for every one of the name.
+- A target may have its package and its kind in front, `shop.db.dbo.table.orders`.
+- `check(entity)` throws an `IllegalArgumentException` if a binding means the entity or an attribute of it and does not
+  lead to it, or if two bindings lead to two different targets.
+
+`MetadataQuery.erToDb` answers by it: `dbQname` is the name of the object in the model, or the name as written if the
+model has none.
+
 ## Export: projections
 
 There are two export sources:

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttr.metadata.model
 
+import org.tatrman.ttr.metadata.world.EntityBindings
+
 /**
  * MV (member-vocabulary contracts §1, §3, §5.1) — the carriers that HAVE a member vocabulary, in
  * `qname.dotted()` order. One definition, read by every producer of the fact — the lexicon
@@ -17,13 +19,11 @@ package org.tatrman.ttr.metadata.model
 fun Model.memberVocabularyCarriers(): List<ModelObject> {
     val objects = objectByQname().values
     val indexedAttributes = objects.filterIsInstance<Attribute>().filter { it.search.indexed }
-    val indexedAttributeRefs = indexedAttributes.map { it.qname }.toSet()
+    val bindings = EntityBindings(this)
     val backingIndexed =
-        mappings
-            .asSequence()
-            .filterIsInstance<Er2DbAttributeMapping>()
-            .filter { it.attribute in indexedAttributeRefs }
-            .mapNotNull { (it.target as? AttributeMappingTarget.Column)?.qname }
+        indexedAttributes
+            .flatMap { bindings.of(it) }
+            .mapNotNull { (it.target as? AttributeMappingTarget.Column)?.qname?.let(bindings::target) }
             .toSet()
     val indexedColumns =
         objects

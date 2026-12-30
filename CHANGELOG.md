@@ -6,6 +6,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a binding may write the package of what it binds
+
+- **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
+  read, and the package may have several parts, `shop.model.er.entity.order`. The same holds for the target,
+  `shop.db.dbo.table.orders`. Such a text was refused with `TTRP-RES-005`. It builds now, with the same result as without the package.
+- **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
+  refused: it read a table of the entity's own name in place of the one the entity is bound to.
+- **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
+  binding that means the entity or attribute and does not lead to it. Until now a program took the last of two. This is the one
+  change for a text that writes no package.
+- `EntityBindings` in `ttr-metadata` is the one lookup: `MetadataQuery.erToDb`, the writability classes, the member vocabularies,
+  the model handle of `ttr-concept` and `ttr-report-cli` ask it. `Reference.toQname` reads a package of several parts. For a
+  target that writes its kind, `db.dbo.table.orders`, `erToDb` gives the name of the table, `orders`, and no longer `table.orders`.
+
 ### Changed — what a fingerprint covers
 
 **Every recipe, every shared query and every operation that names a schema or a query gets a new fingerprint with this version and

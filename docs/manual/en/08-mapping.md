@@ -90,6 +90,15 @@ def er2db_relation order_customer {
 }
 ```
 
+A name in a binding may have its package in front, `shop.er.entity.customer` or `shop.db.dbo.CUSTOMER`, and the package may have several parts, `shop.model.er.entity.customer`. Both spellings bind the same thing. The binding of an entity counts for the entity of the package that it writes.
+
+When a program or a recipe reads an entity, its bindings must be clear. It is an error if
+
+- a binding means the entity or one of its attributes and does not lead to it, such as `bank.er.entity.customer` in a project without a package `bank`;
+- two bindings give the entity, or one of its attributes, two different targets.
+
+An attribute of an entity on a query needs no binding: it then reads the query's column of its own name.
+
 The inline form and the `binding`-model form are two spellings of the same thing. The inline form is sugar for these definitions. Choose inline for simple one-to-one models; choose the `binding` model when bindings get complex or when you simply prefer to keep all bindings in one place, separate from the entities.
 
 > Do not bind the same attribute both inline *and* in the `binding` model — that is a `duplicate-binding` error. Pick one home for each binding.

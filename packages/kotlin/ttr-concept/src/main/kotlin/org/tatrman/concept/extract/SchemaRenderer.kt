@@ -15,13 +15,12 @@ import org.tatrman.ttr.metadata.model.Concept
 import org.tatrman.ttr.metadata.model.DbForeignKey
 import org.tatrman.ttr.metadata.model.DbSchema
 import org.tatrman.ttr.metadata.model.Entity
-import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
-import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
 import org.tatrman.ttr.metadata.model.Er2DbRelationMapping
 import org.tatrman.ttr.metadata.model.ErSchema
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.model.QualifiedName
 import org.tatrman.ttr.metadata.model.Relation
+import org.tatrman.ttr.metadata.world.EntityBindings
 
 /** Which model-generated annotation type to render (the extraction pack's type registry, `rendered_from.kind`). */
 enum class TypeKind { STATEMENT, RECORD }
@@ -72,6 +71,7 @@ class SchemaRenderer(
 ) {
     private val er: ErSchema = model.model.schemas["er"] as? ErSchema ?: ErSchema()
     private val db: DbSchema? = model.model.schemas["db"] as? DbSchema
+    private val bindings = EntityBindings(model.model)
     private val chain = ConceptChain(model.cn)
 
     /**
@@ -368,13 +368,10 @@ class SchemaRenderer(
      * convention, as `ErModelHandle` reads it). Null for an entity bound to a `query` — it owns no table.
      */
     private fun tableOf(e: Entity): QualifiedName? {
-        val bound =
-            model.model.mappings
-                .filterIsInstance<Er2DbEntityMapping>()
-                .firstOrNull { it.entity.name == e.qname.name }
+        val bound = bindings.of(e).firstOrNull()
         return when (val t = bound?.target) {
-            is MappingTarget.Table -> t.qname
-            is MappingTarget.View -> t.qname
+            is MappingTarget.Table -> bindings.target(t.qname)
+            is MappingTarget.View -> bindings.target(t.qname)
             is MappingTarget.SqlQuery -> null
             null -> db?.tables?.keys?.firstOrNull { it.name == e.qname.name }
         }
@@ -385,12 +382,9 @@ class SchemaRenderer(
         table: QualifiedName,
         a: Attribute,
     ): QualifiedName? {
-        val bound =
-            model.model.mappings
-                .filterIsInstance<Er2DbAttributeMapping>()
-                .firstOrNull { it.attribute.name == a.qname.name }
+        val bound = bindings.of(a).firstOrNull()
         return when (val t = bound?.target) {
-            is AttributeMappingTarget.Column -> t.qname
+            is AttributeMappingTarget.Column -> bindings.target(t.qname)
             is AttributeMappingTarget.Expression -> null
             null -> table.copy(name = "${table.name}.${a.simple}")
         }

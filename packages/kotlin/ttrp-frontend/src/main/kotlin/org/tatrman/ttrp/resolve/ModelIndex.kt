@@ -15,6 +15,7 @@ import org.tatrman.ttr.metadata.model.parseSchemaCode
 import org.tatrman.ttr.metadata.query.ErBindingResult
 import org.tatrman.ttr.metadata.query.MetadataQuery
 import org.tatrman.ttr.metadata.registry.RegistrySnapshot
+import org.tatrman.ttr.metadata.world.EntityBindings
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.TtrpDocument
 
@@ -56,6 +57,17 @@ class ModelIndex(
                 it.qname.name == target.name
         }
     }
+
+    private val bindings = EntityBindings(snapshot.model)
+
+    /** What is wrong with the bindings that mean [entity], or null: one leads to nothing, or two lead to two things. */
+    fun bindingError(entity: Entity): String? =
+        try {
+            bindings.check(entity)
+            null
+        } catch (e: IllegalArgumentException) {
+            e.message
+        }
 
     /** Every entity of the model that is bound to [query]. */
     fun entitiesOver(query: org.tatrman.ttr.metadata.model.Query): List<Entity> =
