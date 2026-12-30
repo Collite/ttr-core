@@ -232,8 +232,8 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-070` | a decision declares an island of its own |
 | `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
 | `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound; a query behind an entity that cannot be read |
-| `TTRP-REC-106` | a given context with a body, without the key, or read by something other than a rule set |
-| `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type |
+| `TTRP-REC-106` | a given context with a body, without the key, with a column of a type that a recipe does not take (`time` among them), or read by something other than a rule set |
+| `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, or a key of a type that a recipe does not take |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
@@ -251,7 +251,9 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 - `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table. A rule set has
   `lists`: for each input that is an item of a closed list, the name of the list.
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
-  its answer must fit.
+  its answer must fit: a template list's has the template `unknown` beside those of the model, without parameters, and every
+  parameter may be null. A type is `text`, `int`, `decimal`, `date`, `timestamp` or `bool`: `smallint` and `long` are `int`,
+  `money` and `real` are `decimal`, `bit` is `bool`, `datetime2` is `timestamp`.
 
 ### The verdict entity
 

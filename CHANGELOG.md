@@ -6,6 +6,22 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — a recipe's manifest says every type, and what a template list may answer
+
+**Update `automation` first, to a version after 0.13.0, if a recipe's LLM call answers from a template list: it has to take both forms
+of the schema.** `schemaVersion` stays 5.
+
+- **The schema of an answer from a template list (`recipe.llmCalls[].schema`) has the template `unknown`,** last and without
+  parameters, and every parameter may be null: `"type": ["integer", "null"]`, still required. No fingerprint
+  moves by it.
+- **`recipe.given[].columns[].type` and the type of a key in `recipe.llmCalls[].out` know every type of a column.** `smallint`, `tinyint`
+  and `long` are `int`; `money`, `smallmoney` and `real` are `decimal`; `bit` is `bool`; `datetime2` and `smalldatetime` are `timestamp`.
+  They stood there as `text`. The workflow's manifest had them right.
+- **Approve again a recipe with a given schema that has a column of one of these types:** its `text` fingerprint changes. No other
+  fingerprint does.
+- **A type that is none of a column's is an error there and no `text`:** `TTRP-REC-106` for a column of a given schema,
+  `TTRP-REC-107` for the key of a recipe with an LLM call. `time` is refused too, as a rule set and a workflow refuse it.
+
 ### Fixed — a binding may write the package of what it binds
 
 - **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
