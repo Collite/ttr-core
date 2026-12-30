@@ -8,8 +8,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ### Changed — a recipe's manifest says every type, and what a template list may answer
 
-**The service must take both forms of an answer's schema before a recipe whose LLM call answers from a template list is built with this
-version.** `schemaVersion` stays 5.
+**Update `automation` first, to a version after 0.13.0, if a recipe's LLM call answers from a template list: it has to take both forms
+of the schema.** `schemaVersion` stays 5.
 
 - **The schema of an answer from a template list (`recipe.llmCalls[].schema`) has the template `unknown`,** last and without
   parameters, and every parameter may be null: `"type": ["integer", "null"]`, still required. No fingerprint
