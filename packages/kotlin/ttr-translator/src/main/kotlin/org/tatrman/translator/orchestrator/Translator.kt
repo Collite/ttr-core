@@ -869,7 +869,7 @@ class Translator(
                                 targetDialect,
                                 parameters,
                                 keys,
-                                physicalSchema = schemas.bound(row.target.namespace, row.target.name),
+                                physicalSchema = writtenSchema(row.target, schemas),
                             )
                     }
                 return UnparseResult.Success(
@@ -888,7 +888,7 @@ class Translator(
                 if (plan.hasStore()) {
                     RelToSqlUnparser.StoreTarget(
                         identity = storeTargetIdentity(plan.store.target),
-                        physicalSchema = schemas.bound(plan.store.target.namespace, plan.store.target.name),
+                        physicalSchema = writtenSchema(plan.store.target, schemas),
                     )
                 } else {
                     null
@@ -936,8 +936,7 @@ class Translator(
     /**
      * SB-C5 — the unparse's lookup of a db table's physical schema, read from [model]: per namespace, the
      * tables keyed by name, exactly as [org.tatrman.translator.schema.TableNamespaceSchema] names them for
-     * Calcite (so the table the SQL names is the table whose schema is written). The target of a row write and of a
-     * store is looked up here too, so a read and a write of one table name it alike. Memoised per call.
+     * Calcite (so the table the SQL names is the table whose schema is written). Memoised per call.
      */
     private fun physicalSchemas(): (org.tatrman.plan.v1.QualifiedName) -> String? {
         val byNamespace = HashMap<Pair<SchemaCode, String>, Map<String, String?>>()
@@ -950,6 +949,21 @@ class Translator(
                         .associate { (qname, t) -> qname.name to t.physicalSchema }
                 }[table.name]
         }
+    }
+
+    /**
+     * The physical schema of the table that a row write or a store writes. The model's table of exactly this name
+     * comes first, because two packages may each have a table of one handle and name. Without one, it is the table
+     * that a read of the handle and name finds ([schemas]).
+     */
+    private fun writtenSchema(
+        target: org.tatrman.plan.v1.QualifiedName,
+        schemas: (org.tatrman.plan.v1.QualifiedName) -> String?,
+    ): String? {
+        val table =
+            model.tables(target.schemaCode, target.namespace)[target]
+                ?: return schemas.bound(target.namespace, target.name)
+        return table.physicalSchema?.takeIf { it.isNotBlank() }
     }
 
     private fun sqlUnparseFailure(

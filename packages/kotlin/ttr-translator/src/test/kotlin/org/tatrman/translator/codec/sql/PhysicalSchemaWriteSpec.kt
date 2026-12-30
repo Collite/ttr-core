@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.codec.sql
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -139,6 +140,37 @@ class PhysicalSchemaWriteSpec :
             val input = read(plan(null), "SELECT k, v FROM delta")
             sql(plan("Sales"), store(input, qname("dbo", "plan", "shop"), WriteMode.REPLACE)).output shouldContain
                 "INSERT INTO \"Sales\".plan ("
+        }
+
+        "of two packages with a table of one handle and name, each is written in its own schema" {
+            val input = read(plan(null), "SELECT k, v FROM delta")
+
+            fun model(packages: List<Pair<String, String?>>) =
+                InMemoryModelHandle(
+                    packages.flatMap { (name, schema) ->
+                        listOf(table("dbo", "ITEM", schema, name), table("dbo", "plan", schema, name, "k", "v"))
+                    } + table("dbo", "delta", null, idColumn = "k", nameColumn = "v"),
+                )
+            assertSoftly {
+                for ((shop, office) in listOf("Sales" to "Stock", null to "Stock", "Sales" to null)) {
+                    val packages = listOf("shop" to shop, "office" to office)
+                    // Whichever the model names last.
+                    for (order in listOf(packages, packages.reversed())) {
+                        for ((name, schema) in packages) {
+                            val front = schema?.let { "\"$it\"." }.orEmpty()
+                            val row = qname("dbo", "ITEM", name)
+                            val store = store(input, qname("dbo", "plan", name), WriteMode.REPLACE)
+                            withClue("the table of $name, the model has $order") {
+                                val model = model(order)
+                                sql(model, insert(row)).output shouldContain "INSERT INTO $front\"ITEM\" ("
+                                sql(model, update(row, false)).output shouldContain "UPDATE $front\"ITEM\" "
+                                sql(model, delete(row, false)).output shouldContain "DELETE FROM $front\"ITEM\" "
+                                sql(model, store).output shouldContain "INSERT INTO ${front}plan ("
+                            }
+                        }
+                    }
+                }
+            }
         }
 
         fun twoPlans(
