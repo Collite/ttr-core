@@ -20,6 +20,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   yet, wherever an operation of a program names it: a `filter`, a `select`, a `calc`, an `aggregate`, a `join`, or a
   text in SQL that names it with its table. A rule set that needs it from a context is told that the rows do not have it.
   An attribute that no binding names still reads the column of its own name.
+- **A package whose second or later part is a schema's name, such as `shop.db`, fails the load** (`ttr/package-schema-word`), and
+  the editor marks its declaration. A path with such a package in front was read as another name.
 
 ### Fixed — a binding may write the package of what it binds
 
@@ -1499,6 +1501,7 @@ if it had a carrier, and nothing more:
 - JVM consumers must rebuild: `LoadResult`, `SourceSnapshot`, `RegistrySnapshot` and `MetadataRegistry.swap`
   gain fields/parameters. Grammar remains 0.18, so the internal bundle continues on 0.18.x. EA import and its
   findings-driven fixes still need Bora's acceptance fixture and live check.
+
 
 ### Fixed — AU writer attribute constraints (binary-incompatible for JVM consumers)
 

@@ -5,6 +5,7 @@ import {
   inferPackageFromUri,
   classifyPackageMismatch,
   invalidPackageSegments,
+  schemaWordOf,
 } from '@tatrman/semantics';
 import type { PackagesConfig } from '@tatrman/semantics';
 import { insertAtTopEdit, replaceRangeEdit } from '@tatrman/edit';
@@ -173,6 +174,26 @@ const invalidPackageSegment: Rule = {
   },
 };
 
+const packageSchemaWord: Rule = {
+  id: 'package-schema-word',
+  code: DiagnosticCode.PackageSchemaWord,
+  category: 'packages',
+  scope: 'document',
+  defaultSeverity: 'error',
+  docs: 'A later part of the declared package is the name of a schema, so a path with the package in front is read as another name.',
+  check(ctx) {
+    if (ctx.scope !== 'document') return;
+    if (ctx.uri.endsWith('.ttrg')) return;
+    const decl = ctx.ast.packageDecl;
+    const word = decl && schemaWordOf(decl.name);
+    if (!decl || !word) return;
+    ctx.report({
+      source: decl.source,
+      message: `The part '${word}' of the package '${decl.name}' is the name of a schema, so a path with this package in front is read as another name; give that part another name`,
+    });
+  },
+};
+
 const missingPackageDeclaration: Rule = {
   id: 'missing-package-declaration',
   code: DiagnosticCode.MissingPackageDeclaration,
@@ -209,5 +230,6 @@ export const PACKAGE_RULES: Rule[] = [
   packageDeclarationMismatch,
   packagePrefixDivergence,
   invalidPackageSegment,
+  packageSchemaWord,
   missingPackageDeclaration,
 ];

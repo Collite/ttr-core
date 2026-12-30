@@ -145,6 +145,53 @@ class PackagedBindingSpec :
             }
         }
 
+        "a package whose second or later part is a schema's name is refused where it is declared" {
+            fun errors(
+                pkg: String,
+                yaml: Boolean,
+            ) = errorsOf(files(pkg, ""), yaml).filter { it.message.startsWith("ttr/package-schema-word") }
+            for (yaml in listOf(false, true)) {
+                for ((pkg, word) in listOf(
+                    "shop.db" to "db",
+                    "shop.er.model" to "er",
+                    "shop.sales.world" to "world",
+                    "shop.DB" to "DB",
+                )) {
+                    withClue("$pkg, ${if (yaml) "YAML" else "TTR"}") {
+                        val found = errors(pkg, yaml)
+                        found.map { it.message }.distinct() shouldBe
+                            listOf(
+                                "ttr/package-schema-word: the part '$word' of the package '$pkg' is the name of a " +
+                                    "schema, so a path with this package in front is read as another name; give that " +
+                                    "part another name",
+                            )
+                        found.size shouldBe 3
+                        found.map { it.line }.distinct() shouldBe listOf(1)
+                    }
+                }
+                for (pkg in listOf("shop", "db.shop", "shop.database", "shop.automation", "shop.cn", "shop.dbs")) {
+                    withClue("$pkg, ${if (yaml) "YAML" else "TTR"}") { errors(pkg, yaml) shouldBe emptyList() }
+                }
+            }
+        }
+
+        "files in `model/er/` and its like declare no package, as the editor's tools write them, and find each other" {
+            val plain = files("shop", "")
+            val undeclared =
+                listOf("er", "db", "binding").associate {
+                    "model/$it/$it.ttrm" to plain.getValue("$it.ttrm").removePrefix("package shop\n")
+                }
+            undeclared.values.forEach { it.startsWith("model ") shouldBe true }
+            for (yaml in listOf(false, true)) {
+                withClue(if (yaml) "YAML" else "TTR") {
+                    errorsOf(undeclared, yaml) shouldBe emptyList()
+                    val q = query(undeclared, yaml)
+                    q.erToDb(er("order")).dbQname?.dotted() shouldBe "db.dbo.t_order"
+                    q.erToDb(er("order.note")).dbQname?.dotted() shouldBe "db.dbo.t_order.o_note"
+                }
+            }
+        }
+
         "a parameter of a template is no text and no item of a closed list, and the load says where it stands" {
             fun list(type: String) =
                 mapOf(

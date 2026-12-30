@@ -21,6 +21,7 @@ export enum DiagnosticCode {
   PackageDeclarationMismatch = 'ttr/package-declaration-mismatch',
   PackagePrefixDivergence = 'ttr/package-prefix-divergence',
   InvalidPackageSegment = 'ttr/invalid-package-segment',
+  PackageSchemaWord = 'ttr/package-schema-word',
   MissingPackageDeclaration = 'ttr/missing-package-declaration',
   // Subject-area resolution (v3.0 `def area`; formerly `.ttrd` domain).
   AreaMemberNotFound = 'ttr/area-member-not-found',
