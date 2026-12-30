@@ -191,7 +191,8 @@ ttrp checks --service https://automation.example.com --slot my-branch --out chec
 
 The service has to have the branch loaded. It runs the cases of what the branch changed and of every piece that uses it, or
 those of each `--piece workflow:<name>`, `recipe:<name>` or `llm_call:<name>`. **Naming an LLM call lets the service send the texts
-of its golden set to the model of that call, also when nobody has approved that model yet.** The command waits for the end, at most
+of its golden set to the model of that call, also when nobody has approved that model yet.** For a call that is not named, the texts go only to a model
+that an approved call already uses; otherwise the call is not measured, and the answer says why. The command waits for the end, at most
 `--timeout` seconds (1800), and writes the answer as it came. The token is read from the environment variable
 `TTR_AUTOMATION_TOKEN` alone, and a redirect is not followed. A token is sent over `https` only, or to this machine.
 
