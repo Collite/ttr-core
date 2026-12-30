@@ -26,12 +26,15 @@ import org.tatrman.ttrp.bundle.RecipePer
 import org.tatrman.ttrp.bundle.RecipeRuleSet
 import org.tatrman.ttrp.bundle.RecipeSharedContext
 import org.tatrman.ttrp.bundle.UsedPiece
+import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.recipe.ContextInfo
 import org.tatrman.ttrp.graph.recipe.LlmContext
 import org.tatrman.ttrp.graph.recipe.RecipeModel
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.rules.CheckedRuleSet
+import org.tatrman.ttrp.rules.RuleType
 
 /** The pieces a recipe names, as its manifest records them: each approved on its own fingerprint, not the recipe's. */
 class RecipePieces private constructor(
@@ -138,7 +141,7 @@ class RecipePieces private constructor(
                 ),
                 RecipeLlmOutput(
                     returns.rows,
-                    model.keyColumns.map { RecipeLlmColumn(it, type(row[it]?.toString()), "key") } +
+                    model.keyColumns.map { RecipeLlmColumn(it, type(it, row[it]), "key") } +
                         returns.fields.map { (name, f) ->
                             val of =
                                 when (f) {
@@ -169,7 +172,7 @@ class RecipePieces private constructor(
                     RecipeGiven(
                         c.name,
                         form.schema,
-                        c.row.orEmpty().map { (n, t) -> OutputColumn(n, type(t?.toString())) },
+                        c.row.orEmpty().map { (n, t) -> OutputColumn(n, type(n, t)) },
                     )
                 }
             }
@@ -215,15 +218,20 @@ class RecipePieces private constructor(
             return found.firstOrNull { it.qname.`package` == near?.qname?.`package` } ?: found.first()
         }
 
-        /** A row type as a column type of the manifest. */
-        private fun type(t: String?): String =
-            when (t?.substringBefore('(')?.lowercase()) {
-                "int", "integer", "bigint" -> "int"
-                "decimal", "numeric", "number", "float", "double" -> "decimal"
-                "date" -> "date"
-                "timestamp", "datetime" -> "timestamp"
-                "bool", "boolean" -> "bool"
-                else -> "text"
+        /** The type of a row's [column] as the manifest says it. A float is a `decimal` there. */
+        private fun type(
+            column: String,
+            t: TtrpType?,
+        ): String {
+            val known = requireNotNull(t?.let { RuleType.of(it) }) { "the column '$column' is of no known type: $t" }
+            return when (known.column.kind) {
+                ColumnType.Kind.BIGINT -> "int"
+                ColumnType.Kind.DECIMAL, ColumnType.Kind.FLOAT -> "decimal"
+                ColumnType.Kind.TEXT, ColumnType.Kind.BOOL, ColumnType.Kind.DATE, ColumnType.Kind.TIMESTAMP ->
+                    known.column.kind.name
+                        .lowercase()
+                else -> error("a rule set has no type ${known.column.kind}")
             }
+        }
     }
 }

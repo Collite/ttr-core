@@ -15,6 +15,7 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.ExprText
 import org.tatrman.ttrp.expr.TtrpType
+import org.tatrman.ttrp.rules.RuleType
 
 /** A context that asks an LLM: one call per row of [source], or of the candidates when it is null. */
 data class LlmContext(
@@ -84,6 +85,16 @@ internal class LlmCalls(
         fields.firstOrNull { f -> keyColumns.any { it.equals(f, ignoreCase = true) } }?.let {
             fail(
                 "`${form.call}` answers a field `$it`, the name of the recipe's key, which each answer carries too",
+                form.location,
+            )
+        }
+        val answered = contexts.firstOrNull { it.name == role.name }?.row.orEmpty()
+        for (key in keyColumns.filter { it in answered }) {
+            val type = answered[key]
+            if (type?.let { RuleType.of(it) } != null) continue
+            fail(
+                "the key `$key`, which each answer carries, has the type `${type ?: "?"}`, " +
+                    "which a recipe does not take",
                 form.location,
             )
         }

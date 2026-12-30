@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.rules
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.resolve.ColumnType
 
 /**
@@ -52,6 +53,9 @@ data class RuleType(
                 t.kind == ColumnType.Kind.TEXT -> TEXT
                 else -> RuleType(t)
             }
+
+        /** The rule type of a row's column; null for one that is no type of a column, too. */
+        fun of(t: TtrpType): RuleType? = ColumnType.of(t)?.let { of(it) }
 
         /** The type both values widen to; null when they are of different kinds. A null type is the literal `null`. */
         fun common(
