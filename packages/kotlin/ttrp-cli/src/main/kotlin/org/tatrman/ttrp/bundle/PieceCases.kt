@@ -14,6 +14,7 @@ import org.tatrman.ttrp.cases.CasePieceName
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.project.TtrpManifest
 import org.tatrman.ttrp.resolve.ModelIndex
@@ -121,6 +122,13 @@ internal class PieceCases private constructor(
                         ).diagnostics
                 } catch (e: BundleAssembler.BundleRefused) {
                     e.diagnostics
+                } catch (_: TtrpEmitException) {
+                    // A document that does not build for another reason: that is no matter of a case.
+                    emptyList()
+                } catch (_: IllegalArgumentException) {
+                    emptyList()
+                } catch (_: IllegalStateException) {
+                    emptyList()
                 }
             return said.filter { it.id.code.startsWith(CODES) }
         }
