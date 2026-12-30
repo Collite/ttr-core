@@ -357,7 +357,7 @@ enum class TtrpDiagnosticId(
     ),
     RES_005(
         "TTRP-RES-005",
-        "bind it in the model (er2db) or reference the db object directly — no er2db binding is reachable (E-d)",
+        "bind it in the model (er2db) to a table, a query or a column, or reference the db object directly (E-d)",
     ),
     RES_006(
         "TTRP-RES-006",

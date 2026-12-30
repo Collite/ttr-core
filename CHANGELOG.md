@@ -15,6 +15,11 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   it is free text that an LLM fills in, and the message no longer offers it. Where one document is built alone, a call that may
   answer with any other parameter cannot be asked: `TTRP-WF-005` in a workflow, `TTRP-REC-107` in a recipe. An item of a closed
   list was sent to the model as a list and an unknown word as a `string`, both in silence.
+- **An attribute of an entity over a query that is bound to an expression** read the query's column of its own name. It has no
+  column now, as over a table: it is absent from the row, and `TTRP-RES-005` says that the expression is not carried out
+  yet, wherever an operation of a program names it: a `filter`, a `select`, a `calc`, an `aggregate`, a `join`, or a
+  text in SQL that names it with its table. A rule set that needs it from a context is told that the rows do not have it.
+  An attribute that no binding names still reads the column of its own name.
 
 ### Fixed — a binding may write the package of what it binds
 

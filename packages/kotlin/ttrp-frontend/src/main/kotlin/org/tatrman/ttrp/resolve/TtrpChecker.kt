@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.resolve
 
 import org.tatrman.ttr.md.resolve.MemberSnapshot
+import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.DbTable
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Relation
@@ -37,6 +38,11 @@ import org.tatrman.ttrp.expr.MdResolution
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.parser.TtrpParser
 import org.tatrman.ttrp.project.TtrpManifest
+
+/** What is said of an attribute that is bound to an expression, wherever it is named. */
+internal const val BOUND_TO_EXPRESSION =
+    "is bound to an expression, which is not carried out yet; bind it to a column, or leave the binding out where " +
+        "the query has a column of that name"
 
 /**
  * The binding tier (Stage 1.3): parse → world/model resolution → position typing →
@@ -386,6 +392,9 @@ class TtrpChecker(
          */
         val recipeEntities: Map<String, List<Column>> = emptyMap(),
     ) {
+        /** Which operand a reference in the container's text names ([org.tatrman.ttrp.ast.FragmentDecomposition]). */
+        var refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap()
+
         /** AG-P0: load-op location → the model object's physical source (see [Report.loadSources]). */
         val loadSources = LinkedHashMap<org.tatrman.ttrp.ast.SourceLocation, LoadSource>()
 
@@ -421,6 +430,7 @@ class TtrpChecker(
                 body is org.tatrman.ttrp.ast.FragmentBody -> body.decomposition?.statements
                 else -> null
             }
+        ctx.refOperands = (body as? org.tatrman.ttrp.ast.FragmentBody)?.decomposition?.refOperands.orEmpty()
         if (statements != null) {
             // in-ports start unknown (fragment/wiring-fed; interior schema deferred to Stage 2) — except in the
             // display pass, which seeds each from the OUT port wired into it (resolved earlier, topo order).
@@ -538,8 +548,9 @@ class TtrpChecker(
         prevOut: List<Column>?,
         ctx: Ctx,
         scope: MutableMap<String, List<Column>?>,
-    ): List<Column>? =
-        when (op.name) {
+    ): List<Column>? {
+        refuseExpressions(op, prevOut, ctx, scope)
+        return when (op.name) {
             "load" -> resolveLoad(op, ctx, scope).also { cols -> if (cols != null) ctx.loadSchemas[op.location] = cols }
             "store" -> {
                 resolveStore(op, ctx)
@@ -562,12 +573,68 @@ class TtrpChecker(
             }
             else -> inputOf(op, prevOut, scope)
         }
+    }
+
+    /**
+     * An operation that names an attribute bound to an expression: no row carries it. The columns say which it is, so
+     * it is found behind a `filter`, a `join` or in a chain too, and not where a `calc` has given its name a value.
+     */
+    private fun refuseExpressions(
+        op: OpCall,
+        prevOut: List<Column>?,
+        ctx: Ctx,
+        scope: MutableMap<String, List<Column>?>,
+    ) {
+        if (op.name in setOf("load", "store", "display")) return
+        val source = op.args.firstOrNull { it.name == null }?.takeIf { firstSource(op, scope) != null }
+        val ports = mutableMapOf<String, List<Column>>()
+        val refs = mutableListOf<ColumnRef>()
+        for (arg in op.args) {
+            val expr = (arg.value as? ExprArg)?.expr ?: continue
+            if (arg === source) continue
+            val rows = (expr as? ColumnRef)?.takeIf { arg.name != null && it.port == null }?.let { scope[it.column] }
+            if (rows != null) ports[arg.name!!] = rows else refs += exprColumnRefs(expr)
+        }
+        for (entry in op.config?.entries.orEmpty()) {
+            when (entry) {
+                is org.tatrman.ttrp.ast.AssignEntry -> refs += exprColumnRefs(entry.value)
+                is org.tatrman.ttrp.ast.GroupByEntry -> refs += entry.keys.map { ColumnRef(null, it, entry.location) }
+            }
+        }
+        val input = inputOf(op, prevOut, scope) ?: ports.values.flatten()
+        for (ref in refs) {
+            // Behind a join with a port the rows are unknown, and a reference in SQL still says which table it means.
+            // In a text that reads one table, its alias is no side of a join.
+            val columns =
+                ctx.refOperands[ref.location]?.let { scope[it] }
+                    ?: ref.port?.let { ports[it] }
+                    ?: input
+            columns.firstOrNull { it.name == ref.column }?.expression?.let {
+                ctx.diags += diag(TtrpDiagnosticId.RES_005, "attribute `$it` $BOUND_TO_EXPRESSION", ref.location)
+            }
+        }
+    }
 
     /** The bare source variable name of a single-input op (its first unnamed arg). */
     private fun sourceVar(op: OpCall): String? {
         val first = op.args.firstOrNull { it.name == null }?.value as? ExprArg ?: return null
         return (first.expr as? ColumnRef)?.takeIf { it.port == null }?.column
     }
+
+    private fun attributeOf(name: org.tatrman.ttr.metadata.model.QualifiedName): Attribute? =
+        modelIndex
+            ?.objectsByQname
+            ?.values
+            ?.filterIsInstance<Entity>()
+            ?.firstNotNullOfOrNull { e -> e.attributes.firstOrNull { it.qname.name == name.name } }
+
+    /** Why [attribute] has no column. */
+    private fun noColumn(attribute: Attribute?): String =
+        if (attribute != null && modelIndex?.isExpression(attribute) == true) {
+            BOUND_TO_EXPRESSION
+        } else {
+            "has no er2db binding reachable"
+        }
 
     /**
      * er→db attribute rewrite (E-d): for an op whose input is an er entity, every
@@ -595,6 +662,7 @@ class TtrpChecker(
             val attr =
                 entity.attributes.firstOrNull { it.qname.name.substringAfterLast('.') == ref.column } ?: continue
             val binding = modelIndex!!.erToDb(attr.qname)
+            if (modelIndex?.isExpression(attr) == true) continue // said by refuseExpressions
             if (binding.dbQname == null) {
                 ctx.diags +=
                     diag(
@@ -839,7 +907,11 @@ class TtrpChecker(
                         )
                 }
                 // Schema for typing stays er-named (logical attributes) at Stage 1.3.
-                modelIndex.entityAttributes(obj).map { Column(it.first, TtrpType.parse(it.second)) }
+                modelIndex.attributesOf(obj).map {
+                    val name = it.qname.name.substringAfterLast('.')
+                    val expression = if (modelIndex.isExpression(it)) "${obj.qname.name}.$name" else null
+                    Column(name, TtrpType.parse(it.type), expression)
+                }
             }
             else -> null
         }
@@ -1063,7 +1135,7 @@ class TtrpChecker(
                 ctx.diags +=
                     diag(
                         TtrpDiagnosticId.RES_005,
-                        "join key `${pair.fromAttr.name}` has no er2db binding reachable",
+                        "join key `${pair.fromAttr.name}` " + noColumn(attributeOf(pair.fromAttr)),
                         rel.location,
                     )
                 return
@@ -1072,7 +1144,7 @@ class TtrpChecker(
                 ctx.diags +=
                     diag(
                         TtrpDiagnosticId.RES_005,
-                        "join key `${pair.toAttr.name}` has no er2db binding reachable",
+                        "join key `${pair.toAttr.name}` " + noColumn(attributeOf(pair.toAttr)),
                         rel.location,
                     )
                 return

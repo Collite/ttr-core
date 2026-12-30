@@ -73,6 +73,9 @@ class ModelIndex(
             e.message
         }
 
+    /** Whether [attribute] is bound to an expression, which nobody carries out yet, so there is nothing to read. */
+    fun isExpression(attribute: Attribute): Boolean = bindings.isExpression(attribute)
+
     /** Every entity of the model that is bound to [query]. */
     fun entitiesOver(query: org.tatrman.ttr.metadata.model.Query): List<Entity> =
         objects.filterIsInstance<Entity>().filter { bindingTarget(it) === query }
