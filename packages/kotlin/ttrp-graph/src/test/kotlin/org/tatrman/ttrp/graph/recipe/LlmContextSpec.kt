@@ -103,6 +103,16 @@ class LlmContextSpec :
             refused(TtrpDiagnosticId.REC_107, typing.replace("remark_type", "nothing"), says = arrayOf("`nothing`"))
         }
 
+        "a template with a parameter that no template takes" {
+            val source = base.replace(typing, parts)
+            for (type in listOf("text", "closed_list.moods")) {
+                val changed = RecipeFixtures.sharedPipeline { it.replace("before: timestamp", "before: $type") }
+                val found = RecipeFixtures.findings(changed.plan(source, "typed-order.ttrp"))
+                found.first().id shouldBe TtrpDiagnosticId.REC_107
+                found.first().message shouldContain "`call_back.before` of the template list `replies` is `$type`"
+            }
+        }
+
         "a parameter that is not bound" {
             refused(
                 TtrpDiagnosticId.REC_107,

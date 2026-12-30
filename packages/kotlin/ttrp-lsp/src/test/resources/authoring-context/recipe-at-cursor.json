@@ -3816,7 +3816,7 @@
     {
       "id": "TTRP-RES-005",
       "area": "RES",
-      "suggestedAlternative": "bind it in the model (er2db) or reference the db object directly — no er2db binding is reachable (E-d)"
+      "suggestedAlternative": "bind it in the model (er2db) to a table, a query or a column, or reference the db object directly (E-d)"
     },
     {
       "id": "TTRP-RES-006",
@@ -4637,6 +4637,11 @@
       "id": "TTRP-WF-031",
       "area": "WF",
       "suggestedAlternative": "let a deployment of this workflow run as `identity.<n>` or as `author`"
+    },
+    {
+      "id": "TTRP-WF-032",
+      "area": "WF",
+      "suggestedAlternative": "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name"
     },
     {
       "id": "TTRP-CN-001",

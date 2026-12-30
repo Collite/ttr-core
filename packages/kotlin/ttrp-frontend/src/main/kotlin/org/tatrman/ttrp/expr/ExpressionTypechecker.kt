@@ -22,6 +22,8 @@ import org.tatrman.ttrp.expr.catalog.ReturnTypeRule
 data class Column(
     val name: String,
     val type: TtrpType,
+    /** The attribute, when it is bound to an expression: no row carries it, and naming it is wrong. */
+    val expression: String? = null,
 )
 
 /**

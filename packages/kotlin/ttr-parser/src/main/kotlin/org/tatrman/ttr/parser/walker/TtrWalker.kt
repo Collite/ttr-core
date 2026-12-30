@@ -177,6 +177,7 @@ class TtrWalker(
             packageName = pkg,
             imports = imports,
             securityBlocks = securityBlocks,
+            packageSource = doc.packageDecl()?.let { location(it) },
         )
     }
 
@@ -3230,4 +3231,6 @@ data class WalkResult(
     val imports: List<ImportStatement> = emptyList(),
     /** PL-P4.S3 — document-level `security { … }` blocks in file order. */
     val securityBlocks: List<SecurityBlock> = emptyList(),
+    /** Where the package is declared. */
+    val packageSource: SourceLocation? = null,
 )

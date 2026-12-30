@@ -308,7 +308,7 @@ internal class AutomationOperations(
                 else -> if (!isText(v)) ctx.shape(what, key, "a text", v)
             }
         }
-        body["params"]?.let { params(what, it) }
+        body["params"]?.let { params(what, it, VALUE_TYPES) }
         placeholders(what, body)
         val returns = body["returns"]
         val fields =
@@ -395,7 +395,7 @@ internal class AutomationOperations(
                 when {
                     e.key == "description" -> {}
                     e.key != "params" -> ctx.unknownKey(at, e.key, e.source)
-                    def.kind == "template_list" -> params(at, e.value)
+                    def.kind == "template_list" -> params(at, e.value, AutomationValidator.TEMPLATE_PARAMETER_TYPES)
                     else -> ctx.report(MISPLACED, "$at: an item of a closed list takes no `params:`", e.source)
                 }
             }
@@ -532,13 +532,14 @@ internal class AutomationOperations(
     private fun params(
         what: String,
         v: AutoValue,
+        types: Set<String>,
     ) {
         if (v !is AutoValue.Obj) {
             ctx.shape(what, "params", "`{ <name>: <type> }`", v)
             return
         }
         once(what, "params", v.entries)
-        for (e in v.entries) ctx.enumId(what, "params.${e.key}", e.value, VALUE_TYPES)
+        for (e in v.entries) ctx.enumId(what, "params.${e.key}", e.value, types)
     }
 
     private fun belongs(

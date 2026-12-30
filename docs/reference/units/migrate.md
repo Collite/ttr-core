@@ -23,7 +23,7 @@ All commands are defined in
 | Command | Arguments and options | What it does |
 |---|---|---|
 | `migrate-yaml` | `<files...>`, `--from <major.minor>`, `--to <major.minor>`, `--bridge <executable>` (default `$TTR_YAML_BRIDGE`), `--dry-run` | Normalizes canonical YAML through the Kotlin bridge. Only registered version pairs are accepted (below). |
-| `migrate-to-packages` | `<project-root>`, `--dry-run`, `--commit-ttrl-removal`, `--wildcard-threshold <N>` (default 3), `--verbose` | Moves a project without packages to packages, imports and one `.ttrg` file per graph. |
+| `migrate-to-packages` | `<project-root>`, `--dry-run`, `--commit-ttrl-removal`, `--wildcard-threshold <N>` (default 3), `--verbose` | Moves a project without packages to packages, imports and one `.ttrg` file per graph. Files in a folder such as `model/er/` stay as they are, for `model.er` cannot be declared (`ttr/package-schema-word`); the report lists such folders. |
 | `resolve-packages` | `<project-root>`, `--out <file>` (default `<project-root>/.modeler/resolved-packages.json`), `--check`, `--verbose` | Writes the deterministic `resolved-packages.json` artifact (packages, entities, areas); `--check` exits non-zero on drift. |
 | `phase0` | `<project-root>`, `--dry-run` | Moves a project from the pre-3.0 file layout: `*.ttr` → `*.ttrm`, schema map → binding, inline `mapping:` → `binding:`, `.ttrd` domain blocks → `def area` in `.ttrm`. |
 | `migrate-qnames` | `<project-root>`, `--dry-run`, `--verbose` | Rewrites legacy canonical keys to the uniform `package.model.schema?.kind.name` shape in graph objects and `.ttrg` layout keys. |

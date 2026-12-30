@@ -357,7 +357,7 @@ enum class TtrpDiagnosticId(
     ),
     RES_005(
         "TTRP-RES-005",
-        "bind it in the model (er2db) or reference the db object directly — no er2db binding is reachable (E-d)",
+        "bind it in the model (er2db) to a table, a query or a column, or reference the db object directly (E-d)",
     ),
     RES_006(
         "TTRP-RES-006",
@@ -808,6 +808,10 @@ enum class TtrpDiagnosticId(
         "ask `is not null` before the step, or give a value for that case: `let x := coalesce(…, …)`",
     ),
     WF_031("TTRP-WF-031", "let a deployment of this workflow run as `identity.<n>` or as `author`"),
+    WF_032(
+        "TTRP-WF-032",
+        "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name",
+    ),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

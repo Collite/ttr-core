@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 import { parseString, type AttributeDef, type Definition, type EntityDef, type Er2dbAttributeDef, type Er2dbEntityDef, type LexiconEntryDef, type RelationDef, type SourceLocation } from '@tatrman/parser';
 import { isTtrId, compareCodePoints } from '@tatrman/parser/layout';
+import { schemaWordOf } from '@tatrman/semantics';
 import type { CreateFile, TextDocumentEdit } from 'vscode-languageserver-types';
-import { ModelIndex, type IndexedNode, type ModelDocument, type Written } from './model-index.js';
+import { ModelIndex, sitsIn, type IndexedNode, type ModelDocument, type Written } from './model-index.js';
 import { Fragment, location, position, printHeader, utf16Offset } from './print.js';
 import { foreignKey } from './foreign-key.js';
 import { addAttribute } from './attribute-edit.js';
@@ -31,8 +32,9 @@ class Synthesis {
       names.add(`${def.kind}:${def.name}`);
     }
     const old = this.text(uri);
-    const header = printHeader(pkg, model, locale);
-    if (!old) this.written.files.set(uri, { pkg, model, locale });
+    const declared = !schemaWordOf(pkg);
+    const header = printHeader(declared ? pkg : '', model, locale);
+    if (!old) this.written.files.set(uri, { pkg, model, locale, declared });
     this.save(uri, (old || header).trimEnd() + '\n\n' + f.print(definitions));
   }
   require(ref: string, kinds: Parameters<ModelIndex['lookup']>[1], code: 'entity-unknown' | 'node-unknown' | 'source-unknown' | 'column-unknown' | 'target-unknown'): IndexedNode {
@@ -40,6 +42,8 @@ class Synthesis {
     if (!node) throw new Refusal(code, `${ref} is not loaded with the required kind.`);
     return node;
   }
+  /** How a reference to `node` is written. */
+  path(node: IndexedNode): string { return this.index.pathTo(node.symbol.qname, node.doc.pkg); }
   validateName(name: string): void { if (!isTtrId(name)) throw new Refusal('invalid-args', `Invalid TTR identifier ${JSON.stringify(name)}.`); }
   entityMapping(f: Fragment, name: string, entity: string, kind: string, target: string): Er2dbEntityDef {
     return { kind: 'er2dbEntity', name: `${name}_map`, source: location, entity: f.ref(entity), target: f.object({ [kind]: target }) };
@@ -55,10 +59,11 @@ class Synthesis {
     const source = args.from ? this.require(args.from, ['table'], 'source-unknown') : args.on ? this.require(args.on, ['query'], 'source-unknown') : undefined;
     if (source?.def.kind === 'query' && source.def.parameters?.length) throw new Refusal('query-has-parameters', 'A stacked entity requires a parameterless query.');
     // A stacked entity lives beside the query it stacks on (hartland's LQ files hold both); otherwise the package's first er file.
-    const erFile = args.on && source?.doc.model === 'er' ? source.doc : this.index.documents.find(d => d.model === 'er' && (!source || d.pkg === source.doc.pkg));
+    const erFile = args.on && source?.doc.model === 'er' ? source.doc : this.index.documents.find(d => d.model === 'er' && (!source || sitsIn(d, source.doc.pkg)));
     let pkg = source?.doc.pkg ?? erFile?.pkg ?? this.ctx.manifest.packages.root;
     const uri = args.file ? this.index.uri(args.file) : erFile?.uri ?? this.index.uri(`model/er/${args.name}.ttrm`);
-    if (!source && !erFile) pkg = this.index.packageFor(uri);
+    // A package that no declaration may name is the folder's, so it is that of the file the entity goes into.
+    if (!source && !erFile || schemaWordOf(pkg)) pkg = this.index.documents.find(d => d.uri === uri)?.pkg ?? this.index.packageFor(uri);
     const qname = [pkg, 'er.entity', args.name].filter(Boolean).join('.');
     if (this.index.symbols.get(qname)) throw new Refusal('entity-exists', `${qname} already exists.`);
     const columns: OutputColumn[] = source?.def.kind === 'query' ? queryOutput(this.index, source) : source?.def.kind === 'table' ? (source.def.columns ?? []).map(c => {
@@ -69,8 +74,9 @@ class Synthesis {
     const attributes: AttributeDef[] = columns.map(c => ({ kind: 'attribute', name: c.name, source: location, type: f.type(c.type), ...(c.isKey ? { isKey: true } : {}), ...(c.optional ? { optional: true } : {}) }));
     this.append(uri, pkg, 'er', [{ kind: 'entity', name: args.name, source: location, ...(attributes.length ? { attributes } : {}) }], f);
     if (source) {
-      const defs: Definition[] = [this.entityMapping(f, args.name, qname, args.on ? 'query' : 'table', source.symbol.qname)];
-      if (args.from) for (const c of columns) defs.push(this.attributeMapping(f, `${args.name}_${c.name}`, `${qname}.${c.name}`, `${source.symbol.qname}.${c.name}`));
+      const entity = this.index.pathTo(qname, pkg), from = this.path(source);
+      const defs: Definition[] = [this.entityMapping(f, args.name, entity, args.on ? 'query' : 'table', from)];
+      if (args.from) for (const c of columns) defs.push(this.attributeMapping(f, `${args.name}_${c.name}`, `${entity}.${c.name}`, `${from}.${c.name}`));
       this.append(this.index.bindingFile(pkg), pkg, 'binding', defs, f);
     }
     for (const lang of ['en', 'cs'] as const) if (args.terms?.[lang]) this.term({ lang, term: args.terms[lang], target: qname }, { qname, pkg, uri, model: 'er', name: args.name });
@@ -94,7 +100,7 @@ class Synthesis {
     const f = new Fragment(entity.doc.text);
     const attribute: AttributeDef = { kind: 'attribute', name: args.name, type: f.type(args.type), source: location };
     this.save(entity.doc.uri, addAttribute(entity.doc.text, def, attribute, f));
-    if (col) this.append(this.index.bindingFile(entity.doc.pkg), entity.doc.pkg, 'binding', [this.attributeMapping(f, `${def.name}_${args.name}`, `${entity.symbol.qname}.${args.name}`, col.symbol.qname)], f);
+    if (col) this.append(this.index.bindingFile(entity.doc.pkg), entity.doc.pkg, 'binding', [this.attributeMapping(f, `${def.name}_${args.name}`, `${this.path(entity)}.${args.name}`, this.path(col))], f);
   }
   relation(args: EditArguments['add-relation']): void {
     const from = this.require(args.from, ['entity'], 'entity-unknown');
@@ -113,9 +119,9 @@ class Synthesis {
     if (!Object.hasOwn(cardinalities, args.kind)) throw new Refusal('invalid-args', 'Unsupported relation cardinality.');
     const pair = cardinalities[args.kind];
     const f = new Fragment();
-    const def: RelationDef = { kind: 'relation', name, source: location, from: f.id(from.symbol.qname), to: f.id(to.symbol.qname), cardinality: f.object({ from: pair[0], to: pair[1] }, true) };
-    if (fk) { const value = '{ fk: ' + fk.symbol.qname + ' }'; def.binding = { kind: 'block', fk: f.ref(fk.symbol.qname), source: f.span(value) }; }
-    const uri = existing.find(n => n.def.kind === 'relation' && n.def.from?.kind === 'id' && this.index.lookup(n.def.from.path, ['entity'], n.doc)?.symbol.qname === from.symbol.qname)?.doc.uri ?? this.index.documents.find(d => d.pkg === from.doc.pkg && d.uri.endsWith('/relations.ttrm'))?.uri ?? this.index.uri('model/er/relations.ttrm');
+    const def: RelationDef = { kind: 'relation', name, source: location, from: f.id(this.path(from)), to: f.id(this.path(to)), cardinality: f.object({ from: pair[0], to: pair[1] }, true) };
+    if (fk) { const value = '{ fk: ' + this.path(fk) + ' }'; def.binding = { kind: 'block', fk: f.ref(this.path(fk)), source: f.span(value) }; }
+    const uri = existing.find(n => n.def.kind === 'relation' && n.def.from?.kind === 'id' && this.index.lookup(n.def.from.path, ['entity'], n.doc)?.symbol.qname === from.symbol.qname)?.doc.uri ?? this.index.documents.find(d => sitsIn(d, from.doc.pkg) && d.uri.endsWith('/relations.ttrm'))?.uri ?? this.index.uri('model/er/relations.ttrm');
     this.append(uri, from.doc.pkg, 'er', [def], f);
   }
   source(args: EditArguments['set-source']): void {
@@ -164,13 +170,13 @@ class Synthesis {
     }
     const uri = this.index.lexiconFile(args.lang, target, args.file, this.written);
     if (!uri.endsWith('.ttrm')) throw new Refusal('invalid-args', 'Lexicon files must end in .ttrm.');
-    const used = new Set(this.index.documents.filter(d => d.model === 'lexicon' && d.pkg === target.pkg).flatMap(d => d.ast.definitions.map(t => t.name)));
+    const used = new Set(this.index.documents.filter(d => d.model === 'lexicon' && sitsIn(d, target.pkg)).flatMap(d => d.ast.definitions.map(t => t.name)));
     const base = target.name.replace(/[^a-zA-Z0-9_]/g, '_') + '_' + args.lang;
     let name = base, i = 2;
     while (used.has(name)) name = `${base}_${i++}`;
     this.validateName(name);
     const f = new Fragment();
-    const def: LexiconEntryDef = { kind: 'term', name, source: location, target: f.ref(target.qname), forms: [args.term] };
+    const def: LexiconEntryDef = { kind: 'term', name, source: location, target: f.ref(this.index.pathTo(target.qname, target.pkg)), forms: [args.term] };
     this.append(uri, target.pkg, 'lexicon', [def], f, args.lang);
     this.written.terms.push({ uri, qname: target.qname });
   }

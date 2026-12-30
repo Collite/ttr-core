@@ -44,6 +44,8 @@ internal class LlmCalls(
     private val keyColumns: List<String>,
     private val candidatesRow: Row?,
     private val contexts: List<ContextInfo>,
+    /** Why nobody can be asked for an answer of a call; null when nothing is wrong with it. */
+    private val wrong: (AutomationLlmCall) -> String? = { null },
 ) {
     val diagnostics = mutableListOf<TtrpDiagnostic>()
 
@@ -61,6 +63,7 @@ internal class LlmCalls(
             fail("no `def llm_call` of the imports is named `${form.call}`", form.location)
             return null
         }
+        wrong(call)?.let { fail("`${form.call}` cannot be asked — $it", form.location) }
         if (form.grain != Grain.PER_CANDIDATE) {
             fail("`${role.name}` asks once per row; write `llm ${form.call} per candidate`", form.location)
         }

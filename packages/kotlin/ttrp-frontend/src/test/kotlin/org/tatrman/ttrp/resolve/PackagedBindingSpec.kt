@@ -10,6 +10,9 @@ import io.kotest.matchers.string.shouldContain
 import java.nio.file.Files
 import java.nio.file.Path
 
+/** The last attribute of `sales_txn`. */
+private const val REGION = "def attribute region { type: string }"
+
 /** A binding may write the package of the entity or the attribute that it binds; a program reads the same. */
 class PackagedBindingSpec :
     StringSpec({
@@ -140,6 +143,117 @@ class PackagedBindingSpec :
                     }
                 }
             return check(changed, load("big_sale")).errors.map { it.message }
+        }
+
+        "an attribute bound to an expression has no column: it is absent, and an error where it is named" {
+            val total =
+                "def er2db_attribute big_sale.total { attribute: er.entity.big_sale.total, " +
+                    "target: { expression: \"total * 1.2\" } }\n"
+            val amount =
+                "def er2db_attribute sales_txn.expected { attribute: er.entity.sales_txn.expected, " +
+                    "target: { expression: \"amount * 1.2\" } }\n"
+            val with =
+                models { file, before ->
+                    when (file) {
+                        binding -> before + total + amount
+                        er -> before.replace(REGION, "$REGION, def attribute expected { type: decimal }")
+                        else -> before
+                    }
+                }
+            for ((entity, attribute) in listOf("big_sale" to "total", "sales_txn" to "expected")) {
+                val absent = check(with, load(entity))
+                absent.errors.map { it.render() }.shouldBeEmpty()
+                absent.loadSources.values
+                    .single()
+                    .columns
+                    .map { it.name }
+                    .contains(attribute) shouldBe false
+                val other = if (entity == "big_sale") "buyer" else "region"
+
+                fun named(vararg steps: String) =
+                    check(
+                        with,
+                        "import erp.er.*\ncontainer c(out result) target polars {\n" +
+                            steps.joinToString("") { "    $it\n" } + "}\n",
+                    ).errors
+                for (steps in listOf(
+                    listOf("b = load($entity)", "result = filter(b, $attribute > 10)"),
+                    listOf("b = load($entity)", "result = select(b, $attribute)"),
+                    listOf("b = load($entity)", "result = b -> calc { twice = $attribute * 2 }"),
+                    listOf("b = load($entity)", "result = b -> aggregate { most = sum($attribute) }"),
+                    listOf("b = load($entity)", "result = b -> aggregate { n = count($other)", "group by $attribute }"),
+                    listOf("b = load($entity)", "d = filter(b, $other = 'x')", "result = select(d, $attribute)"),
+                    listOf("load($entity)", "    -> filter($other = 'x') -> select($attribute) -> result"),
+                )) {
+                    withClue(steps) {
+                        val said = named(*steps.toTypedArray())
+                        said.map { it.id.id to it.message } shouldBe
+                            listOf(
+                                "TTRP-RES-005" to
+                                    "attribute `$entity.$attribute` is bound to an expression, which is not carried " +
+                                    "out yet; bind it to a column, or leave the binding out where the query has a " +
+                                    "column of that name",
+                            )
+                        said.single().location.line shouldBe 2 + steps.size
+                    }
+                }
+                // what a `calc` has given the name is a column like any other
+                named(
+                    "b = load($entity)",
+                    "d = b -> calc { $attribute = 1.5 }",
+                    "result = select(d, $attribute)",
+                ).map { it.render() }.shouldBeEmpty()
+                named("b = load($entity)", "result = select(b, $other)").map { it.render() }.shouldBeEmpty()
+
+                // a text in SQL reads the entity, alone and beside a port whose columns are not known
+                fun written(sql: String) =
+                    check(
+                        with,
+                        "import erp.er.*\ncontainer c(in more, out result) target polars \"\"\"sql\n    $sql\n\"\"\"\n",
+                    ).errors.map { it.id.id }
+                val from = "FROM er.entity.$entity b"
+                for ((columns, rest) in listOf(
+                    "b.%s" to from,
+                    "%s" to from,
+                    "b.$other" to "$from WHERE b.%s > 10",
+                    "m.id, b.%s" to "FROM more m JOIN er.entity.$entity b ON b.$other = m.id",
+                    "m.id" to "FROM more m JOIN er.entity.$entity b ON b.%s = m.id",
+                )) {
+                    val sql = "SELECT $columns $rest"
+                    withClue(sql) {
+                        written(sql.replace("%s", attribute)).distinct() shouldBe listOf("TTRP-RES-005")
+                        written(sql.replace("%s", other)).shouldBeEmpty()
+                    }
+                }
+            }
+        }
+
+        "of two joined attributes with one name the one that is bound to an expression hides nothing" {
+            val with =
+                models { file, before ->
+                    when (file) {
+                        binding ->
+                            before + "def er2db_attribute sales_txn.total { attribute: er.entity.sales_txn.total, " +
+                                "target: { expression: \"amount * 1.2\" } }\n"
+                        er -> before.replace(REGION, "$REGION, def attribute total { type: decimal }")
+                        else -> before
+                    }
+                }
+            for ((left, right) in listOf("sales_txn" to "big_sale", "big_sale" to "sales_txn")) {
+                val (a, b) = if (left == "sales_txn") "region" to "buyer" else "buyer" to "region"
+
+                fun selected(of: String) =
+                    check(
+                        with,
+                        "import erp.er.*\ncontainer c(out result) target polars {\n    a = load($left)\n" +
+                            "    b = load($right)\n    j = join(left: a, right: b, on: left.$a = right.$b)\n" +
+                            "    result = select($of, total)\n}\n",
+                    ).errors.map { it.id.id }
+                withClue("$left, $right") {
+                    selected("j").shouldBeEmpty()
+                    selected(if (left == "sales_txn") "a" else "b") shouldBe listOf("TTRP-RES-005")
+                }
+            }
         }
 
         "a binding that means the entity or the attribute and does not lead to it is an error with the name to write" {

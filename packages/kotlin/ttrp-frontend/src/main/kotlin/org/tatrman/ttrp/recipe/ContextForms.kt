@@ -31,6 +31,7 @@ import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.parser.generated.TTRSqlLexer
+import org.tatrman.ttrp.resolve.BOUND_TO_EXPRESSION
 import org.tatrman.ttrp.resolve.ModelIndex
 
 /**
@@ -209,6 +210,12 @@ object ContextForms {
 
         /** The entity's key columns in its own order, each with the candidates' column it is bound to. */
         private fun per(entity: Entity): List<Pair<String, String>>? {
+            entity.attributes.firstOrNull { it.isKey && index.isExpression(it) }?.let {
+                return fail(
+                    "the key `${it.qname.name.substringAfterLast('.')}` of `${entity.qname.name}` " +
+                        BOUND_TO_EXPRESSION,
+                )
+            }
             val keys = entity.attributes.filter { it.isKey }.map { it.qname.name.substringAfterLast('.') }
             val list = keys.joinToString(", ") { "`$it`" }
             if (keys.isEmpty()) return fail("`${entity.qname.name}` has no key, so `${form.query}` is per nothing")
@@ -248,7 +255,11 @@ object ContextForms {
             // The candidates' side takes the name of the entity's key, so that the join has it once.
             val left = "_shared_${role.name}_c"
             val right = "_shared_${role.name}_q"
-            val attributes = entity.attributes.map { it.qname.name.substringAfterLast('.') }.filter { it !in key }
+            val attributes =
+                entity.attributes
+                    .filterNot(index::isExpression)
+                    .map { it.qname.name.substringAfterLast('.') }
+                    .filter { it !in key }
             val on =
                 per
                     .map { (k, _) -> call("op.eq", column("left", k), column("right", k)) }

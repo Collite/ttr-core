@@ -6,6 +6,7 @@ import org.tatrman.ttr.metadata.reconcile.ModelReconciler
 import org.tatrman.ttr.metadata.reconcile.ReconciliationResult
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import java.nio.file.Files
@@ -177,6 +178,14 @@ class A5DiagnosticsSpec :
             val r = reconcile(root)
             r.warnHas("ttr/missing-package-declaration") shouldBe true
             r.errHas("ttr/missing-package-declaration") shouldBe false
+        }
+
+        "ttr/missing-package-declaration — not in a folder whose name could not be declared" {
+            for ((dir, said) in listOf("model/er" to false, "model/db/dbo" to false, "db/shop" to true)) {
+                val root = Files.createTempDirectory("diag-mpd-word")
+                write(root, "$dir/x.ttr", "model er\ndef entity E { attributes: [ def attribute id { type: int } ] }")
+                withClue(dir) { reconcile(root).warnHas("ttr/missing-package-declaration") shouldBe said }
+            }
         }
 
         "N1: a named relation import used by an MD/ER path is not unused" {
