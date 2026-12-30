@@ -1,13 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 import { parseString, type Definition, type Document, type EntityDef, type ObjectValue, type Reference } from '@tatrman/parser';
-import { effectivePackage, effectiveSchemaId, ProjectSymbolTable, ReferenceIndex, Resolver, type SymbolEntry } from '@tatrman/semantics';
+import { effectivePackage, effectiveSchemaId, ProjectSymbolTable, ReferenceIndex, Resolver, schemaWordOf, type SymbolEntry } from '@tatrman/semantics';
 import type { SynthContext } from './types.js';
 import { compareCodePoints } from '@tatrman/parser/layout';
 import { Refusal } from './refusals.js';
 
-export interface ModelDocument { uri: string; text: string; ast: Document; pkg: string; model: string; schema: string }
-/** What a file declares at its top: on disk, or in the header `append` prints into a new one. */
-export interface Header { pkg: string; model: string; locale?: string }
+export interface ModelDocument { uri: string; text: string; ast: Document; pkg: string; declared: boolean; model: string; schema: string }
+/**
+ * What a file declares at its top: on disk, or in the header `append` prints into a new one. `declared` is false for a
+ * file without a `package` line, whose `pkg` is its folder's.
+ */
+export interface Header { pkg: string; model: string; locale?: string; declared?: boolean }
+/**
+ * Whether a file belongs to the package `pkg`. The files of `model/er/`, `model/db/` and their like cannot declare
+ * their folder's package (`package-schema-word`), so together they are one package without a name.
+ */
+export function sitsIn(file: { pkg: string; declared?: boolean }, pkg: string): boolean {
+  return file.pkg === pkg || !file.declared && !!schemaWordOf(pkg);
+}
 /**
  * What one synthesis has written so far. `ModelIndex.documents` are the files before the edit, so a later step of the
  * same run (inline terms: en, then cs) sees an earlier step's new file and term only through this.
@@ -46,7 +56,7 @@ export class ModelIndex {
       };
       scan(ast.definitions);
       if (duplicates.size) this.broken.push({uri, reason:'duplicate definitions'});
-      const doc = { uri, text, ast, pkg: effectivePackage(ast, uri, ctx.rootUri.startsWith('file://') ? new URL(ctx.rootUri).pathname : ctx.rootUri, ctx.manifest.packages), model: ast.modelDirective?.modelCode ?? '', schema: '' };
+      const doc = { uri, text, ast, pkg: effectivePackage(ast, uri, ctx.rootUri.startsWith('file://') ? new URL(ctx.rootUri).pathname : ctx.rootUri, ctx.manifest.packages), declared: !!ast.packageDecl?.name, model: ast.modelDirective?.modelCode ?? '', schema: '' };
       doc.schema = effectiveSchemaId(ast.modelDirective?.schema, doc.pkg, ctx.manifest);
       this.documents.push(doc);
       this.symbols.upsertDocument(uri, ast, doc.model, doc.schema, doc.pkg);
@@ -124,15 +134,25 @@ export class ModelIndex {
   /** The header of the file at `uri`: on disk, else as this run created it. */
   header(uri: string, written?: Written): Header | undefined {
     const d = this.documents.find(x => x.uri === uri);
-    return d ? { pkg: d.pkg, model: d.model, locale: d.ast.modelDirective?.locale } : written?.files.get(uri);
+    return d ? { pkg: d.pkg, model: d.model, locale: d.ast.modelDirective?.locale, declared: d.declared } : written?.files.get(uri);
   }
   /** Whether the file at `uri` takes a definition of `want`'s package and model (and locale, when given): no file yet, or one declaring the same. */
   takes(uri: string, want: Header, written?: Written): boolean {
     const h = this.header(uri, written);
-    return !h || h.pkg === want.pkg && h.model === want.model && (!want.locale || h.locale === want.locale);
+    return !h || sitsIn(h, want.pkg) && h.model === want.model && (!want.locale || h.locale === want.locale);
+  }
+  /**
+   * How `qname`, a definition of the package `pkg`, is written in a reference: whole, or without a package that cannot
+   * stand in front of a path (`model.er`).
+   */
+  pathTo(qname: string, pkg: string): string {
+    if (!schemaWordOf(pkg) || !qname.startsWith(pkg + '.')) return qname;
+    const path = qname.slice(pkg.length + 1);
+    if (this.symbols.getBySuffix(path).some(s => s.qname !== qname)) throw new Refusal('ambiguous-reference', `${path} has multiple declarations, and its package ${pkg} cannot stand in front of it.`);
+    return path;
   }
   bindingFile(pkg: string): string {
-    const docs = this.documents.filter(d => d.pkg === pkg && d.model === 'binding');
+    const docs = this.documents.filter(d => sitsIn(d, pkg) && d.model === 'binding');
     return docs.find(d => d.ast.definitions.some(b => b.kind === 'er2dbEntity'))?.uri ?? docs[0]?.uri ?? this.uri('model/binding/er2db.ttrm');
   }
   /**
@@ -153,8 +173,8 @@ export class ModelIndex {
       && refs.some(r => r.documentUri === d.uri && r.source.offsetStart === t.target!.source.offsetStart));
     // The package's lexicon files, on disk and new in this run, in the order the index reads files in.
     const lexicon = [
-      ...this.documents.filter(d => d.model === 'lexicon' && d.pkg === target.pkg).map(d => ({ uri: d.uri, locale: d.ast.modelDirective?.locale, holds: holds(d) })),
-      ...[...written?.files ?? []].filter(([, h]) => h.model === 'lexicon' && h.pkg === target.pkg).map(([uri, h]) => ({ uri, locale: h.locale, holds: false })),
+      ...this.documents.filter(d => d.model === 'lexicon' && sitsIn(d, target.pkg)).map(d => ({ uri: d.uri, locale: d.ast.modelDirective?.locale, holds: holds(d) })),
+      ...[...written?.files ?? []].filter(([, h]) => h.model === 'lexicon' && sitsIn(h, target.pkg)).map(([uri, h]) => ({ uri, locale: h.locale, holds: false })),
     ].map(f => ({ ...f, holds: f.holds || !!written?.terms.some(t => t.uri === f.uri && t.qname === target.qname) }))
       .sort((a, b) => compareCodePoints(a.uri, b.uri));
     const holders = lexicon.filter(f => f.holds);

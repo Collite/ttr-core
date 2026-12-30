@@ -89,6 +89,11 @@ For a db query, a `from:` table or no source, it uses the package's first er fil
 `model/er/<name>.ttrm`. Binding files are chosen within the source package, preferring an existing file with an
 `er2db_entity` carrier.
 
+**Packages.** A new file declares its package. In a folder such as `model/er/` the folder's package, `model.er`, cannot
+be declared (`ttr/package-schema-word`): the file gets no `package` line, and references to what it holds are written
+without a package, `er.entity.first`. Such files count as one package. Where that short path would name two
+definitions, the operation refuses with `ambiguous-reference`.
+
 **Terms.** Generated term ids end in `_en` or `_cs` and get a numeric suffix on a name collision. With `file`,
 the term goes to `model/lexicon/<lang>/<file>`. Without `file` (inline `insert-entity.terms` and `add-term`
 alike) it goes to the first of:

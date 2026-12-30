@@ -59,6 +59,14 @@ const circularPackageDependency: Rule = {
   },
 };
 
+/**
+ * The folder's package as a fix may write it: undefined where a part of it is a schema's name (`model.er` of
+ * `model/er/`), which `package-schema-word` refuses in a declaration.
+ */
+function writable(inferred: string): string | undefined {
+  return schemaWordOf(inferred) ? undefined : inferred;
+}
+
 /** Shared suggestion fix: rewrite the declared package to the inferred one. */
 const rewriteToInferred = {
   kind: 'suggestion' as const,
@@ -108,7 +116,7 @@ const packageDeclarationMismatch: Rule = {
     ctx.report({
       source: ctx.ast.packageDecl!.source,
       message: `Declared package '${declaredPackage}' does not match inferred package '${inferred}'`,
-      data: { inferred, name: declaredPackage },
+      data: { inferred: writable(inferred), name: declaredPackage },
       severity,
     });
   },
@@ -137,7 +145,7 @@ const packagePrefixDivergence: Rule = {
     ctx.report({
       source: ctx.ast.packageDecl!.source,
       message: `Declared package '${declaredPackage}' diverges from the directory-derived package '${inferred}' in its prefix; the file is orphaned from anything resolving through that path. Rename the folder or change [packages].root instead.`,
-      data: { inferred, name: declaredPackage },
+      data: { inferred: writable(inferred), name: declaredPackage },
       severity: divergenceSeverity(ctx.manifest.packages),
     });
   },
@@ -215,7 +223,8 @@ const missingPackageDeclaration: Rule = {
     if (ctx.uri.endsWith('.ttrg')) return;
     const declaredPackage = ctx.ast.packageDecl?.name ?? '';
     const { inferred, isRootFile } = inferPackageFromUri(ctx.uri, ctx.manifest.projectRoot);
-    if (!declaredPackage && !isRootFile) {
+    // Of a folder such as `model/er/` no declaration could be right (`package-schema-word`), so none is missing.
+    if (!declaredPackage && !isRootFile && !schemaWordOf(inferred)) {
       ctx.report({
         source: ctx.ast.source,
         message: `File is in package '${inferred}' but has no package declaration`,

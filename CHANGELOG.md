@@ -21,7 +21,10 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   text in SQL that names it with its table. A rule set that needs it from a context is told that the rows do not have it.
   An attribute that no binding names still reads the column of its own name.
 - **A package whose second or later part is a schema's name, such as `shop.db`, fails the load** (`ttr/package-schema-word`), and
-  the editor marks its declaration. A path with such a package in front was read as another name.
+  the editor marks its declaration. A path with such a package in front was read as another name. In a folder
+  such as `model/er/` the tools write no declaration any more: the fix for a missing one, the two suggestions to rewrite one,
+  the completion after `package`, `migrate-to-packages` and the edit operations gave `package model.er`. None is called
+  missing there now, and the last two write the short path, `er.entity.order`.
 
 ### Fixed — a binding may write the package of what it binds
 
