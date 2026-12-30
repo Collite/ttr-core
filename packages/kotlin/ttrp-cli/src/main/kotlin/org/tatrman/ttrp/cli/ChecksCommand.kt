@@ -65,6 +65,8 @@ class ChecksCommand(
         pieces.firstOrNull { !PIECE.matches(it) }?.let {
             unknown("`$it` is no piece; write `workflow:<name>`, `recipe:<name>` or `llm_call:<name>`")
         }
+        // A header takes no other character, and the refusal of the library would say the token.
+        if (token?.all { it in '!'..'~' } == false) unknown("$TOKEN holds something else than a token")
         if (Files.isDirectory(out)) unknown("$out is a directory; `--out` names a file")
         val end = System.nanoTime() + Duration.ofSeconds(timeout).toNanos()
         // An answer of an earlier check would be taken for this one's.

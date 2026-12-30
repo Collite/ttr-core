@@ -156,6 +156,17 @@ class ChecksCommandSpec :
             }
         }
 
+        "a token that is broken over two lines is not sent, and not said" {
+            Service(DONE).use { s ->
+                val command = TtrpCommand().subcommands(ChecksCommand())
+                val asked = listOf("checks", "--service", s.address, "--slot", "a", "--out", "${s.out}")
+                val r = command.test(asked, envvars = mapOf("TTR_AUTOMATION_TOKEN" to "$SECRET\nmore"))
+                r.ends(2)
+                r.output shouldContain "TTR_AUTOMATION_TOKEN"
+                s.asked.size shouldBe 0
+            }
+        }
+
         "the help names the variable of the token, and no option takes one" {
             val help = ttrp().test(listOf("checks", "--help"))
             help.output shouldContain "TTR_AUTOMATION_TOKEN"
@@ -209,9 +220,9 @@ private class Service(
         }
 
     /** Also when the server is gone. */
-    private val port = server.address.port
+    val address = "http://127.0.0.1:${server.address.port}/"
 
-    fun checks(vararg more: String) = run("http://127.0.0.1:$port/", out, *more)
+    fun checks(vararg more: String) = run(address, out, *more)
 
     private fun answer(e: HttpExchange) {
         asked += "${e.requestMethod} ${e.requestURI} ${e.requestBody.readBytes().decodeToString()}"

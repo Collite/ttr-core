@@ -80,7 +80,8 @@ internal class PieceCases private constructor(
                 take(path, text)
             }
             for (call in calls.distinctBy { it.qname }) {
-                for ((path, text) in cases(directoryOf(call) ?: continue)) {
+                val beside = directoryOf(call) ?: continue
+                for ((path, text) in cases(beside)) {
                     val named = CasePieceName(CaseFile.LLM_CALL, call.qname.name)
                     val file = read(path, text) { if (it.piece == named) found += said(path, it) }
                     if (file !is CaseFile.GoldenSet || file.piece != named) continue
@@ -95,7 +96,7 @@ internal class PieceCases private constructor(
         fun cases(directory: Path): List<Pair<Path, String>> {
             val tests = directory.resolve(TESTS)
             if (!Files.isDirectory(tests)) return emptyList()
-            val files = Files.list(tests).use { all -> all.filter(::isYaml).sorted().toList() }
+            val files = Files.list(tests).use { all -> all.filter { isYaml(it) }.sorted().toList() }
             return files.mapNotNull { path -> text(path)?.let { path to it } }
         }
 
@@ -108,7 +109,7 @@ internal class PieceCases private constructor(
          * The text of [path] when that is a case file, else null. Bytes that are no UTF-8 come as U+FFFD, for a file to be
          * recognised; [read] refuses it.
          */
-        fun text(path: Path): String? = Files.readAllBytes(path).decodeToString().takeIf(CaseFile::isCase)
+        fun text(path: Path): String? = Files.readAllBytes(path).decodeToString().takeIf { CaseFile.isCase(it) }
 
         /** [text] as a case file. Null when it cannot be read, which [refused] is told. */
         fun read(
@@ -146,7 +147,7 @@ internal class PieceCases private constructor(
             call.sourceFile
                 .takeIf { it.isNotEmpty() }
                 ?.let { runCatching { Path.of(it) }.getOrNull() }
-                ?.takeIf(Files::isRegularFile)
+                ?.takeIf { Files.isRegularFile(it) }
                 ?.parent
 
         fun said(

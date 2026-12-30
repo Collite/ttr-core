@@ -277,14 +277,14 @@ object CaseChecks {
         /** A dry run skipped each write. With an outcome in the case none was, and the expected result has to say so too. */
         private fun skipped(c: RunCase) {
             for (entry in (c.result.fields["effects"] as? CaseValue.Items)?.items.orEmpty()) {
-                val effect = (entry as? CaseValue.Fields)?.fields ?: continue
-                val path = (effect["step"] as? CaseValue.Text)?.text ?: continue
+                val effect = entry as? CaseValue.Fields ?: continue
+                val path = (effect.fields["step"] as? CaseValue.Text)?.text ?: continue
                 val outcome = (c.responses.fields[path] as? CaseValue.Fields)?.fields?.get(OUTCOME)
-                if (outcome !is CaseValue.Text || (effect["effect"] as? CaseValue.Text)?.text != "skipped") continue
+                if (outcome !is CaseValue.Text || (effect.fields["effect"] as? CaseValue.Text)?.text != "skipped") continue
                 found +=
                     CaseFinding(
                         TtrpDiagnosticId.CASE_007,
-                        entry.lineOf("effect"),
+                        effect.lineOf("effect"),
                         "the write `$path` has the outcome `${outcome.text}`, and `result:` still says that it was " +
                             "`skipped`; write there what comes of that outcome, also in what follows from it",
                         warning = true,

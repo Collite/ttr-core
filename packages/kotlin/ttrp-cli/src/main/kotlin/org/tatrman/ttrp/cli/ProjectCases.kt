@@ -90,7 +90,7 @@ internal class ProjectCases(
             )
             // Nobody else reads it.
             val call = calls().first { it.qname.name == piece.name && PieceCases.directoryOf(it)?.toRealPath() == here }
-            found += PieceCases.check(path, file, call, index).map(Finding::of)
+            found += PieceCases.check(path, file, call, index).map { Finding.of(it) }
         }
         return found
     }
