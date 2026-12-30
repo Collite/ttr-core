@@ -59,7 +59,38 @@ data class WorkflowRef(
     val mayBeMissing: Boolean = false,
     /** It can be null because a write answers it, and may not have been done. */
     val ofWrite: Boolean = false,
+    /** What is known of the text it holds; null when nothing is. */
+    val held: HeldText? = null,
 )
+
+/** A text of which more is known than its type: it is the answer to a field of [templates], or one of [constants]. */
+data class HeldText(
+    /** The template list; null when only constants are held. */
+    val templates: String?,
+    val constants: Set<String> = emptySet(),
+) {
+    operator fun plus(other: HeldText) = HeldText(templates ?: other.templates, constants + other.constants)
+
+    /**
+     * Whether the two can be the same text. The answer to a templated field is the whole object, so it begins with `{`,
+     * or it is `unknown`.
+     */
+    fun mayBe(other: HeldText): Boolean =
+        constants.any { it in other.constants } ||
+            (templates != null && other.templates != null) ||
+            (templates != null && other.constants.any(::isAnswer)) ||
+            (other.templates != null && constants.any(::isAnswer))
+
+    companion object {
+        const val UNKNOWN = "unknown"
+
+        private fun isAnswer(text: String) = text == UNKNOWN || text.startsWith("{")
+
+        /** What a value holds that is one of [all]; null when nothing is known of one of them. */
+        fun oneOf(all: List<HeldText?>): HeldText? =
+            if (all.isEmpty() || null in all) null else all.filterNotNull().reduce(HeldText::plus)
+    }
+}
 
 /** What the SQL of an expression calls [ref]: `:name` for a value, a relation of that name for a set. */
 data class WorkflowInput(

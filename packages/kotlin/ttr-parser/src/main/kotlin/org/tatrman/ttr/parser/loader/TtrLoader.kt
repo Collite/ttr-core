@@ -13,6 +13,7 @@ import org.tatrman.ttr.parser.model.Definition
 import org.tatrman.ttr.parser.model.ImportStatement
 import org.tatrman.ttr.parser.model.ModelDirective
 import org.tatrman.ttr.parser.model.SecurityBlock
+import org.tatrman.ttr.parser.model.SourceLocation
 import org.tatrman.ttr.parser.walker.TtrWalker
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
@@ -94,6 +95,7 @@ object TtrLoader {
                 packageName = walked.packageName,
                 imports = walked.imports,
                 securityBlocks = walked.securityBlocks,
+                packageSource = walked.packageSource,
             )
         }
     }
@@ -187,6 +189,8 @@ data class ParseResult(
     val imports: List<ImportStatement> = emptyList(),
     /** PL-P4.S3 (grammar 0.11, H-1) — document-level `security { … }` blocks in file order. */
     val securityBlocks: List<SecurityBlock> = emptyList(),
+    /** Where [packageName] is declared. */
+    val packageSource: SourceLocation? = null,
 ) {
     val ok: Boolean get() = errors.isEmpty()
 }

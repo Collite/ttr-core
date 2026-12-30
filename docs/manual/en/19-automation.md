@@ -159,6 +159,10 @@ def template_list replies {
 
 The prompt reads only its own parameters: each `{name}` is one of `params`. `text` is no answer; write `free_text`.
 
+A parameter of a template is `int`, `decimal`, `date`, `timestamp` or `bool`. It is no `text`, because a text that an LLM fills
+in is free text, and no `closed_list.<name>`: write a template for each item, or give the answer a field of its own with that
+list.
+
 Write `returns: rows { … }` when the answer is several rows. Every item is written out in the model. `unknown` is always
 a member of a closed list, so it is never written. The call's fingerprint covers the model, the prompt, the parameters,
 the answer and every item of every list it names: a changed description is a changed call. Texts with the answers you expect are the

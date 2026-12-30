@@ -45,6 +45,50 @@ class SharedContextSpec :
             c.row!!.keys.toList() shouldContainExactly listOf("order_number", "customer", "invoice_id", "open_amount")
         }
 
+        "an attribute bound to an expression has no column: it is absent, and an error where the decision reads it" {
+            fun plan(
+                attribute: String,
+                recipe: String = base,
+            ) = RecipeFixtures
+                .sharedPipeline {
+                    it.contains(attribute) || !it.contains("def entity overdue_invoice {") || error(attribute)
+                    it.replace(attribute, attribute.dropLast(1) + ", binding: { target: { expression: \"1\" } } }")
+                }.plan(recipe, "shared-order.ttrp")
+            val spare = "def attribute invoice_id  { type: int }"
+            val r = plan(spare)
+            RecipeFixtures.findings(r).map { it.message }.shouldBeEmpty()
+            val row =
+                r.recipe!!
+                    .contexts
+                    .single()
+                    .row!!
+            row.keys.toList() shouldContainExactly listOf("order_number", "customer", "open_amount")
+
+            val key = "def attribute customer    { type: int, isKey: true }"
+            val found = RecipeFixtures.findings(plan(key))
+            found.map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.REC_105)
+            found.single().message shouldBe
+                "the key `customer` of `overdue_invoice` is bound to an expression, which is not carried out yet; " +
+                "bind it to a column, or leave the binding out where the query has a column of that name"
+
+            // a rule set that reads it, and a text in SQL
+            val read = "def attribute open_amount { type: { type: decimal, length: 12, precision: 2 } }"
+            RecipeFixtures.findings(plan(read)).map { it.message } shouldContainExactly
+                listOf("the rows of `overdue` have no `open_amount`, which the set `overdue` needs")
+            val sql =
+                "context overdue(in orders, out rows) target erp \"\"\"sql\n" +
+                    "        SELECT o.order_number, i.open_amount\n" +
+                    "        FROM orders o JOIN er.entity.overdue_invoice i ON i.customer = o.customer\n    \"\"\""
+            val refused =
+                "attribute `overdue_invoice.open_amount` is bound to an expression, which is not carried out yet; " +
+                    "bind it to a column, or leave the binding out where the query has a column of that name"
+            RecipeFixtures.findings(plan(read, base.replace(shared, sql))).map { it.message }.distinct() shouldBe
+                listOf(refused)
+            // the side of the port is not known, so a name that could be its own is not refused
+            val open = sql.replace("i.open_amount", "open_amount")
+            RecipeFixtures.findings(plan(read, base.replace(shared, open))).map { it.message }.shouldBeEmpty()
+        }
+
         "its ports need not be written" {
             val c = plan("context overdue query overdue_invoices per customer")
             RecipeFixtures.findings(c).map { it.message }.shouldBeEmpty()

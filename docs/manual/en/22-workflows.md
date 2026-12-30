@@ -121,6 +121,14 @@ A `return` warns only of what a write answers. Of anything else that may be miss
 
 Expressions are those of [rule sets](21-rule-sets.md), with the same meaning.
 
+A step whose call answers a [template](19-automation.md#llm-calls-and-their-lists) holds the whole answer as one text,
+`{"template":"new_date","params":{"day":"2026-05-04"}}`, or `unknown`. So `if typed.reply = "new_date"` would never be true, and
+the build refuses it (`TTRP-WF-032`), in an `if`, a `switch`, a `let` and any other expression, also through a `let` or out of a
+`do`. `if typed.reply = "unknown"` is right. To decide by the template's name, let a [recipe](18-recipes.md#an-llm-call-as-a-context)
+ask the call: the column of its rule set holds the name. The build cannot know what a caller hands over: a workflow that compares
+`request.x` is not refused when another one hands a template to it, nor is a rule set that is handed a set of such answers. It says
+nothing either once a function such as `substring` has read the text.
+
 ## What a write may depend on
 
 The compiler follows every answer of an LLM through the steps. A write depends on its arguments, on the condition of each `if` and
@@ -225,3 +233,4 @@ Every finding is an error, except the warnings `TTRP-WF-026`, `TTRP-WF-030` and 
 | `TTRP-WF-029` | a set is read as a whole, and its step may not have run |
 | `TTRP-WF-030` | warning: a value that may be missing is given where one is required |
 | `TTRP-WF-031` | warning: a deployment as the caller or on behalf of a user runs a workflow that asks an agent |
+| `TTRP-WF-032` | the answer of a template is compared with a text that it never is, such as a template's name |

@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.rules
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.resolve.ColumnType
 
 /**
@@ -52,6 +53,15 @@ data class RuleType(
                 t.kind == ColumnType.Kind.TEXT -> TEXT
                 else -> RuleType(t)
             }
+
+        /** The rule type of a row's column, an item of a closed list too; null for one that is no type of a column. */
+        fun of(t: TtrpType): RuleType? {
+            val list = (t as? TtrpType.Named)?.name?.takeIf { it.startsWith(RuleSetChecker.CLOSED_LIST) }
+            if (list != null) {
+                return RuleType(TEXT.column, closedList = list.removePrefix(RuleSetChecker.CLOSED_LIST))
+            }
+            return ColumnType.of(t)?.let { of(it) }
+        }
 
         /** The type both values widen to; null when they are of different kinds. A null type is the literal `null`. */
         fun common(

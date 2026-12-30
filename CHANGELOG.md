@@ -17,6 +17,42 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   before. A file without it still does. `ttrp test` runs the cases of rule sets as before, and says of the others that the
   service runs them.
 
+### Changed — four texts that built and did something else are errors now
+
+- **A workflow that compares the answer of a template with the template's name is refused** (`TTRP-WF-032`). The step holds the
+  whole answer, `{"template":"…","params":{…}}`, or `unknown`, so `if typed.change = "change_quantity"` was never true. A
+  comparison with `unknown` stays right, and in a recipe the column holds the name as before.
+- **A parameter of a `def template_list` is `int`, `decimal`, `date`, `timestamp` or `bool`.** `text` is refused now, because
+  it is free text that an LLM fills in, and the message no longer offers it. Where one document is built alone, a call that may
+  answer with any other parameter cannot be asked: `TTRP-WF-005` in a workflow, `TTRP-REC-107` in a recipe. An item of a closed
+  list was sent to the model as a list and an unknown word as a `string`, both in silence.
+- **An attribute of an entity over a query that is bound to an expression** read the query's column of its own name. It has no
+  column now, as over a table: it is absent from the row, and `TTRP-RES-005` says that the expression is not carried out
+  yet, wherever an operation of a program names it: a `filter`, a `select`, a `calc`, an `aggregate`, a `join`, or a
+  text in SQL that names it with its table. A rule set that needs it from a context is told that the rows do not have it.
+  An attribute that no binding names still reads the column of its own name.
+- **A package whose second or later part is a schema's name, such as `shop.db`, fails the load** (`ttr/package-schema-word`), and
+  the editor marks its declaration. A path with such a package in front was read as another name. In a folder
+  such as `model/er/` the tools write no declaration any more: the fix for a missing one, the two suggestions to rewrite one,
+  the completion after `package`, `migrate-to-packages` and the edit operations gave `package model.er`. None is called
+  missing there now, and the edit operations write the short path, `er.entity.order`.
+
+### Changed — a recipe's manifest says every type, and what a template list may answer
+
+**Update `automation` first, to a version after 0.13.0, if a recipe's LLM call answers from a template list: it has to take both forms
+of the schema.** `schemaVersion` stays 5.
+
+- **The schema of an answer from a template list (`recipe.llmCalls[].schema`) has the template `unknown`,** last and without
+  parameters, and every parameter may be null: `"type": ["integer", "null"]`, still required. No fingerprint
+  moves by it.
+- **`recipe.given[].columns[].type` and the type of a key in `recipe.llmCalls[].out` know every type of a column.** `smallint`, `tinyint`
+  and `long` are `int`; `money`, `smallmoney` and `real` are `decimal`; `bit` is `bool`; `datetime2` and `smalldatetime` are `timestamp`.
+  They stood there as `text`. The workflow's manifest had them right.
+- **Approve again a recipe with a given schema that has a column of one of these types:** its `text` fingerprint changes. No other
+  fingerprint does.
+- **A type that is none of a column's is an error there and no `text`:** `TTRP-REC-106` for a column of a given schema,
+  `TTRP-REC-107` for the key of a recipe with an LLM call. `time` is refused too, as a rule set and a workflow refuse it.
+
 ### Fixed — a binding may write the package of what it binds
 
 - **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
@@ -36,7 +72,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   member vocabularies, the model handle of `ttr-concept` and `ttr-report-cli` ask it. `Reference.toQname` reads a package of
   several parts.
 
-### Changed — ttr-translator: a table's own schema in the SQL for PostgreSQL
+### Changed — ttr-translator 0.16.0: a table's own schema in the SQL for PostgreSQL
 
 **A table whose model names its database schema is written with it for PostgreSQL too, so a table outside the connection's search
 path can be read and written.** The SQL of such a table changes from `"ITEM"` to `"Sales"."ITEM"`, in reads, in row writes with their

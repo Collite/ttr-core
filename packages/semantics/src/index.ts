@@ -107,6 +107,7 @@ export {
   classifyPackageMismatch,
   isValidPackageSegment,
   invalidPackageSegments,
+  schemaWordOf,
 } from './derivation.js';
 export type { PackageMismatchKind } from './derivation.js';
 export { defaultSchemaForKind, defaultNamespaceForSchema, namespaceForKind, keyKindOf } from './default-schema.js';

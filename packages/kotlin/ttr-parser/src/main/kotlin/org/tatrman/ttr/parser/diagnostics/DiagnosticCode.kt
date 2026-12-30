@@ -38,6 +38,7 @@ enum class DiagnosticCode(
     DuplicateImport("ttr/duplicate-import"),
     CircularPackageDependency("ttr/circular-package-dependency"),
     PackageDeclarationMismatch("ttr/package-declaration-mismatch"),
+    PackageSchemaWord("ttr/package-schema-word"),
     MissingPackageDeclaration("ttr/missing-package-declaration"),
     AreaMemberNotFound("ttr/area-member-not-found"),
     AreaEmpty("ttr/area-empty"),

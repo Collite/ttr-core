@@ -55,6 +55,17 @@ export function invalidPackageSegments(fileUri: string, projectRoot: string): st
   return inferred.split('.').filter((seg) => !isValidPackageSegment(seg));
 }
 
+/** The schemas that a path may name right behind its package. Keep aligned with Kotlin `Reference.schemaWord`. */
+const SCHEMA_WORDS: ReadonlySet<string> = new Set(['db', 'er', 'cnc', 'ws', 'obj', 'world']);
+
+/**
+ * The first later part of the package `name` that is a schema's name, `db` of `shop.db`. In `shop.db.er.entity.order`
+ * nothing tells the package from a schema that follows it, so the loader reads such a path as another name.
+ */
+export function schemaWordOf(name: string): string | undefined {
+  return name.split('.').slice(1).find((part) => SCHEMA_WORDS.has(part.toLowerCase()));
+}
+
 /**
  * Effective package for a file: the in-file `package` declaration if present
  * (authoritative, B15), else {@link derivedPackage}. The declaration is taken

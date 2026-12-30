@@ -14,6 +14,7 @@ import org.tatrman.ttr.metadata.registry.RegistrySnapshot
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
 import org.tatrman.ttr.metadata.source.Reference
+import org.tatrman.ttr.metadata.source.SourceSnapshot
 import org.tatrman.ttr.metadata.source.YamlFileSource
 import org.tatrman.ttr.metadata.writability.WritabilityClassifier
 import org.tatrman.ttr.yaml.CanonicalYaml
@@ -56,19 +57,35 @@ class PackagedBindingSpec :
                 """,
         ).mapValues { it.value.trimIndent() + "\n" }
 
-        fun model(
+        fun snapshot(
             files: Map<String, String>,
             yaml: Boolean,
-        ): Model {
+        ): SourceSnapshot {
             val root = Files.createTempDirectory("packaged-bindings")
             for ((file, text) in files) {
                 val to = root.resolve(if (yaml) file.replace(".ttrm", ".yaml") else file)
+                Files.createDirectories(to.parent)
                 Files.writeString(to, if (yaml) CanonicalYaml.write(CanonicalYaml.fromTtr(text, file)) else text)
             }
             val storage = LocalFsStorage(id = "shop", rootPath = root)
             val source = if (yaml) YamlFileSource("shop", 100, storage) else FileBasedSource("shop", 100, storage)
-            return ModelReconciler(ModelDescriptor(id = "d", name = "d")).reconcile(listOf(source.load())).model
+            return source.load()
         }
+
+        fun reconciled(
+            files: Map<String, String>,
+            yaml: Boolean,
+        ) = ModelReconciler(ModelDescriptor(id = "d", name = "d")).reconcile(listOf(snapshot(files, yaml)))
+
+        fun model(
+            files: Map<String, String>,
+            yaml: Boolean,
+        ): Model = reconciled(files, yaml).model
+
+        fun errorsOf(
+            files: Map<String, String>,
+            yaml: Boolean,
+        ) = snapshot(files, yaml).errors
 
         fun query(
             files: Map<String, String>,
@@ -124,6 +141,81 @@ class PackagedBindingSpec :
                     val q = query(files("shop.model", "", db), yaml)
                     q.erToDb(er("order")).dbQname?.dotted() shouldBe "db.dbo.t_order"
                     q.erToDb(er("order.note")).dbQname?.dotted() shouldBe "db.dbo.t_order.o_note"
+                }
+            }
+        }
+
+        "a package whose second or later part is a schema's name is refused where it is declared" {
+            fun errors(
+                pkg: String,
+                yaml: Boolean,
+            ) = errorsOf(files(pkg, ""), yaml).filter { it.message.startsWith("ttr/package-schema-word") }
+            for (yaml in listOf(false, true)) {
+                for ((pkg, word) in listOf(
+                    "shop.db" to "db",
+                    "shop.er.model" to "er",
+                    "shop.sales.world" to "world",
+                    "shop.DB" to "DB",
+                )) {
+                    withClue("$pkg, ${if (yaml) "YAML" else "TTR"}") {
+                        val found = errors(pkg, yaml)
+                        found.map { it.message }.distinct() shouldBe
+                            listOf(
+                                "ttr/package-schema-word: the part '$word' of the package '$pkg' is the name of a " +
+                                    "schema, so a path with this package in front is read as another name; give that " +
+                                    "part another name",
+                            )
+                        found.size shouldBe 3
+                        found.map { it.line }.distinct() shouldBe listOf(1)
+                    }
+                }
+                for (pkg in listOf("shop", "db.shop", "shop.database", "shop.automation", "shop.cn", "shop.dbs")) {
+                    withClue("$pkg, ${if (yaml) "YAML" else "TTR"}") { errors(pkg, yaml) shouldBe emptyList() }
+                }
+            }
+        }
+
+        "files in `model/er/` and its like declare no package, as the editor's tools write them, and find each other" {
+            val plain = files("shop", "")
+            val undeclared =
+                listOf("er", "db", "binding").associate {
+                    "model/$it/$it.ttrm" to plain.getValue("$it.ttrm").removePrefix("package shop\n")
+                }
+            undeclared.values.forEach { it.startsWith("model ") shouldBe true }
+            for (yaml in listOf(false, true)) {
+                withClue(if (yaml) "YAML" else "TTR") {
+                    errorsOf(undeclared, yaml) shouldBe emptyList()
+                    val q = query(undeclared, yaml)
+                    q.erToDb(er("order")).dbQname?.dotted() shouldBe "db.dbo.t_order"
+                    q.erToDb(er("order.note")).dbQname?.dotted() shouldBe "db.dbo.t_order.o_note"
+                }
+            }
+        }
+
+        "a parameter of a template is no text and no item of a closed list, and the load says where it stands" {
+            fun list(type: String) =
+                mapOf(
+                    "lists.ttrm" to
+                        """
+                        model automation
+
+                        def closed_list moods { items: { calm: { description: "is calm" } } }
+                        def template_list replies {
+                            items: { new_date: { description: "offers a date", params: { day: $type } } }
+                        }
+                        """.trimIndent() + "\n",
+                )
+            for (yaml in listOf(false, true)) {
+                withClue(if (yaml) "YAML" else "TTR") {
+                    for (type in listOf("text", "closed_list.moods")) {
+                        val found = reconciled(list(type), yaml).errors.single()
+                        found.message.substringAfter(": ") shouldBe
+                            "template_list 'replies' item 'new_date': params.day '$type' is not one of int, decimal, " +
+                            "date, timestamp, bool"
+                        // TTR: the item's line; the YAML text is the same list, written longer
+                        withClue(found.line) { (found.line >= 5) shouldBe true }
+                    }
+                    reconciled(list("date"), yaml).errors shouldBe emptyList()
                 }
             }
         }

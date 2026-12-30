@@ -45,6 +45,17 @@ interface RuleNames {
         at: SourceLocation,
     ) = Unit
 
+    /**
+     * [a] is asked whether it is [b], which has a type that compares with it; [e] is the expression that asks. A
+     * column of the set [set] is a [RuleExpr.Member] in it. False when that is an error, which has been reported.
+     */
+    fun mayBeEqual(
+        a: RuleExpr,
+        b: RuleExpr,
+        set: String?,
+        e: Expression,
+    ): Boolean = true
+
     /** How a problem names the place of the expression. */
     val where: String get() = "a rule set"
 
@@ -126,7 +137,11 @@ class RuleTyper(
                     null
                 } else {
                     val pairs = items.map { comparison(value, it!!, ordered = false, e.location) }
-                    if (pairs.any { it == null }) null else RuleExpr.In(value, pairs.map { it!!.second }, e.negated)
+                    when {
+                        pairs.any { it == null } -> null
+                        !pairs.all { names.mayBeEqual(it!!.first, it.second, members?.name, e) } -> null
+                        else -> RuleExpr.In(value, pairs.map { it!!.second }, e.negated)
+                    }
                 }
             }
             is IsNull -> type(e.expr)?.let { RuleExpr.IsNull(it, e.negated) }
@@ -253,7 +268,9 @@ class RuleTyper(
                 if (args.any { it is RuleExpr.Const && it.text == null }) {
                     return wrong("nothing compares with `null` — write `is null` or `is not null`", e.location)
                 }
-                val (a, b) = comparison(args[0], args[1], ordered = op != "=" && op != "<>", e.location) ?: return null
+                val equality = op == "=" || op == "<>"
+                val (a, b) = comparison(args[0], args[1], ordered = !equality, e.location) ?: return null
+                if (equality && !names.mayBeEqual(a, b, members?.name, e)) return null
                 return RuleExpr.Op(op, listOf(a, b), RuleType.BOOL)
             }
         }
