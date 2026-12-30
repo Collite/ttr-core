@@ -182,7 +182,7 @@ class RecipeChecker(
                 connected.check(call).also { diags += connected.diagnostics }
             }
         val llm =
-            LlmCalls(recipe, llmCalls(), keyColumns, candidatesRow, contexts)
+            LlmCalls(recipe, llmCalls(), keyColumns, candidatesRow, contexts) { model?.templateError(it) }
         val asked = llm.check()
         rules?.let { llm.decided(asked, it) }
         diags += llm.diagnostics

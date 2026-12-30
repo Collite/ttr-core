@@ -488,6 +488,21 @@ class FileBasedSource(
                     )
             }
 
+            declaredPackage?.let(Reference::schemaWord)?.let { word ->
+                val at = pr.packageSource
+                errors +=
+                    LoadWarning(
+                        sourceId = sourceId,
+                        file = at?.file ?: file.path,
+                        line = at?.line ?: -1,
+                        column = at?.let { oneBased(it.column) } ?: -1,
+                        message =
+                            "ttr/package-schema-word: the part '$word' of the package '$declaredPackage' is the name " +
+                                "of a schema, so a path with this package in front is read as another name; give " +
+                                "that part another name",
+                    )
+            }
+
             // A5 Task 4 — wrong-file-kind: a def must belong to the model its file declares.
             // The model is `modelForKind` (Kinds.kt) — the one kind→model map the symbol table
             // keys on — so the check cannot drift from it: a `query` belongs under `model db`
@@ -2078,6 +2093,12 @@ object Reference {
                 }
         }
     }
+
+    /**
+     * The first later part of the package [name] that is a schema's name, `db` of `shop.db`; null for none. In
+     * `shop.db.er.entity.order` nothing tells the package from a schema that follows it, so [toQname] reads it wrongly.
+     */
+    fun schemaWord(name: String): String? = name.split(".").drop(1).firstOrNull(::isSchema)
 
     // `automation` is a tier of the model but never a reference's schema token: a package segment named `automation`
     // (`plant.automation.order.state`) stays a name. Nor is `cn` (grammar 0.17): concept refs resolve in

@@ -4,6 +4,7 @@ package org.tatrman.ttr.metadata.resolve
 import org.tatrman.ttr.metadata.source.CnBuilder
 import org.tatrman.ttr.metadata.source.LoadedFile
 import org.tatrman.ttr.metadata.source.LoadWarning
+import org.tatrman.ttr.metadata.source.Reference as SourceReference
 import org.tatrman.ttr.parser.model.Definition
 import org.tatrman.ttr.parser.model.EntityDef
 import org.tatrman.ttr.parser.model.Er2CncRoleDef
@@ -49,8 +50,12 @@ class ReferenceResolutionPass(
 
             // A5 Task 5 — missing-package-declaration (Info): a file whose directory implies a
             // package (computedPackage is the relative dir, per Stage 07) but which does not
-            // declare `package X`. Root-level files have an empty computedPackage and are exempt.
-            if (file.computedPackage.isNotEmpty() && file.declaredPackage == null) {
+            // declare `package X`. Root-level files have an empty computedPackage and are exempt, and so are those of a
+            // folder such as `model/er/`, for which no declaration could be right (package-schema-word).
+            if (file.computedPackage.isNotEmpty() &&
+                file.declaredPackage == null &&
+                SourceReference.schemaWord(file.computedPackage) == null
+            ) {
                 newWarnings.add(
                     LoadWarning(
                         sourceId = sourceId,

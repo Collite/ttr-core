@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join, relative, dirname } from 'node:path';
 import type { Document } from '@tatrman/parser';
 import { parseString } from '@tatrman/parser';
-import { collectAllReferences, DocumentSymbolTable } from '@tatrman/semantics';
+import { collectAllReferences, DocumentSymbolTable, schemaWordOf } from '@tatrman/semantics';
 
 export {
   resolvePackages,
@@ -44,6 +44,8 @@ export interface MigrateArgs {
 export interface MigrateReport {
   filesTouched: string[];
   packagesCreated: string[];
+  /** Folder packages that no declaration may name (`model.er` of `model/er/`): their files stay as they are. */
+  packagesSkipped: string[];
   importsInserted: { uri: string; package: string; isWildcard: boolean; schema: string; namespace: string; defName: string }[];
   ttrgFilesCreated: string[];
   ttrlRemoved: string | null;
@@ -157,6 +159,8 @@ export function scanCrossReferences(
     }
     const { pkg } = matches[0];
     if (pkg === fromPackage) continue;
+    // `import model.er.er.entity.x` would be read as another name; the short path still reaches it.
+    if (schemaWordOf(pkg)) continue;
     let set = refsByPackage.get(pkg);
     if (!set) {
       set = new Set<string>();
@@ -278,6 +282,7 @@ export async function runMigration(args: MigrateArgs): Promise<{ report: Migrate
   const report: MigrateReport = {
     filesTouched: [],
     packagesCreated: [],
+    packagesSkipped: [],
     importsInserted: [],
     ttrgFilesCreated: [],
     ttrlRemoved: null,
@@ -341,10 +346,10 @@ export async function runMigration(args: MigrateArgs): Promise<{ report: Migrate
     const ast = fileDocs.get(file);
     if (!ast) continue;
     const pkg = inferPackage(file, projectRoot);
-    let newContent = insertPackageDecl(content, pkg);
-    if (pkg && !report.packagesCreated.includes(pkg)) {
-      report.packagesCreated.push(pkg);
-    }
+    const skipped = schemaWordOf(pkg) !== undefined;
+    let newContent = skipped ? content : insertPackageDecl(content, pkg);
+    const packages = skipped ? report.packagesSkipped : report.packagesCreated;
+    if (pkg && !packages.includes(pkg)) packages.push(pkg);
     const { specs, ambiguous } = scanCrossReferences(ast, pkg, allSymbols, args.wildcardThreshold);
     for (const amb of ambiguous) {
       report.ambiguousReferences.push({ uri: file, ...amb });

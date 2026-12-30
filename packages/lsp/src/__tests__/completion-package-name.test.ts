@@ -314,4 +314,22 @@ describe('completion-package-name', () => {
     expect(labels).not.toContain('billing');
     expect(labels).not.toContain('com');
   });
+
+  it('offers no package that no declaration may name: not the folder\'s, not one of another file', async () => {
+    await clientConnection.sendRequest('initialize', { processId: null, rootUri: 'file:///', capabilities: {} });
+    clientConnection.sendNotification('initialized', {});
+    const open = (uri: string, text: string) =>
+      clientConnection.sendNotification('textDocument/didOpen', { textDocument: { uri, languageId: 'ttr', version: 1, text } });
+    open('file:///model/db/tables.ttrm', 'model db schema dbo\ndef table t { columns: [def column id { type: int }] }');
+    open('file:///shop/a.ttrm', 'package shop\nmodel er\ndef entity foo {}');
+    open('file:///model/er/test.ttrm', 'package <CURSOR>');
+    await sleep(50);
+
+    const result = await clientConnection.sendRequest('textDocument/completion', {
+      textDocument: { uri: 'file:///model/er/test.ttrm' },
+      position: { line: 0, character: 8 },
+      context: { triggerKind: 1 },
+    }) as { items: Array<{ label: string }> };
+    expect(result.items.map((i) => i.label)).toEqual(['shop']);
+  });
 });

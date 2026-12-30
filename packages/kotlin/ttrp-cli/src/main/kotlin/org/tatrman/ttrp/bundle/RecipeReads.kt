@@ -78,6 +78,7 @@ internal class RecipeReads(
     fun missing(entity: Entity): List<Pair<String, String>> {
         val returned = plan(entity)?.let { columns(it) } ?: return emptyList()
         return entity.attributes
+            .filterNot(bindings::isExpression)
             .map { a ->
                 val name = a.qname.name.substringAfterLast('.')
                 val bound =

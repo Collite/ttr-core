@@ -90,6 +90,9 @@ object AutomationValidator {
             "deployment" to setOf("target"),
         )
 
+    /** What a parameter of a template can be: a plain value, never free text and no item of a closed list. */
+    val TEMPLATE_PARAMETER_TYPES: Set<String> = setOf("int", "decimal", "date", "timestamp", "bool")
+
     /** Known free-form keys per kind (the typed alternatives are always allowed). */
     private val KNOWN =
         mapOf(
@@ -1056,7 +1059,7 @@ object AutomationValidator {
         if (v.parts.size == 2 && v.parts[0] == "schema") v.parts[1] else v.ref.path
 
     /** A value as written (for messages and the grant triple key). */
-    internal fun render(v: AutoValue): String =
+    fun render(v: AutoValue): String =
         when (v) {
             is AutoValue.Str -> "\"${v.raw}\""
             is AutoValue.Num -> if (v.raw == kotlin.math.floor(v.raw)) v.raw.toLong().toString() else v.raw.toString()

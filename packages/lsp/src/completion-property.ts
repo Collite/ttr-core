@@ -12,7 +12,7 @@ import type {
 } from '@tatrman/parser';
 import type { DefinitionKind, PropertyInfo } from '@tatrman/grammar';
 import { PROPERTY_MAP, SEARCH_SUB_PROPERTIES } from '@tatrman/grammar';
-import { inferPackageFromUri } from '@tatrman/semantics';
+import { inferPackageFromUri, schemaWordOf } from '@tatrman/semantics';
 import { detectReferenceProperty } from './completion-reference.js';
 
 type PropertyDef = Definition | ExecutorDef | DeploymentDef;
@@ -344,7 +344,8 @@ export function getPackageNameCompletions(
   if (isPackage) {
     const { inferred } = inferPackageFromUri(opts.documentUri, opts.projectRoot);
     const others = packages.filter((p) => p !== inferred);
-    const all = [inferred, ...others].filter((p) => p.length > 0);
+    // A name with a schema's name in a later part (`model.er` of `model/er/`) is refused in a declaration.
+    const all = [inferred, ...others].filter((p) => p.length > 0 && !schemaWordOf(p));
 
     if (all.length === 0) return { items: [], isIncomplete: false };
 

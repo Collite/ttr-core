@@ -73,9 +73,8 @@ describe('Studio synthesizer safety', () => {
   });
   it('derives the package for the first definition under a URI root',()=>{
     const ctx={ ...context('',{},false),rootUri:'file:///snapshot',files:{} };
-    const out=apply(synthesize('insert-entity',{name:'first',terms:{en:'first entity'}},ctx),ctx);
-    expect(out['file:///snapshot/model/er/first.ttrm']).toContain('package model.er');
-    expect(out['file:///snapshot/model/lexicon/en/first.ttrm']).toContain('for: model.er.er.entity.first');
+    const out=apply(synthesize('insert-entity',{name:'first',file:'shop/first.ttrm'},ctx),ctx);
+    expect(out['file:///snapshot/shop/first.ttrm']).toContain('package shop\n');
   });
   it('refuses ambiguous root-elided names across packages', () => {
     const ctx=context('def entity x {}',{'model/other.ttrm':'package other\nmodel er\ndef entity x {}'});

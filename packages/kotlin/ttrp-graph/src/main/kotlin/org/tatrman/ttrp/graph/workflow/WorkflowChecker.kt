@@ -5,6 +5,7 @@ import org.tatrman.ttr.metadata.model.AutomationDuration
 import org.tatrman.ttr.metadata.model.AutomationLlmCall
 import org.tatrman.ttr.metadata.model.AutomationOperation
 import org.tatrman.ttr.metadata.model.CallRetry
+import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttr.metadata.model.WorkflowDeployment
 import org.tatrman.ttr.metadata.model.WorkflowRunAs
 import org.tatrman.ttrp.ast.InvokeKind
@@ -102,7 +103,7 @@ class WorkflowChecker(
 
     /** The files of a name that is written more than once. */
     private val several = mutableMapOf<String, MutableSet<String>>()
-    private val taint = WorkflowTaint(::llmCall)
+    private val taint = WorkflowTaint { llmCallOf(it.operation) }
 
     /**
      * [only]: the names to check, with what they run; all of them when it is null. [isBroken] says of the file of
@@ -175,10 +176,10 @@ class WorkflowChecker(
         return result
     }
 
-    private fun llmCall(s: CheckedStep.Call): AutomationLlmCall? {
-        val name = s.operation.llmCall ?: return null
+    private fun llmCallOf(o: AutomationOperation): AutomationLlmCall? {
+        val name = o.llmCall ?: return null
         val all = index.automationAll().filterIsInstance<AutomationLlmCall>().filter { it.qname.name == name }
-        return all.firstOrNull { index.packageOf(it) == index.packageOf(s.operation) } ?: all.firstOrNull()
+        return all.firstOrNull { index.packageOf(it) == index.packageOf(o) } ?: all.firstOrNull()
     }
 
     /** Where a step stands: the blocks around it, outermost first, each with the number of its branch. */
@@ -201,6 +202,8 @@ class WorkflowChecker(
         val ofWrite: Set<String?> = emptySet(),
         /** The columns that are there once the write is done. */
         val whenDone: Set<String> = emptySet(),
+        /** What is known of the text of a column, or under null of the one value of a `let`. */
+        val held: Map<String?, HeldText> = emptyMap(),
     )
 
     /** The checks of one workflow. Every problem is reported; the result is null when there was an error. */
@@ -469,6 +472,10 @@ class WorkflowChecker(
                                     it.expr.type ?: RuleType.TEXT,
                                     mayBeMissing = missing,
                                     ofWrite = ofWrite,
+                                    held =
+                                        held(it.expr, it.inputs, null)
+                                            ?.let { h -> mapOf<String?, HeldText>(null to h) }
+                                            .orEmpty(),
                                 )
                             }
                         value?.let { CheckedStep.Let(name, path + name, it, s.location) }
@@ -508,7 +515,12 @@ class WorkflowChecker(
                         outputs[s.item.text] =
                             over?.let { ref ->
                                 val rows = outputs[ref.source]
-                                Output(rows?.columns, set = false, optional = rows?.optional.orEmpty())
+                                Output(
+                                    rows?.columns,
+                                    set = false,
+                                    optional = rows?.optional.orEmpty(),
+                                    held = rows?.held.orEmpty(),
+                                )
                             }
                         val inner = steps(s.steps, "$path$name/", around + (s to 0), result)
                         over?.let { CheckedStep.ForEach(name, path + name, it, s.item.text, inner, s.location) }
@@ -584,6 +596,10 @@ class WorkflowChecker(
                         fail(TtrpDiagnosticId.WF_019, "$written is written twice", at)
                         null
                     }
+                    on != null && neverEqual(held(on.expr, on.inputs, null), held(value, emptyList(), null)) -> {
+                        noTemplate("`case ${ExprText.render(c.value)}`", on.expr, value, on.inputs, null, at)
+                        null
+                    }
                     else -> value
                 }
             }
@@ -603,6 +619,14 @@ class WorkflowChecker(
                 fail(
                     TtrpDiagnosticId.WF_005,
                     "no `def operation` of the imports is named `${s.target.text}`",
+                    s.target.location,
+                )
+                return null
+            }
+            llmCallOf(operation)?.let(index::templateError)?.let {
+                fail(
+                    TtrpDiagnosticId.WF_005,
+                    "`${operation.qname.name}` cannot be called — $it",
                     s.target.location,
                 )
                 return null
@@ -658,7 +682,7 @@ class WorkflowChecker(
                     val ofWrite = columns.keys - EFFECT
                     Output(columns, set, optional = ofWrite, ofWrite = ofWrite, whenDone = whenDone)
                 } else {
-                    Output(columns, set, optional = optional(answered))
+                    Output(columns, set, optional = optional(answered), held = templated(operation, columns.keys))
                 }
             return CheckedStep.Call(
                 name,
@@ -671,6 +695,79 @@ class WorkflowChecker(
                 timeout ?: operation.timeout,
                 retry ?: operation.retry,
                 s.location,
+            )
+        }
+
+        // ---- what is known of a text ----
+
+        /** The columns of [operation] that an LLM answers with a template. */
+        private fun templated(
+            operation: AutomationOperation,
+            columns: Set<String>,
+        ): Map<String?, HeldText> =
+            llmCallOf(operation)
+                ?.returns
+                ?.fields
+                .orEmpty()
+                .filterKeys { it in columns }
+                .mapNotNull { (name, c) -> (c as? LlmFieldClass.TemplateList)?.let { name to HeldText(it.name) } }
+                .toMap()
+
+        /** What the fields of the result of [w] hold, whichever `return` answers. */
+        private fun returned(w: CheckedWorkflow): Map<String?, HeldText> {
+            val returns = w.allSteps.filterIsInstance<CheckedStep.Return>()
+            return w.result.columns
+                .mapNotNull { c ->
+                    HeldText.oneOf(returns.mapNotNull { it.value[c.name] }.map { it.held })?.let { c.name to it }
+                }.toMap()
+        }
+
+        /** What is known of the text [e] gives; [set] is the set whose members it is asked of. */
+        private fun held(
+            e: RuleExpr,
+            inputs: Collection<WorkflowInput>,
+            set: String?,
+        ): HeldText? =
+            when (e) {
+                is RuleExpr.Const -> e.text?.takeIf { e.type == RuleType.TEXT }?.let { HeldText(null, setOf(it)) }
+                is RuleExpr.Input -> inputs.firstOrNull { it.name == e.name }?.ref?.held
+                is RuleExpr.Member ->
+                    inputs.firstOrNull { it.name == set }?.let { outputs[it.ref.source]?.held?.get(e.column) }
+                is RuleExpr.Call ->
+                    e.takeIf { it.function == "coalesce" }?.let { anyOf(it.args, inputs, set) }
+                is RuleExpr.Case -> anyOf(e.branches.map { it.second } + listOfNotNull(e.otherwise), inputs, set)
+                else -> null
+            }
+
+        /** The literal `null` is no text, so it says nothing of one. */
+        private fun anyOf(
+            all: List<RuleExpr>,
+            inputs: Collection<WorkflowInput>,
+            set: String?,
+        ) = HeldText.oneOf(all.filterNot { it is RuleExpr.Const && it.text == null }.map { held(it, inputs, set) })
+
+        private fun neverEqual(
+            a: HeldText?,
+            b: HeldText?,
+        ) = a != null && b != null && (a.templates ?: b.templates) != null && !a.mayBe(b)
+
+        /** Says that [a] and [b], of which one holds a template's answer, are never equal. */
+        private fun noTemplate(
+            written: String,
+            a: RuleExpr,
+            b: RuleExpr,
+            inputs: Collection<WorkflowInput>,
+            set: String?,
+            at: SourceLocation,
+        ) {
+            val (left, right) = held(a, inputs, set) to held(b, inputs, set)
+            val list = left?.templates ?: right?.templates
+            val text = (if (left?.templates == null) left else right)?.constants?.firstOrNull()
+            fail(
+                TtrpDiagnosticId.WF_032,
+                "$written compares `$text` with an answer of the template list `$list`. A step holds the whole " +
+                    "answer, `{\"template\":\"…\",\"params\":{…}}`, or `${HeldText.UNKNOWN}`, so the two are never equal",
+                at,
             )
         }
 
@@ -731,14 +828,7 @@ class WorkflowChecker(
                 fail(TtrpDiagnosticId.WF_028, what, it.location)
             }
 
-        private fun llmRows(o: AutomationOperation): Boolean =
-            index
-                .automationAll()
-                .filterIsInstance<AutomationLlmCall>()
-                .filter { it.qname.name == o.llmCall }
-                .let { all -> all.firstOrNull { index.packageOf(it) == index.packageOf(o) } ?: all.firstOrNull() }
-                ?.returns
-                ?.rows == true
+        private fun llmRows(o: AutomationOperation): Boolean = llmCallOf(o)?.returns?.rows == true
 
         private fun schemaOf(
             o: AutomationOperation,
@@ -935,6 +1025,7 @@ class WorkflowChecker(
                     called.result.columns.associate { it.name to it.type },
                     set = false,
                     optional = optional(called.result),
+                    held = returned(called),
                 )
             return CheckedStep.Do(name, path, called, args, s.location)
         }
@@ -1167,7 +1258,17 @@ class WorkflowChecker(
                     if (parts.size == 1) {
                         val missing = missing(text, first, output.mayBeMissing)
                         val ofWrite = missing && null in output.ofWrite
-                        return WorkflowRef(text, first, null, false, output.value, at, missing, ofWrite)
+                        return WorkflowRef(
+                            text,
+                            first,
+                            null,
+                            false,
+                            output.value,
+                            at,
+                            missing,
+                            ofWrite,
+                            output.held[null],
+                        )
                     }
                     fail(TtrpDiagnosticId.WF_011, "`$first` is one value and has no `${parts[1]}`", at)
                     return null
@@ -1193,7 +1294,7 @@ class WorkflowChecker(
                 // The one value of a set is null when the set is empty.
                 val missing = missing(text, first, output.set || parts[1] in output.optional)
                 val ofWrite = missing && parts[1] in output.ofWrite
-                return WorkflowRef(text, first, parts[1], false, type, at, missing, ofWrite)
+                return WorkflowRef(text, first, parts[1], false, type, at, missing, ofWrite, output.held[parts[1]])
             }
 
             private fun visible(
@@ -1317,6 +1418,18 @@ class WorkflowChecker(
             ) {
                 val alone = "; `$asked` alone is allowed, and is null then"
                 if (outputs[set]?.set == true) summarised.putIfAbsent(set, at to alone)
+            }
+
+            override fun mayBeEqual(
+                a: RuleExpr,
+                b: RuleExpr,
+                set: String?,
+                e: Expression,
+            ): Boolean {
+                val all = inputs.values
+                if (!neverEqual(held(a, all, set), held(b, all, set))) return true
+                noTemplate("`${ExprText.render(e)}`", a, b, all, set, e.location)
+                return false
             }
 
             override fun binding(name: String): CheckedBinding? = null

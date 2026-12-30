@@ -3,6 +3,7 @@ package org.tatrman.ttr.metadata.model
 
 import org.tatrman.ttr.parser.model.AutoValue
 import org.tatrman.ttr.parser.model.SourceLocation
+import org.tatrman.ttr.semantics.AutomationValidator
 
 // Grammar 0.23 — what a workflow calls (operations, LLM calls and the lists those answer from) and the world members
 // that put a workflow to work (clients, deployments, grants). The automation objects read leniently, as the others of
@@ -185,6 +186,16 @@ data class AutomationTemplateList(
     val items: List<AutomationListItem> = emptyList(),
 ) : AutomationObject {
     override val kind: String = "template_list"
+
+    /** The first parameter of a type that no template takes, `<template>.<parameter>` and its type; null for none. */
+    fun wrongParameter(): Pair<String, String>? {
+        val templates = (properties.firstOrNull { it.first == "items" }?.second as? AutoValue.Obj)?.entries.orEmpty()
+        return templates
+            .flatMap { t ->
+                val params = (t.value as? AutoValue.Obj)?.get("params") as? AutoValue.Obj
+                params?.entries.orEmpty().map { "${t.key}.${it.key}" to AutomationValidator.render(it.value) }
+            }.firstOrNull { it.second !in AutomationValidator.TEMPLATE_PARAMETER_TYPES }
+    }
 }
 
 /**

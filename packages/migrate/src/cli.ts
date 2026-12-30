@@ -42,6 +42,10 @@ program
       console.log(`\nPackages created: ${report.packagesCreated.length}`);
       if (args.verbose) for (const p of report.packagesCreated) console.log(`  ${p}`);
 
+      if (report.packagesSkipped.length > 0) {
+        console.log(`\nNo package written, for a part of the folder's name is the name of a schema: ${report.packagesSkipped.join(', ')}`);
+      }
+
       console.log(`\nImports inserted: ${report.importsInserted.length}`);
       if (args.verbose) for (const imp of report.importsInserted) {
         const form = imp.isWildcard ? '.*' : `.${imp.schema}.${imp.namespace}.${imp.defName}`;

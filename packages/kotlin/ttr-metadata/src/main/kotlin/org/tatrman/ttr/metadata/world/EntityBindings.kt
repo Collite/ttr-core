@@ -40,6 +40,10 @@ class EntityBindings(
 
     fun of(attribute: Attribute): List<Er2DbAttributeMapping> = ofAttribute(attribute.qname)
 
+    /** Whether [attribute] is bound to an expression, `target: { expression: "…" }`. */
+    fun isExpression(attribute: Attribute): Boolean =
+        of(attribute).any { it.target is AttributeMappingTarget.Expression }
+
     /** The bindings of the entity [name], which may have its package. */
     fun ofEntity(name: QualifiedName): List<Er2DbEntityMapping> =
         ofEntity(name, name.`package`.ifEmpty { files[name]?.let(model.packages::get) })
