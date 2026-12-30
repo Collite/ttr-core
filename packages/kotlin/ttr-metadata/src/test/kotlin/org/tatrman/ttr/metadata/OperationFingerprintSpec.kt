@@ -632,7 +632,7 @@ class OperationFingerprintSpec :
             print(load(same), "read_block") shouldBe bound["read_block"]
             val other = same + (binding to whole.getValue(binding) + again.replace("t_block }", "t_block_2 }"))
             shouldThrow<IllegalArgumentException> { print(load(other), "read_block") }.message shouldBe
-                "the entity 'block' is bound twice; keep one binding"
+                "the entity 'block' is bound twice, by 'block_map' and 'block_again'; keep one binding"
         }
 
         "an attribute bound twice is an error with its name, and bound twice to the same is none" {
@@ -646,7 +646,7 @@ class OperationFingerprintSpec :
             print(with(first), "read_block") shouldBe bound["read_block"]
             listOf(with(other), with(other, third), with(other.replace(" er.", " bank.er."))).forEach { m ->
                 shouldThrow<IllegalArgumentException> { print(m, "read_block") }.message shouldBe
-                    "the attribute 'block.note' is bound twice; keep one binding"
+                    "the attribute 'block.note' is bound twice, by 'block_note' and 'again'; keep one binding"
                 print(m, "read_job") shouldBe bound["read_job"]
             }
         }

@@ -9,16 +9,21 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 ### Fixed — a binding may write the package of what it binds
 
 - **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
-  read, and the package may have several parts, `shop.model.er.entity.order`. The same holds for the target,
-  `shop.db.dbo.table.orders`. Such a text was refused with `TTRP-RES-005`. It builds now, with the same result as without the package.
+  read, and the package may have several parts, `shop.model.er.entity.order`. Such a text was refused with `TTRP-RES-005`. It
+  builds now, with the same result as without the package. A service that runs recipes must read such names too, so update it
+  first.
+- **A target may write its package and its kind, `shop.db.dbo.table.orders`,** and so may that of a text without any package,
+  `db.dbo.table.orders`. A program or a recipe on such an entity was refused too. The entity can now be writable, and an indexed
+  column behind an indexed attribute is no member vocabulary of its own any more. `MetadataQuery.erToDb` gives the name of the
+  table, `orders`, and no longer `table.orders`.
 - **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
   refused: it read a table of the entity's own name in place of the one the entity is bound to.
 - **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
-  binding that means the entity or attribute and does not lead to it. Until now a program took the last of two. This is the one
-  change for a text that writes no package.
-- `EntityBindings` in `ttr-metadata` is the one lookup: `MetadataQuery.erToDb`, the writability classes, the member vocabularies,
-  the model handle of `ttr-concept` and `ttr-report-cli` ask it. `Reference.toQname` reads a package of several parts. For a
-  target that writes its kind, `db.dbo.table.orders`, `erToDb` gives the name of the table, `orders`, and no longer `table.orders`.
+  binding that means the entity or attribute and does not lead to it. One table with two different `whereFilter`s is two targets.
+  Until now a program took the last of two. The error names both bindings, in a recipe as well.
+- `EntityBindings` in `ttr-metadata` is the one lookup in a loaded model: `MetadataQuery.erToDb`, the writability classes, the
+  member vocabularies, the model handle of `ttr-concept` and `ttr-report-cli` ask it. `Reference.toQname` reads a package of
+  several parts.
 
 ### Changed — what a fingerprint covers
 

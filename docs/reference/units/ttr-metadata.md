@@ -57,7 +57,9 @@ and `target(name)` gives the object that a target leads to.
   binding of an entity counts for the entity of that package, the binding of an attribute for every one of the name.
 - A target may have its package and its kind in front, `shop.db.dbo.table.orders`.
 - `check(entity)` throws an `IllegalArgumentException` if a binding means the entity or an attribute of it and does not
-  lead to it, or if two bindings lead to two different targets.
+  lead to it, or if two bindings lead to two different targets. A different `whereFilter` is a different target.
+- A package with the name of a schema as its first or second part, `db.retail` or `shop.db`, is not recognised in front
+  of a name: `shop.db.er.entity.order` is an object of the schema `db`.
 
 `MetadataQuery.erToDb` answers by it: `dbQname` is the name of the object in the model, or the name as written if the
 model has none.

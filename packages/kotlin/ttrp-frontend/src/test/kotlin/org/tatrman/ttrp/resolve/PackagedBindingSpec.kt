@@ -6,6 +6,7 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -94,6 +95,26 @@ class PackagedBindingSpec :
             }
         }
 
+        for (front in listOf("db.dbo.table.", "erp.db.dbo.", "erp.db.dbo.table.")) {
+            "over tables, a target with `$front` in front" {
+                val named =
+                    models { file, before ->
+                        if (file == binding) {
+                            before.replace(Regex("(table|column): db\\.dbo\\.(?!big_sales)"), "$1: $front")
+                        } else {
+                            before
+                        }
+                    }
+                Files.readString(named.resolve(binding)) shouldContain "table: ${front}SALES_TXN"
+                for (source in listOf(ResolutionFixtures.program("hero_er.ttrp"), load("sales_txn"))) {
+                    val (plain, written) = check(models(), source) to check(named, source)
+                    written.errors.map { it.render() }.shouldBeEmpty()
+                    written.loadSources shouldBe plain.loadSources
+                    written.rewrites shouldBe plain.rewrites
+                }
+            }
+        }
+
         "over a query an attribute has the column it is bound to, and one that no binding names that of its own name" {
             for (models in listOf(models(), packaged("erp"), packaged("erp.sales"))) {
                 check(models, load("big_sale"))
@@ -133,6 +154,18 @@ class PackagedBindingSpec :
                 )
         }
 
+        "an entity with two targets or two filters is an error, and one that is bound twice to the same is none" {
+            fun again(target: String) =
+                said(
+                    "def er2db_entity big_sale",
+                    "def er2db_entity again { entity: er.entity.big_sale, $target }\ndef er2db_entity big_sale",
+                )
+            val twice = listOf("the entity 'big_sale' is bound twice, by 'again' and 'big_sale'; keep one binding")
+            again("target: { table: db.dbo.SALES_TXN }") shouldBe twice
+            again("target: { query: er.query.big_sales }, whereFilter: { sql: \"total > 1000\" }") shouldBe twice
+            again("target: { query: er.query.big_sales }").shouldBeEmpty()
+        }
+
         "an attribute with two targets is an error, and one that is bound twice to the same is none" {
             fun again(column: String) =
                 said(
@@ -140,7 +173,10 @@ class PackagedBindingSpec :
                     "def er2db_attribute again { attribute: erp.er.entity.big_sale.buyer, " +
                         "target: { column: db.dbo.big_sales.$column } }\ndef er2db_attribute big_sale.buyer",
                 )
-            again("total") shouldBe listOf("the attribute 'big_sale.buyer' is bound twice; keep one binding")
+            again("total") shouldBe
+                listOf(
+                    "the attribute 'big_sale.buyer' is bound twice, by 'again' and 'big_sale.buyer'; keep one binding",
+                )
             again("who").shouldBeEmpty()
         }
     })

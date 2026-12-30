@@ -90,12 +90,12 @@ def er2db_relation order_customer {
 }
 ```
 
-A name in a binding may have its package in front, `shop.er.entity.customer` or `shop.db.dbo.CUSTOMER`, and the package may have several parts, `shop.model.er.entity.customer`. Both spellings bind the same thing. The binding of an entity counts for the entity of the package that it writes.
+A name in a binding may have its package in front, `shop.er.entity.customer` or `shop.db.dbo.CUSTOMER`, and the package may have several parts, `shop.model.er.entity.customer`. The first two parts of such a package must not be the name of a schema, such as `db` or `er`. Both spellings bind the same thing. The binding of an entity counts for the entity of the package that it writes.
 
 When a program or a recipe reads an entity, its bindings must be clear. It is an error if
 
 - a binding means the entity or one of its attributes and does not lead to it, such as `bank.er.entity.customer` in a project without a package `bank`;
-- two bindings give the entity, or one of its attributes, two different targets.
+- two bindings give the entity, or one of its attributes, two different targets. One table with two different `whereFilter`s is two targets.
 
 An attribute of an entity on a query needs no binding: it then reads the query's column of its own name.
 

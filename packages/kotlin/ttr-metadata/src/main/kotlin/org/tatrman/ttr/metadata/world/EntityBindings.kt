@@ -74,13 +74,24 @@ class EntityBindings(
      */
     fun check(entity: Entity) {
         checkFound(entity)
-        val targets = of(entity).map { led(it.target) to it.whereFilter?.let(::condition) }.distinct()
-        require(targets.size < 2) { "the entity '${entity.qname.name}' is bound twice; keep one binding" }
+        val filtered = of(entity).distinctBy { led(it.target) to it.whereFilter?.let(::condition) }
+        one("entity '${entity.qname.name}'", filtered.map { it.qname })
         for (a in entity.attributes) {
             val columns =
-                of(a).map { m -> (m.target as? AttributeMappingTarget.Column)?.let { target(it.qname) } ?: m.target }
-            require(columns.distinct().size < 2) { "the attribute '${a.qname.name}' is bound twice; keep one binding" }
+                of(a).distinctBy { m ->
+                    (m.target as? AttributeMappingTarget.Column)?.let { target(it.qname) }
+                        ?: m.target
+                }
+            one("attribute '${a.qname.name}'", columns.map { it.qname })
         }
+    }
+
+    /** [bindings] are those of [what] that differ in what they lead to. */
+    private fun one(
+        what: String,
+        bindings: List<QualifiedName>,
+    ) = require(bindings.size < 2) {
+        "the $what is bound twice, by '${bindings[0].name}' and '${bindings[1].name}'; keep one binding"
     }
 
     private fun led(target: MappingTarget): Any =

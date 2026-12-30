@@ -2065,7 +2065,7 @@ object Reference {
                     // schema.namespace.name — the name carries the remaining dotted segments
                     val plain = FileBasedSource.qname(parts[0], parts[1], parts.drop(2).joinToString("."))
                     val schema = (2..parts.size - 3).firstOrNull { isSchema(parts[it]) }
-                    if (schema == null || plain.schemaCode != org.tatrman.ttr.metadata.model.SchemaCode.UNSPECIFIED) {
+                    if (schema == null || isSchema(parts[0])) {
                         plain
                     } else {
                         FileBasedSource.qname(
