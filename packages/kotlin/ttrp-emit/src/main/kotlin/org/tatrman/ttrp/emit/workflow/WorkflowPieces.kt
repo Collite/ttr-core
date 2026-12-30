@@ -97,6 +97,13 @@ class WorkflowPieces(
             }.distinct()
             .sortedWith(compareBy({ it.kind }, { it.name }))
 
+    /** The LLM calls that the steps of [w] ask; those of its recipes and of the workflows it runs are theirs. */
+    fun llmCalls(w: CheckedWorkflow): List<AutomationLlmCall> =
+        w.allSteps
+            .filterIsInstance<CheckedStep.Call>()
+            .mapNotNull { s -> s.operation.llmCall?.let { named<AutomationLlmCall>("llm_call", it, s.operation) } }
+            .distinctBy { it.qname }
+
     private fun print(o: AutomationOperation) = AutomationFingerprints.operation(o, index.snapshot.model)
 
     private fun operation(o: AutomationOperation): List<UsedPiece> {

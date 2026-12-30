@@ -14,6 +14,7 @@ import org.tatrman.ttrp.bundle.BundleAssembler
 import org.tatrman.ttrp.bundle.RecipeTwins
 import org.tatrman.ttrp.bundle.RunManifest
 import org.tatrman.ttrp.bundle.UsedPiece
+import org.tatrman.ttrp.cases.CaseFile
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -23,6 +24,7 @@ import org.tatrman.ttrp.project.ProjectModel
 import org.tatrman.ttrp.project.ProjectNames
 import org.tatrman.ttrp.project.TtrpManifest
 import org.tatrman.ttrp.project.TtrpManifestReader
+import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttrp.yaml.PieceForms
@@ -228,6 +230,12 @@ class ModelRepository private constructor(
                     1,
                     0,
                 )
+        }
+        ModelRepo.index(model.result)?.let { index ->
+            val asked = pieces.flatMap { it.uses }.filter { it.kind == CaseFile.LLM_CALL }.map { it.name }
+            // A piece with an error has no bundle that says which calls it asks.
+            val known = findings.none { it.severity == Severity.ERROR }
+            findings += ProjectCases(root, sources, index, asked.toSet().takeIf { known }).findings(findings.toList())
         }
         return Compiled(
             pieces.sortedBy { it.folder },

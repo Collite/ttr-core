@@ -61,7 +61,8 @@ class CaseFileSpec :
         }
 
         "a decimal stays the text it was" {
-            one("{ a: 40.10, b: 1e3, c: 12345678901234567890.123456789, d: -0.0 }").mapValues { it.value.said() } shouldBe
+            val numbers = one("{ a: 40.10, b: 1e3, c: 12345678901234567890.123456789, d: -0.0 }")
+            numbers.mapValues { it.value.said() } shouldBe
                 mapOf("a" to "40.10", "b" to "1e3", "c" to "12345678901234567890.123456789", "d" to "-0.0")
         }
 
@@ -172,7 +173,8 @@ class CaseFileSpec :
             fun case(
                 name: String,
                 bytes: Int,
-            ) = "  - {name: $name, request: {}, asOf: 2026-12-30T08:00:00Z, responses: {a: \"${"ž".repeat(bytes / 2)}\"}," +
+            ) = "  - {name: $name, request: {}, asOf: 2026-12-30T08:00:00Z, " +
+                "responses: {a: \"${"ž".repeat(bytes / 2)}\"}," +
                 " result: {}}\n"
             val head = "piece: { kind: workflow, name: release }\ncases:\n"
             runs(head + case("a", 1_000_000) + case("b", 1_000_000)).size shouldBe 2

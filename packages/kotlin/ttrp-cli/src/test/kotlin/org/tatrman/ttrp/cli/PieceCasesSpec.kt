@@ -33,14 +33,23 @@ class PieceCasesSpec :
             }
 
         fun sum(text: String) =
-            "sha256:" + MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+            MessageDigest
+                .getInstance("SHA-256")
+                .digest(text.toByteArray())
+                .joinToString("", "sha256:") { "%02x".format(it) }
 
         /** The name and the columns of each read of a recipe. */
         fun ModelProject.reads(recipe: String): Map<String, List<String>> =
-            manifest(recipe).getValue("recipe").jsonObject.getValue("parts").jsonArray.map { it.jsonObject }.associate { p ->
-                p.getValue("name").jsonPrimitive.content to
-                    p.getValue("columns").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
-            }
+            manifest(recipe)
+                .getValue("recipe")
+                .jsonObject
+                .getValue("parts")
+                .jsonArray
+                .map { it.jsonObject }
+                .associate { p ->
+                    p.getValue("name").jsonPrimitive.content to
+                        p.getValue("columns").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+                }
 
         "a case stands in its piece's bundle as it was written, under a checksum, and no fingerprint moves" {
             ModelProject.with {
@@ -93,8 +102,10 @@ class PieceCasesSpec :
                 write(
                     "$WORKFLOWS/order.yaml",
                     "piece: {kind: workflow, name: release_order}\ncases:\n  - " +
-                        """{"name":"one block","piece":{"kind":"workflow","name":"release_order","fingerprint":"sha256:0"},""" +
-                        """"request":{"requestId":"one","workflow":"release_order","key":{"order":3},"dryRun":true},""" +
+                        """{"name":"one block",""" +
+                        """"piece":{"kind":"workflow","name":"release_order","fingerprint":"sha256:0"},""" +
+                        """"request":{"requestId":"one","workflow":"release_order","key":{"order":3},""" +
+                        """"dryRun":true},""" +
                         """"asOf":"2026-12-30T08:00:00.123456Z","responses":{""" +
                         """"blocks":{"rows":[{"block_id":1,"block_type":"stock"}]},""" +
                         """"per_block[0]/released/block":{"rows":[{"block_type":"other","remark":null}]},""" +
@@ -115,7 +126,8 @@ class PieceCasesSpec :
             fun CharSequence.line(part: String) = lineSequence().indexOfFirst { part in it } + 1
             ModelProject.with {
                 build().ends(0)
-                val read = reads("release_payment_block").entries.first { "customer" in it.value && "state" in it.value }.key
+                val reads = reads("release_payment_block")
+                val read = reads.entries.first { "block_id" in it.value && "state" in it.value }.key
                 val payment = """payment: { reads: { $read: [ { block_id: 7, state: active } ] } }"""
                 write("$WORKFLOWS/released.yaml", blocked(payment))
                 build().ends(0)
@@ -125,7 +137,7 @@ class PieceCasesSpec :
                     listOf("block: { rows", "block[0]: { rows", "003", "no step `block[0]`"),
                     listOf("block: { rows", "block/type: { rows", "003", "no step `block/type`"),
                     listOf("block: { rows", "answer: { rows", "003", "`answer`"),
-                    listOf("block: { rows", "by_type: { rows", "003", "no step `by_type`"),
+                    listOf("block: { rows", "by_type: { rows", "003", "`by_type`"),
                     listOf("{ step: release,", "{ step: released,", "003", "no step `released`"),
                     listOf("written: [ release ]", "written: [ released ]", "003", "no step `released`"),
                     listOf("written: [ release ]", "written: [ block ]", "003", "`block`"),
@@ -182,6 +194,20 @@ class PieceCasesSpec :
             }
         }
 
+        "a result that still says `skipped` of a write with an outcome is a warning" {
+            ModelProject.with {
+                val text = blocked().replace("effect: done_confirmed, code: 0", "effect: skipped, code: null")
+                write("$WORKFLOWS/released.yaml", text.also { it shouldNotBeSame blocked() })
+                val r = build()
+                r.ends(0)
+                r.output shouldContain "released.yaml:12:"
+                r.output shouldContain "TTRP-CASE-007"
+                r.output shouldContain "`skipped`"
+                write("$WORKFLOWS/released.yaml", blocked())
+                build().output shouldNotContain "TTRP-CASE-007"
+            }
+        }
+
         "a read that the recipe names otherwise now is a warning with the name to write" {
             ModelProject.with {
                 build().ends(0)
@@ -229,8 +255,8 @@ class PieceCasesSpec :
                     listOf("remark_type: hold", "kind: hold", "005", "`kind`"),
                     listOf("remark_type: hold", "", "005", "`remark_type`"),
                     listOf("[ { remark_type: hold } ]", "[]", "005", "one row"),
-                    listOf("text: please wait", "text: please wait\n    parameters: { language: cs }", "005", "`language`"),
-                    listOf("text: please wait", "text: please wait\n    parameters: { remark: wait }", "005", "`remark`"),
+                    listOf(ASKED, "$ASKED\n    parameters: { language: cs }", "005", "`language`"),
+                    listOf(ASKED, "$ASKED\n    parameters: { remark: wait }", "005", "`remark`"),
                 )) {
                     write("$CALLS/remarks.yaml", REMARKS.replace(before, after).also { it shouldNotBeSame REMARKS })
                     val r = build()
@@ -265,7 +291,7 @@ class PieceCasesSpec :
 
         "a case of nothing that the project has, or in another folder than its piece, is an error of the project" {
             for ((file, text, why) in listOf(
-                Triple("$WORKFLOWS/a.yaml", blocked().replace("name: $WORKFLOW }", "name: release_block }"), "no workflow"),
+                Triple("$WORKFLOWS/a.yaml", blocked().replace("name: $WORKFLOW", "name: release_it"), "no workflow"),
                 Triple("$RECIPES/a.yaml", blocked(), "hartland/workflows/tests"),
                 Triple("$WORKFLOWS/a.yaml", REMARKS, "hartland/automation/tests"),
                 Triple("$CALLS/a.yaml", REMARKS.replace("order_remark_type", "remark"), "no llm_call"),
@@ -336,6 +362,7 @@ private const val COMMENT = "release_comment_block"
 private const val WORKFLOWS = "hartland/workflows/tests"
 private const val RECIPES = "hartland/recipes/tests"
 private const val CALLS = "hartland/automation/tests"
+private const val ASKED = "text: please wait"
 private const val RETURNED = "outcome: Returned, code: 0"
 private const val READS = "    responses:"
 

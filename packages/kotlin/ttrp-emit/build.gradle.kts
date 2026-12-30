@@ -50,6 +50,8 @@ dependencies {
     // RunManifest (contracts §5) — the shared bundle wire contract, consumed by both ttrp-cli
     // (assembler) and ttrp-conform (strict reader); lives here to break the cli↔conform cycle.
     implementation(libs.kotlinx.ser.json)
+    // The golden cases of a piece (org.tatrman.ttrp.cases): YAML 1.2, whose texts keep every character.
+    implementation(libs.snakeyaml.engine)
 
     testImplementation(libs.bundles.kotest)
     testRuntimeOnly(libs.duckdb.jdbc) // Execute emitted quarter-label SQL and NULL behavior without a server.

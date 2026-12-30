@@ -2,6 +2,9 @@
 package org.tatrman.ttrp.bundle
 
 import org.tatrman.ttr.metadata.world.AutomationFingerprints
+import org.tatrman.ttrp.cases.CaseFile
+import org.tatrman.ttrp.cases.CasePiece
+import org.tatrman.ttrp.cases.CasePieceName
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -12,8 +15,9 @@ import org.tatrman.ttrp.graph.workflow.CheckedStep
 import org.tatrman.ttrp.graph.workflow.CheckedWorkflow
 import java.nio.file.Files
 import java.nio.file.Path
+import java.security.MessageDigest
 
-/** A workflow as a bundle: a folder of its name with the manifest, `kind: workflow`, and its process. */
+/** A workflow as a bundle: a folder of its name with the manifest, `kind: workflow`, its process and its golden cases. */
 class WorkflowBundleAssembler(
     private val toolchainVersion: String = "0.0.0-dev",
     private val writeArtifacts: Boolean = true,
@@ -21,14 +25,21 @@ class WorkflowBundleAssembler(
     fun assemble(
         plan: TtrpPipeline.PlanResult,
         outDir: Path,
+        /** The directory of its document. */
+        directory: Path? = null,
     ): BundleAssembler.BundleResult {
         val found = check(plan)
         if (found.isNotEmpty()) throw BundleAssembler.BundleRefused(plan.diagnostics + found)
         val workflow = plan.workflows.single()
         val report = requireNotNull(plan.frontendReport)
         val world = requireNotNull(report.world) { "a workflow compiles against a world" }
-        val pieces = WorkflowPieces(requireNotNull(report.modelIndex), EmitPluginLoader.builtin(ENGINE), ::fingerprint)
+        val index = requireNotNull(report.modelIndex)
+        val pieces = WorkflowPieces(index, EmitPluginLoader.builtin(ENGINE), ::fingerprint)
         val process = pieces.process(workflow)
+        val named = CasePieceName(CaseFile.WORKFLOW, workflow.name)
+        val cases = PieceCases.of(named, directory, pieces.llmCalls(workflow), index) { CasePiece.of(workflow) }
+        if (cases.errors.isNotEmpty()) throw BundleAssembler.BundleRefused(plan.diagnostics + cases.diagnostics)
+        val fingerprints = pieces.fingerprints(workflow)
         val prefix = world.qname.`package`.ifBlank { world.qname.namespace }
         val manifest =
             RunManifest(
@@ -46,22 +57,31 @@ class WorkflowBundleAssembler(
                 waves = emptyList(),
                 connections = emptyList(),
                 displays = emptyList(),
-                files = mapOf(process.path to process.sha256),
+                files = mapOf(process.path to process.sha256) + cases.files.mapValues { (_, text) -> sum(text) },
                 kind = RunManifest.WORKFLOW,
                 name = workflow.name,
-                fingerprints = pieces.fingerprints(workflow),
+                fingerprints = fingerprints,
                 uses = pieces.uses(workflow),
-                tests = emptyList(),
+                tests = cases.files.keys.toList(),
                 workflow = pieces.manifest(workflow),
             )
         val dir = outDir.resolve("${workflow.name}.bundle")
         if (writeArtifacts) {
             Files.createDirectories(dir.resolve(process.path).parent)
             Files.writeString(dir.resolve(process.path), process.file)
+            for ((path, text) in cases.files) {
+                Files.createDirectories(dir.resolve(path).parent)
+                Files.writeString(dir.resolve(path), text)
+            }
             Files.writeString(dir.resolve("manifest.json"), manifest.toJson())
         }
-        return BundleAssembler.BundleResult(dir, manifest, null, plan.diagnostics)
+        val said = plan.diagnostics + cases.diagnostics + cases.olderThan(fingerprints.text)
+        return BundleAssembler.BundleResult(dir, manifest, null, said)
     }
+
+    private fun sum(text: String): String =
+        "sha256:" +
+            MessageDigest.getInstance("SHA-256").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
     /** The fingerprint the recipe's own bundle has, whatever its islands are. */
     private fun fingerprint(recipe: TtrpPipeline.PlanResult): String =
