@@ -11,6 +11,10 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **A workflow that compares the answer of a template with the template's name is refused** (`TTRP-WF-032`). The step holds the
   whole answer, `{"template":"…","params":{…}}`, or `unknown`, so `if typed.change = "change_quantity"` was never true. A
   comparison with `unknown` stays right, and in a recipe the column holds the name as before.
+- **A parameter of a `def template_list` is `int`, `decimal`, `date`, `timestamp` or `bool`.** `text` is refused now, because
+  it is free text that an LLM fills in, and the message no longer offers it. Where one document is built alone, a call that may
+  answer with any other parameter cannot be asked: `TTRP-WF-005` in a workflow, `TTRP-REC-107` in a recipe. An item of a closed
+  list was sent to the model as a list and an unknown word as a `string`, both in silence.
 
 ### Fixed — a binding may write the package of what it binds
 

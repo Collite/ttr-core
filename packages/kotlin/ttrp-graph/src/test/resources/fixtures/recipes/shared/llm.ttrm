@@ -7,7 +7,7 @@ def closed_list remark_kinds {
 def closed_list moods { items: { calm: { description: "is calm" }, upset: { description: "is upset" } } }
 def template_list replies {
     items: {
-        call_back: { params: { day: date, phone: text }, description: "asks to be called" },
+        call_back: { params: { day: date, before: timestamp }, description: "asks to be called" },
         no_answer: { description: "wants no answer" }
     }
 }

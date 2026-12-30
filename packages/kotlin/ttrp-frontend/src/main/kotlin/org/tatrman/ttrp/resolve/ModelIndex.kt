@@ -2,9 +2,12 @@
 package org.tatrman.ttrp.resolve
 
 import org.tatrman.ttr.metadata.model.Attribute
+import org.tatrman.ttr.metadata.model.AutomationLlmCall
+import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.DbColumn
 import org.tatrman.ttr.metadata.model.DbTable
 import org.tatrman.ttr.metadata.model.Entity
+import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttr.metadata.model.ModelObject
 import org.tatrman.ttr.metadata.model.PackageNames
 import org.tatrman.ttr.metadata.model.QualifiedName
@@ -16,6 +19,7 @@ import org.tatrman.ttr.metadata.query.ErBindingResult
 import org.tatrman.ttr.metadata.query.MetadataQuery
 import org.tatrman.ttr.metadata.registry.RegistrySnapshot
 import org.tatrman.ttr.metadata.world.EntityBindings
+import org.tatrman.ttr.semantics.AutomationValidator
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.TtrpDocument
 
@@ -191,6 +195,25 @@ class ModelIndex(
         objects
             .filterIsInstance<org.tatrman.ttr.metadata.model.AutomationObject>()
             .filter { o -> imports.any { imp -> inPackage(o, imp.pkg) } }
+
+    /**
+     * Why nobody can be asked for an answer of [call]: a template it may answer with has a parameter of a type that no
+     * template takes. The checks of the model say it too, and a build of one text does not read what they say.
+     */
+    fun templateError(call: AutomationLlmCall): String? =
+        call.returns
+            ?.fields
+            ?.values
+            .orEmpty()
+            .filterIsInstance<LlmFieldClass.TemplateList>()
+            .firstNotNullOfOrNull { c ->
+                val all = automationAll().filterIsInstance<AutomationTemplateList>().filter { it.qname.name == c.name }
+                val list = all.firstOrNull { packageOf(it) == packageOf(call) } ?: all.firstOrNull()
+                list?.wrongParameter()?.let { (parameter, type) ->
+                    "`$parameter` of the template list `${c.name}` is `$type`, and the parameter of a template is " +
+                        "one of ${AutomationValidator.TEMPLATE_PARAMETER_TYPES.joinToString(", ") { "`$it`" }}"
+                }
+            }
 
     /** Every automation object of the model, imported or not — a `def program` names its recipe, not the reverse. */
     fun automationAll(): List<org.tatrman.ttr.metadata.model.AutomationObject> =

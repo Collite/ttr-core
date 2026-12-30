@@ -26,17 +26,11 @@ object LlmSchema {
     ): JsonObject {
         val returns = requireNotNull(call.returns) { "llm_call '${call.qname.name}' returns nothing" }
 
-        fun type(t: String): JsonObject =
-            when {
-                t.startsWith(CLOSED) -> items(closed(t.removePrefix(CLOSED)))
-                else -> scalar(t)
-            }
-
         fun template(item: AutomationListItem): JsonObject =
             record(
                 mapOf(
                     "template" to obj("const" to str(item.name)),
-                    "params" to record(item.params.mapValues { type(it.value) }),
+                    "params" to record(item.params.mapValues { plain(it.value) }),
                 ),
             )
         val row =
@@ -59,14 +53,15 @@ object LlmSchema {
             "enum" to JsonArray((list.items.map { it.name } + UNKNOWN).distinct().map { str(it) }),
         )
 
-    private fun scalar(type: String): JsonObject =
-        when (type.substringBefore('(').lowercase()) {
-            "int", "integer", "bigint", "smallint" -> obj("type" to str("integer"))
-            "decimal", "numeric", "float", "double", "number" -> obj("type" to str("number"))
-            "bool", "boolean" -> obj("type" to str("boolean"))
+    /** A template's parameter; the checks refuse every other type before. */
+    private fun plain(type: String): JsonObject =
+        when (type) {
+            "int" -> obj("type" to str("integer"))
+            "decimal" -> obj("type" to str("number"))
+            "bool" -> obj("type" to str("boolean"))
             "date" -> obj("type" to str("string"), "format" to str("date"))
-            "timestamp", "datetime" -> obj("type" to str("string"), "format" to str("date-time"))
-            else -> obj("type" to str("string"))
+            "timestamp" -> obj("type" to str("string"), "format" to str("date-time"))
+            else -> error("a template has a parameter of the type '$type'")
         }
 
     /** An object with exactly these fields, each required. */
@@ -82,6 +77,4 @@ object LlmSchema {
         JsonObject(linkedMapOf(*pairs))
 
     private fun str(s: String) = JsonPrimitive(s)
-
-    private const val CLOSED = "closed_list."
 }

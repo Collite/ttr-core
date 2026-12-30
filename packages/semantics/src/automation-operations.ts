@@ -69,6 +69,8 @@ const DELIVERIES = new Set(['poll', 'callback']);
 const FORMATS = new Set(['webhook', 'camunda7_message']);
 const CORRELATIONS = new Set(['process_instance', 'business_key']);
 const VALUE_TYPES = new Set(['text', 'int', 'decimal', 'date', 'timestamp', 'bool']);
+// A template's parameter is a plain value, never free text and no item of a closed list.
+const TEMPLATE_PARAMETER_TYPES = new Set(['int', 'decimal', 'date', 'timestamp', 'bool']);
 const QUALIFIED = /^[^\s.]+\.[^\s.]+$/;
 const STATUS = /^[1-5][0-9][0-9]$/;
 const IDENTIFIER = /^[\p{L}_][\p{L}\p{N}_]*$/u;
@@ -322,7 +324,7 @@ export class AutomationOperations {
     this.text(what, def, 'model', def.source);
     this.text(what, def, 'prompt', def.source);
     const params = entry(def, 'params');
-    if (params) this.params(what, params);
+    if (params) this.params(what, params, VALUE_TYPES);
     this.placeholders(what, def);
     const returns = entry(def, 'returns');
     if (!returns) this.ctx.missing(what, 'returns', def.source);
@@ -391,7 +393,7 @@ export class AutomationOperations {
       for (const e of value.entries) {
         if (e.key === 'description') continue;
         if (e.key !== 'params') this.ctx.unknownKey(at, e.key, e.source);
-        else if (def.kind === 'template_list') this.params(at, e.value);
+        else if (def.kind === 'template_list') this.params(at, e.value, TEMPLATE_PARAMETER_TYPES);
         else this.ctx.report(MISPLACED, `${at}: an item of a closed list takes no \`params:\``, e.source);
       }
     }
@@ -503,13 +505,13 @@ export class AutomationOperations {
     else this.ctx.positiveDuration(what, key, v);
   }
 
-  private params(what: string, v: AutoValue): void {
+  private params(what: string, v: AutoValue, types: ReadonlySet<string>): void {
     if (v.kind !== 'autoObject') {
       this.ctx.shape(what, 'params', '`{ <name>: <type> }`', v);
       return;
     }
     this.once(what, 'params', v.entries);
-    for (const e of v.entries) this.ctx.enumId(what, `params.${e.key}`, e.value, VALUE_TYPES);
+    for (const e of v.entries) this.ctx.enumId(what, `params.${e.key}`, e.value, types);
   }
 
   private belongs(what: string, body: AutoBody, keys: readonly string[], owner: string): void {

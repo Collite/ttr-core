@@ -858,9 +858,40 @@
     "expect": [
       [
         "ttr/automation-invalid-value",
-        "template_list 'replies' item 'new_date': params.day '5' is not one of text, int, decimal, date, timestamp, bool"
+        "template_list 'replies' item 'new_date': params.day '5' is not one of int, decimal, date, timestamp, bool"
       ]
     ]
+  },
+  {
+    "name": "a template param is no free text",
+    "file": "model",
+    "replace": "day: date",
+    "by": "day: text",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "template_list 'replies' item 'new_date': params.day 'text' is not one of int, decimal, date, timestamp, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a template param is no item of a closed list",
+    "file": "model",
+    "replace": "day: date",
+    "by": "day: closed_list.remark_types",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "template_list 'replies' item 'new_date': params.day 'closed_list.remark_types' is not one of int, decimal, date, timestamp, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a template param is a number, a date, a time or a flag",
+    "file": "model",
+    "replace": "day: date",
+    "by": "day: date, at: timestamp, pieces: int, price: decimal, sure: bool",
+    "expect": []
   },
   {
     "name": "a client needs its keycloak_client",

@@ -183,4 +183,24 @@ class WorkflowTemplateComparisonSpec :
             inYaml.id shouldBe inTtr.id
             Files.readAllLines(yaml)[inYaml.location.line - 1] shouldContain "change_quantity"
         }
+
+        "a template with a parameter that no template takes cannot be asked for" {
+            val typings = "hartland/automation/typings.ttrm"
+
+            fun with(params: String): List<String> {
+                val model = Files.readString(f.project().resolve(typings))
+                val changed = model.replace("params: { quantity: int }", "params: { $params }")
+                check(changed != model)
+                return said("$typed\n$done", files = listOf(typings to changed))
+            }
+            for (type in listOf("text", "closed_list.moods", "5", "integer")) {
+                withClue(type) {
+                    with("quantity: int, why: $type").single() shouldBe
+                        "TTRP-WF-005 `type_change` cannot be called — `change_quantity.why` of the template list " +
+                        "`order_changes` is `$type`, and the parameter of a template is one of `int`, `decimal`, " +
+                        "`date`, `timestamp`, `bool`"
+                }
+            }
+            with("quantity: int, day: date, at: timestamp, price: decimal, sure: bool").shouldBeEmpty()
+        }
     })

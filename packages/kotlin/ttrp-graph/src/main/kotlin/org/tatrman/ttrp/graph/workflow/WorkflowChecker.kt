@@ -623,6 +623,14 @@ class WorkflowChecker(
                 )
                 return null
             }
+            llmCallOf(operation)?.let(index::templateError)?.let {
+                fail(
+                    TtrpDiagnosticId.WF_005,
+                    "`${operation.qname.name}` cannot be called — $it",
+                    s.target.location,
+                )
+                return null
+            }
             val (timeout, retry) = own(s, name, operation)
             val asked = schemaOf(operation, operation.request, "request", s)
             val words = operation.operationKind == "golem" && operation.response == null
