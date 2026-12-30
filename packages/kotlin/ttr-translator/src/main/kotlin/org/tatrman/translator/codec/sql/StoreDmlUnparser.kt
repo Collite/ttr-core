@@ -44,6 +44,7 @@ import org.tatrman.plan.v1.WriteMode
  * fail. Blanket-quoting is deferred deliberately: the inner `_src` SELECT is emitted by the *translator*
  * (Calcite), so any quoting here must be verified consistent with how it quotes the same identifier in
  * that subquery — a check that needs a mixed-case fixture against live PG, not a blind wrap.
+ * The target's physical schema is quoted: it is written as the model binds it, and the read path quotes it too.
  */
 object StoreDmlUnparser {
     fun assemble(
@@ -51,13 +52,24 @@ object StoreDmlUnparser {
         innerSelect: RelToSqlUnparser.UnparsedSql,
         columns: List<String>,
         dialect: SqlDialectProto,
+    ): RelToSqlUnparser.UnparsedSql = assemble(store, innerSelect, columns, dialect, physicalSchema = null)
+
+    /** [assemble] for a target that lives in [physicalSchema] (`null`: written by its bare name). */
+    internal fun assemble(
+        store: StoreNode,
+        innerSelect: RelToSqlUnparser.UnparsedSql,
+        columns: List<String>,
+        dialect: SqlDialectProto,
+        physicalSchema: String?,
     ): RelToSqlUnparser.UnparsedSql {
         if (dialect != SqlDialectProto.POSTGRESQL) {
             throw UnsupportedOperationException(
                 "StoreNode DML is Postgres-only in S5-B (dialect=$dialect); other engines are a follow-up",
             )
         }
-        val target = store.target.name
+        // The schema stands in front of the table everywhere, also where the table qualifies a column.
+        val schema = physicalSchema?.let { "\"${it.replace("\"", "\"\"")}\"." }.orEmpty()
+        val target = schema + store.target.name
         val keys = store.grainKeyColumnsList.toList()
         // REPLACE (materialize) clears the whole table — it needs no grain-key match key. Every other
         // mode matches/updates rows by grain key, so those keys must be present and projected.

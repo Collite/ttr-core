@@ -12,6 +12,7 @@ import org.apache.calcite.sql.util.SqlShuttle
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translator.dialects.Dialects
+import org.tatrman.translator.dialects.DuckDbSqlDialect
 
 /**
  * Unparse a [RelNode] back to dialect-specific SQL.
@@ -76,20 +77,33 @@ object RelToSqlUnparser {
         rel: RelNode,
         dialectCode: SqlDialectProto,
         physicalSchemaOf: (QualifiedName) -> String?,
-        storeTarget: QualifiedName?,
+        storeTarget: StoreTarget?,
     ): UnparsedSql = render(rel, Dialects.byCode(dialectCode), storeTarget, physicalSchemaOf)
+
+    /**
+     * The table that a Store writes: [identity] is the table's own name in the model, [physicalSchema] the schema
+     * that the statement writes it in (`null`: its bare name).
+     */
+    internal data class StoreTarget(
+        val identity: QualifiedName,
+        val physicalSchema: String?,
+    )
 
     private fun render(
         rel: RelNode,
         dialect: SqlDialect,
-        storeTarget: QualifiedName? = null,
+        storeTarget: StoreTarget? = null,
         physicalSchemaOf: (QualifiedName) -> String?,
     ): UnparsedSql {
         // An empty Values (a relation Calcite proved empty) keeps its column types; see the converter.
-        val converter = TypedEmptyValuesRelToSqlConverter(dialect)
+        val converter = TypedEmptyValuesRelToSqlConverter(dialect, physicalSchemaOf)
         // A Store target is part of the same PostgreSQL statement but is outside the read RelNode.
         if (storeTarget != null) {
-            converter.registerPostgresTable(storeTarget.name, storeTarget.namespace, storeTarget.name)
+            converter.registerPostgresTable(
+                schema = storeTarget.physicalSchema,
+                name = storeTarget.identity.name,
+                identity = storeTarget.identity.namespace to storeTarget.identity.name,
+            )
         }
         val restored = BetweenRestoration.apply(rel)
         // SQL Server reads a VARCHAR cast without a length as VARCHAR(30) — drop the redundant ones Calcite
@@ -97,12 +111,16 @@ object RelToSqlUnparser {
         val prepared = if (dialect is MssqlSqlDialect) VarcharCastElision.apply(restored) else restored
         val sqlNode = converter.visitRoot(prepared).asStatement()
         converter.postgresNameCollision?.let { throw it }
-        // Postgres/DuckDB resolve unqualified names via search_path, so the model's namespace handle
-        // (the `dbo` default token) is NOT emitted — the schema is the connection's default (e.g.
-        // `public`), bound or not. SQL Server and MySQL/MariaDB keep a namespace: a table whose model binds
-        // a physical schema is written in it (SB-C5, `[Sales].[ITEM]`), an unbound one keeps the handle
-        // (`[dbo].[ITEM]`).
-        val stripper = VirtualSchemaPrefixStripper(dropNamespace = dialect is PostgresqlSqlDialect, physicalSchemaOf)
+        // A table whose model binds a physical schema is written in it (SB-C5, `[Sales].[ITEM]`,
+        // `"Sales"."ITEM"`). An unbound one keeps its handle for SQL Server and MySQL/MariaDB (`[dbo].[ITEM]`);
+        // Postgres and DuckDB resolve unqualified names via search_path, so there the handle (the `dbo` default
+        // token) is NOT emitted. DuckDB takes no schema at all: it reads copies that are made under bare names.
+        // It is a subclass of the Postgres dialect, hence the test for it by its own type.
+        val stripper =
+            VirtualSchemaPrefixStripper(
+                dropNamespace = dialect is PostgresqlSqlDialect,
+                physicalSchemaOf = if (dialect is DuckDbSqlDialect) ({ null }) else physicalSchemaOf,
+            )
         val stripped = sqlNode.accept(stripper) ?: sqlNode
         val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }
         return UnparsedSql(sqlString.sql, sqlString.dynamicParameters?.toList() ?: emptyList())
@@ -130,10 +148,9 @@ object RelToSqlUnparser {
      * Only identifiers led by the virtual `db` code are touched, so alias-qualified column refs
      * (`d.d_year`) are never affected.
      *
-     * SB-C5 — for a dialect that keeps the namespace, a table identifier `db.<ns>.<table>` for which
-     * [physicalSchemaOf] answers a schema is written `<physicalSchema>.<table>` (`[db].[dbo].[item]` →
-     * `[Sales].[item]`); an unbound table keeps `<ns>.<table>`. Search-path dialects
-     * drop the namespace either way.
+     * SB-C5 — a table identifier `db.<ns>.<table>` for which [physicalSchemaOf] answers a schema is written
+     * `<physicalSchema>.<table>` (`[db].[dbo].[item]` → `[Sales].[item]`), whatever [dropNamespace] says; an
+     * unbound table is `<ns>.<table>`, or the bare name with [dropNamespace].
      */
     private class VirtualSchemaPrefixStripper(
         private val dropNamespace: Boolean,
@@ -141,31 +158,32 @@ object RelToSqlUnparser {
     ) : SqlShuttle() {
         override fun visit(id: SqlIdentifier): SqlNode {
             if (id.names.size <= 1 || id.names[0] != "db") return id
-            // Drop just the `db` code (MSSQL), or `db` + namespace down to the bare table name
-            // (search-path dialects). getComponent(from, to) is [from, to).
-            val from = if (dropNamespace) id.names.size - 1 else 1
-            val kept = id.getComponent(from, id.names.size)
             // SB-C5 — a `db.<ns>.<table>` whose table is bound names its physical schema in place of the handle.
-            if (dropNamespace || id.names.size != 3) return kept
-            // `null` or blank is unbound (a proto3 `db_schema` is `""` when unset); a value is written verbatim.
-            val physical =
-                physicalSchemaOf(dbTable(namespace = id.names[1], name = id.names[2]))?.takeIf { it.isNotBlank() }
-                    ?: return kept
-            return kept.setName(0, physical)
+            val physical = if (id.names.size == 3) physicalSchemaOf.bound(id.names[1], id.names[2]) else null
+            // getComponent(from, to) is [from, to).
+            if (physical != null) return id.getComponent(1, id.names.size).setName(0, physical)
+            // Drop just the `db` code (MSSQL), or `db` + namespace down to the bare table name (search-path dialects).
+            return id.getComponent(if (dropNamespace) id.names.size - 1 else 1, id.names.size)
         }
-
-        private fun dbTable(
-            namespace: String,
-            name: String,
-        ): QualifiedName =
-            QualifiedName
-                .newBuilder()
-                .setSchemaCode(SchemaCode.DB)
-                .setNamespace(namespace)
-                .setName(name)
-                .build()
     }
 }
+
+/**
+ * The physical schema that this lookup answers for the table `db.<namespace>.<name>`, or `null` for an unbound one.
+ * Blank is unbound too (a proto3 `db_schema` is `""` when unset); a value is taken verbatim.
+ */
+internal fun ((QualifiedName) -> String?).bound(
+    namespace: String,
+    name: String,
+): String? =
+    this(
+        QualifiedName
+            .newBuilder()
+            .setSchemaCode(SchemaCode.DB)
+            .setNamespace(namespace)
+            .setName(name)
+            .build(),
+    )?.takeIf { it.isNotBlank() }
 
 internal class PostgresTableNameCollision(
     message: String,

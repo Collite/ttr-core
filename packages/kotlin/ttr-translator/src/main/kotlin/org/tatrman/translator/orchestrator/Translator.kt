@@ -17,6 +17,7 @@ import org.tatrman.translator.codec.sql.StoreDmlUnparser
 import org.tatrman.translator.codec.sql.PreParseRails
 import org.tatrman.translator.codec.sql.TableHintSpec
 import org.tatrman.translator.codec.sql.ValidateResult
+import org.tatrman.translator.codec.sql.bound
 import org.tatrman.translator.functions.TsqlPlusLowering
 import org.tatrman.translator.codec.transdsl.TransDslCodec
 import org.tatrman.translator.codec.transdsl.TransDslParseException
@@ -851,6 +852,7 @@ class Translator(
                 }
                 org.tatrman.translator.dialects.Dialects
                     .requireRowWrites(targetDialect)
+                val schemas = physicalSchemas()
                 val statements =
                     plan.rowWrites.rowsList.map { row ->
                         val keys =
@@ -862,7 +864,13 @@ class Translator(
                                 ?.primaryKey
                                 .orEmpty()
                         org.tatrman.translator.codec.sql.RowWriteUnparser
-                            .unparse(row, targetDialect, parameters, keys)
+                            .unparse(
+                                row,
+                                targetDialect,
+                                parameters,
+                                keys,
+                                physicalSchema = schemas.bound(row.target.namespace, row.target.name),
+                            )
                     }
                 return UnparseResult.Success(
                     output = statements.single().sql,
@@ -875,12 +883,27 @@ class Translator(
             val readPlan = if (plan.nodeCase == PlanNode.NodeCase.STORE) plan.store.input else plan
             val rel = PlanNodeDecoder.decode(readPlan, framework)
             val optimized = if (optimize) Optimizer.optimize(rel, targetDialect) else rel
-            val storeTarget = if (plan.hasStore()) storeTargetIdentity(plan.store.target) else null
-            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, physicalSchemas(), storeTarget)
+            val schemas = physicalSchemas()
+            val storeTarget =
+                if (plan.hasStore()) {
+                    RelToSqlUnparser.StoreTarget(
+                        identity = storeTargetIdentity(plan.store.target),
+                        physicalSchema = schemas.bound(plan.store.target.namespace, plan.store.target.name),
+                    )
+                } else {
+                    null
+                }
+            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, schemas, storeTarget)
             val unparsed =
                 if (plan.nodeCase == PlanNode.NodeCase.STORE) {
                     val columns = optimized.rowType.fieldNames.toList()
-                    StoreDmlUnparser.assemble(plan.store, innerSql, columns, targetDialect)
+                    StoreDmlUnparser.assemble(
+                        plan.store,
+                        innerSql,
+                        columns,
+                        targetDialect,
+                        physicalSchema = storeTarget?.physicalSchema,
+                    )
                 } else {
                     innerSql
                 }
@@ -913,7 +936,8 @@ class Translator(
     /**
      * SB-C5 — the unparse's lookup of a db table's physical schema, read from [model]: per namespace, the
      * tables keyed by name, exactly as [org.tatrman.translator.schema.TableNamespaceSchema] names them for
-     * Calcite (so the table the SQL names is the table whose schema is written). Memoised per call.
+     * Calcite (so the table the SQL names is the table whose schema is written). The target of a row write and of a
+     * store is looked up here too, so a read and a write of one table name it alike. Memoised per call.
      */
     private fun physicalSchemas(): (org.tatrman.plan.v1.QualifiedName) -> String? {
         val byNamespace = HashMap<Pair<SchemaCode, String>, Map<String, String?>>()
