@@ -219,7 +219,7 @@ class ManifestTypesSpec :
             keyOf(b) shouldBe "int"
         }
 
-        "a key whose type nothing says is a text" {
+        "a key whose attribute is written without a type is a text" {
             val before = "def attribute block_id { type: int, isKey: true }"
             keyOf(
                 build(
