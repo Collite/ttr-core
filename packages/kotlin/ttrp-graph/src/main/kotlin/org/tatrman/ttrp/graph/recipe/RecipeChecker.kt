@@ -45,6 +45,7 @@ import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.TtrpChecker
 import org.tatrman.ttrp.resolve.ActionResolution
 import org.tatrman.ttrp.resolve.TargetResolution
+import org.tatrman.ttrp.rules.RuleType
 
 /**
  * The recipe checker (AU-core-P1; AU contracts §4): a pass over the built graph and the resolved model, run after
@@ -452,7 +453,7 @@ class RecipeChecker(
         }
     }
 
-    /** What a shared context is bound to, and that a given context is read by a rule set only. */
+    /** What a shared context is bound to, the types of a given one, and that it is read by a rule set only. */
     private fun checkContextForms(
         recipe: RecipeDecl,
         candidatesRow: Row?,
@@ -461,6 +462,15 @@ class RecipeChecker(
             role.shared?.let { checkPer(it, candidatesRow) }
             val form = role.form as? IslandForm.Given ?: continue
             val row = declaredRow(form).orEmpty()
+            for ((column, type) in row) {
+                if (type?.let { RuleType.of(it) } != null) continue
+                diags +=
+                    given(
+                        "the column `$column` of `${form.schema}` has the type `${type?.canonical ?: "?"}`, " +
+                            "which a recipe does not take",
+                        role,
+                    )
+            }
             for (key in recipe.key.map { it.parts.last() }) {
                 val given = row[key] ?: continue
                 val wanted = candidatesRow?.get(key) ?: continue

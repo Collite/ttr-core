@@ -5,18 +5,17 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttr.metadata.model.AutomationClosedList
-import org.tatrman.ttr.metadata.model.AutomationListItem
 import org.tatrman.ttr.metadata.model.AutomationLlmCall
 import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.LlmFieldClass
 
 /**
  * The JSON schema an answer of a `def llm_call` is asked for in. A field that is an item of a closed list is an `enum`
- * of the items and `unknown`; a templated field is a `oneOf` over the templates, `{ template, params }`; an answer of
- * several rows is an array.
+ * of the items and `unknown`; a templated field is a `oneOf` over the templates and `unknown`, `{ template, params }`,
+ * and a parameter that the text does not give is null; an answer of several rows is an array.
  */
 object LlmSchema {
-    /** Always a member of a closed list, and never written there. */
+    /** Always a member of a closed and of a template list, and never written there. */
     const val UNKNOWN = "unknown"
 
     fun of(
@@ -26,20 +25,27 @@ object LlmSchema {
     ): JsonObject {
         val returns = requireNotNull(call.returns) { "llm_call '${call.qname.name}' returns nothing" }
 
-        fun template(item: AutomationListItem): JsonObject =
+        fun template(
+            name: String,
+            params: Map<String, String>,
+        ): JsonObject =
             record(
                 mapOf(
-                    "template" to obj("const" to str(item.name)),
-                    "params" to record(item.params.mapValues { plain(it.value) }),
+                    "template" to obj("const" to str(name)),
+                    "params" to record(params.mapValues { orNull(plain(it.value)) }),
                 ),
             )
+
+        fun oneOf(list: AutomationTemplateList): JsonObject {
+            val templates = list.items.associate { it.name to it.params } - UNKNOWN + (UNKNOWN to emptyMap())
+            return obj("oneOf" to JsonArray(templates.map { (name, params) -> template(name, params) }))
+        }
         val row =
             record(
                 returns.fields.mapValues { (_, c) ->
                     when (c) {
                         is LlmFieldClass.ClosedList -> items(closed(c.name))
-                        is LlmFieldClass.TemplateList ->
-                            obj("oneOf" to JsonArray(templates(c.name).items.map { template(it) }))
+                        is LlmFieldClass.TemplateList -> oneOf(templates(c.name))
                         LlmFieldClass.FreeText -> obj("type" to str("string"))
                     }
                 },
@@ -52,6 +58,10 @@ object LlmSchema {
             "type" to str("string"),
             "enum" to JsonArray((list.items.map { it.name } + UNKNOWN).distinct().map { str(it) }),
         )
+
+    /** [schema] with null beside its type. */
+    private fun orNull(schema: JsonObject) =
+        JsonObject(schema + ("type" to JsonArray(listOf(schema.getValue("type"), str("null")))))
 
     /** A template's parameter; the checks refuse every other type before. */
     private fun plain(type: String): JsonObject =
