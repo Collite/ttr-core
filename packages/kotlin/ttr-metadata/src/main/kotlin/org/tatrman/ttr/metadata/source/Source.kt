@@ -1640,7 +1640,7 @@ class FileBasedSource(
      * canonicalised under the target of the first explicit `def er2db_entity` with a `table`/`view` target whose
      * `entity:` is that entity, in file-ingestion order (sorted paths, then document order) — the bridge
      * [PhysicalIndex] already makes for the entity → table edge. `query` mappings are skipped; with none, the ref
-     * stays as-is. A package-qualified (single-segment package) `entity:` ref is matched without its package:
+     * stays as-is. A package-qualified `entity:` ref is matched without its package:
      * ttr-metadata entity qnames carry none. Same-named entities in two packages therefore load clean and share one
      * entity qname, so a standalone `er2db_entity` naming either one anchors both (pre-existing; not T1b's).
      */
