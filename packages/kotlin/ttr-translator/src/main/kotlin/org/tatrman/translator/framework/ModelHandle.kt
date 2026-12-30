@@ -125,9 +125,10 @@ data class ModelFunction(
  *
  * [physicalSchema] (SB-C4) is the SQL schema the table really lives in, when its source binds the
  * qname's namespace handle (`modeler.toml` `[schemas.<handle>] db-schema`) — e.g. `Sales` for a
- * `db.dbo.item`. `null` (the default) or blank is unbound: the SQL keeps today's spelling. Only the
- * dialects that keep a namespace, SQL Server and MySQL/MariaDB, write it; Postgres and DuckDB drop the
- * namespace, bound or not (see [org.tatrman.translator.codec.sql.RelToSqlUnparser]).
+ * `db.dbo.item`. SQL Server, MySQL/MariaDB and PostgreSQL write the table with it, in reads and in writes.
+ * `null` (the default) or blank is unbound: SQL Server and MySQL/MariaDB write the namespace handle, PostgreSQL
+ * the bare name. DuckDB writes the bare name, bound or not (see
+ * [org.tatrman.translator.codec.sql.RelToSqlUnparser]).
  */
 data class ModelTable(
     val qname: QualifiedName,

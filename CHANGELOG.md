@@ -25,6 +25,16 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   member vocabularies, the model handle of `ttr-concept` and `ttr-report-cli` ask it. `Reference.toQname` reads a package of
   several parts.
 
+### Changed — ttr-translator: a table's own schema in the SQL for PostgreSQL
+
+**A table whose model names its database schema is written with it for PostgreSQL too, so a table outside the connection's search
+path can be read and written.** The SQL of such a table changes from `"ITEM"` to `"Sales"."ITEM"`, in reads, in row writes with their
+prior read, and in the target of a store.
+
+- **Look at `db-schema` in `modeler.toml` before you take this version.** The schema is quoted, so it must be its name in the database
+  letter by letter. PostgreSQL ignored a wrong one before; now it does not find the table.
+- A table without a schema in the model keeps its bare name. SQL Server, MySQL/MariaDB and DuckDB are as before.
+
 ### Changed — what a fingerprint covers
 
 **Every recipe, every shared query and every operation that names a schema or a query gets a new fingerprint with this version and

@@ -18,6 +18,7 @@ import org.apache.calcite.sql.`fun`.SqlInternalOperators
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.SqlTypeName
+import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.translator.dialects.DuckDbSqlDialect
 import org.tatrman.translator.schema.PhysicalCalciteTable
 
@@ -43,11 +44,17 @@ import org.tatrman.translator.schema.PhysicalCalciteTable
  * The stock converter skips the `AS t (a, b)` rename under a `TableModify`; the translator never unparses
  * one (DML is assembled around a SELECT by [StoreDmlUnparser]), so the rename always applies here.
  */
-class TypedEmptyValuesRelToSqlConverter(
+class TypedEmptyValuesRelToSqlConverter internal constructor(
     dialect: SqlDialect,
+    /** The lookup that the unparse writes its tables with; [visit] compares the names as they will be written. */
+    private val physicalSchemaOf: (QualifiedName) -> String?,
 ) : RelToSqlConverter(dialect) {
+    constructor(dialect: SqlDialect) : this(dialect, { null })
+
     private val checksPostgresNames = dialect is PostgresqlSqlDialect && dialect !is DuckDbSqlDialect
-    private val postgresNames = mutableMapOf<String, Pair<String, String>>()
+
+    /** Per written name (schema or `null`, table) the table that has it: its own namespace and name in the model. */
+    private val postgresNames = mutableMapOf<Pair<String?, String>, Pair<String, String>>()
     internal var postgresNameCollision: PostgresTableNameCollision? = null
         private set
 
@@ -56,25 +63,31 @@ class TypedEmptyValuesRelToSqlConverter(
         val table = e.table
         val path = table?.qualifiedName.orEmpty()
         if (path.size == 3 && path[0] == "db") {
-            val identity = table?.unwrap(PhysicalCalciteTable::class.java)?.qname()
-            registerPostgresTable(path[2], identity?.namespace ?: path[1], identity?.name ?: path[2])
+            // A table reached under a second handle is one table, so it is known by its own name.
+            val own = table?.unwrap(PhysicalCalciteTable::class.java)?.qname()
+            registerPostgresTable(
+                schema = physicalSchemaOf.bound(path[1], path[2]),
+                name = path[2],
+                identity = (own?.namespace ?: path[1]) to (own?.name ?: path[2]),
+            )
         }
         return super.visit(e)
     }
 
+    /** A table of the statement, written as [schema] (`null`: none) and [name]; two of them written alike collide. */
     internal fun registerPostgresTable(
-        renderedName: String,
-        namespace: String,
-        tableName: String,
+        schema: String?,
+        name: String,
+        identity: Pair<String, String>,
     ) {
         if (!checksPostgresNames || postgresNameCollision != null) return
-        val identity = namespace to tableName
-        val previous = postgresNames.putIfAbsent(renderedName, identity)
+        val previous = postgresNames.putIfAbsent(schema to name, identity)
         if (previous != null && previous != identity) {
+            val written = if (schema == null) "unqualified table \"$name\"" else "table \"$schema\".\"$name\""
             postgresNameCollision =
                 PostgresTableNameCollision(
-                    "PostgreSQL cannot distinguish ${previous.first}.${previous.second} and $namespace.$tableName " +
-                        "in one statement because both render as the unqualified table \"$renderedName\"",
+                    "PostgreSQL cannot distinguish ${previous.first}.${previous.second} and " +
+                        "${identity.first}.${identity.second} in one statement because both render as the $written",
                 )
         }
     }
