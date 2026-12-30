@@ -157,13 +157,15 @@ object CaseChecks {
             after(a)
             val reads = a.fields["reads"] ?: throw CaseFileException(a.line, "the answer to `$path` has `reads:`")
             val read = fields(reads, "$path, reads")
+            val unnamed =
+                read.fields.filterKeys { it !in step.reads }.map { (n, v) -> columnsOf(CaseFile.rows(v, "the read `$n`")) }
             for ((name, value) in read.fields) {
                 val rows = CaseFile.rows(value, "the read `$name`")
                 val now = step.reads[name]
                 if (now != null) {
                     columns(rows, now, "the read `$name`")
                 } else {
-                    renamed(name, read.lineOf(name), rows, step.reads - read.fields.keys, path)
+                    renamed(name, read.lineOf(name), columnsOf(rows), unnamed, step.reads - read.fields.keys, path)
                 }
             }
             val answers = a.fields["answers"] ?: return
@@ -191,6 +193,8 @@ object CaseChecks {
             }
         }
 
+        private fun columnsOf(rows: List<CaseValue.Fields>) = rows.flatMap { it.fields.keys }.toSet()
+
         /**
          * A read has a name by its text, so a changed text of the recipe gives it another one. The rows are still what they
          * were, and of the reads that the case does not have, [left], one may be the same.
@@ -198,12 +202,14 @@ object CaseChecks {
         private fun renamed(
             name: String,
             line: Int,
-            rows: List<CaseValue.Fields>,
+            columns: Set<String>,
+            /** The columns of each read of the case that has such a name. */
+            unnamed: List<Set<String>>,
             left: Map<String, Set<String>>,
             path: String,
         ) {
-            val columns = rows.flatMap { it.fields.keys }.toSet()
-            val same = left.filterValues { it == columns }.keys.singleOrNull()
+            val alone = unnamed.count { it == columns } == 1
+            val same = left.filterValues { it == columns }.keys.singleOrNull()?.takeIf { alone }
             val what =
                 when {
                     same != null -> "write `$same`, which has the same columns"

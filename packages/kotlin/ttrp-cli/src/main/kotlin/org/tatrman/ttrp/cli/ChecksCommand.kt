@@ -1,0 +1,238 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.cli
+
+import com.github.ajalt.clikt.core.CliktCommand
+import com.github.ajalt.clikt.core.Context
+import com.github.ajalt.clikt.core.ProgramResult
+import com.github.ajalt.clikt.parameters.options.default
+import com.github.ajalt.clikt.parameters.options.multiple
+import com.github.ajalt.clikt.parameters.options.option
+import com.github.ajalt.clikt.parameters.options.required
+import com.github.ajalt.clikt.parameters.types.long
+import com.github.ajalt.clikt.parameters.types.path
+import com.github.ajalt.clikt.parameters.types.restrictTo
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import java.io.IOException
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import java.nio.file.Files
+import java.time.Duration
+
+/**
+ * `ttrp checks`: asks an `automation` service to run the golden cases of what a branch changed, waits for the end and
+ * keeps the answer. The cases run in the service, for the steps of a piece are there.
+ *
+ * Exit 0 every case passed · 1 a case failed, or there was none to run · 2 nobody knows: the service was not reached, did
+ * not allow it, or did not end in time.
+ */
+class ChecksCommand(
+    /** How long to wait before the state is asked for again. */
+    private val pause: Duration = Duration.ofSeconds(2),
+) : CliktCommand(name = "checks") {
+    private val service by option("--service", metavar = "url", help = "the address of the service").required()
+    private val slot by option("--slot", metavar = "branch", help = "the branch the service has loaded").required()
+    private val pieces by option(
+        "--piece",
+        metavar = "kind:name",
+        help =
+            "a piece to check, `workflow:…`, `recipe:…` or `llm_call:…`; as often as needed. " +
+                "Without one: what the branch changed",
+    ).multiple()
+    private val out by option("--out", metavar = "file", help = "where the service's answer is written").path().required()
+    private val timeout by option("--timeout", metavar = "seconds", help = "how long to wait for the end (1800)")
+        .long()
+        .restrictTo(1L..86_400L)
+        .default(1800)
+
+    override fun help(context: Context) =
+        "Let a service run the golden cases of a branch. The access token is read from the environment variable $TOKEN."
+
+    private val token: String? by lazy { currentContext.readEnvvar(TOKEN)?.trim()?.takeIf { it.isNotEmpty() } }
+
+    override fun run() {
+        val base = address()
+        pieces.firstOrNull { !PIECE.matches(it) }?.let {
+            unknown("`$it` is no piece; write `workflow:<name>`, `recipe:<name>` or `llm_call:<name>`")
+        }
+        if (Files.isDirectory(out)) unknown("$out is a directory; `--out` names a file")
+        val end = System.nanoTime() + Duration.ofSeconds(timeout).toNanos()
+        // An answer of an earlier check would be taken for this one's.
+        Files.deleteIfExists(out)
+        val http =
+            HttpClient
+                .newBuilder()
+                .followRedirects(HttpClient.Redirect.NEVER)
+                .connectTimeout(left(end))
+                .build()
+        val (bytes, answer) = answer(http, base, start(http, base, end), end)
+        Files.createDirectories(out.toAbsolutePath().parent)
+        Files.write(out, bytes)
+        echo("the answer of the service is in $out")
+        throw ProgramResult(verdict(answer))
+    }
+
+    /** Where the service is. A token goes over no line that others can read. */
+    private fun address(): String {
+        val uri = runCatching { URI(service) }.getOrNull()
+        if (uri?.host == null || uri.scheme !in setOf("http", "https") || uri.userInfo != null || uri.query != null) {
+            unknown("`--service` is an address such as `https://automation.example.com`")
+        }
+        if (uri.scheme == "http" && token != null && uri.host !in LOCAL) {
+            unknown("the token of $TOKEN is not sent over `http`; give an address with `https`")
+        }
+        return service.trimEnd('/')
+    }
+
+    private fun start(
+        http: HttpClient,
+        base: String,
+        end: Long,
+    ): String {
+        val body =
+            buildJsonObject {
+                put("slot", slot)
+                if (pieces.isNotEmpty()) putJsonArray("pieces") { pieces.forEach { add(it) } }
+            }
+        val request =
+            request("$base/$PATH", end)
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("$body"))
+                .build()
+        val r =
+            try {
+                http.send(request, HttpResponse.BodyHandlers.ofByteArray())
+            } catch (e: IOException) {
+                unknown("the service was not reached: ${why(e)}")
+            }
+        if (r.statusCode() != 202) refused(r)
+        val id = (json(r.body())?.get("checkId") as? JsonPrimitive)?.contentOrNull
+        if (id == null || !ID.matches(id)) unknown("the service answered no `checkId`")
+        echo("check $id has begun")
+        return id
+    }
+
+    /** Asks for the state until the check is done. That the service is away for a while is no end. */
+    private fun answer(
+        http: HttpClient,
+        base: String,
+        id: String,
+        end: Long,
+    ): Pair<ByteArray, JsonObject> {
+        var last = "it is still running"
+        while (System.nanoTime() < end) {
+            try {
+                val request = request("$base/$PATH/$id", end).GET().build()
+                val r = http.send(request, HttpResponse.BodyHandlers.ofByteArray())
+                if (r.statusCode() in AWAY) {
+                    last = "the service answered ${r.statusCode()}"
+                } else {
+                    if (r.statusCode() != 200) refused(r)
+                    val answer = json(r.body()) ?: unknown("the service answered something else than a check")
+                    when ((answer["state"] as? JsonPrimitive)?.contentOrNull) {
+                        "done" -> return r.body() to answer
+                        "running" -> last = "it is still running"
+                        else -> unknown("the service answered a check without a state that this command knows")
+                    }
+                }
+            } catch (e: IOException) {
+                last = "the service was not reached: ${why(e)}"
+            }
+            Thread.sleep(minOf(pause, left(end)))
+        }
+        unknown("the check $id did not end in $timeout seconds; at the last look $last")
+    }
+
+    private fun request(
+        url: String,
+        end: Long,
+    ): HttpRequest.Builder =
+        HttpRequest
+            .newBuilder(URI.create(url))
+            .timeout(minOf(ONE_ANSWER, left(end)))
+            .header("Accept", "application/json")
+            .apply { token?.let { header("Authorization", "Bearer $it") } }
+
+    private fun left(end: Long): Duration = Duration.ofNanos((end - System.nanoTime()).coerceAtLeast(1_000_000))
+
+    private fun json(body: ByteArray): JsonObject? =
+        runCatching { Json.parseToJsonElement(body.decodeToString()) as? JsonObject }.getOrNull()
+
+    /** 0 when every case passed, else 1. What an approval would be refused for is said. */
+    private fun verdict(answer: JsonObject): Int {
+        fun list(name: String) = (answer[name] as? JsonArray)?.filterIsInstance<JsonObject>()
+
+        fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
+        val cases = list("cases") ?: unknown("the service answered a check without its cases")
+        val scores = list("scores").orEmpty()
+        val failed = cases.filter { (it["passed"] as? JsonPrimitive)?.booleanOrNull != true }
+        for (c in failed) say("FAILED ${c.text("piece")}: ${c.text("case")}")
+        val measured = scores.filter { (it["score"] as? JsonPrimitive)?.contentOrNull != null }
+        for (s in scores) {
+            val call = "llm_call:${s.text("llmCall")}"
+            val score = s.text("score")
+            say(if (score == null) "NOT MEASURED $call: ${s.text("reason") ?: "no reason is given"}" else "$call: $score")
+        }
+        val calls = measured.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
+        val seen = cases.mapNotNull { it.text("piece") } + calls
+        val without = pieces.distinct().filter { it !in seen }
+        for (p in without) say("NO CASE $p")
+        if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
+        say("${cases.size} cases: ${cases.size - failed.size} passed, ${failed.size} failed")
+        val good = failed.isEmpty() && without.isEmpty() && measured.size == scores.size
+        return if (good && (cases.isNotEmpty() || scores.isNotEmpty())) 0 else 1
+    }
+
+    private fun refused(r: HttpResponse<ByteArray>): Nothing {
+        val body = json(r.body())
+        val said =
+            listOf("error", "code", "message", "reason")
+                .mapNotNull { (body?.get(it) as? JsonPrimitive)?.contentOrNull }
+                .distinct()
+                .joinToString(" · ")
+        val what =
+            when (r.statusCode()) {
+                401 -> if (token == null) "it asks for a token, and $TOKEN is empty" else "it does not take the token"
+                403 -> "it does not allow this"
+                in 300..399 -> "it sends elsewhere, and this command does not follow"
+                else -> "it refused"
+            }
+        unknown("the service answered ${r.statusCode()}: $what" + if (said.isEmpty()) "" else " ($said)")
+    }
+
+    private fun why(e: IOException) = e.message ?: e::class.simpleName ?: "no reason is given"
+
+    private fun say(text: String) = echo(clean(text))
+
+    private fun unknown(message: String): Nothing {
+        echo("ttrp checks: ${clean(message)}", err = true)
+        throw ProgramResult(2)
+    }
+
+    /** What others wrote, on a terminal: without control characters, and never with the token. */
+    private fun clean(text: String): String {
+        val hidden = token?.let { text.replace(it, "***") } ?: text
+        return hidden.map { if (it.isISOControl()) ' ' else it }.joinToString("").take(LONGEST)
+    }
+
+    private companion object {
+        const val TOKEN = "TTR_AUTOMATION_TOKEN"
+        const val PATH = "automation/checks"
+        const val LONGEST = 1000
+        val ONE_ANSWER: Duration = Duration.ofSeconds(60)
+        val AWAY = setOf(502, 503, 504)
+        val LOCAL = setOf("localhost", "127.0.0.1", "[::1]")
+        val PIECE = Regex("(workflow|recipe|llm_call):[^\\s:]+")
+        val ID = Regex("[A-Za-z0-9_-]{1,100}")
+    }
+}

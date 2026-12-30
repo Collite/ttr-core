@@ -51,6 +51,7 @@ fun ttrp(): TtrpCommand =
             EvalCommand(),
             FetchCommand(),
             DeployCommand(),
+            ChecksCommand(),
         )
 
 class TtrpCommand : CliktCommand(name = "ttrp") {
