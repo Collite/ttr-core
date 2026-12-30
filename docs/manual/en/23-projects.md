@@ -198,7 +198,7 @@ of its golden set to the model of that call, also when nobody has approved that 
 | exit code | meaning |
 |---|---|
 | 0 | every case passed, and every LLM call was measured. The score of a golden set is no verdict: whoever approves judges it |
-| 1 | a case failed, a named piece has none, or there was none at all; also an option that the command does not have |
+| 1 | a case failed, a piece that was to be checked has none (`NO CASE`), an LLM call was not measured, or there was nothing to run; also an option that the command does not have |
 | 2 | nobody knows: the service was not reached, did not allow it, or did not end in time |
 
 ## Errors that only a project shows

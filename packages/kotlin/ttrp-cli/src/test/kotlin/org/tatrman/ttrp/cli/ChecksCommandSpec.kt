@@ -61,7 +61,13 @@ class ChecksCommandSpec :
                 r.ends(1)
                 r.output shouldContain "NO CASE workflow:other"
             }
-            Service("""{"state":"done","bundleId":"b","cases":[],"scores":[]}""").use { s ->
+            Service(DONE.replace(NONE, """"withoutCases":["recipe:late","llm_call:typing"]""")).use { s ->
+                val r = s.checks()
+                r.ends(1)
+                r.output shouldContain "NO CASE recipe:late"
+                r.output shouldContain "NO CASE llm_call:typing"
+            }
+            Service("""{"state":"done","bundleId":"b","cases":[],$NONE,"scores":[]}""").use { s ->
                 val r = s.checks()
                 r.ends(1)
                 r.output shouldContain "there was no golden case to run"
@@ -70,7 +76,7 @@ class ChecksCommandSpec :
 
         "a score is no verdict, and a call that was not measured is one" {
             fun of(score: String) =
-                """{"state":"done","bundleId":"b","cases":[],"scores":[{"llmCall":"typing",$score}]}"""
+                """{"state":"done","bundleId":"b","cases":[],$NONE,"scores":[{"llmCall":"typing",$score}]}"""
             Service(of(""""score":0.1""")).use { s ->
                 val r = s.checks("--piece", "llm_call:typing")
                 r.ends(0)
@@ -80,6 +86,7 @@ class ChecksCommandSpec :
                 val r = s.checks("--piece", "llm_call:typing")
                 r.ends(1)
                 r.output shouldContain "NOT MEASURED llm_call:typing: a new model"
+                r.output shouldNotContain "NO CASE"
             }
         }
 
@@ -132,6 +139,11 @@ class ChecksCommandSpec :
         }
 
         "answers that are no check" {
+            Service(DONE.replace(",$NONE", "")).use { s ->
+                val r = s.checks()
+                r.ends(2)
+                r.output shouldContain "withoutCases"
+            }
             for (answer in listOf("[]", "<html/>", "{}", """{"state":"gone"}""", """{"state":"done"}""")) {
                 Service(answer).use { s -> withClue(answer) { s.checks().ends(2) } }
             }
@@ -194,10 +206,11 @@ class ChecksCommandSpec :
 
 private const val SECRET = "s3cr3t-token"
 private const val RUNNING = """{"state":"running"}"""
+private const val NONE = """"withoutCases":[]"""
 private const val DONE =
     """{"state":"done", "bundleId":"b1","cases":[""" +
         """{"piece":"workflow:release","fingerprint":"sha256:1","case":"a","passed":true,"diff":{}},""" +
-        """{"piece":"recipe:block","fingerprint":"sha256:2","case":"b","passed":true,"diff":{}}],"scores":[]}"""
+        """{"piece":"recipe:block","fingerprint":"sha256:2","case":"b","passed":true,"diff":{}}],$NONE,"scores":[]}"""
 
 private fun running(times: Int) = List(times) { RUNNING }.joinToString("|")
 

@@ -33,7 +33,7 @@ import java.time.Duration
  * `ttrp checks`: asks an `automation` service to run the golden cases of what a branch changed, waits for the end and
  * keeps the answer. The cases run in the service, for the steps of a piece are there.
  *
- * Exit 0 every case passed · 1 a case failed, or there was none to run · 2 nobody knows: the service was not reached, did
+ * Exit 0 every case passed · 1 a case failed, or a piece has none · 2 nobody knows: the service was not reached, did
  * not allow it, or did not end in time.
  */
 class ChecksCommand(
@@ -193,6 +193,10 @@ class ChecksCommand(
 
         fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
         val cases = list("cases") ?: unknown("the service answered a check without its cases")
+        // A piece that was to be checked and has no case would pass unseen.
+        val none =
+            (answer["withoutCases"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull }
+                ?: unknown("the service answered a check without `withoutCases`, the pieces that have no case")
         val scores = list("scores").orEmpty()
         val failed = cases.filter { (it["passed"] as? JsonPrimitive)?.booleanOrNull != true }
         for (c in failed) say("FAILED ${c.text("piece")}: ${c.text("case")}")
@@ -203,9 +207,9 @@ class ChecksCommand(
             val not = "NOT MEASURED $call: ${s.text("reason") ?: "no reason is given"}"
             say(if (score == null) not else "$call: $score")
         }
-        val calls = measured.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
+        val calls = scores.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
         val seen = cases.mapNotNull { it.text("piece") } + calls
-        val without = pieces.distinct().filter { it !in seen }
+        val without = (none.map { it ?: "?" } + pieces.filter { it !in seen }).distinct()
         for (p in without) say("NO CASE $p")
         if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
         say("${cases.size} cases: ${cases.size - failed.size} passed, ${failed.size} failed")
