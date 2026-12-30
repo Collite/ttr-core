@@ -397,7 +397,7 @@ internal class DecisionRules(
             from: TtrpType?,
             to: RuleType,
         ): Boolean =
-            when (from) {
+            when (val given = from?.let { ColumnType.plain(it) }) {
                 null -> false
                 TtrpType.Integer -> to.isNumeric
                 TtrpType.Float, TtrpType.Double -> to == RuleType.FLOAT
@@ -405,7 +405,7 @@ internal class DecisionRules(
                 is TtrpType.Decimal ->
                     to == RuleType.FLOAT ||
                         to.column.kind == ColumnType.Kind.DECIMAL &&
-                        (from.scale ?: 0) <= (to.column.scale ?: 0)
+                        (given.scale ?: 0) <= (to.column.scale ?: 0)
                 TtrpType.Bool -> to.column.kind == ColumnType.Kind.BOOL
                 TtrpType.Str -> to.column.kind == ColumnType.Kind.TEXT
                 TtrpType.Date -> to.column.kind == ColumnType.Kind.DATE

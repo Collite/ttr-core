@@ -15,6 +15,7 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.ExprText
 import org.tatrman.ttrp.expr.TtrpType
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.rules.RuleType
 
 /** A context that asks an LLM: one call per row of [source], or of the candidates when it is null. */
@@ -174,7 +175,7 @@ internal class LlmCalls(
     ): Boolean =
         given != null &&
             wanted != null &&
-            (given.kind == wanted.kind || given == TtrpType.Integer && wanted is TtrpType.Decimal)
+            ColumnType.plain(given).kind == ColumnType.plain(wanted).kind
 
     /** What [rules] reads of the answers of [contexts]. */
     fun decided(

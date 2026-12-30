@@ -6,6 +6,22 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — a verdict's columns hold every value, and a rule set reads every number of a model
+
+**Before you build with this version: a verdict table that stands already has to be widened.** Its columns for whole numbers go from
+`int` to `bigint`, and `automation` refuses a bundle that changes the type of a column in a table, unless it is a version that widens
+one by itself. Its changelog says which. The bundle before stays served.
+
+- **A whole number that a rule set sets is `bigint` in the generated catalog and in `recipe.verdictSchema`,** and so is a key that the
+  model has as `bigint` or `long`. They were `int`, so the service could not write a value above 2 147 483 647.
+- **A key of the type `number`, `money`, `smallmoney` or `real` is `decimal` there, `bit` is `bool`, `datetime2` and `smalldatetime`
+  are `timestamp`.** They were `text`: a verdict table with such a key has to be made anew.
+- **A key of a type that no column has is an error,** `TTRP-REC-004`; `time` too. It was `text`.
+- **A rule set reads `bigint`, `long`, `smallint` and `tinyint` where it reads `int`,** and `money`, `smallmoney`, `numeric` and `real`
+  where no digit is lost. They were refused, with `TTRP-REC-103`. So was a `bigint` column for an `int` parameter of an LLM call.
+- **The key of a given set may be a whole number of another width than the candidates'** (`TTRP-REC-106` before).
+- No fingerprint moves, so nothing has to be approved again.
+
 ### Changed — a recipe's manifest says every type, and what a template list may answer
 
 **Update `automation` first, to a version after 0.13.0, if a recipe's LLM call answers from a template list: it has to take both forms

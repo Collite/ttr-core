@@ -220,7 +220,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-007` | a nested recipe, a `target` role without a body, `because:`/`reason:` mistakes, a header written twice, a switch without routes, a route named `all`/`none`, an `out` port on a decision |
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
-| `TTRP-REC-004` | the candidates do not project the key |
+| `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |
 | `TTRP-REC-010` | a set-level context without a `window` (a warning; an error under an on-event program), a `window` grouping by a column its rows lack, a decision whose switch reads rows not keyed |
 | `TTRP-REC-011` | a batch program's schedule does not cover whole windows |
@@ -270,6 +270,10 @@ matching row; `recipe.verdictSchema` of the manifest gives its name and its colu
 | `as_of`, `verdict_reason` | the instant the run read the data as of; the route's `because:` |
 | the named values | what the rule sets `set` |
 | `parameters_fp`, `run_as`, `written_at` | the fingerprint of the parameters, the identity of the run, the time of the row |
+
+Each column has a type that holds every value the recipe can write. A whole number that a rule set `set`s is a `bigint`, and so is a
+key that the model has as `bigint` or `long`; an `int`, `smallint` or `tinyint` key is an `int`. A number with a point is a `decimal`
+without digits.
 
 A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
 a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with

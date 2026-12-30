@@ -40,6 +40,7 @@ import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.Switch
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.recipe.RecipeCatalog
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.TtrpChecker
@@ -474,7 +475,7 @@ class RecipeChecker(
             for (key in recipe.key.map { it.parts.last() }) {
                 val given = row[key] ?: continue
                 val wanted = candidatesRow?.get(key) ?: continue
-                if (given.kind == wanted.kind) continue
+                if (ColumnType.plain(given).kind == ColumnType.plain(wanted).kind) continue
                 diags +=
                     given(
                         "the key `$key` is $wanted in the candidates and $given in the given context `${role.name}`",
@@ -650,6 +651,18 @@ class RecipeChecker(
                         TtrpDiagnosticId.REC_004,
                         "the candidates `${cand.name}` do not project the key `${missing.joinToString(", ")}`",
                         cand.location,
+                    )
+            }
+            for (key in keyColumns) {
+                val type = row[key] ?: continue
+                if (RuleType.of(type) != null) continue
+                diags +=
+                    TtrpDiagnostic(
+                        TtrpDiagnosticId.REC_004,
+                        Severity.ERROR,
+                        "the key `$key` has the type `${type.canonical}`, which a recipe does not take",
+                        cand.location,
+                        "give it a type that a column of the verdict can have, or cast it in the candidates",
                     )
             }
         }

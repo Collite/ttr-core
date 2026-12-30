@@ -170,6 +170,30 @@ data class ColumnType(
                 is TtrpType.Named -> parse(t.name)
             }
 
+        /**
+         * A type that only a model writes (`bigint`, `money`, `datetime2`) as the plain type whose values it has. One
+         * that is no column's stays as it is, and so does `time`. A `numeric` says no scale, as a bare `decimal`.
+         */
+        fun plain(t: TtrpType): TtrpType {
+            if (t !is TtrpType.Named) return t
+            val named = parse(t.name) ?: return t
+            return when (named.kind) {
+                Kind.INT, Kind.BIGINT, Kind.SMALLINT, Kind.TINYINT -> TtrpType.Integer
+                Kind.DECIMAL ->
+                    if (t.name.trim().equals("numeric", ignoreCase = true)) {
+                        TtrpType.Decimal()
+                    } else {
+                        TtrpType.Decimal(named.precision, named.scale)
+                    }
+                Kind.FLOAT, Kind.REAL -> TtrpType.Float
+                Kind.TEXT -> TtrpType.Str
+                Kind.BOOL -> TtrpType.Bool
+                Kind.DATE -> TtrpType.Date
+                Kind.DATETIME, Kind.TIMESTAMP -> TtrpType.Timestamp
+                Kind.TIME -> t
+            }
+        }
+
         private fun decimal(
             precision: Int?,
             scale: Int?,
