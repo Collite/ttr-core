@@ -78,6 +78,24 @@ jobs:
           assert not any(case.find(tag) is not None for case in cases for tag in ("skipped", "failure", "error")), "a row-write case did not pass"
           print(f"PASS: {tests} row-write cases, including all six live PostgreSQL cases; no skips or failures")
           PYTEST
+      # A run of its own: Kotest finds no test with two filters, and a second run replaces the first one's report.
+      - name: Translator PostgreSQL cases with tables outside the search path
+        run: ./gradlew :packages:kotlin:ttr-translator:test --tests 'org.tatrman.translator.codec.sql.PhysicalSchemaLiveSpec'
+        env: *live-postgres
+      - name: Verify every case with tables outside the search path ran
+        run: |
+          python3 - <<'PYTEST'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = list(pathlib.Path("packages/kotlin/ttr-translator/build/test-results/test").glob("TEST-*PhysicalSchemaLiveSpec*.xml"))
+          assert len(files) == 1, f"expected one report, found {len(files)}"
+          suite = ET.parse(files[0]).getroot()
+          tests = int(suite.get("tests", "0"))
+          assert tests == 6, f"expected six live PostgreSQL cases, found {tests}"
+          for field in ("skipped", "failures", "errors"):
+              assert int(suite.get(field, "0")) == 0, f"PhysicalSchemaLiveSpec has {field}"
+          print(f"PASS: {tests} live PostgreSQL cases with tables outside the search path; no skips or failures")
+          PYTEST
       - name: Verify the live PostgreSQL rounding regression ran
         run: |
           python3 - <<'PYTEST'

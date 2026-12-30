@@ -32,6 +32,18 @@ object RowWriteUnparser {
         dialect: SqlDialect,
         parameters: List<ParameterBinding> = emptyList(),
         keyColumns: List<String> = emptyList(),
+    ): Statement = unparse(row, dialect, parameters, keyColumns, physicalSchema = null)
+
+    /**
+     * [unparse] for a target that lives in [physicalSchema]: wherever the statement names the target, the schema
+     * stands in front of it. `null` is a table without one, written by its bare name.
+     */
+    internal fun unparse(
+        row: RowWrite,
+        dialect: SqlDialect,
+        parameters: List<ParameterBinding>,
+        keyColumns: List<String>,
+        physicalSchema: String?,
     ): Statement {
         Dialects.requireRowWrites(dialect)
         checkRow(row)
@@ -95,7 +107,9 @@ object RowWriteUnparser {
                 }
                 else -> fail("row_writes_expression", "Unsupported row predicate ${expr.exprCase}")
             }
-        val target = quote(row.target.name) // PG search_path, as on the read path (dbo is a logical namespace).
+        // As on the read path: the schema that the model binds, else the bare name, which PostgreSQL resolves through
+        // the search_path (`dbo` is a logical namespace and is never written).
+        val target = listOfNotNull(physicalSchema, row.target.name).joinToString(".") { quote(it) }
         val locked = row.readBeforeCount > 0
         val prefix: String
         val prior: String

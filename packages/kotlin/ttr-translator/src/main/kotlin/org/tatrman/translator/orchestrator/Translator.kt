@@ -17,6 +17,7 @@ import org.tatrman.translator.codec.sql.StoreDmlUnparser
 import org.tatrman.translator.codec.sql.PreParseRails
 import org.tatrman.translator.codec.sql.TableHintSpec
 import org.tatrman.translator.codec.sql.ValidateResult
+import org.tatrman.translator.codec.sql.bound
 import org.tatrman.translator.functions.TsqlPlusLowering
 import org.tatrman.translator.codec.transdsl.TransDslCodec
 import org.tatrman.translator.codec.transdsl.TransDslParseException
@@ -851,6 +852,7 @@ class Translator(
                 }
                 org.tatrman.translator.dialects.Dialects
                     .requireRowWrites(targetDialect)
+                val schemas = physicalSchemas()
                 val statements =
                     plan.rowWrites.rowsList.map { row ->
                         val keys =
@@ -862,7 +864,13 @@ class Translator(
                                 ?.primaryKey
                                 .orEmpty()
                         org.tatrman.translator.codec.sql.RowWriteUnparser
-                            .unparse(row, targetDialect, parameters, keys)
+                            .unparse(
+                                row,
+                                targetDialect,
+                                parameters,
+                                keys,
+                                physicalSchema = writtenSchema(row.target, schemas),
+                            )
                     }
                 return UnparseResult.Success(
                     output = statements.single().sql,
@@ -875,12 +883,27 @@ class Translator(
             val readPlan = if (plan.nodeCase == PlanNode.NodeCase.STORE) plan.store.input else plan
             val rel = PlanNodeDecoder.decode(readPlan, framework)
             val optimized = if (optimize) Optimizer.optimize(rel, targetDialect) else rel
-            val storeTarget = if (plan.hasStore()) storeTargetIdentity(plan.store.target) else null
-            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, physicalSchemas(), storeTarget)
+            val schemas = physicalSchemas()
+            val storeTarget =
+                if (plan.hasStore()) {
+                    RelToSqlUnparser.StoreTarget(
+                        identity = storeTargetIdentity(plan.store.target),
+                        physicalSchema = writtenSchema(plan.store.target, schemas),
+                    )
+                } else {
+                    null
+                }
+            val innerSql = RelToSqlUnparser.unparseWithParams(optimized, targetDialect, schemas, storeTarget)
             val unparsed =
                 if (plan.nodeCase == PlanNode.NodeCase.STORE) {
                     val columns = optimized.rowType.fieldNames.toList()
-                    StoreDmlUnparser.assemble(plan.store, innerSql, columns, targetDialect)
+                    StoreDmlUnparser.assemble(
+                        plan.store,
+                        innerSql,
+                        columns,
+                        targetDialect,
+                        physicalSchema = storeTarget?.physicalSchema,
+                    )
                 } else {
                     innerSql
                 }
@@ -926,6 +949,21 @@ class Translator(
                         .associate { (qname, t) -> qname.name to t.physicalSchema }
                 }[table.name]
         }
+    }
+
+    /**
+     * The physical schema of the table that a row write or a store writes. The model's table of exactly this name
+     * comes first, because two packages may each have a table of one handle and name. Without one, it is the table
+     * that a read of the handle and name finds ([schemas]).
+     */
+    private fun writtenSchema(
+        target: org.tatrman.plan.v1.QualifiedName,
+        schemas: (org.tatrman.plan.v1.QualifiedName) -> String?,
+    ): String? {
+        val table =
+            model.tables(target.schemaCode, target.namespace)[target]
+                ?: return schemas.bound(target.namespace, target.name)
+        return table.physicalSchema?.takeIf { it.isNotBlank() }
     }
 
     private fun sqlUnparseFailure(

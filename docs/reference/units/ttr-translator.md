@@ -18,8 +18,8 @@ Published as `org.tatrman:ttr-translator`.
   coverage deterministic.
 - The executed PostgreSQL row-write specs opt in with `TTRP_CONFORM_PG=1` plus
   `TTR_CONN_ERP_PG=postgresql://user:pass@host:port/db` (the same URI convention as `ttrp-conform`); a configured but
-  unreachable PostgreSQL fails the suite. `RowWriteUnparserSpec`
-  creates and drops its own schema.
+  unreachable PostgreSQL fails the suite. `RowWriteUnparserSpec` and `PhysicalSchemaLiveSpec`
+  create and drop schemas of their own.
 
 ## API surface
 
@@ -65,6 +65,29 @@ write the `ON`); `JOIN_RELATION_WITHOUT_PAIRS` (INFO; left to the FK after `MAP_
 `JOIN_KEY_NAME_COLLISION` (wire carrier only). An entity that already has its `ON` does not block a later bare join.
 `explain` shows the rewritten statement as stage `model_joins`.
 
+## Table names in the SQL
+
+`ModelTable.physicalSchema` is the database schema that the model gives a table: `db-schema` under `[schemas.<handle>]`
+in `modeler.toml`. `null` or blank means that the model gives none. The namespace handle of the model (`dbo`) is not a
+schema of the database.
+
+| Dialect | Table with a schema | Table without one |
+|---|---|---|
+| PostgreSQL | `"Sales"."ITEM"` | `"ITEM"`, found through the connection's `search_path` |
+| SQL Server | `[Sales].[ITEM]` | `[dbo].[ITEM]`, with the handle |
+| MySQL/MariaDB | `` `Sales`.`ITEM` `` | `` `dbo`.`ITEM` ``, with the handle |
+| DuckDB | `"ITEM"` | `"ITEM"` |
+
+- For PostgreSQL this holds for reads, for row writes with their prior read, and for the target of a `StoreNode`
+  (`"Sales".plan`: a store writes its target's name without quotes, as before, and quotes the schema).
+- **The schema is quoted, so `db-schema` must be the schema's name letter by letter.** A `db-schema` that the database
+  does not have was without effect on PostgreSQL before; now the statement fails, because the table is not found.
+- A table without a schema in the model stays a bare name also in a statement with others that have one. A view for
+  which the `ModelHandle` gives no `physicalSchema` is such a table.
+- PostgreSQL SQL is refused (`sql_unparse_failed`) when a statement names two different tables that would be written
+  alike: two of one name without a schema, or two handles over the same schema. Two tables of one name in two schemas
+  can stand in one statement.
+
 ## Row-write plans
 
 `PlanNode.row_writes` (oneof field 18) is an ordered batch of INSERT, UPDATE and DELETE row writes, separate from the
@@ -82,7 +105,9 @@ callers) see no scans or output columns.
 parameters in placeholder order. Literals and named parameters are bound, identifiers quoted. The executor runs the
 statements in order in one transaction and attaches `seq` to the answers. `Translator.unparseFromRelNode` takes one
 `RowWrite` per call; a larger batch refuses with `row_writes_one_row`. The parse half can lower a whole batch before
-the executor splits it. PostgreSQL resolves tables through the connection's `search_path`, as on the read path.
+the executor splits it. The target is written as on the read path: with the schema that the model gives it, else by
+its bare name ([Table names in the SQL](#table-names-in-the-sql)). A direct `RowWriteUnparser` call knows no model and
+writes the bare name.
 
 **Prior read and keys.** For `read_before`, a materialized key-only SELECT locks the row before the modifying CTE
 evaluates its guard. A CAS miss still returns the locked prior; an absent key returns null. `prior` holds only the
