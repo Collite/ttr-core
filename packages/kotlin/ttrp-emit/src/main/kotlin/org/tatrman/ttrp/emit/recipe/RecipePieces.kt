@@ -219,7 +219,7 @@ class RecipePieces private constructor(
             column: String,
             t: TtrpType?,
         ): String {
-            val known = requireNotNull(t?.let { RuleType.of(it) }) { "the column '$column' is of no known type: $t" }
+            val known = requireNotNull(t?.let { RuleType.of(it) }) { "the column '$column' is of no known type" }
             return when (known.column.kind) {
                 ColumnType.Kind.BIGINT -> "int"
                 ColumnType.Kind.DECIMAL, ColumnType.Kind.FLOAT -> "decimal"

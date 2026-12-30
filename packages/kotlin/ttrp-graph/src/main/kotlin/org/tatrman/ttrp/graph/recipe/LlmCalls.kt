@@ -110,7 +110,8 @@ internal class LlmCalls(
         for ((key, type) in keys) {
             if (RuleType.of(type) != null) continue
             fail(
-                "the key `$key`, which each answer carries, has the type `$type`, which a recipe does not take",
+                "the key `$key`, which each answer carries, has the type `${type.canonical}`, " +
+                    "which a recipe does not take",
                 form.location,
             )
         }

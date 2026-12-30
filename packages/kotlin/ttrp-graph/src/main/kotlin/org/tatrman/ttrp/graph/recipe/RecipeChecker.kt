@@ -466,7 +466,7 @@ class RecipeChecker(
                 if (type?.let { RuleType.of(it) } != null) continue
                 diags +=
                     given(
-                        "the column `$column` of `${form.schema}` has the type `${type ?: "?"}`, " +
+                        "the column `$column` of `${form.schema}` has the type `${type?.canonical ?: "?"}`, " +
                             "which a recipe does not take",
                         role,
                     )
