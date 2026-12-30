@@ -42,6 +42,15 @@ of the schema.** `schemaVersion` stays 5.
 - **A type that is none of a column's is an error there and no `text`:** `TTRP-REC-106` for a column of a given schema,
   `TTRP-REC-107` for the key of a recipe with an LLM call. `time` is refused too, as a rule set and a workflow refuse it.
 
+### Added — a rule set's table in the manifest of a recipe
+
+- **`recipe.decision.ruleSets[].table` has what the rule set decides by:** its inputs, named values, columns, mode and rows, with the
+  cells, the route, the reason and the values of each, in the language's own spelling
+  ([Recipes, The bundle](docs/manual/en/18-recipes.md#the-bundle)). A reader of the bundle can show a rule set without its text.
+- No fingerprint changes by it, and `schemaVersion` stays 5. The service `automation` takes the field without an update.
+- The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
+  `RunManifest` of an earlier version, has to update first.
+
 ### Fixed — a binding may write the package of what it binds
 
 - **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
