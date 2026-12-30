@@ -6,6 +6,12 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — four texts that built and did something else are errors now
+
+- **A workflow that compares the answer of a template with the template's name is refused** (`TTRP-WF-032`). The step holds the
+  whole answer, `{"template":"…","params":{…}}`, or `unknown`, so `if typed.change = "change_quantity"` was never true. A
+  comparison with `unknown` stays right, and in a recipe the column holds the name as before.
+
 ### Fixed — a binding may write the package of what it binds
 
 - **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
@@ -1484,7 +1490,6 @@ if it had a carrier, and nothing more:
 - JVM consumers must rebuild: `LoadResult`, `SourceSnapshot`, `RegistrySnapshot` and `MetadataRegistry.swap`
   gain fields/parameters. Grammar remains 0.18, so the internal bundle continues on 0.18.x. EA import and its
   findings-driven fixes still need Bora's acceptance fixture and live check.
-
 
 ### Fixed — AU writer attribute constraints (binary-incompatible for JVM consumers)
 

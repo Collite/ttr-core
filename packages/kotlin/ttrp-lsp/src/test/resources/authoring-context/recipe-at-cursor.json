@@ -4639,6 +4639,11 @@
       "suggestedAlternative": "let a deployment of this workflow run as `identity.<n>` or as `author`"
     },
     {
+      "id": "TTRP-WF-032",
+      "area": "WF",
+      "suggestedAlternative": "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name"
+    },
+    {
       "id": "TTRP-CN-001",
       "area": "CN",
       "suggestedAlternative": "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, `at_or_before` / `before` / `contains` / `ended_before` / `overlaps`) belongs in a cn `definition:` — in a TTR-P program write the join, the filter or the comparison it stands for"
