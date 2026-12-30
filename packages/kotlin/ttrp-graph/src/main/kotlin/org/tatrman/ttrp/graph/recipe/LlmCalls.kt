@@ -26,6 +26,8 @@ data class LlmContext(
     val source: String?,
     /** The call's parameter → the column it is filled from. */
     val params: Map<String, String>,
+    /** The recipe's key → its type; without a key whose type nothing says. */
+    val keys: Map<String, TtrpType>,
 ) {
     /** The answer's fields, each with its class: what may be read of it depends on that. */
     val fields: Map<String, LlmFieldClass> get() = call.returns?.fields.orEmpty()
@@ -88,16 +90,6 @@ internal class LlmCalls(
                 form.location,
             )
         }
-        val answered = contexts.firstOrNull { it.name == role.name }?.row.orEmpty()
-        for (key in keyColumns.filter { it in answered }) {
-            val type = answered[key]
-            if (type?.let { RuleType.of(it) } != null) continue
-            fail(
-                "the key `$key`, which each answer carries, has the type `${type ?: "?"}`, " +
-                    "which a recipe does not take",
-                form.location,
-            )
-        }
         val asked = source?.let { s -> contexts.firstOrNull { it.name == s } ?: return null }
         val row = (if (asked == null) candidatesRow else asked.row) ?: return null
         val lacking = keyColumns.filter { it !in row }
@@ -109,8 +101,21 @@ internal class LlmCalls(
                 role.location,
             )
         }
+        // The key names no import, so its attribute may not be found: then the rows say its type, if anything does.
+        val answered = contexts.firstOrNull { it.name == role.name }?.row.orEmpty()
+        val keys =
+            keyColumns
+                .mapNotNull { key -> (answered[key] ?: row[key])?.let { key to it } }
+                .toMap()
+        for ((key, type) in keys) {
+            if (RuleType.of(type) != null) continue
+            fail(
+                "the key `$key`, which each answer carries, has the type `$type`, which a recipe does not take",
+                form.location,
+            )
+        }
         val params = params(form, call, port.name, row)
-        return LlmContext(role.name, call, port.name, source, params).takeIf { diagnostics.size == before }
+        return LlmContext(role.name, call, port.name, source, params, keys).takeIf { diagnostics.size == before }
     }
 
     private fun readers(role: RoleContainer): List<String> =

@@ -54,8 +54,14 @@ data class RuleType(
                 else -> RuleType(t)
             }
 
-        /** The rule type of a row's column; null for one that is no type of a column, too. */
-        fun of(t: TtrpType): RuleType? = ColumnType.of(t)?.let { of(it) }
+        /** The rule type of a row's column, an item of a closed list too; null for one that is no type of a column. */
+        fun of(t: TtrpType): RuleType? {
+            val list = (t as? TtrpType.Named)?.name?.takeIf { it.startsWith(RuleSetChecker.CLOSED_LIST) }
+            if (list != null) {
+                return RuleType(TEXT.column, closedList = list.removePrefix(RuleSetChecker.CLOSED_LIST))
+            }
+            return ColumnType.of(t)?.let { of(it) }
+        }
 
         /** The type both values widen to; null when they are of different kinds. A null type is the literal `null`. */
         fun common(

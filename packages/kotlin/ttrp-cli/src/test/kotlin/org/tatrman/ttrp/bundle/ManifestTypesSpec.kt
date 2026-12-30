@@ -34,7 +34,7 @@ class ManifestTypesSpec :
         val hero = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/hero")
         val operations = "hartland/automation/operations.ttrm"
 
-        /** The file [text] of the project, built with the changes a test makes. */
+        /** The file [text] of the project, built with the changes a test makes; one of nothing is a new file. */
         fun build(
             text: String,
             vararg changes: Triple<String, String, String>,
@@ -43,6 +43,11 @@ class ManifestTypesSpec :
             hero.toFile().copyRecursively(dir.toFile(), overwrite = true)
             Files.writeString(dir.resolve("modeler.toml"), "")
             for ((file, before, after) in changes) {
+                if (before.isEmpty()) {
+                    Files.createDirectories(dir.resolve(file).parent)
+                    Files.writeString(dir.resolve(file), after)
+                    continue
+                }
                 val was = Files.readString(dir.resolve(file))
                 check(was.split(before).size == 2) { "$before is not once in $file" }
                 Files.writeString(dir.resolve(file), was.replace(before, after))
@@ -126,8 +131,8 @@ class ManifestTypesSpec :
                 .single { it.s("name") == "more" }
                 .s("type")
 
-        fun typeOfKey(type: String) =
-            recipe(keyed(type))
+        fun keyOf(b: BundleAssembler.BundleResult) =
+            recipe(b)
                 .one("llmCalls")
                 .o("out")
                 .getValue("columns")
@@ -135,6 +140,8 @@ class ManifestTypesSpec :
                 .map { it.jsonObject }
                 .single { it.s("class") == "key" }
                 .s("type")
+
+        fun typeOfKey(type: String) = keyOf(keyed(type))
 
         /** A column's type in a workflow's manifest, in the words of a recipe's. */
         fun typeAnswered(type: String): String {
@@ -172,6 +179,7 @@ class ManifestTypesSpec :
                 "text" to "text",
                 "nvarchar" to "text",
             )
+        val item = "closed_list.order_remark_types"
 
         "a column of a set that is handed to a recipe has the type that a workflow's manifest gives it" {
             types.forEach { (type, said) ->
@@ -184,6 +192,41 @@ class ManifestTypesSpec :
 
         "the key that an LLM call's answer carries has it too" {
             types.forEach { (type, said) -> withClue(type) { typeOfKey(type) shouldBe said } }
+        }
+
+        "an item of a closed list is a text" {
+            typeGiven(item) shouldBe "text"
+            typeOfKey(item) shouldBe "text"
+        }
+
+        "a key that no import brings in has the type of the rows that are asked about" {
+            val b =
+                build(
+                    "recipes/release_comment_block",
+                    Triple(
+                        "shop/model/er.ttrm",
+                        "",
+                        "package shop.model\nmodel er\n\n" +
+                            "def entity held_order {\n" +
+                            "    attributes: [def attribute block_id { type: text, isKey: true }]\n}\n",
+                    ),
+                    Triple(
+                        "hartland/recipes/release_comment_block.ttrp",
+                        "key: order_block.block_id",
+                        "key: held_order.block_id",
+                    ),
+                )
+            keyOf(b) shouldBe "int"
+        }
+
+        "a key whose type nothing says is a text" {
+            val before = "def attribute block_id { type: int, isKey: true }"
+            keyOf(
+                build(
+                    "recipes/release_comment_block",
+                    Triple("hartland/model/er.ttrm", before, "def attribute block_id { isKey: true }"),
+                ),
+            ) shouldBe "text"
         }
 
         "a type that is no type of a column is an error, and never a text" {

@@ -122,11 +122,6 @@ class RecipePieces private constructor(
             automation: AutomationSchema,
         ): RecipeLlmCall {
             val returns = requireNotNull(c.call.returns)
-            val row =
-                model.contexts
-                    .single { it.name == c.island }
-                    .row
-                    .orEmpty()
             return RecipeLlmCall(
                 c.island,
                 NamedFingerprint(c.call.qname.name, AutomationFingerprints.llmCall(c.call, automation)),
@@ -141,7 +136,8 @@ class RecipePieces private constructor(
                 ),
                 RecipeLlmOutput(
                     returns.rows,
-                    model.keyColumns.map { RecipeLlmColumn(it, type(it, row[it]), "key") } +
+                    // The rows of the run have the key's own type; where nothing says it here, it is a text.
+                    model.keyColumns.map { k -> RecipeLlmColumn(k, c.keys[k]?.let { type(k, it) } ?: "text", "key") } +
                         returns.fields.map { (name, f) ->
                             val of =
                                 when (f) {
