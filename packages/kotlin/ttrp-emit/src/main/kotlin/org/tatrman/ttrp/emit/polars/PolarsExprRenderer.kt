@@ -95,8 +95,8 @@ class PolarsExprRenderer(
             throw TtrpEmitException(
                 EmitDiagnosticId.UNSUPPORTED_NODE,
                 detail =
-                    "a condition has an IN (SELECT …) beside something else, after a join or on a table with its full " +
-                        "name; in Polars it has to be the whole WHERE of a SELECT from one input or one WITH",
+                    "a condition has an IN (SELECT …) beside something else, after a join or on a table with its " +
+                        "full name; in Polars it has to be the whole WHERE of a SELECT from one input or one WITH",
                 location = e.location,
                 suggestedAlternative =
                     "put the table, the join or the rest of the condition into a WITH, and read that WHERE x " +

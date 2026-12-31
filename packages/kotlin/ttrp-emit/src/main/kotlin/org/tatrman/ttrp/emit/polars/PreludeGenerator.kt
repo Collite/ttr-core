@@ -105,7 +105,7 @@ class PreludeGenerator {
                 away = "half_away_from_zero"
                 if s.dtype == pl.String:
                     text = s.str.strip_chars()
-                    rounded = text.cast(pl.Decimal(38, 18), strict=False).round(digits, mode=away)
+                    rounded = text.cast(pl.Decimal(38, max(18, digits)), strict=False).round(digits, mode=away)
                     found = pl.select(pl.coalesce(rounded.cast(to, strict=False), text.cast(to, strict=False))).to_series()
                     return found if found.null_count() == s.null_count() else text.cast(to)
                 if s.dtype == pl.Decimal:
