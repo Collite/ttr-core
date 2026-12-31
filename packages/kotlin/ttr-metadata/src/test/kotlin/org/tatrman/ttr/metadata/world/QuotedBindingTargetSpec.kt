@@ -228,7 +228,7 @@ class QuotedBindingTargetSpec :
             }
         }
 
-        "a list of columns inside the entity takes a name in quotes, with the word `column` and without it" {
+        "a list of columns inside the entity takes a name in quotes after the word `column`" {
             fun listed(target: String): LoadResult =
                 load(
                     mapOf(
@@ -242,14 +242,16 @@ class QuotedBindingTargetSpec :
                             "    attributes: [def attribute note { type: text }]\n}\n",
                     ),
                 )
-            for (target in listOf("o_note", "\"o_note\"", "{ column: \"o_note\" }", "\"db.dbo.t_sale.o_note\"")) {
+            val whole = "db.dbo.t_sale.o_note"
+            val quoted = listOf("{ column: \"o_note\" }", "{ column: \"$whole\" }")
+            for (target in listOf("o_note", whole, "{ column: o_note }") + quoted) {
                 withClue(target) {
                     val loaded = listed(target)
                     loaded.errors.shouldBeEmpty()
-                    loaded.leads("column") shouldBe "db.dbo.t_sale.o_note"
+                    loaded.leads("column") shouldBe whole
                 }
             }
-            listed("\"o note\"").errors.single().let {
+            listed("{ column: \"o note\" }").errors.single().let {
                 it.line shouldBe 6
                 it.message shouldContain "o note"
             }

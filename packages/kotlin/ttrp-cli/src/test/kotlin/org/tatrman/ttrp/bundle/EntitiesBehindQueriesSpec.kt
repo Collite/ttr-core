@@ -67,14 +67,14 @@ class EntitiesBehindQueriesSpec :
 
         "wherever the query reads the entity: after a comma, in a join, in a condition" {
             for (text in listOf(
-                "FROM er.entity.invoice i, er.entity.hold h\nWHERE h.customer = i.customer AND i.status = 'open'",
-                "FROM er.entity.invoice i JOIN er.entity.hold h ON h.customer = i.customer\nWHERE i.status = 'open'",
-                "FROM er.entity.invoice i\nWHERE i.customer NOT IN (SELECT h.customer FROM er.entity.hold h)",
+                "FROM er.entity.invoice i, er.entity.pledge p\nWHERE p.customer = i.customer AND i.status = 'open'",
+                "FROM er.entity.invoice i JOIN er.entity.pledge p ON p.customer = i.customer\nWHERE i.status = 'open'",
+                "FROM er.entity.invoice i\nWHERE i.customer NOT IN (SELECT p.customer FROM er.entity.pledge p)",
             )) {
                 withClue(text) {
-                    refusal(payment, unbound("hold", "customer"), Triple(entities, invoices, text)).let {
+                    refusal(payment, unbound("pledge", "customer"), Triple(entities, invoices, text)).let {
                         it shouldContain "TTRP-RES-005"
-                        it shouldContain "`open_invoices` reads `hold`"
+                        it shouldContain "`open_invoices` reads `pledge`"
                     }
                 }
             }
