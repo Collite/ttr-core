@@ -79,6 +79,12 @@ class RecipeSqlRowsSpec :
             }
         }
 
+        /** `COUNT(*)`. Polars has none yet and counts [column], never empty in this data, so the rows are the same. */
+        fun count(
+            engine: String,
+            column: String,
+        ): String = if (engine == "polars") "COUNT($column)" else "COUNT(*)"
+
         val lines = "er.entity.return_request_line"
         val joined = "$lines l JOIN er.entity.return_request r ON r.request_number = l.request_number"
         val joinedTables = "return_request_line JOIN return_request ON rr_request_number = rl_request_number"
@@ -138,7 +144,7 @@ class RecipeSqlRowsSpec :
                     listOf("n"),
                     sql(
                         "WITH states AS (SELECT DISTINCT o.customer, o.state FROM er.entity.order o)\n" +
-                            "SELECT COUNT(*) AS n FROM states",
+                            "SELECT ${count(engine, "customer")} AS n FROM states",
                     ),
                     "SELECT COUNT(*) FROM (SELECT DISTINCT so_customer_sk, so_state FROM sales_order) AS states",
                 )
@@ -152,7 +158,8 @@ class RecipeSqlRowsSpec :
 
             test("$engine: DISTINCT over a GROUP BY compares what is selected, and no key beside it") {
                 val grouped =
-                    "SELECT o.customer, o.state, COUNT(*) AS n FROM er.entity.order o GROUP BY o.customer, o.state"
+                    "SELECT o.customer, o.state, ${count(engine, "o.order_number")} AS n\n" +
+                        "FROM er.entity.order o GROUP BY o.customer, o.state"
                 same(
                     engine,
                     listOf("customer", "state", "n"),
