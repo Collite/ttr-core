@@ -26,6 +26,30 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **The build of a project leaves the compile record of a program,** `<program>.compile-record.json`, beside its bundle, as the build of the
   program alone does. It was lost.
 
+### Added — a recipe can say which package it belongs to (TTR-P grammar 0.12)
+
+- **`package <name>` as the first line of a recipe's document,** or the key `package` in YAML. What is generated for the recipe stands
+  in `<name>.generated` then, so two parts of an organisation can keep their verdicts apart. Without the line everything is as before.
+- **Do this first:** a TTR Server translates the queries of placed packages only. Add `<name>.generated` to its
+  `TRANSLATE_PLACED_PACKAGES` before the recipe with the line is published, or a query of its verdicts is refused.
+- No fingerprint moves. A recipe that gets the line has another generated catalog, and is not approved anew.
+- Two texts of one recipe in two languages have to name the same package. On a Markdown page the package that the first lines name is that
+  of all its recipes; another one in a later preamble is an error.
+- A part of the name cannot be a word that the model's language keeps for itself, such as `staging` or `search`.
+- `RecipeModel.programPackage` is `RecipeModel.packageName` now.
+
+### Changed — two mistakes that built without a word are errors (after grammar 0.23.4)
+
+- **A name alone at the top of a document** (`TTRP-PRS-013`), in a recipe, a program, a workflow and beside rule sets, also one
+  that is left over behind a statement. It did nothing. So `imports hartland.model` was read as two names and imported nothing. Write
+  `import hartland.model`, or take the name out.
+- **A text with a blank at its end that the service compares with** (`TTRP-EXP-007`): in a condition and in a cell of a rule set, in what
+  one rule set gives to another, in an `if` and a `case` of a workflow, and in a statement of a recipe that joins two databases. The
+  service reads every text without the blanks at its end, so nothing is equal to `"open "`: it refused the step, or the rule never matched
+  and nobody was told. Write `"open"`.
+  `case "open "` of a workflow did run, as `case "open"` does, and has to be written so now. A text that is only written out, such as a
+  reason or a `set`, keeps its blanks, and so does an SQL text that a database runs.
+
 ### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
 
 - **`x NOT IN (SELECT …)` means what it means in SQL,** in a recipe: no row where the subquery has an empty value, and none for an empty

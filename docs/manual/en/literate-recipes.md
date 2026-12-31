@@ -12,7 +12,8 @@ ttrp build releasing-a-placed-order.cs.md --lang cs --out generated
 `--check` derives in memory, compares canonical bytes, semantic `.ttrd` content including `documentSha`, and every derived README's bytes in the requested `--lang`, and exits **3** with
 `TTRP-DOC-003` on drift or missing artifacts. It writes no files. Every Markdown edit requires a rebuild, including prose-only edits. Checks compile against the current model, render explanations in memory, and write no artifacts.
 
-Start with a `ttrp preamble` fence containing `uses world` and imports. Without a preamble, these lines are read
+Start with a `ttrp preamble` fence containing `uses world` and imports, and before them, if you want one, the
+[`package`](18-recipes.md#the-package-of-a-recipe), which holds for every recipe on the page. Without a preamble, these lines are read
 from the first skeleton. Put a `ttrp` skeleton before its containers:
 
 ````markdown
@@ -64,7 +65,7 @@ with catalogue labels, the pieces the recipe names, parameter values and labels,
 A document may stand in several languages, such as `releasing.md` and `releasing.cs.md`, and each derives the same recipe. The
 prose, the comments and the spaces, also those of an SQL text, and the language of the sentences (`ttrb` or `ttrb-cs`) may
 differ, and so may an import that changes nothing. What counts is what the recipe compiles to: its fingerprints, and those of
-the rule sets, shared queries and LLM calls it uses. The reasons after `because:` have a fingerprint too, so they are not
+the rule sets, shared queries and LLM calls it uses, and the package it names. The reasons after `because:` have a fingerprint too, so they are not
 translated.
 
 `ttrp build` compares a document with the others that derive a recipe of its name: those in its directory, and those whose
