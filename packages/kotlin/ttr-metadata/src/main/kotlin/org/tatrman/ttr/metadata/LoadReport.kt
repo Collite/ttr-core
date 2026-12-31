@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttr.metadata
 
+import org.tatrman.ttr.metadata.source.FileBasedSource
+import org.tatrman.ttr.metadata.source.LoadedFile
 import org.tatrman.ttr.metadata.source.SourceSnapshot
 import org.tatrman.ttr.metadata.source.underRoot
 import org.tatrman.ttr.semantics.duplicateDefinitions
@@ -92,8 +94,9 @@ data class LoadReport(
             // overwritten before ModelReconciler sees them. Reuse the canonical symbol identities and
             // the Validator's inline-binding / concept-sugar exemptions over the retained ASTs.
             // Different source priorities deliberately override each other; only peers are duplicates.
+            val byPriority = snapshots.groupBy { it.priority }.values
             val duplicates =
-                snapshots.groupBy { it.priority }.values.flatMap { peers ->
+                byPriority.flatMap { peers ->
                     val symbols = SymbolTable()
                     peers.flatMap { it.loadedFiles }.forEach { file ->
                         symbols.upsertDocument(
@@ -105,14 +108,7 @@ data class LoadReport(
                         )
                     }
                     val sourceNames =
-                        peers.flatMap { it.loadedFiles }.associate { file ->
-                            val storage = file.storageFile
-                            storage.path to
-                                listOfNotNull(
-                                    storage.rootPath?.fileName?.toString(),
-                                    storage.underRoot(),
-                                ).joinToString("/")
-                        }
+                        peers.flatMap { it.loadedFiles }.associate { it.storageFile.path to shown(it) }
                     duplicateDefinitions(symbols.duplicates()) { entry ->
                         "${sourceNames[entry.documentUri] ?: entry.documentUri}:${entry.source.line}"
                     }.map { diagnostic ->
@@ -126,13 +122,15 @@ data class LoadReport(
                         )
                     }
                 }
-            // Of a schema it is an error already, and one name is not both.
+            // Of a schema, and in two texts of one package, it is an error already, and one name is not both.
             val errors =
                 (reportIssues + duplicates)
                     .filter { it.code == "duplicate-qname" && it.severity == LoadIssue.Severity.ERROR }
                     .map { it.file to it.line }
                     .toSet()
-            val again = snapshots.flatMap { twiceInOneText(it) }.filterNot { (it.file to it.line) in errors }
+            val again =
+                (snapshots.flatMap { twiceInOneText(it) } + byPriority.flatMap { inSeveralPackages(it) })
+                    .filterNot { (it.file to it.line) in errors }
             return LoadReport(
                 issues = (reportIssues + duplicates + again).distinct(),
                 droppedFiles = dropped,
@@ -144,6 +142,49 @@ data class LoadReport(
                             }
                         }.sortedBy { it.path },
             )
+        }
+
+        /** Where a message says that [file] is: below the directory of its root. */
+        private fun shown(file: LoadedFile): String =
+            file.storageFile.let { listOfNotNull(it.rootPath?.fileName?.toString(), it.underRoot()).joinToString("/") }
+
+        /** The kinds of which the reconciler refuses one name in two sources of one priority, in whatever packages. */
+        private val REFUSED_BETWEEN_SOURCES = setOf("table", "entity", "role", "drill map")
+
+        /**
+         * One name in several packages of [peers], of which the model has one, for it keeps no package in the name of a
+         * table, an entity and most other objects. The symbol table tells the packages apart, so [duplicateDefinitions]
+         * does not see it. The message has no line, for a line that moves is no new finding.
+         */
+        private fun inSeveralPackages(peers: List<SourceSnapshot>): List<LoadReportIssue> {
+            // Two roots of which one holds the other read a text twice.
+            val read =
+                peers
+                    .flatMap { source -> source.loadedFiles.map { it to source.sourceId } }
+                    .distinctBy { (file, _) -> file.storageFile.path to file.definitions }
+            val sourceOf = read.associate { (file, source) -> file.storageFile to source }
+            return FileBasedSource
+                .inSeveralPackages(read.map { it.first })
+                .filterNot { found ->
+                    found.first().kind in REFUSED_BETWEEN_SOURCES &&
+                        found.map { sourceOf[it.file.storageFile] }.distinct().size > 1
+                }.map { found ->
+                    val last = found.last()
+                    val files = found.joinToString(", ") { shown(it.file) }
+                    val packages =
+                        found.joinToString(" and ") {
+                            if (it.pkg.isEmpty()) "a text without a package" else "the package `${it.pkg}`"
+                        }
+                    LoadReportIssue(
+                        last.definition.source.file,
+                        last.definition.source.line,
+                        "duplicate-qname",
+                        LoadIssue.Severity.WARNING,
+                        "$packages each define the ${last.kind} `${last.definition.name}` ($files); the model keeps " +
+                            "no package in this name and has one of them, so give one another name",
+                        last.definition.source.column + 1,
+                    )
+                }
         }
 
         /**

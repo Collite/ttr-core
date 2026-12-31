@@ -243,6 +243,14 @@ data class LoadedFile(
     val locale: String? = null,
 )
 
+/** A definition of [file], with its package and its [kind] as a message says it. */
+internal data class PackagedDefinition(
+    val pkg: String,
+    val kind: String,
+    val definition: Definition,
+    val file: LoadedFile,
+)
+
 private fun listFilesMatching(
     rootPath: Path,
     extensions: List<String>,
@@ -1953,15 +1961,60 @@ class FileBasedSource(
                 else -> "" to "" // mappings / drill_maps: ingest hardcodes their schema
             }
 
-        /** [ModelObject.qname] of a table, a view or a query that [file] defines. */
+        /**
+         * [ModelObject.qname] of a definition of [file] of which the model keeps one for each name, whatever its package.
+         * Null for any other: a world, an automation object, a row schema and a concept are kept with their package, and
+         * of the bindings the model keeps every one.
+         */
         private fun nameOf(
             def: Definition,
             file: LoadedFile,
-        ): QualifiedName {
+        ): QualifiedName? {
             val (schema, namespace) =
                 if (file.schemaCode.isEmpty()) schemaNamespaceForKind(def) else file.schemaCode to file.namespace
-            val logical = def is QueryDef && schema.equals("er", ignoreCase = true)
-            return if (logical) qname("er", "query", def.name) else qname(schema, namespace, def.name)
+            return when (def) {
+                is QueryDef ->
+                    if (schema.equals("er", ignoreCase = true)) {
+                        qname("er", "query", def.name)
+                    } else {
+                        qname(schema, namespace, def.name)
+                    }
+                is TableDef,
+                is ViewDef,
+                is ProcedureDef,
+                is FkDef,
+                is EntityDef,
+                is RelationDef,
+                is org.tatrman.ttr.parser.model.DrillMapDef,
+                -> qname(schema, namespace, def.name)
+                // A role of an automation text is an automation object.
+                is RoleDef ->
+                    qname("cnc", "role", def.name, "cnc").takeUnless {
+                        schema == "automation" || def.entries.isNotEmpty()
+                    }
+                // An area has a name and no schema.
+                is AreaDef -> qname("", "", def.name)
+                else -> null
+            }
+        }
+
+        /**
+         * The definitions of [files] that share a kind and a name of the model and stand in several packages: for each such
+         * name the last one of every package, in the order of [files]. The model has one of them.
+         */
+        internal fun inSeveralPackages(files: List<LoadedFile>): List<List<PackagedDefinition>> {
+            val found = linkedMapOf<Pair<String, QualifiedName>, LinkedHashMap<String, PackagedDefinition>>()
+            for (file in files) {
+                val pkg = file.declaredPackage ?: file.computedPackage
+                for (def in file.definitions) {
+                    val name = nameOf(def, file) ?: continue
+                    val kind = definitionKind(def)
+                    val packages = found.getOrPut(kind to name) { linkedMapOf() }
+                    packages.remove(pkg)
+                    packages[pkg] = PackagedDefinition(pkg, kind.replace('_', ' '), def, file)
+                }
+            }
+            return found.values.filter { it.size > 1 }.map { it.values.toList() }
         }
 
         /** [Model.sharedNames] of [files]. */
@@ -1970,8 +2023,8 @@ class FileBasedSource(
             for (file in files) {
                 for (def in file.definitions) {
                     if (def !is TableDef && def !is ViewDef && def !is QueryDef) continue
-                    packages.getOrPut(nameOf(def, file)) { sortedSetOf() } +=
-                        file.declaredPackage ?: file.computedPackage
+                    val name = nameOf(def, file) ?: continue
+                    packages.getOrPut(name) { sortedSetOf() } += file.declaredPackage ?: file.computedPackage
                 }
             }
             return packages.filterValues { it.size > 1 }.mapValues { it.value.toList() }
@@ -2030,6 +2083,7 @@ private fun definitionKind(def: org.tatrman.ttr.parser.model.Definition): String
         is org.tatrman.ttr.parser.model.Er2CncRoleDef -> "er2cnc_role_mapping"
         is org.tatrman.ttr.parser.model.QueryDef -> "query"
         is org.tatrman.ttr.parser.model.DrillMapDef -> "drill_map"
+        is AreaDef -> "area"
         is org.tatrman.ttr.parser.model.ColumnDef -> "column"
         // Grammar 0.17 — a concept by its stereotype, a cn binding by its keyword (`'kind' definition not allowed …`).
         is org.tatrman.ttr.parser.model.ConceptDef -> def.stereotype

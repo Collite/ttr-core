@@ -117,6 +117,16 @@ What else is right now:
   and `join`.
 - No fingerprint moves, except that of a piece which reads an entity with a target in quotes.
 
+### Changed — one name in two packages is a warning, for the model has one of the two (after grammar 0.23.4)
+
+- **A strict load names each table, view, procedure, foreign key, entity, relation, query, role, drill map and area that two packages
+  define** (`duplicate-qname`, a warning), as `ttr-metadata load`, `ttrp check` and `ttrp build` of a project do. The model keeps no
+  package in such a name and has one of the two. No command said so.
+- The message names both packages and both files: "the package `east` and the package `west` each define the entity `item` …". Give one
+  of them another name. What refers to it, a binding or a graph, takes the new name too.
+- A query of a project in two packages stays the error `duplicate-query`, and what is an error between two sources stays one.
+- No model changes by it, and no load that passed fails.
+
 ### Changed — a recipe that is built alone refuses a parameter that has none of the seven types (after grammar 0.23.4)
 
 - **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`

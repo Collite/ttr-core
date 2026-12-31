@@ -21,6 +21,7 @@ tasks.test {
     // and md-hop/, and an undeclared fixture edit left `test` UP-TO-DATE (stale green).
     inputs.dir("../../../tests/conformance")
     // Read by the tests where they stand, so a change of one is a reason to run again.
+    inputs.dir(rootProject.file("samples")).withPathSensitivity(PathSensitivity.RELATIVE)
     inputs
         .dir(
             rootProject.file("packages/kotlin/ttr-parser/src/test/resources/automation"),

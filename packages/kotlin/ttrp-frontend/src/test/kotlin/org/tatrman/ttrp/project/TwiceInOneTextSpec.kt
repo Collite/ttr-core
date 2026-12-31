@@ -44,6 +44,25 @@ class TwiceInOneTextSpec :
             }
         }
 
+        "in two packages it is the same: a query is one error, and an entity one warning" {
+            for ((text, expected) in listOf(
+                query to ("duplicate-query" to LoadIssue.Severity.ERROR),
+                entity to ("duplicate-qname" to LoadIssue.Severity.WARNING),
+            )) {
+                project("") { root ->
+                    for (name in listOf("east", "west")) {
+                        Files.createDirectories(root.resolve("models/$name"))
+                        Files.writeString(root.resolve("models/$name/er.ttrm"), "package $name\nmodel er\n$text\n")
+                    }
+                    ProjectModel
+                        .load(TtrpManifestReader.resolve(root).manifest)
+                        .report.issues
+                        .filter { it.code in listOf("duplicate-query", "duplicate-qname") }
+                        .map { it.code to it.severity } shouldBe listOf(expected)
+                }
+            }
+        }
+
         "a text that two roots read is no name written twice" {
             project(query) { root ->
                 ModelRepo.indexOf(root.resolve("models"), listOf(root))!!.sharedQueryNames shouldBe emptyMap()
