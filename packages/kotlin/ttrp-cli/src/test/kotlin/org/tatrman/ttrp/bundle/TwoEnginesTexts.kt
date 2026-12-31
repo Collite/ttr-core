@@ -625,6 +625,12 @@ object TwoEnginesTexts {
             noTable("a chain that begins with a table that is not there", "nowhere -> union(l) -> found", "nowhere"),
             noTable("a union with a full name in pandas", "o.union(files.lines)", "files.lines", "pandas"),
             noTable(
+                "a union with a full name that ends like a variable of pandas",
+                "lines = l.filter(order_id > 3)\no.union(files.lines)",
+                "files.lines",
+                "pandas",
+            ),
+            noTable(
                 "a union with a full name of three parts in pandas",
                 "o.union(north.files.lines)",
                 "north.files.lines",
@@ -691,6 +697,88 @@ object TwoEnginesTexts {
             ),
         )
 
+    private const val BOTH = "SELECT * FROM o UNION ALL SELECT * FROM l"
+
+    private fun sentences(
+        name: String,
+        text: String,
+        onDatabase: String,
+    ) = TwoEnginesText(name, "$text\nSend that to output found.", "ttrb", onDatabase = onDatabase)
+
+    /** A union has the rows of every table that its text names, the one before the arrow first. */
+    private val unions =
+        listOf(
+            flow("a union after an arrow", "o -> union(l) -> found", BOTH),
+            flow(
+                "a union of three after an arrow",
+                "x = l -> filter(order_id > 3)\no -> union(l, x) -> found",
+                "$BOTH UNION ALL SELECT * FROM l WHERE order_id > 3",
+            ),
+            flow(
+                "a union after a chain",
+                "o -> filter(status > 1) -> union(l) -> found",
+                "SELECT * FROM o WHERE status > 1 UNION ALL SELECT * FROM l",
+            ),
+            flow("a union after an arrow, with nothing in its brackets", "o -> union() -> found", "SELECT * FROM o"),
+            flow(
+                "a union of a table twice without an arrow",
+                "union(o, o) -> found",
+                "SELECT * FROM o UNION ALL SELECT * FROM o",
+            ),
+            flow(
+                "a union of a filtered table and the whole one",
+                "o -> filter(status > 1) -> union(o) -> found",
+                "SELECT * FROM o WHERE status > 1 UNION ALL SELECT * FROM o",
+            ),
+            sentences("Append that with a table", "Load o.\nAppend that with l.", BOTH),
+            sentences("Append a table with a table", "Append o with l.", BOTH),
+            sentences("Append a table that is not the last one", "Load o.\nLoad l.\nAppend o with l.", BOTH),
+            sentences(
+                "Append twice",
+                "Append o with l.\nAppend that with o.",
+                "$BOTH UNION ALL SELECT * FROM o",
+            ),
+            sentences(
+                "Append after a sentence that changes the rows",
+                "Load o.\nKeep only the rows where status is more than 1.\nAppend that with l.",
+                "SELECT * FROM o WHERE status > 1 UNION ALL SELECT * FROM l",
+            ),
+            sentences(
+                "Append two results that have names",
+                "Load o.\nKeep only the rows where status is more than 1.\nCall that a.\n" +
+                    "Load l.\nKeep only the rows where status is more than 1.\nCall that b.\nAppend a with b.",
+                "SELECT * FROM o WHERE status > 1 UNION ALL SELECT * FROM l WHERE status > 1",
+            ),
+            pandas(
+                "a union of three in pandas",
+                "o.union(l, o.filter(status > 1))",
+                "$BOTH UNION ALL SELECT * FROM o WHERE status > 1",
+            ),
+            TwoEnginesText(
+                "a join after an arrow with another left table",
+                "o -> filter(status > 1) -> join(left: l, right: l, $BY_ID) -> select(left.email) -> found",
+                "flow",
+                refused = "`join` has a left table already",
+            ),
+            flow(
+                "a join after an arrow that names the same left table",
+                "o -> join(left: o, right: l, kind: semi, on: left.status = right.status) -> found",
+                "SELECT * FROM o WHERE EXISTS (SELECT 1 FROM l WHERE l.status = o.status)",
+            ),
+            TwoEnginesText(
+                "a table before the arrow and in the brackets",
+                "o -> union(o, l) -> found",
+                "flow",
+                refused = "`o` is in this union already",
+            ),
+            TwoEnginesText(
+                "a table before the point and in the brackets",
+                "o.union(o, l)",
+                "pandas",
+                refused = "`o` is in this union already",
+            ),
+        )
+
     val all: List<TwoEnginesText> =
-        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames
+        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames + unions
 }

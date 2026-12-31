@@ -137,7 +137,7 @@ object LdForms {
             return c.copy(elements = out)
         }
 
-        /** `right: load(x)` → `right: _ldN` with `_ldN = load(x)` hoisted ahead of the statement. */
+        /** `right: load(x, schema: s)` → `right: _ldN` with `_ldN = load(x, schema: s)` ahead of the statement. */
         private fun hoistOpArg(
             arg: Arg,
             hoisted: MutableList<Statement>,
@@ -148,7 +148,10 @@ object LdForms {
             val load =
                 OpCall(
                     name = "load",
-                    args = call.args.map { Arg(null, ExprArg(it, it.location), it.location) },
+                    args =
+                        call.args.mapIndexed { i, a ->
+                            Arg(call.argNames.getOrNull(i), ExprArg(a, a.location), a.location)
+                        },
                     config = null,
                     location = call.location,
                 )

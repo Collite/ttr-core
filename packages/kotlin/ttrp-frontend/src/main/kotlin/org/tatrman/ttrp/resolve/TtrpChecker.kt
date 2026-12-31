@@ -314,6 +314,7 @@ class TtrpChecker(
         }
 
         diags += TableNames.check(doc)
+        diags += SetOperations.check(doc, world)
 
         // Recipe placement runs once in TtrpPipeline after sugar lowering, so synthesized loads
         // receive the same checks and source locations as authored loads.
@@ -524,10 +525,10 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
         var prevOut: List<Column>? = null
-        for (elem in elements) {
+        for ((i, elem) in elements.withIndex()) {
             prevOut =
                 when (elem) {
-                    is OpCall -> resolveOp(elem, prevOut, ctx, scope)
+                    is OpCall -> resolveOp(elem, prevOut, ctx, scope, isFirst = i == 0)
                     is DottedRef -> refSchema(elem, ctx, scope)
                 }
         }
@@ -556,6 +557,7 @@ class TtrpChecker(
         prevOut: List<Column>?,
         ctx: Ctx,
         scope: MutableMap<String, List<Column>?>,
+        isFirst: Boolean,
     ): List<Column>? {
         refuseExpressions(op, prevOut, ctx, scope)
         refuseUnnamed(op, ctx)
@@ -575,7 +577,7 @@ class TtrpChecker(
             "join" -> resolveJoin(op, ctx, scope)
             "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx, scope)
             "calc" -> calcOutput(op, inputOf(op, prevOut, scope))
-            "union" -> firstSource(op, scope) ?: prevOut
+            "union" -> if (isFirst) firstSource(op, scope) else prevOut
             "branch", "filter", "sort", "distinct", "limit", "sample", "head", "tail" -> {
                 sourceVar(op)?.let { ctx.varEntity[it] }?.let { recordAttributeRewrites(op, it, ctx) }
                 inputOf(op, prevOut, scope)

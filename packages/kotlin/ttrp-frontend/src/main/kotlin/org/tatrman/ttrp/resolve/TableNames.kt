@@ -37,6 +37,8 @@ import org.tatrman.ttrp.recipe.RecipeContainers
 class TableNames private constructor(
     /** Every container and part of a recipe, with its outputs; null where they are not known here. */
     private val containers: Map<String, List<String>?>,
+    /** Those of [containers] that a recipe has. No arrow leads to one: it takes rows by the name of its input. */
+    private val parts: Set<String>,
 ) {
     private val found = mutableListOf<TtrpDiagnostic>()
 
@@ -85,7 +87,8 @@ class TableNames private constructor(
 
         private fun known(name: String): List<String>? = if (name in tables) tables[name] else containers[name]
 
-        private fun start(ref: DottedRef) {
+        /** Reads the table at the start of a chain, or before a `switch`. */
+        fun start(ref: DottedRef) {
             // The program's level names the ports of its containers, and other checks look at those. The signal of an
             // error is no table, and goes on by an arrow alone.
             if (isKnown(ref.parts.first()) && (container == null || ref.parts.getOrNull(1) == ERR)) return
@@ -105,7 +108,13 @@ class TableNames private constructor(
                 return
             }
             val outputs = if (ends.isEmpty()) null else "its outputs are ${listed(ends)}"
-            val naming = if ('.' in name) null else "to name a value, begin with it: `$name = …`"
+            val other = name.substringBefore('.')
+            val naming =
+                when {
+                    '.' !in name -> "to name a value, begin with it: `$name = …`"
+                    container == null || ends.isEmpty() || other !in containers || other in parts -> null
+                    else -> "beside the containers write `${container.name}.${ends.first()} -> $name`"
+                }
             val where = container?.let { "output of `${it.name}`" } ?: "container here"
             val way = listOfNotNull(outputs, naming).joinToString("; ").ifEmpty { null }
             refuse("`$name` is no $where", ref.location, way)
@@ -124,7 +133,7 @@ class TableNames private constructor(
                     side(op, "left", needed = isFirst)
                     side(op, "right", needed = true)
                 }
-                "union", "intersect", "except" -> op.args.filter { it.name == null }.forEach { table(it) }
+                "union", "intersect", "except" -> op.args.filter { it.name in OPERANDS }.forEach { table(it) }
                 else -> {
                     if (!isFirst) return
                     val first = op.args.firstOrNull { it.name == null }
@@ -208,14 +217,13 @@ class TableNames private constructor(
         ) = refuse("`${op.name}` has no $what", op.location, "begin the chain with a table, or name it in the brackets")
     }
 
-    private fun read(container: ContainerDecl) {
-        val statements =
-            when (val body = container.body) {
-                is FlowBody -> body.statements
-                is FragmentBody -> body.decomposition?.takeUnless { runsAsWritten(body) }?.statements
-            }
+    private fun read(
+        container: ContainerDecl,
+        beforeSwitch: DottedRef?,
+    ) {
         val text = Text(container)
-        statements.orEmpty().forEach { text.read(it) }
+        stepsOf(container).forEach { text.read(it) }
+        beforeSwitch?.let { text.start(it) }
     }
 
     private fun refuse(
@@ -227,6 +235,8 @@ class TableNames private constructor(
     }
 
     companion object {
+        /** A table of a set operation stands in the list, or is named as in a join. */
+        private val OPERANDS = setOf(null, "left", "right")
         private const val PANDAS = "pandas"
         private const val SQL = "sql"
 
@@ -247,12 +257,25 @@ class TableNames private constructor(
             val outputs = HashMap<String, List<String>?>()
             parts.forEach { outputs[it] = null }
             containers.forEach { outputs[it.name] = outputsOf(it) }
-            val names = TableNames(outputs)
-            containers.forEach { names.read(it) }
+            val names = TableNames(outputs, parts.toSet())
+            // The `switch` of a decision is no statement of its container.
+            val switches = recipes.flatMap { it.decisions }.associate { it.location to it.switch?.input }
+            containers.forEach { names.read(it, switches[it.location]) }
             val program = names.Text(null)
             doc.statements.forEach { program.read(it) }
             return names.found
         }
+
+        /** The steps that a statement or a script is made from; none for a text that its database runs as written. */
+        internal fun stepsOf(container: ContainerDecl): List<Statement> =
+            when (val body = container.body) {
+                is FlowBody -> body.statements
+                is FragmentBody ->
+                    body.decomposition
+                        ?.takeUnless { runsAsWritten(body) }
+                        ?.statements
+                        .orEmpty()
+            }
 
         /**
          * True for a text that its database runs as it is written: it may name what only the database knows, and
@@ -279,7 +302,7 @@ class TableNames private constructor(
         private const val REJECTS = "rejects"
         private const val ERR = "err"
 
-        private fun nameOf(arg: Arg): String? =
+        internal fun nameOf(arg: Arg): String? =
             ((arg.value as? ExprArg)?.expr as? ColumnRef)?.let { ref ->
                 listOfNotNull(ref.port, ref.column).joinToString(".")
             }

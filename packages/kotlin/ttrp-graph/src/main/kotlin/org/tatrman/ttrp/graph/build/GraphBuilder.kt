@@ -502,7 +502,7 @@ class GraphBuilder {
                             provenance = prov,
                             sources = groupByEntries(op).fold(emptyMap()) { all, entry -> all + entry.sources },
                         )
-                    "union" -> Union(id, label, loc, arity = unnamedArgs(op).size.coerceAtLeast(1))
+                    "union" -> Union(id, label, loc, arity = countOf(op, prev))
                     "intersect" -> Intersect(id, label, loc)
                     "except" -> Except(id, label, loc)
                     "sort" ->
@@ -560,13 +560,8 @@ class GraphBuilder {
                     if (right != null) edges += Edge(right, PortRef(id, PortNames.RIGHT), EdgeKind.DATA, loc)
                 }
                 is Union, is Intersect, is Except -> {
-                    val sources = unnamedArgs(op).mapNotNull { tableOf(it, scope) }.toMutableList()
-                    if (sources.isEmpty() && prev != null) sources += prev
-                    sources.forEachIndexed {
-                        i,
-                        src,
-                        ->
-                        edges += Edge(src, PortRef(id, "in${i + 1}"), EdgeKind.DATA, loc)
+                    tablesOf(op, prev, scope).forEachIndexed { i, table ->
+                        edges += Edge(table, PortRef(id, "in${i + 1}"), EdgeKind.DATA, loc)
                     }
                 }
                 is Load, is Values -> Unit
@@ -640,6 +635,24 @@ class GraphBuilder {
             val port = name.substringAfter('.', "")
             return if (port.isEmpty()) base else PortRef(base.nodeId, port)
         }
+
+        /** How many tables a union names, found or not. */
+        private fun countOf(
+            op: OpCall,
+            prev: PortRef?,
+        ): Int = (listOfNotNull(prev).size + unnamedArgs(op).size).coerceAtLeast(1)
+
+        /**
+         * The tables of a union, an intersect or an except: the one before the arrow, then those in the brackets. A
+         * left side that is named stands for the one before the arrow, as in a join.
+         */
+        private fun tablesOf(
+            op: OpCall,
+            prev: PortRef?,
+            scope: HashMap<String, PortRef>,
+        ): List<PortRef> =
+            listOfNotNull(side(op, "left", scope) ?: prev) +
+                (unnamedArgs(op).map { tableOf(it, scope) } + side(op, "right", scope)).filterNotNull()
 
         private fun side(
             op: OpCall,

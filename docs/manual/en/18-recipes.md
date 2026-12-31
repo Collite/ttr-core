@@ -181,6 +181,10 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **`ORDER BY` in a SQL island sorts upwards, with `DESC` downwards, and empty values stand last in both.** The largest ten are
   `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
   give out with `-024`.
+- **A recipe has no `union`, `intersect` or `except`,** in SQL neither. Each is refused with `TTRP-CAP-006`. Give each table of a union a
+  context of its own. For an `intersect` join with `kind: semi`, in SQL `IN (SELECT …)`. For an `except` join with `kind: anti`. In SQL that is
+  `NOT IN (SELECT …)` where the inner column is never NULL: one NULL in it, and no row comes out. Such a join keeps rows that are there twice,
+  which an `intersect` and an `except` give once.
 - **In the brackets of a step a table is a variable, an input, or a port of one** (`b.true` of a `branch`). A table that is named in full has
   to be loaded there: `join(right: load(er.entity.customer), …)`. `join(right: er.entity.customer, …)` is refused with `TTRP-RES-001`, and so
   is every other name that is found nowhere, also at the start of a chain and at its end.
@@ -259,8 +263,8 @@ its snapshot dates without `latest` first is the warning `TTRP-REC-050`.
 | set-level | it reads the candidates but an op loses the key | needs a `window`, or runs in batch only |
 
 The key survives a `filter`, `calc`, `sort`, `within`; a `latest` whose `per:` includes the key; a
-`select`/projection that keeps the key column; an `aggregate` that groups by it; a `union` whose inputs carry it at the
-same position. A `limit` loses it. The first N rows of all the candidates keep one only while fewer than N others come
+`select`/projection that keeps the key column; an `aggregate` that groups by it.
+A `limit` loses it. The first N rows of all the candidates keep one only while fewer than N others come
 first, so "the 10 largest orders" picks a different set in a batch of 500 than for one order on its own event. Such a
 context is set-level: declare a `window`, or restate the rank as a threshold. A `limit` over a lookup (the two highest
 income bands) reads no candidate and is fine. A join keeps it when the other side is a **lookup** (rows of the model, none built from the
@@ -285,6 +289,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 
 | id | when |
 |---|---|
+| `TTRP-PRS-003` | after an arrow, a `join` with another left table in its brackets, or a `load`: the rows before the arrow would be lost |
 | `TTRP-PRS-006` | a header or switch value outside the listed ones (`mode: sometimes`) |
 | `TTRP-PRS-007` | a nested recipe, a `target` role without a body, `because:`/`reason:` mistakes, a header written twice, a switch without routes, a route named `all`/`none`, an `out` port on a decision |
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
@@ -307,6 +312,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
+| `TTRP-CAP-006` | a `union`, an `intersect` or an `except` in a recipe |
 | `TTRP-RES-001` | a table that is not found, or a full name in the brackets of a step without its `load` |
 | `TTRP-RES-005` | an entity that nobody has bound, or whose [binding](08-mapping.md) names no table, view, query or column of the model; also one that is read only through a query, and then the message says by which |
 | `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |

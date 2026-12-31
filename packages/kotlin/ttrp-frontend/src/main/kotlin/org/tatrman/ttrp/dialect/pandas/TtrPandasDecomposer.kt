@@ -38,7 +38,6 @@ class TtrPandasDecomposer(
     catalog: FunctionCatalog,
     /** The text runs as a statement made from its graph: see [TtrPandas.decompose]. */
     private val compiled: Boolean = false,
-    private val ofProgram: Boolean = false,
 ) {
     private val exprFolder = TtrPandasExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
@@ -82,7 +81,7 @@ class TtrPandasDecomposer(
     private fun decomposeChain(chain: P.ChainContext): Chain {
         val elems = mutableListOf<ChainElem>()
         elems += head(chain.head())
-        for (mc in chain.methodCall()) call(mc, elems)
+        for (mc in chain.methodCall()) elems += methodCall(mc)
         return Chain(elems, loc.of(chain))
     }
 
@@ -101,24 +100,6 @@ class TtrPandasDecomposer(
     /** A bare name used as a node reference (chain head, join `right:`, union arm) is an external in-port. */
     private fun noteExternal(name: String) {
         if (name !in cteNames && !name.contains(".")) derivedSet += name
-    }
-
-    /** Adds [mc] to the chain [before] it. The graph takes a union's tables from its list, so that has both sides. */
-    private fun call(
-        mc: P.MethodCallContext,
-        before: MutableList<ChainElem>,
-    ) {
-        val own = methodCall(mc)
-        if (!ofProgram || own !is OpCall || own.name != "union") {
-            before += own
-            return
-        }
-        val at = loc.of(mc)
-        val name =
-            (before.singleOrNull() as? DottedRef)?.parts?.singleOrNull()
-                ?: synthName().also { pre += Assignment(it, at, Chain(before.toList(), at), at) }
-        before.clear()
-        before += own.copy(args = listOf(arg(null, ColumnRef(null, name, at), at)) + own.args)
     }
 
     private fun methodCall(mc: P.MethodCallContext): ChainElem {
@@ -314,7 +295,7 @@ class TtrPandasDecomposer(
         val elems = mutableListOf<ChainElem>()
         ca.loadCall()?.let { elems += loadCall(it) }
         ca.ref()?.let { elems += dref(it.IDENT().joinToString(".") { p -> p.text }, loc.of(it)) }
-        for (mc in ca.methodCall()) call(mc, elems)
+        for (mc in ca.methodCall()) elems += methodCall(mc)
         return Chain(elems, loc.of(ca))
     }
 

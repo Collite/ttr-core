@@ -110,27 +110,32 @@ class DecimalDigitsSpec :
             TtrpPipeline(TtrpManifest(world = "hartland.worlds.demo", manifestDir = dir), dir.resolve("model"))
         }
 
-        /** What the build says of a recipe whose rule set `set_[input]` is given the rows of [context]. */
+        /**
+         * What the build says of a recipe whose rule set `set_[input]` is given the rows of [context]. A recipe has no
+         * `union` yet (`TTRP-CAP-006`); how many digits its columns have is looked at here all the same, for the day
+         * when it has one.
+         */
         fun said(
             context: String,
             input: String = "two",
-        ) = RecipeFixtures.findings(
-            pipeline.plan(
-                """
-                uses world "hartland.worlds.demo"
-                import hartland.*
-                import hartland.automation.*
-                import hartland.shared.*
-                recipe {
-                    key: order.order_number
-                    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    $context
-                    decision verdict(in orders, in measures) { rules set_$input(rows: measures) }
-                }
-                """.trimIndent(),
-                "digits.ttrp",
-            ),
-        )
+        ) = RecipeFixtures
+            .findings(
+                pipeline.plan(
+                    """
+                    uses world "hartland.worlds.demo"
+                    import hartland.*
+                    import hartland.automation.*
+                    import hartland.shared.*
+                    recipe {
+                        key: order.order_number
+                        candidates placed(out orders) target erp { load(er.entity.order) -> orders }
+                        $context
+                        decision verdict(in orders, in measures) { rules set_$input(rows: measures) }
+                    }
+                    """.trimIndent(),
+                    "digits.ttrp",
+                ),
+            ).filter { it.id != TtrpDiagnosticId.CAP_006 }
 
         fun sql(
             value: String,
