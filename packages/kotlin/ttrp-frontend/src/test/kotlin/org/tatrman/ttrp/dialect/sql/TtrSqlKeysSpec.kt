@@ -173,6 +173,29 @@ class TtrSqlKeysSpec :
                 listOf("TTRP-SQL-022" to "a.customer")
         }
 
+        "of two selected columns with one name too, and their name alone is no key in HAVING" {
+            val from = "FROM sales s JOIN accounts a ON a.id = s.account"
+            refused(recipe("SELECT s.customer, a.customer $from")) shouldContainExactly
+                listOf("TTRP-SQL-022" to "a.customer")
+            refused(recipe("SELECT s.customer, s.customer, s.item AS customer $from")) shouldContainExactly
+                listOf("TTRP-SQL-022" to "s.item AS customer")
+            refused(recipe("SELECT s.customer, a.customer AS other $from ORDER BY a.customer LIMIT 5")).shouldBeEmpty()
+            val groups = "SELECT s.customer AS x, a.customer AS y, COUNT(*) AS n $from GROUP BY s.customer, a.customer"
+            refused(recipe("$groups HAVING customer > 10")) shouldContainExactly listOf("TTRP-SQL-022" to "customer")
+            for (having in listOf("a.customer > 10", "x > 10", "n > 1")) {
+                withClue(having) { refused(recipe("$groups HAVING $having")).shouldBeEmpty() }
+            }
+        }
+
+        "HAVING reads the grouped columns, not another table's column with the name of one" {
+            val from = "FROM sales s JOIN accounts a ON a.id = s.account GROUP BY s.customer"
+            refused(recipe("SELECT s.customer, COUNT(*) AS n $from HAVING a.customer > 10")) shouldContainExactly
+                listOf("TTRP-SQL-023" to "a.customer")
+            refused(recipe("SELECT s.customer, COUNT(*) AS n $from HAVING s.customer > 10 AND n > 1")).shouldBeEmpty()
+            refused(recipe("SELECT customer FROM sales s GROUP BY s.customer HAVING s.item > 10")) shouldContainExactly
+                listOf("TTRP-SQL-023" to "s.item")
+        }
+
         "on each side of a UNION too" {
             val side = "SELECT COUNT(*) AS n FROM sales GROUP BY"
             refused(recipe("$side abs(item) UNION ALL $side abs(customer)")) shouldContainExactly

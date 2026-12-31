@@ -174,7 +174,11 @@
     },
     {
       "id": "TTRP-EXP-003",
-      "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right."
+      "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable"
+    },
+    {
+      "id": "TTRP-EXP-005",
+      "suggestedAlternative": "in a recipe: name a column that this table has, or the table that has the column"
     },
     {
       "id": "TTRP-TYP-001",

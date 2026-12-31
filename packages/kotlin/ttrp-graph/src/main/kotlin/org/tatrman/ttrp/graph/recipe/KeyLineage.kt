@@ -188,7 +188,9 @@ class KeyLineage(
                 keep(
                     node,
                     input(node.id),
-                    node.columns.map { c -> ColumnRef(null, c, node.location) to (node.renames[c] ?: c) },
+                    node.columns.mapIndexed { i, c ->
+                        (node.sources[i] ?: ColumnRef(null, c, node.location)) to (node.renames[c] ?: c)
+                    },
                     "selects",
                 )
             is Aggregate -> aggregate(node)
@@ -313,7 +315,10 @@ class KeyLineage(
     ): Lineage {
         if (!inp.keyed) return inp
         if (kept.any { it.first.column == "*" }) return inp
-        val cols = inp.keyColumns.map { comp -> kept.filter { carries(comp, it.first) }.map { it.second }.toSet() }
+        val cols =
+            inp.keyColumns.map { comp ->
+                kept.filter { carries(comp, rows.bySide(it.first, node)) }.map { it.second }.toSet()
+            }
         return if (cols.any { it.isEmpty() }) {
             lose(inp, "`${opName(node)}` $verb without the key `${missing(cols)}`", node)
         } else {
@@ -324,7 +329,11 @@ class KeyLineage(
     private fun aggregate(node: Aggregate): Lineage {
         val inp = input(node.id)
         if (!inp.keyed || node.distinctAllColumns) return inp
-        val cols = inp.keyColumns.map { comp -> bare(comp).intersect(node.groupBy.toSet()) }
+        // A key may have the name that the SELECT gives it, so its column is asked and not its name.
+        val cols =
+            inp.keyColumns.map { comp ->
+                node.groupBy.filter { carries(comp, rows.bySide(node.source(it), node)) }.toSet()
+            }
         return if (cols.any { it.isEmpty() }) {
             lose(inp, "aggregates the candidates without the key `${missing(cols)}` in `group_by`", node)
         } else {

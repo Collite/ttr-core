@@ -339,7 +339,11 @@ enum class TtrpDiagnosticId(
         "TTRP-EXP-001",
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
     ),
-    EXP_003("TTRP-EXP-003", "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right."),
+    EXP_003(
+        "TTRP-EXP-003",
+        "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable",
+    ),
+    EXP_005("TTRP-EXP-005", "in a recipe: name a column that this table has, or the table that has the column"),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

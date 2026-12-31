@@ -161,11 +161,16 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
   give out with `-024`.
 - **A column of a join belongs to its table.** Where two joined tables have a column of one name, say whose it is: `r.customer` by the alias
-  in SQL, `left.customer` or `right.customer` elsewhere. The name alone is refused with `TTRP-EXP-003`, unless an inner or a left join makes
-  the two equal (`ON r.order_number = l.order_number`). Only `latest(by: day)` takes the name alone: the `day` that the last join brought.
+  in SQL, elsewhere `left.customer` or `right.customer` of the last join, or `requests.customer` by the variable. The name alone is refused
+  with `TTRP-EXP-003`, unless an inner or a left join makes the two equal (`ON r.order_number = l.order_number`), and so is a word that fits
+  two of them, as `left.` does after a second join. A table that has no such column is refused with `TTRP-EXP-005` where another one has it.
+  Only `latest(by: day)` takes the name alone: the `day` that the last join brought; its `per:` says whose it is.
+- **A variable that is joined twice means the last one.** Give a column of the first one a name of its own before the second join:
+  `-> join(right: who, …) -> calc(of_line = who.email) -> join(right: who, …) -> calc(of_request = who.email)`.
   `group by` outside SQL takes no table: give the column a name of its own in a `calc` first.
-- **Two grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer, r.customer`.
-  Without the names it is refused with `TTRP-SQL-022`.
+- **Two selected or grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer,
+  r.customer`. Without the names it is refused with `TTRP-SQL-022`, and so is `HAVING customer > 10` over the two. `HAVING` reads the grouped
+  columns and the aggregates; a column of a table that is not grouped is refused with `TTRP-SQL-023`.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -252,10 +257,11 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
 | `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
 | `TTRP-SQL-019`, `-020` | `NULLS FIRST` or `OFFSET` in a SQL island |
-| `TTRP-SQL-022` | a `GROUP BY` in a SQL island of two columns with one name that the `SELECT` does not name apart |
-| `TTRP-SQL-023` | a grouped `SELECT` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
+| `TTRP-SQL-022` | two columns with one name in a `SELECT` or a `GROUP BY` of a SQL island that the `SELECT` does not name apart, or that name alone in `HAVING` |
+| `TTRP-SQL-023` | a grouped `SELECT` or a `HAVING` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
 | `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
-| `TTRP-EXP-003` | a name that two joined tables have, without its table, where the join does not make the two equal |
+| `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
+| `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle

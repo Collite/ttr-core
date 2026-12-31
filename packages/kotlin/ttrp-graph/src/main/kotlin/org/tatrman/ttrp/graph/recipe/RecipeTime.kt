@@ -203,20 +203,34 @@ class RecipeTime(
         return diags.toList()
     }
 
-    /** Refuses a name that two joined tables have, where [node] does not say whose it is and it makes a difference. */
+    /**
+     * Refuses a name that fits columns of two joined tables, where it makes a difference which one is read, and a name
+     * whose table has no such column, where another one has.
+     */
     private fun undecided(node: Node) {
         for (ref in namedColumns(node)) {
-            val (one, other) = rows.undecided(ref, node) ?: continue
-            val tables = listOfNotNull(one, other).distinct().joinToString(" and ") { "`$it`" }
-            err(
-                TtrpDiagnosticId.EXP_003,
-                "`${ref.column}` is a column of two joined tables" + if (tables.isEmpty()) "" else ", $tables",
-                ref.location,
-            )
+            val why = rows.undecided(ref, node) ?: continue
+            val tables = why.tables.joinToString(" and ") { "`$it`" }
+            val name = if (why.written == null) "`${ref.column}`" else "`${why.written}.${ref.column}`"
+            if (why.missing) {
+                err(
+                    TtrpDiagnosticId.EXP_005,
+                    "$name: `${why.written}` has no such column, " +
+                        if (tables.isEmpty()) "only the other side of the join has it" else "but $tables has one",
+                    ref.location,
+                )
+            } else {
+                val what = if (why.written == null) "is a column of two joined tables" else "fits two joined columns"
+                val whose = if (tables.isEmpty()) "" else if (why.written == null) ", $tables" else ", of $tables"
+                err(TtrpDiagnosticId.EXP_003, "$name $what$whose", ref.location)
+            }
         }
     }
 
-    /** The columns that [node] reads from its input. A `latest` has a rule of its own for its date ([JoinEntry]). */
+    /**
+     * The columns that [node] reads from its input. The date of a `latest` has a rule of its own ([JoinEntry]). A join
+     * by a relation is read in the model's names: its own condition has those of the database.
+     */
     private fun namedColumns(node: Node): List<ColumnRef> =
         when (node) {
             is Select ->
@@ -228,7 +242,9 @@ class RecipeTime(
                     columnsOf(node.aggregations.map { it.value }) +
                     columnsOf(listOfNotNull(node.having)).filter { it.port != null || it.column !in made }
             }
-            is TimeSugar -> if (node.kind == "latest") emptyList() else columnsOf(node.args.map { it.second })
+            is TimeSugar ->
+                if (node.kind == "latest") node.refsOf("per") else columnsOf(node.args.map { it.second })
+            is Join -> columnsOf(listOfNotNull(graph.logicalJoins[node.id] ?: node.on))
             else -> columnsOf(RecipeChecker.nodeExpressions(node))
         }
 
@@ -755,7 +771,7 @@ class RecipeTime(
                                     skReachesCalendar("${entity.qname.name}.$name")
                             )
                     }.map { it.first }
-            if (snapshotDates.isEmpty() || snapshotDates.any { it in node.groupBy }) continue
+            if (snapshotDates.isEmpty() || node.groupBy.any { node.source(it).column in snapshotDates }) continue
             diags +=
                 TtrpDiagnostic(
                     TtrpDiagnosticId.REC_050,

@@ -291,6 +291,83 @@ class JoinedColumnSpec :
             said(condition, "takes_number(code: orders.order_number)").single().id shouldBe TtrpDiagnosticId.EXP_003
         }
 
+        fun ids(candidates: String) =
+            said(candidates, "takes_number(code: orders.order_number)").map { it.id }.distinct()
+
+        /** Three tables with one `code` each, the last of them joined [on]. */
+        fun three(
+            then: String,
+            on: String = "left.order_number = right.order_number",
+        ) = "{\n numbers = load(er.entity.named_number)\n texts = load(er.entity.named_text)\n" +
+            " times = load(er.entity.named_time)\n" +
+            " numbers -> join(right: texts, kind: inner, on: left.order_number = right.order_number)" +
+            " -> join(right: times, kind: inner, on: $on) -> $then -> orders\n}"
+
+        "a word that fits two joined columns is refused with both, and one that fits one of them is read" {
+            val inCondition = "left.order_number = right.order_number and left.day = right.day"
+            for (candidates in listOf(
+                three("calc(chosen = left.code)"),
+                three("select(order_number, left.code)"),
+                three("sort(left.code)"),
+                three("calc(chosen = 0)", on = inCondition),
+                "{\n numbers = load(er.entity.named_number)\n texts = load(er.entity.named_text)\n" +
+                    " both = numbers -> join(right: texts, kind: inner, on: left.order_number = right.order_number)\n" +
+                    " both -> calc(chosen = both.code) -> orders\n}",
+            )) {
+                withClue(candidates) {
+                    val refused = said(candidates, "takes_number(code: orders.order_number)").single()
+                    refused.id shouldBe TtrpDiagnosticId.EXP_003
+                    refused.message shouldContain "`numbers`"
+                    refused.message shouldContain "`texts`"
+                }
+            }
+            for (word in listOf("numbers", "named_number")) {
+                chosen(three("calc(chosen = $word.code)"), "number").map { it.message }.shouldBeEmpty()
+            }
+            chosen(three("calc(chosen = texts.code)"), "text").map { it.message }.shouldBeEmpty()
+            ids(three("calc(chosen = 0)", on = inCondition.replace("left.day", "numbers.day"))).shouldBeEmpty()
+            ids(three("filter(left.order_number > 0) -> calc(chosen = 0)")).shouldBeEmpty()
+        }
+
+        "a word whose table has no such column is refused, and the name alone is not read" {
+            // `customer` is a column of the order alone, `code` one of both others.
+            val inSql =
+                said(sql("t.order_number, t.customer", "to"), "takes_number(code: orders.order_number)").single()
+            inSql.id shouldBe TtrpDiagnosticId.EXP_005
+            inSql.message shouldContain "`named_text`"
+            inSql.message shouldContain "`order`"
+            ids(sql("t.order_number, o.customer", "to")).shouldBeEmpty()
+            ids(sql("t.order_number", "to").replace("ON", "ON t.customer > 3 AND")) shouldBe
+                listOf(TtrpDiagnosticId.EXP_005)
+            ids(sql("t.order_number", "ton").replace("ON n.", "ON t.customer > 3 AND n.")) shouldBe
+                listOf(TtrpDiagnosticId.EXP_005)
+            ids(sql("t.order_number", "to").removeSuffix("\"\"\"") + "WHERE t.customer > 3\n\"\"\"") shouldBe
+                listOf(TtrpDiagnosticId.EXP_005)
+            ids(chain("numbers", "txets.code")) shouldBe listOf(TtrpDiagnosticId.EXP_005)
+        }
+
+        "a WITH over a join is read by its alias, and a computed value by the word of its row" {
+            for (order in orders) {
+                val joined = sql("t.order_number, n.code", order).removePrefix("\"\"\"sql\n").removeSuffix("\n\"\"\"")
+                val candidates =
+                    "\"\"\"sql\nWITH j AS ($joined)\n" +
+                        "SELECT q.order_number, q.code FROM j q WHERE q.code > 0\n\"\"\""
+                withClue(order) {
+                    said(candidates, "takes_number(code: orders.code)").map { it.message }.shouldBeEmpty()
+                }
+            }
+            val value = chain("numbers", "left.extra", "-> calc(extra = 1) ")
+            chosen(value, "number").map { it.message }.shouldBeEmpty()
+        }
+
+        "the `per:` of a `latest` says whose it is, and its `by:` need not" {
+            fun latest(per: String) = chain("numbers", "0", "-> latest(by: day, per: $per) ")
+            ids(latest("code")) shouldBe listOf(TtrpDiagnosticId.EXP_003)
+            for (per in listOf("order_number", "right.code", "left.code", "texts.code")) {
+                withClue(per) { ids(latest(per)).shouldBeEmpty() }
+            }
+        }
+
         "the column that the tables are joined by needs no table, but after a right or a full join it does" {
             fun joined(kind: String) =
                 chain("numbers", "order_number").replace("kind: inner", "kind: $kind")

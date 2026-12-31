@@ -52,7 +52,11 @@ data class EmitColumn(
      * with `late` made from `v`, the columns of both answer to `v`, and `v.customer` means the first one's.
      */
     override val operand: String? = null,
-) : NamedColumn
+    /** The join that gave the column its [operand]. */
+    override val joined: String? = null,
+) : NamedColumn {
+    override val plain: Boolean get() = name == base
+}
 
 /** Where a node's input comes from: a real base table, or an upstream node's CTE. */
 sealed interface EmitInput {

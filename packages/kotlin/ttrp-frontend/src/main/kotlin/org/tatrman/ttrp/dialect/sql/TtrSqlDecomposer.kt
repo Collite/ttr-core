@@ -274,9 +274,7 @@ class TtrSqlDecomposer(
             elems += aggregateElem(core.selectList(), group, aliasPort, keys, operands)
             group?.having?.let {
                 val condition =
-                    outsideCalls(exprFolder.fold(it, aliasPort)) { ref ->
-                        keyOf(ref, keys, operands)?.takeIf { key -> key.name != ref.column }?.after(ref) ?: ref
-                    }
+                    outsideCalls(exprFolder.fold(it, aliasPort)) { ref -> ofGroups(ref, keys, operands) }
                 elems += opCall("filter", listOf(namedArg(null, condition, loc.of(it))), null, loc.of(it))
             }
             // DISTINCT and a set operation compare whole rows, so those have the selected columns and no other.
@@ -288,6 +286,7 @@ class TtrSqlDecomposer(
 
         // SELECT list → project/calc (unless the aggregate produced the output columns).
         if (!projectedByAggregate) {
+            if (compiled) refuseOneNameTwice(core.selectList(), aliasPort, operands)
             elems += projectElem(core.selectList(), aliasPort)
         }
 
@@ -400,6 +399,37 @@ class TtrSqlDecomposer(
         operands: Map<String, String>,
     ): String? = exprFolder.qualifiers[ref.location]?.let { operands[it] }
 
+    /** A recipe's rows hold a name once, so whoever reads them gets one of two columns with one name. */
+    private fun refuseOneNameTwice(
+        list: P.SelectListContext,
+        ap: Map<String, String>,
+        operands: Map<String, String>,
+    ) {
+        val named = mutableMapOf<String, Any>()
+        for (item in list.selectItem().filterIsInstance<P.ExprItemContext>()) {
+            val ref = exprFolder.fold(item.expr(), ap) as? ColumnRef
+            val name = item.alias?.text?.let { sqlName(it) } ?: ref?.column ?: continue
+            // One column that is written twice is one column.
+            val column: Any = ref?.let { tableOf(it, operands) to it.column } ?: item
+            if (named.getOrPut(name) { column } != column) lost += TtrpDiagnosticId.SQL_022 to loc.of(item)
+        }
+    }
+
+    /**
+     * What [ref] in a `HAVING` reads: a key by the name it has after the grouping, or an aggregate by its name. In a
+     * recipe a column of a table that is no key is refused; its name alone would read the key of another table.
+     */
+    private fun ofGroups(
+        ref: ColumnRef,
+        keys: List<GroupKey>,
+        operands: Map<String, String>,
+    ): Expression {
+        val key = keyOf(ref, keys, operands)
+        if (!compiled) return key?.takeIf { it.name != ref.column }?.after(ref) ?: ref
+        if (key == null && ref.port != null) lost += TtrpDiagnosticId.SQL_023 to ref.location
+        return key?.after(ref) ?: ref
+    }
+
     private fun keyOf(
         ref: ColumnRef,
         keys: List<GroupKey>,
@@ -407,6 +437,10 @@ class TtrSqlDecomposer(
     ): GroupKey? {
         val table = tableOf(ref, operands)
         val same = keys.filter { it.ref.column == ref.column }
+        // The name alone of two grouped columns says neither.
+        if (compiled && table == null && same.distinctBy { it.table }.size > 1) {
+            lost += TtrpDiagnosticId.SQL_022 to ref.location
+        }
         return same.firstOrNull { it.table == table } ?: same.firstOrNull { it.table == null || table == null }
     }
 

@@ -129,8 +129,8 @@ class Review119Spec :
                         lp = load(er.entity.price_list)
                         cp = load(er.entity.customer_price)
                         orders -> join(right: load(er.entity.sales_line), kind: inner, on: relation rel_order_line)
-                               -> join(right: lp, kind: inner, on: left.item = right.item and left.channel = right.channel)
-                               -> join(right: cp, kind: inner, on: left.item = right.item and left.customer = right.customer)
+                               -> join(right: lp, kind: inner, on: left.item = right.item and orders.channel = right.channel)
+                               -> join(right: cp, kind: inner, on: left.item = right.item and orders.customer = right.customer)
                                -> calc(a_cp = age(since: cp.valid_from), a_lp = age(since: lp.valid_from))
                                -> select(order_number, a_cp, a_lp)
                                -> rows

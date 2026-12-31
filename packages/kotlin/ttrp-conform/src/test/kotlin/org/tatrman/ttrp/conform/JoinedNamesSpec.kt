@@ -382,7 +382,7 @@ class JoinedNamesSpec :
                 }
             }
 
-            test("$engine: without SQL a side is kept by `sort` and by `select`, and a bare name is the left one's") {
+            test("$engine: without SQL a side is kept by `sort` and by `select`") {
                 on(engine) { rowsOf ->
                     fun joined(then: String) =
                         rowsOf(
@@ -400,18 +400,95 @@ class JoinedNamesSpec :
 
                     sorted("right.customer", 6) shouldContainExactlyInAnyOrder listOf(901, 902, 903, 904, 905, 907)
                     sorted("left.customer", 3) shouldContainExactlyInAnyOrder listOf(905, 906, 907)
-                    sorted("customer", 3) shouldContainExactlyInAnyOrder listOf(905, 906, 907)
 
-                    for ((column, table) in mapOf("right.customer" to 'r', "left.customer" to 'l', "customer" to 'l')) {
+                    for ((column, table) in mapOf("right.customer" to 'r', "left.customer" to 'l')) {
                         withClue("select($column)") {
                             val rows = joined("select(line_id, $column)")
                             rows.map { it.int("line_id") to it.int("customer") } shouldContainExactlyInAnyOrder
                                 customers.getValue(table).toList()
                         }
                     }
-                    val grouped = joined("aggregate { group_by: customer  n = count(line_id) }")
-                    grouped.map { it.int("customer") to it.int("n") } shouldContainExactlyInAnyOrder
-                        counts(customers.getValue('l').values)
+                }
+            }
+
+            test("$engine: a variable that is joined with one made from it keeps its own columns") {
+                on(engine) { rowsOf ->
+                    fun joined(then: String) =
+                        rowsOf(
+                            recipe(
+                                "{\n v = load(er.entity.return_request_line) -> filter(state = \"received\")\n" +
+                                    " late = v -> filter(line_id >= 905)\n" +
+                                    " v -> join(right: late, kind: left, on: left.line_id = right.line_id) " +
+                                    "-> $then -> rows\n}",
+                            ),
+                        )
+                    val own = customers.getValue('l')
+                    val ofLate = own.mapValues { (line, customer) -> customer.takeIf { line >= 905 } }
+                    for ((table, expected) in mapOf("v" to own, "late" to ofLate)) {
+                        withClue("select($table.customer)") {
+                            joined("select(line_id, $table.customer)")
+                                .map { it.int("line_id") to it.int("customer") } shouldContainExactlyInAnyOrder
+                                expected.toList()
+                        }
+                        withClue("filter($table.customer > 0)") {
+                            joined("filter($table.customer > 0) -> select(line_id)")
+                                .map { it.int("line_id") } shouldContainExactlyInAnyOrder
+                                expected.filterValues { it != null }.keys
+                        }
+                        withClue("calc(chosen = $table.customer)") {
+                            joined("calc(chosen = $table.customer) -> select(line_id, chosen)")
+                                .map { it.int("line_id") to it.int("chosen") } shouldContainExactlyInAnyOrder
+                                expected.toList()
+                        }
+                    }
+                    joined("sort(v.line_id) -> limit(3) -> select(line_id)")
+                        .map { it.int("line_id") } shouldContainExactlyInAnyOrder listOf(901, 902, 903)
+                    joined(
+                        "join(right: load(er.entity.customer), kind: left, on: v.customer = right.sk) " +
+                            "-> calc(mail = right.email) -> select(line_id, v.customer, mail)",
+                    ).map { Triple(it.int("line_id"), it.int("customer"), it["mail"]) }
+                        .shouldContainExactlyInAnyOrder(
+                            own.map { (line, customer) -> Triple(line, customer, mail(customer)) },
+                        )
+                }
+            }
+
+            test("$engine: a variable that is joined twice is the last one, and a value kept before is the first one") {
+                on(engine) { rowsOf ->
+                    rowsOf(
+                        recipe(
+                            "{\n lines = load(er.entity.return_request_line) -> filter(state = \"received\")\n" +
+                                " requests = load(er.entity.return_request)\n who = load(er.entity.customer)\n" +
+                                " lines -> join(right: requests, kind: inner, " +
+                                "on: left.request_number = right.request_number)\n" +
+                                "  -> join(right: who, kind: left, on: lines.customer = right.sk)\n" +
+                                "  -> calc(of_line = who.email)\n" +
+                                "  -> join(right: who, kind: left, on: requests.customer = right.sk)\n" +
+                                "  -> calc(of_request = who.email)\n" +
+                                "  -> select(line_id, of_line, of_request) -> rows\n}",
+                        ),
+                    ).map { Triple(it.int("line_id"), it["of_line"], it["of_request"]) } shouldContainExactlyInAnyOrder
+                        lines.map { Triple(it, mail(customer('l', it)), mail(customer('r', it))) }
+                }
+            }
+
+            test("$engine: a side is kept by a `latest` after the join") {
+                on(engine) { rowsOf ->
+                    for ((side, table) in mapOf("left" to 'l', "right" to 'r')) {
+                        withClue(side) {
+                            rowsOf(
+                                recipe(
+                                    "{\n lines = load(er.entity.return_request_line) " +
+                                        "-> filter(state = \"received\")\n" +
+                                        " lines -> join(right: load(er.entity.return_request), kind: inner, " +
+                                        "on: left.request_number = right.request_number)\n" +
+                                        "  -> latest(by: requested_date, per: line_id)\n" +
+                                        "  -> calc(chosen = $side.customer) -> select(line_id, chosen) -> rows\n}",
+                                ),
+                            ).map { it.int("line_id") to it.int("chosen") } shouldContainExactlyInAnyOrder
+                                customers.getValue(table).toList()
+                        }
+                    }
                 }
             }
         }

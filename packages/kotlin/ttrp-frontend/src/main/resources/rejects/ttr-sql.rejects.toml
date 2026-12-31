@@ -159,9 +159,9 @@ decision = "C2-b"
 
 [[reject]]
 id       = "TTRP-SQL-022"
-form     = "GROUP BY of two columns with one name, in a recipe"
+form     = "two columns with one name in a SELECT or a GROUP BY, or that name alone in HAVING, in a recipe"
 example  = "GROUP BY a.customer, b.customer"
-message  = "a recipe gives out two grouped columns of one name only if the SELECT names each of them"
+message  = "a recipe's rows hold a name once, so of two columns with one name each needs a name of its own"
 suggest  = "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
 decision = "C2-b"
 
