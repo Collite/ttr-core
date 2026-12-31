@@ -168,7 +168,7 @@ It stands in `tests/` beside the model text with the `def llm_call`. `text:` is 
 others stand under `parameters:`. The set goes into the bundle of every recipe and workflow that asks the call itself.
 
 A field of a template list is `{ template: change_quantity, params: { quantity: 5 } }`, with every parameter of the template and `null`
-for one that the text does not give. The text that a step's column has is taken as well. `unknown` stands alone.
+for one that the text does not give. The text that a column of a workflow's step has is taken as well. `unknown` stands alone.
 
 `rows:` is never empty: where nothing is to be found in a text, expect a row of `unknown`, as a run does.
 

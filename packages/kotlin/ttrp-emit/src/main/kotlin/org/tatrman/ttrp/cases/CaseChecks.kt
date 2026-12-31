@@ -497,8 +497,10 @@ object CaseChecks {
     /** The object that [text] is in JSON; null when it is none. */
     private fun json(text: String): CaseValue.Fields? =
         try {
+            // The reader of the cases first: it has a bound for what is nested, and the JSON parser has none for lists.
+            val read = CaseYaml.read(text) as? CaseValue.Fields
             Json.parseToJsonElement(text)
-            CaseYaml.read(text) as? CaseValue.Fields
+            read
         } catch (_: SerializationException) {
             null
         } catch (_: CaseFileException) {
