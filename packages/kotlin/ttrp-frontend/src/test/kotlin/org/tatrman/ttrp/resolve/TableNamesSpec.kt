@@ -102,6 +102,32 @@ class TableNamesSpec :
             }
         }
 
+        test("a chain ends in an output of its container, and an arrow gives nothing a name") {
+            fun no(name: String) =
+                "`$name` is no output of `c`" to "its outputs are `o`; to name a value, begin with it: `$name = …`"
+            val texts =
+                mapOf(
+                    // The output `o` would have the rows of the last variable, without the filter.
+                    "accounts -> filter(amount > 1) -> oo" to listOf(no("oo")),
+                    "accounts -> filter(amount > 1) -> b" to listOf(no("b")),
+                    "accounts -> filter(amount > 1) -> kept\nkept -> select(region) -> o" to
+                        listOf(
+                            no("kept"),
+                            "`kept` is no variable and no input here" to
+                                "load the table under this name, or take it in through an input: `in kept`",
+                        ),
+                    // An operation without its brackets is read as a name.
+                    "accounts -> distinct -> o" to
+                        listOf("`distinct` stands here without its brackets" to "write `distinct(…)`"),
+                )
+            assertSoftly {
+                for ((text, told) in texts) {
+                    withClue(text) { flow(text).map { it.message to it.suggestedAlternative } shouldBe told }
+                }
+                flow("kept = accounts -> filter(amount > 1)\nkept -> select(region) -> o").shouldBeEmpty()
+            }
+        }
+
         test("the place is that of the name") {
             val at = flow("i -> join(right: erp.accounts, $on) -> o").single().location
             at.line shouldBe 7
@@ -123,6 +149,10 @@ class TableNamesSpec :
             assertSoftly {
                 level("other -> c.i\nx = c.o -> filter(amount > 1)\nx -> store(files.out)").shouldBeEmpty()
                 level("nowhere -> c.i") shouldBe listOf("`nowhere` is no variable and no container here")
+                level("other -> nowhere.i") shouldBe listOf("`nowhere.i` is no container here")
+                level("c.o -> filter(amount > 1) -> kept\nkept -> store(files.out)") shouldBe
+                    listOf("`kept` is no container here", "`kept` is no variable and no container here")
+                level("c.o -> display") shouldBe listOf("`display` stands here without its brackets")
             }
         }
 

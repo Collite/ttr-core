@@ -27,6 +27,9 @@ TTR-pandas. SQL and TTR-B texts did not do it.
   finds such a recipe has to look at what it decided.
 - **Any other name that is found nowhere is refused in the same way.** A `union` left it out without a word. A `join`, a `filter` and the
   start of a chain ended in an error of the build that did not say which table was missing.
+- **What stands after an arrow has to be there.** A chain that ends in a name that is no output, `… -> filter(late) -> fuond`, left the
+  output with the rows of the last variable, without the filter. So did an operation without its brackets, which was read as a name:
+  `orders -> distinct -> found` gave every order. Both are refused, with what to write. An arrow gives a value no name; `name = …` does.
 - **A port in the brackets is read.** `union(b.true, b.false)` lost both tables, and a `join` with `b.true` ended in an error of the build.
 - **`load` in TTR-pandas reads every part of a name.** `load(a.b.c)` read `b.c`.
 - A text without such a name gives the same statement and the same fingerprint as before.

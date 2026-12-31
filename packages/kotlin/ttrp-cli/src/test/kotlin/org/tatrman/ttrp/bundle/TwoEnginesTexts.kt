@@ -648,11 +648,24 @@ object TwoEnginesTexts {
                 "flow",
                 refused = "`join` has no right table",
             ),
+            // The output would have the rows of the last variable, without the filter.
+            noTable(
+                "a chain that ends in a name that is no output",
+                "a = o -> select(order_id)\na -> filter(order_id > 2) -> fuond",
+                "fuond",
+            ),
             // An arrow gives nothing a name, so what follows would read nothing.
             noTable(
                 "a name after an arrow that is read later",
                 "o -> filter(order_id > 2) -> kept\nkept -> select(order_id) -> found",
                 "kept",
+            ),
+            // Read as a name, and the output would have every row of `a`.
+            TwoEnginesText(
+                "an operation without its brackets",
+                "a = o -> select(status)\na -> distinct -> found",
+                "flow",
+                refused = "`distinct` stands here without its brackets",
             ),
             // Nobody names the output, and it has the last value.
             flow(

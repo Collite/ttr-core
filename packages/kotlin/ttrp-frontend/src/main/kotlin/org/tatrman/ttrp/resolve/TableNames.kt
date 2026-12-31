@@ -73,7 +73,7 @@ class TableNames private constructor(
                         outputs = outputsOf(step)
                     }
                     is DottedRef -> {
-                        if (i == 0) start(step)
+                        if (i == 0) start(step) else end(step)
                         outputs = known(step.parts.first())
                     }
                 }
@@ -90,6 +90,25 @@ class TableNames private constructor(
             // error is no table, and goes on by an arrow alone.
             if (isKnown(ref.parts.first()) && (container == null || ref.parts.getOrNull(1) == ERR)) return
             table(ref.parts.joinToString("."), ref.location)
+        }
+
+        /**
+         * What stands after an arrow without brackets: an output of the container, or at the program's level a port of
+         * one. An arrow gives nothing a name, so any other name would take the rows nowhere.
+         */
+        private fun end(ref: DottedRef) {
+            val name = ref.parts.joinToString(".")
+            val isWired = if (container == null) ref.parts.first() in containers else name in ends
+            if (isWired) return
+            if (name in OPERATIONS) {
+                refuse("`$name` stands here without its brackets", ref.location, "write `$name(…)`")
+                return
+            }
+            val outputs = if (ends.isEmpty()) null else "its outputs are ${listed(ends)}"
+            val naming = if ('.' in name) null else "to name a value, begin with it: `$name = …`"
+            val where = container?.let { "output of `${it.name}`" } ?: "container here"
+            val way = listOfNotNull(outputs, naming).joinToString("; ").ifEmpty { null }
+            refuse("`$name` is no $where", ref.location, way)
         }
 
         /** The tables that [op] has in its brackets. */
@@ -214,6 +233,11 @@ class TableNames private constructor(
         /** The operations that make nothing without a table. A `project` may stand alone: a `SELECT` of constants. */
         private val READS_ONE =
             setOf("filter", "branch", "select", "calc", "aggregate", "sort", "limit", "distinct")
+
+        /** The operations of the language. One without its brackets is read as a name. */
+        private val OPERATIONS =
+            READS_ONE +
+                setOf("load", "values", "join", "union", "intersect", "except", "project", "pivot", "store", "display")
 
         fun check(doc: TtrpDocument): List<TtrpDiagnostic> {
             val recipes = doc.statements.filterIsInstance<RecipeDecl>()

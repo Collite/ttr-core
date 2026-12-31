@@ -184,7 +184,7 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   give out with `-024`.
 - **In the brackets of a step a table is a variable, an input, or a port of one** (`b.true` of a `branch`). A table that is named in full has
   to be loaded there: `join(right: load(er.entity.customer), …)`. `join(right: er.entity.customer, …)` is refused with `TTRP-RES-001`, and so
-  is every other name that is found nowhere, also at the start of a chain.
+  is every other name that is found nowhere, also at the start of a chain and at its end.
 - **A column of a join belongs to its table.** Where two joined tables have a column of one name, say whose it is: `r.customer` by the alias
   in SQL, elsewhere `left.customer` or `right.customer` of the last join, or `requests.customer` by the variable. The name alone is refused
   with `TTRP-EXP-003`, unless an inner or a left join makes the two equal (`ON r.order_number = l.order_number`), and so is a word that fits
