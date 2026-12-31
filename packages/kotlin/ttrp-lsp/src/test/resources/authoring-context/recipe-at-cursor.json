@@ -3811,7 +3811,7 @@
     {
       "id": "TTRP-EXP-006",
       "area": "EXP",
-      "suggestedAlternative": "two columns of a grouping need two names: n = count(line_id), in SQL COUNT(l.line_id) AS n"
+      "suggestedAlternative": "two columns need two names: n = count(line_id), select(customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n"
     },
     {
       "id": "TTRP-TYP-001",

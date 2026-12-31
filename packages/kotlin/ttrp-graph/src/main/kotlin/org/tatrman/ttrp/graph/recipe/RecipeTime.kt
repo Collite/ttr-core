@@ -35,6 +35,7 @@ import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.RecipeGraph
+import org.tatrman.ttrp.graph.model.Select
 import org.tatrman.ttrp.graph.model.TimeSugar
 import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.TtrpChecker
@@ -196,6 +197,10 @@ class RecipeTime(
                         type(on, if (l != null && r != null) r + l else null, o)
                     }
                 }
+                is Select, is Project -> {
+                    selectedTwice(node)
+                    RecipeChecker.nodeExpressions(node).forEach { type(it, row, origin) }
+                }
                 else -> RecipeChecker.nodeExpressions(node).forEach { type(it, row, origin) }
             }
         }
@@ -206,8 +211,14 @@ class RecipeTime(
         return diags.toList()
     }
 
-    /** Refuses an aggregate that is called like a grouped column or another aggregate: a row holds a name once. */
+    /**
+     * Refuses two grouped columns of one name, and an aggregate that is called like a grouped column or another
+     * aggregate: a row holds a name once.
+     */
     private fun namedTwice(node: Aggregate) {
+        for (key in twice(node.groupBy)) {
+            err(TtrpDiagnosticId.EXP_006, "two grouped columns are both called `$key`", node.location)
+        }
         val taken = node.groupBy.toMutableSet()
         for (made in node.aggregations) {
             if (taken.add(made.name)) continue
@@ -215,6 +226,26 @@ class RecipeTime(
             err(TtrpDiagnosticId.EXP_006, "an aggregate and $other are both called `${made.name}`", made.value.location)
         }
     }
+
+    /** Refuses two columns of one name in a `select`: what follows could read only one of them. */
+    private fun selectedTwice(node: Node) {
+        val names =
+            when (node) {
+                is Select -> node.columns.map { node.renames[it] ?: it }
+                is Project -> node.columns.indices.mapNotNull { node.aliasOf(it) }.takeIf { !node.passthrough }.orEmpty()
+                else -> emptyList()
+            }
+        for (name in twice(names)) {
+            err(TtrpDiagnosticId.EXP_006, "two selected columns are both called `$name`", node.location)
+        }
+    }
+
+    private fun twice(names: List<String>): Set<String> =
+        names
+            .groupingBy { it }
+            .eachCount()
+            .filterValues { it > 1 }
+            .keys - "*"
 
     // ---- expressions ------------------------------------------------------------------------------------
 

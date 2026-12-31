@@ -9,7 +9,7 @@ import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 
-/** The rows of a grouping hold a name once, so an aggregate is called neither like a key nor like another aggregate. */
+/** A row holds a name once: no two aggregates, keys or selected columns are called the same. */
 class AggregateNamesSpec :
     StringSpec({
         fun findings(body: String): List<TtrpDiagnostic> =
@@ -27,6 +27,18 @@ class AggregateNamesSpec :
         fun flow(aggregate: String) = findings("{ load(er.entity.order) -> aggregate { $aggregate } -> rows }")
 
         fun sql(text: String) = findings("\"\"\"sql\n$text\n\"\"\"")
+
+        /** Each order beside another one of the same number, so that both sides have every column. */
+        val beside =
+            "{ o = load(er.entity.order)  p = load(er.entity.order)\n" +
+                "o -> join(right: p, on: left.order_number = right.order_number) -> "
+
+        fun pandas(chain: String) =
+            findings(
+                "\"\"\"pandas\no = load(er.entity.order)\np = load(er.entity.order)\n" +
+                    "both = o.join(right: p, type: inner, on: left.order_number == right.order_number)\n" +
+                    "both.$chain\n\"\"\"",
+            )
 
         fun refused(
             found: List<TtrpDiagnostic>,
@@ -54,7 +66,22 @@ class AggregateNamesSpec :
             )
         }
 
+        "two columns of one name are refused in a select, for what follows could read only one" {
+            refused(findings("${beside}select(left.customer, right.customer) -> rows }"), "`customer`", "selected")
+            refused(pandas("select(left.customer, right.customer)"), "`customer`", "selected")
+        }
+
+        "two grouped columns of one name are refused in TTR-pandas" {
+            refused(
+                pandas("aggregate(by: left.customer, by: right.customer, n: count(value))"),
+                "`customer`",
+                "grouped",
+            )
+        }
+
         "with names of their own they are taken" {
+            findings("${beside}select(customer, other = right.customer) -> rows }").shouldBeEmpty()
+            pandas("calc(other: right.customer).aggregate(by: customer, by: other, n: count(value))").shouldBeEmpty()
             flow("group_by: customer  n = count(order_number)  total = sum(value)").shouldBeEmpty()
             sql("SELECT customer, COUNT(order_number) AS n, COUNT(value) AS m FROM er.entity.order GROUP BY customer")
                 .shouldBeEmpty()

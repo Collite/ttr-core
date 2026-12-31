@@ -182,7 +182,7 @@
     },
     {
       "id": "TTRP-EXP-006",
-      "suggestedAlternative": "two columns of a grouping need two names: n \u003d count(line_id), in SQL COUNT(l.line_id) AS n"
+      "suggestedAlternative": "two columns need two names: n \u003d count(line_id), select(customer, asked_by \u003d right.customer), in SQL COUNT(l.line_id) AS n"
     },
     {
       "id": "TTRP-TYP-001",

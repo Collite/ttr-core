@@ -343,7 +343,7 @@ enum class TtrpDiagnosticId(
     EXP_004("TTRP-EXP-004", "name the value: select(short = a - b)"),
     EXP_006(
         "TTRP-EXP-006",
-        "two columns of a grouping need two names: n = count(line_id), in SQL COUNT(l.line_id) AS n",
+        "two columns need two names: n = count(line_id), select(customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n",
     ),
     TYP_001(
         "TTRP-TYP-001",
