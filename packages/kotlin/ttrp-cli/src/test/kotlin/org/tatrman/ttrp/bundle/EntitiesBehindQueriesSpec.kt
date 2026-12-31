@@ -104,6 +104,36 @@ class EntitiesBehindQueriesSpec :
             }
         }
 
+        "a column in another case of letters is another column, as it is for the statement" {
+            // The translator looks a column up by its letters, in the table that the model has, and asks no database.
+            for ((recipe, was, target) in listOf(
+                Triple(payment, "db.dbo.invoice.iv_status }", "db.dbo.invoice.IV_STATUS"),
+                Triple(stock, "db.dbo.order_block.ob_state }", "db.dbo.order_block.OB_STATE"),
+            )) {
+                withClue("$recipe, $target") {
+                    refusal(recipe, Triple(bindings, was, "$target }")).let {
+                        it shouldContain "TTRP-RES-005"
+                        it shouldContain target
+                    }
+                }
+            }
+        }
+
+        "a table that the model has without its columns says nothing of a column" {
+            val columns =
+                """
+                |    primaryKey: [iv_invoice_id],
+                |    columns: [
+                |        def column iv_invoice_id { type: int, isKey: true },
+                |        def column iv_customer { type: int },
+                |        def column iv_amount { type: { type: decimal, length: 12, precision: 2 } },
+                |        def column iv_paid { type: { type: decimal, length: 12, precision: 2 } },
+                |        def column iv_status { type: varchar }
+                |    ]
+                """.trimMargin()
+            shouldNotThrowAny { HeroProject.build(payment, Triple("hartland/model/db.ttrm", columns, "")) }
+        }
+
         "a target of another package is refused behind a query too, with both packages" {
             val other = Triple(bindings, "table: db.dbo.invoice }", "table: bank.db.dbo.invoice }")
             refusal(payment, other).let {
