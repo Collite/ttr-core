@@ -1044,6 +1044,9 @@
                     "additionalProperties": {
                       "type": "string"
                     }
+                  },
+                  "table": {
+                    "$ref": "#/$defs/ruleTable"
                   }
                 }
               }
@@ -1482,6 +1485,142 @@
           "minItems": 3,
           "items": {
             "$ref": "#/$defs/foreignStep"
+          }
+        }
+      }
+    },
+    "ruleTable": {
+      "description": "A rule set as its author would write it, every short form written out. Its fingerprint covers all of it.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "inputs",
+        "columns",
+        "mode",
+        "rows"
+      ],
+      "properties": {
+        "inputs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "type",
+              "set"
+            ],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "type": {
+                "description": "As written; of a set, the name of its schema.",
+                "type": "string"
+              },
+              "set": {
+                "type": "boolean"
+              }
+            }
+          }
+        },
+        "bindings": {
+          "$ref": "#/$defs/ruleValues"
+        },
+        "form": {
+          "description": "The rows are the branches of an `if`, each with its condition as the one cell. Absent for a `switch`.",
+          "const": "if"
+        },
+        "columns": {
+          "description": "The columns of a `switch`; none of an `if`.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "mode": {
+          "enum": [
+            "exclusive",
+            "first",
+            "all"
+          ]
+        },
+        "rows": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "row",
+              "cells",
+              "route"
+            ],
+            "properties": {
+              "row": {
+                "description": "From 1: the number that a verdict and its explanation have for the row.",
+                "type": "integer",
+                "minimum": 1
+              },
+              "cells": {
+                "description": "One for each column, in the language's own spelling; `-` always passes.",
+                "type": "array",
+                "minItems": 1,
+                "items": {
+                  "type": "string"
+                }
+              },
+              "route": {
+                "type": "string"
+              },
+              "because": {
+                "description": "The reason with its `{fills}`.",
+                "type": "string"
+              },
+              "values": {
+                "$ref": "#/$defs/ruleValues"
+              }
+            }
+          }
+        },
+        "otherwise": {
+          "description": "The `else`; a verdict gives it the number after the last row.",
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "route"
+          ],
+          "properties": {
+            "route": {
+              "type": "string"
+            },
+            "because": {
+              "type": "string"
+            },
+            "values": {
+              "$ref": "#/$defs/ruleValues"
+            }
+          }
+        }
+      }
+    },
+    "ruleValues": {
+      "description": "Names with their expressions, in the language's own spelling.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "value"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "value": {
+            "type": "string"
           }
         }
       }

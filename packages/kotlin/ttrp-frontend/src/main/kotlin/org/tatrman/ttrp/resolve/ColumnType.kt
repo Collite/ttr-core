@@ -170,6 +170,61 @@ data class ColumnType(
                 is TtrpType.Named -> parse(t.name)
             }
 
+        /**
+         * A type that only a model writes (`bigint`, `money`, `datetime2`) as the plain type whose values it has. One
+         * that is no column's stays as it is, and so do `time` and a bare `numeric`: its digits stand beside its name
+         * in the model, and whoever has the name alone would round without knowing it.
+         */
+        fun plain(t: TtrpType): TtrpType {
+            if (t !is TtrpType.Named) return t
+            val named = parse(t.name) ?: return t
+            return when (named.kind) {
+                Kind.INT, Kind.BIGINT, Kind.SMALLINT, Kind.TINYINT -> TtrpType.Integer
+                Kind.DECIMAL ->
+                    if (t.name.trim().equals("numeric", ignoreCase = true)) {
+                        t
+                    } else {
+                        TtrpType.Decimal(named.precision, named.scale)
+                    }
+                Kind.FLOAT, Kind.REAL -> TtrpType.Float
+                Kind.TEXT -> TtrpType.Str
+                Kind.BOOL -> TtrpType.Bool
+                Kind.DATE -> TtrpType.Date
+                Kind.DATETIME, Kind.TIMESTAMP -> TtrpType.Timestamp
+                Kind.TIME -> t
+            }
+        }
+
+        /** How a message names a type: by its canonical name, and a decimal with its digits. */
+        fun spelled(t: TtrpType): String =
+            if (t is TtrpType.Decimal && t.precision != null) {
+                "decimal(${t.precision},${t.scale ?: 0})"
+            } else {
+                t.canonical
+            }
+
+        /**
+         * Whether keys of the types [a] and [b] can be the same key: two whole numbers of any width, two texts, two
+         * times. Numbers with a point are compared as they always were: `int` beside `decimal` is the same key, and
+         * a name that only a model writes (`money`) is one beside another such name alone.
+         */
+        fun sameKey(
+            a: TtrpType,
+            b: TtrpType,
+        ): Boolean {
+            if (a !is TtrpType.Named && b !is TtrpType.Named) return a.kind == b.kind
+            val kind = keyKind(of(a))
+            return kind == keyKind(of(b)) && (kind != null && kind != Kind.DECIMAL || a.kind == b.kind)
+        }
+
+        private fun keyKind(t: ColumnType?): Kind? =
+            when (t?.kind) {
+                Kind.BIGINT, Kind.SMALLINT, Kind.TINYINT -> Kind.INT
+                Kind.FLOAT, Kind.REAL -> Kind.DECIMAL
+                Kind.DATE, Kind.DATETIME -> Kind.TIMESTAMP
+                else -> t?.kind
+            }
+
         private fun decimal(
             precision: Int?,
             scale: Int?,

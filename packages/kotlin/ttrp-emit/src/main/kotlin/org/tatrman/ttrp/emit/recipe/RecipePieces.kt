@@ -84,7 +84,9 @@ class RecipePieces private constructor(
                         mode = mapOf(name to if (model.switchMode == "overlapping") "all" else "exclusive"),
                     )
             return RecipeDecision(
-                rules.all.map { RecipeRuleSet(it.name, it.fingerprint, listsOf(it).ifEmpty { null }) },
+                rules.all.map {
+                    RecipeRuleSet(it.name, it.fingerprint, listsOf(it).ifEmpty { null }, RuleSetTable.of(it))
+                },
                 engine = "duckdb",
                 explain = true,
                 mode = rules.all.associate { it.name to it.mode.spelling },

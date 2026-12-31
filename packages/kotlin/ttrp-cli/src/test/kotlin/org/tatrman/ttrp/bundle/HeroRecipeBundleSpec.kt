@@ -9,6 +9,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
@@ -223,6 +224,37 @@ class HeroRecipeBundleSpec :
                 .decision!!
                 .ruleSets
                 .map { it.name } shouldBe sets.map { it.s("name") }
+        }
+
+        "the decision: each rule set has its table, and no fingerprint sees one" {
+            for (name in names) {
+                val m = build(name).manifest
+                val recipe = m.recipe!!
+                val decision = recipe.decision!!
+                val sets = decision.ruleSets
+                sets.shouldNotBeEmpty()
+                sets.forEach { withClue("$name: ${it.name}") { it.table!!.mode shouldBe decision.mode[it.name] } }
+                val without = decision.copy(ruleSets = sets.map { it.copy(table = null) })
+                // What a recipe with a foreign island is approved on is taken from the manifest itself.
+                ForeignRecipeCompiler.semanticProjection(m.copy(recipe = recipe.copy(decision = without))) shouldBe
+                    ForeignRecipeCompiler.semanticProjection(m)
+            }
+            val block = "hartland/rules/comment_block.ttrp"
+            val before = build("release_comment_block").manifest
+            // A remark in the text moves neither the table nor the fingerprint; a cell moves both, and the recipe's stays.
+            val remark = build("release_comment_block", Triple(block, "mode: first", "mode: first // another")).manifest
+            remark.recipe!!.decision shouldBe before.recipe!!.decision
+            val cell = build("release_comment_block", Triple(block, "case -; true ", "case \"active\"; true ")).manifest
+
+            fun RunManifest.block() =
+                recipe!!
+                    .decision!!
+                    .ruleSets
+                    .single { it.name == "comment_block" }
+            val rows = cell.block().table!!.rows
+            rows[2].cells[0] shouldBe "\"active\""
+            cell.block().fingerprint shouldNotBe before.block().fingerprint
+            cell.fingerprints shouldBe before.fingerprints
         }
 
         "the LLM call: what it reads, what it answers, and a schema whose list has every item and unknown" {
