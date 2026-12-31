@@ -166,7 +166,8 @@ class JoinedNamesSpec :
                         for ((table, of) in customers) {
                             fun found(asks: String): List<Int?> {
                                 val low = "(SELECT c.sk FROM er.entity.customer c WHERE c.sk <= 10)"
-                                val rows = rowsOf(sql("SELECT l.line_id FROM $from\nWHERE $table.customer $asks $low"))
+                                val v = "WITH v AS (SELECT l.line_id, $table.customer FROM $from)"
+                                val rows = rowsOf(sql("$v\nSELECT v.line_id FROM v WHERE v.customer $asks $low"))
                                 return rows.map { it.int("line_id") }.filter { it in lines }
                             }
                             withClue("$table.customer from $from") {

@@ -258,7 +258,7 @@ class RecipeTime(
      * whose table has no such column, where another one has.
      */
     private fun undecided(node: Node) {
-        for (ref in namedColumns(node)) {
+        for (ref in namedColumns(node).distinct()) {
             val why = rows.undecided(ref, node) ?: continue
             val tables = why.tables.joinToString(" and ") { "`$it`" }
             val name = if (why.written == null) "`${ref.column}`" else "`${why.written}.${ref.column}`"
