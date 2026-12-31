@@ -40,6 +40,7 @@ import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.Switch
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.recipe.RecipeCatalog
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.TtrpChecker
@@ -474,10 +475,11 @@ class RecipeChecker(
             for (key in recipe.key.map { it.parts.last() }) {
                 val given = row[key] ?: continue
                 val wanted = candidatesRow?.get(key) ?: continue
-                if (given.kind == wanted.kind) continue
+                if (ColumnType.sameKey(given, wanted)) continue
                 diags +=
                     given(
-                        "the key `$key` is $wanted in the candidates and $given in the given context `${role.name}`",
+                        "the key `$key` is ${ColumnType.spelled(wanted)} in the candidates and " +
+                            "${ColumnType.spelled(given)} in the given context `${role.name}`",
                         role,
                     )
             }
@@ -521,13 +523,16 @@ class RecipeChecker(
                 when {
                     column !in candidatesRow ->
                         "`${shared.query}` is bound to `$column`, which the candidates' rows do not have"
-                    given == null || wanted == null || given.kind != wanted.kind ->
-                        "`${shared.query}` is per `$key`, a $wanted, and it is bound to `$column`, a ${given ?: "column of no known type"}"
+                    given == null || wanted == null || !ColumnType.sameKey(given, wanted) ->
+                        "`${shared.query}` is per `$key`, ${ofType(wanted)}, and it is bound to " +
+                            "`$column`, ${ofType(given)}"
                     else -> continue
                 }
             diags += err(TtrpDiagnosticId.REC_105, message, shared.location)
         }
     }
+
+    private fun ofType(t: TtrpType?) = t?.let { "of the type ${ColumnType.spelled(it)}" } ?: "of no known type"
 
     /** Every `in` port of a context or the decision is fed — by the candidates' `out` of that name, or a context. */
     private fun checkRoleWiring(rg: RecipeGraph) {
@@ -650,6 +655,18 @@ class RecipeChecker(
                         TtrpDiagnosticId.REC_004,
                         "the candidates `${cand.name}` do not project the key `${missing.joinToString(", ")}`",
                         cand.location,
+                    )
+            }
+            for (key in keyColumns) {
+                val type = row[key] ?: continue
+                if (RuleType.of(type) != null) continue
+                diags +=
+                    TtrpDiagnostic(
+                        TtrpDiagnosticId.REC_004,
+                        Severity.ERROR,
+                        "the key `$key` has the type `${type.canonical}`, which a recipe does not take",
+                        cand.location,
+                        "give it a type that a column of the verdict can have, or cast it in the candidates",
                     )
             }
         }
