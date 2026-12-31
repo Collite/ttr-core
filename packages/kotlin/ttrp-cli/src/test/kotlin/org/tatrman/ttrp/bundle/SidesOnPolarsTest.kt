@@ -210,7 +210,7 @@ class SidesOnPolarsTest :
             val semi = "a -> join(right: b, kind: semi, on: left.order_id = right.status)"
             for ((then, written) in mapOf(
                 "j -> select(left.email, right.order_id) -> filter(right.email is null)" to "`right.email`",
-                "j -> aggregate { group_by: email  n = count(right.order_id) } -> filter(b.email is null)" to "`b.email`",
+                "j -> aggregate { group_by: email  n = count(b.order_id) } -> filter(b.email is null)" to "`b.email`",
                 "j -> calc { email = right.email } -> filter(left.email is null)" to "`left.email`",
                 "${halves}union(early, late) -> filter(right.email is null)" to "`right.email`",
                 "$semi -> select(right.email)" to "`right.email`",
