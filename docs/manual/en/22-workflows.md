@@ -166,6 +166,7 @@ is an error (`TTRP-WF-027`), and so is one of a recipe that no document writes.
   [what that reads](18-recipes.md#what-a-fingerprint-covers), the columns of its schemas, and the operation under `status:` with
   what that one names. It does not cover a `description:` or a `label:`, nor an LLM call, which has a fingerprint of its own. A
   connection, a client and an agent are covered by their names.
+- `tests` names the workflow's [golden cases](23-projects.md#golden-cases-of-recipes-workflows-and-llm-calls) and the golden sets of the LLM calls that its steps ask.
 - `workflow.steps` holds each step with its references. An expression is stored as SQL with its named inputs.
 - A `call` has the `timeout` and the `retry` that hold for it: its own, or else its operation's. The `out` of a `call` and of a
   `decide` is `{ schema, set }`, and `set` is true when the step may answer several rows.

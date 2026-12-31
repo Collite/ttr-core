@@ -829,6 +829,27 @@ enum class TtrpDiagnosticId(
         "TTRP-WF-032",
         "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name",
     ),
+
+    // ---- golden cases of recipes, workflows and LLM calls, `tests/*.yaml` with `piece:` ----
+    CASE_001(
+        "TTRP-CASE-001",
+        "a case file is `piece: { kind: …, name: … }` and `cases:`, each case what the service answered for a run, with a name",
+    ),
+    CASE_002(
+        "TTRP-CASE-002",
+        "name a piece of this project, and put the file into `tests/` beside the text that defines it",
+    ),
+    CASE_003(
+        "TTRP-CASE-003",
+        "write the path of the step, as `per_block[0]/released/release`: rounds are counted from 0, a branch is not written",
+    ),
+    CASE_004(
+        "TTRP-CASE-004",
+        "write how the write ended: `Returned`, `Refused`, `NotSent`, `NoAnswer` or `TargetError`, with the fields it has",
+    ),
+    CASE_005("TTRP-CASE-005", "write the columns, the parameters and the items as the model has them"),
+    CASE_006("TTRP-CASE-006", "give one of the files another name: a bundle holds both in one folder"),
+    CASE_007("TTRP-CASE-007", "look whether the case still shows what it was made for, and take a new one if not"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

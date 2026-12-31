@@ -81,7 +81,7 @@ What counts as a use:
   impact of the query has it as `recipe owed  reads its entity open_invoice`. A recipe that names the entity only in its
   `key:` is said the same way.
 - A deployment and a grant are no pieces: a line `passed over` says how many of the world's name the workflow or the recipe.
-- Golden cases are no pieces either: `ttrp test --impact-of` runs them.
+- Golden cases are no pieces either: `ttrp test --impact-of` runs those of the rule sets.
 - A parameter, a schema, an entity, a role, a world and a query over tables are no pieces. `ttrp impact` says so when it is
   given one.
 - A program's bundle does not list what it reads, and a query over tables is not looked into. The impact of a shared query
@@ -96,6 +96,116 @@ What counts as a use:
 
 `ttrp test . --impact-of <piece>` runs the [golden cases](21-rule-sets.md#golden-cases-ttrp-test) of the piece and of every rule
 set that uses it. It names the pieces that have no golden cases it can run.
+
+## Golden cases of recipes, workflows and LLM calls
+
+A golden case is one run of a recipe or a workflow written down: what was asked, what each step was answered, and what has to come
+of it. The `automation` service answers such a case for a dry run. It is run by the service too, for the steps are there;
+the compiler reads it, holds it against the piece and puts it into the bundle. ([Rule sets](21-rule-sets.md#golden-cases-ttrp-test)
+have cases of their own kind, which `ttrp test` runs.)
+
+The cases of a piece stand in one or more files in a `tests` directory beside the text that defines it. The name of such a file ends
+with `.yaml` or `.yml`:
+
+```yaml
+piece: { kind: workflow, name: release_order }
+cases:
+  - name: the paid block goes out
+    request: { workflow: release_order, key: { order: 3 }, dryRun: true }
+    asOf: "2026-12-30T08:00:00Z"
+    responses:
+      blocks: { rows: [ { block_id: 7, block_type: payment } ] }
+      per_block[0]/released/block: { rows: [ { block_type: payment, remark: null } ] }
+      per_block[0]/released/payment:
+        reads: { p_4f798033: [ { block_id: 7, order_number: 3, state: active, customer: 12 } ] }
+      per_block[0]/released/release: { outcome: Returned, code: 0, outs: {} }
+      left: { rows: [] }
+    written: [ "per_block[0]/released/release" ]
+    result:
+      status: done
+      returned: { outcome: order free, blocks_left: 0 }
+```
+
+- **JSON is YAML**, so the case that the service answers can be put behind the `- ` as it is, with a `name:` in it.
+- A value is the text that stands there: `40.10`, `no` and `007` are not changed on the way. Quotes make a text of what
+  would be nothing: `null` is a missing value, and so is a place left empty; `"null"` is a word.
+- The step is named by its path: `per_block[0]` is the first round of a loop, and what a `do` runs stands behind a `/`. A branch
+  is not written. The one step of a recipe is `decide`.
+- **A read of a recipe has a name by its SQL**, such as `p_4f798033`. A changed text gives it another one. The build then
+  warns and says which name to write (`TTRP-CASE-007`).
+- What an LLM answered a recipe stands under `answers:`, by the name of the context:
+  `answers: { typing: { rows: [ … ] } }`.
+- `request:` asks for the piece that stands at the top.
+- `result:` has `status:` (`done`, `partial` or `failed`) and what you expect of `returned`, `decisions`, `refused`, `effects`, `rounds`
+  and `failure`. What you leave out is not compared.
+- `asOf:` is the time of the run. `piece.fingerprint` in a case says which text of the piece it was made on.
+
+**A dry run does not write, so nobody knows how the write would have ended**: its case has `outcome: null` there. Write the
+outcome yourself and name the step under `written:`. Until then the build refuses the case (`TTRP-CASE-004`).
+
+| `outcome:` | with |
+|---|---|
+| `Returned` | `code:`, a number or null, and `outs:`, what the procedure gave back by name, `{}` for nothing |
+| `Refused` | `by:`, `reason:`, and `code:` if there was one |
+| `NotSent` | `reason:`, `again: true` or `false`, and `code:` if there was one |
+| `NoAnswer` | `reason:` |
+| `TargetError` | `message:`, and `code:` if there was one |
+
+Then change `result:` as well. It still says `skipped` of that write, and the steps after it were answered as if it had not been
+done; such a step has `afterSkippedWrite: true` in the case.
+
+**The golden set of an LLM call** has one text in each case and the answer you expect:
+
+```yaml
+piece: { kind: llm_call, name: order_remark_type }
+cases:
+  - name: asks to wait
+    text: "please wait with this one"
+    result: { rows: [ { remark_type: hold } ] }
+```
+
+It stands in `tests/` beside the model text with the `def llm_call`. `text:` is the call's first parameter of the type `text`; the
+others stand under `parameters:`. The set goes into the bundle of every recipe and workflow that asks the call itself.
+
+A field of a template list is `{ template: change_quantity, params: { quantity: 5 } }`, with every parameter of the template and `null`
+for one that the text does not give. The text that a column of a workflow's step has is taken as well. `unknown` stands alone.
+
+`rows:` is never empty: where nothing is to be found in a text, expect a row of `unknown`, as a run does.
+
+> **A case taken from a run holds live data**: names, amounts, what a customer wrote. Whoever may read the repository reads it.
+> Look through it before you commit it, and replace what does not belong there.
+
+A bundle has the file unchanged, with its checksum. No fingerprint moves by it, so a new case asks for no new approval.
+
+| code | what is wrong |
+|---|---|
+| `TTRP-CASE-001` | the file cannot be read: no YAML, an unknown or a missing name, a case over 1 MiB, an anchor or a tag |
+| `TTRP-CASE-002` | the project has no such piece, the file is not beside the text that defines it, or `request:` asks for another piece |
+| `TTRP-CASE-003` | a step that the piece does not have, or one that asks nobody |
+| `TTRP-CASE-004` | the outcome of a write: nobody has said it, or it has other fields |
+| `TTRP-CASE-005` | a column, a parameter, an item or a template that the model does not have, or a parameter of a template that is left out |
+| `TTRP-CASE-006` | two files of one name would go into one bundle |
+| `TTRP-CASE-007` | warning: the case was made on another text of the piece, a read has another name now, `result:` still says `skipped`, or no piece uses the call of a golden set |
+
+### Run them: `ttrp checks`
+
+```sh
+export TTR_AUTOMATION_TOKEN=…
+ttrp checks --service https://automation.example.com --slot my-branch --out checks.json
+```
+
+The service has to have the branch loaded. It runs the cases of what the branch changed and of every piece that uses it, or
+those of each `--piece workflow:<name>`, `recipe:<name>` or `llm_call:<name>`. **Naming an LLM call lets the service send the texts
+of its golden set to the model of that call, also when nobody has approved that model yet.** For a call that is not named, the texts go only to a model
+that an approved call already uses; otherwise the call is not measured, and the answer says why. The command waits for the end, at most
+`--timeout` seconds (1800), and writes the answer as it came. The token is read from the environment variable
+`TTR_AUTOMATION_TOKEN` alone, and a redirect is not followed. A token is sent over `https` only, or to this machine.
+
+| exit code | meaning |
+|---|---|
+| 0 | every case passed, and every LLM call was measured. The score of a golden set is no verdict: whoever approves judges it |
+| 1 | a case failed, a case neither passed nor failed because something else ended it, such as its deadline (`NOT DECIDED`), a piece that was to be checked has no case (`NO CASE`), an LLM call was not measured, or there was nothing to run; also an option that the command does not have |
+| 2 | nobody knows: the service was not reached, did not allow it, or did not end in time |
 
 ## Errors that only a project shows
 
