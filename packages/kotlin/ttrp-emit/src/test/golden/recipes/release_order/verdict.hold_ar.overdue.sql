@@ -34,8 +34,8 @@ FROM (SELECT "order_number", "invoice_id", "due", "amount" - "paid" AS "open_amo
                                                         WHERE "from_date" <= :as_of AND "to_date" >= :as_of) AS "t15" ON "t14"."warehouse" = "t15"."warehouse") AS "t16"
                                         WHERE "t16"."outage" OR "t16"."on_hand" < "t16"."quantity"
                                         GROUP BY "order_number") AS "t19" ON "t5"."order_number" = "t19"."order_number") AS "t20"
-                            LEFT JOIN (SELECT "order_number0" AS "order_number", COUNT("line_no0") AS "n_price"
-                                FROM (SELECT "t23"."order_number", "t23"."line_no", "t23"."item", "t23"."unit_price", "t23"."customer", "t23"."channel", "t23"."placed_date", "t27"."order_number" AS "order_number0", "t27"."line_no" AS "line_no0", "t27"."price"
+                            LEFT JOIN (SELECT "order_number", COUNT("line_no") AS "n_price"
+                                FROM (SELECT "t23"."order_number", "t23"."line_no", "t23"."item", "t23"."unit_price", "t23"."customer", "t23"."channel", "t23"."placed_date", "t27"."price"
                                         FROM (SELECT "sales_line0"."order_number", "sales_line0"."line_no", "sales_line0"."item", "sales_line0"."unit_price", "t22"."customer", "t22"."channel", "t22"."placed_date"
                                                 FROM (SELECT "order_number", "customer", "channel", "fulfilling_warehouse", "value", "placed_date", "state"
                                                         FROM "order"
@@ -50,7 +50,7 @@ FROM (SELECT "order_number", "invoice_id", "due", "amount" - "paid" AS "open_amo
                                                     LEFT JOIN "customer_price" ON "t26"."item" = "customer_price"."item" AND "t26"."customer" = "customer_price"."customer" AND "t26"."placed_date" >= "customer_price"."valid_from" AND ("customer_price"."valid_to" IS NULL OR "t26"."placed_date" <= "customer_price"."valid_to")
                                                     LEFT JOIN "price_list" ON "t26"."item" = "price_list"."item" AND "t26"."channel" = "price_list"."channel" AND "t26"."placed_date" >= "price_list"."valid_from" AND ("price_list"."valid_to" IS NULL OR "t26"."placed_date" <= "price_list"."valid_to")) AS "t27" ON "t23"."order_number" = "t27"."order_number" AND "t23"."line_no" = "t27"."line_no") AS "t28"
                                 WHERE "t28"."price" IS NULL OR ABS("t28"."unit_price" - "t28"."price") > :tolerance
-                                GROUP BY "order_number0") AS "t31" ON "t20"."order_number" = "t31"."order_number") AS "t32"
+                                GROUP BY "order_number") AS "t31" ON "t20"."order_number" = "t31"."order_number") AS "t32"
                     LEFT JOIN (SELECT "order_number", COUNT("invoice_id") AS "n_due"
                         FROM (SELECT "t34"."order_number", "t34"."customer", "t34"."channel", "t34"."fulfilling_warehouse", "t34"."value", "t34"."placed_date", "t34"."state", "invoice0"."invoice_id", "invoice0"."order_number" AS "order_number0", "invoice0"."issued", "invoice0"."due", "invoice0"."amount", "invoice0"."paid", "invoice0"."status"
                                 FROM (SELECT "order_number", "customer", "channel", "fulfilling_warehouse", "value", "placed_date", "state"
