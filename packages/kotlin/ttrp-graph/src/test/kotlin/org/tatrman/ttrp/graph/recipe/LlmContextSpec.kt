@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -139,6 +140,40 @@ class LlmContextSpec :
 
         "a parameter bound to a column of another type" {
             refused(TtrpDiagnosticId.REC_107, parts.replace("orders.state", "orders.value"), says = arrayOf("`remark`"))
+        }
+
+        "a parameter that is a whole number takes one of any width, and no number with a point" {
+            val given =
+                "context remarks given schema given_remarks\n    " +
+                    typing
+                        .replace("in orders, out rows", "in remarks")
+                        .replace("orders.state", "remarks.remark")
+                        .replace("orders.value", "remarks.value")
+
+            fun found(
+                column: String,
+                parameter: String,
+            ) = RecipeFixtures
+                .sharedPipeline {
+                    it
+                        .replace(
+                            "def schema given_remarks { columns: [",
+                            "def schema given_remarks { columns: [def column value { type: $column }, ",
+                        ).replace("value: decimal }", "value: $parameter }")
+                }.plan(base.replace(typing, given), "typed-order.ttrp")
+                .let { RecipeFixtures.findings(it) }
+            val taken = listOf("bigint" to "int", "smallint" to "int", "bigint" to "decimal", "money" to "decimal")
+            for ((column, parameter) in taken) {
+                withClue("$column, $parameter") { found(column, parameter).map { it.message }.shouldBeEmpty() }
+            }
+            val others = listOf("money" to "int", "real" to "int", "numeric" to "int", "nvarchar" to "int")
+            for ((column, parameter) in others) {
+                withClue("$column, $parameter") {
+                    val refused = found(column, parameter).single()
+                    refused.id shouldBe TtrpDiagnosticId.REC_107
+                    refused.message shouldBe "`value` is `$parameter`, and `remarks.value` is $column"
+                }
+            }
         }
 
         "a parameter bound to a column that is not there, and to something that is no column" {

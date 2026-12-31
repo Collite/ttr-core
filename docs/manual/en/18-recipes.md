@@ -222,7 +222,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-007` | a nested recipe, a `target` role without a body, `because:`/`reason:` mistakes, a header written twice, a switch without routes, a route named `all`/`none`, an `out` port on a decision |
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
-| `TTRP-REC-004` | the candidates do not project the key |
+| `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |
 | `TTRP-REC-010` | a set-level context without a `window` (a warning; an error under an on-event program), a `window` grouping by a column its rows lack, a decision whose switch reads rows not keyed |
 | `TTRP-REC-011` | a batch program's schedule does not cover whole windows |
@@ -233,7 +233,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |
 | `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
-| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound; a query behind an entity that cannot be read |
+| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound or bound to one of another type; a query behind an entity that cannot be read |
 | `TTRP-REC-106` | a given context with a body, without the key, with a column of a type that a recipe does not take (`time` among them), or read by something other than a rule set |
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
@@ -279,6 +279,10 @@ matching row; `recipe.verdictSchema` of the manifest gives its name and its colu
 | `as_of`, `verdict_reason` | the instant the run read the data as of; the route's `because:` |
 | the named values | what the rule sets `set` |
 | `parameters_fp`, `run_as`, `written_at` | the fingerprint of the parameters, the identity of the run, the time of the row |
+
+Each column has a type that holds every value the recipe can write. A whole number that a rule set `set`s is a `bigint`, and so is a
+key over a column that the model has as `bigint` or `long`; over an `int`, `smallint` or `tinyint` column it is an `int`. A number
+with a point is a `decimal` without digits.
 
 A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
 a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with
