@@ -154,6 +154,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - The recipe's time functions take named arguments: `age(since: obligation.created_at)`,
   `working_days(between: due, and: :as_of)`. Every other function is called positionally (`TTRP-PRS-008`).
 - A SQL island reads the same forms: `:as_of - days(365)`, `:as_of - :return_window`.
+- **`GROUP BY` and `ORDER BY` in a SQL island take columns only.** An expression, a function, an aggregate and a position (`GROUP BY 1`) are
+  refused with `TTRP-SQL-016` and `-017`. Give the expression a name first, in a `WITH` for the grouping and in the `SELECT` for the order:
+  `WITH named AS (SELECT upper(o.channel) AS channel FROM er.entity.order o) SELECT channel, count(*) AS n FROM named GROUP BY channel ORDER BY n LIMIT 10`.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -238,6 +241,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
+| `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle

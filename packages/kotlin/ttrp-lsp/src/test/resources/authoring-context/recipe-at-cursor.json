@@ -3585,6 +3585,16 @@
       "area": "SQL"
     },
     {
+      "id": "TTRP-SQL-016",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name it in a WITH cte (SELECT a + b AS k …) and group by that column"
+    },
+    {
+      "id": "TTRP-SQL-017",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n"
+    },
+    {
       "id": "TTRP-PD-001",
       "area": "PD",
       "suggestedAlternative": "not in the TTR-pandas method roster: select calc filter join aggregate sort union limit load store display"

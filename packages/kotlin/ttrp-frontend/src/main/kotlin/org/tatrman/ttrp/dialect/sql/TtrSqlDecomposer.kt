@@ -53,10 +53,16 @@ class TtrSqlDecomposer(
         val derivedInPorts: List<String>,
         /** See [org.tatrman.ttrp.ast.FragmentDecomposition.refOperands]. */
         val refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
+        /** `GROUP BY` and `ORDER BY` items that are no column. The statements hold keys by name, so they lack them. */
+        val lostGroupKeys: List<SourceLocation> = emptyList(),
+        val lostSortKeys: List<SourceLocation> = emptyList(),
     )
 
     /** The operand each post-join qualified column named (AU-core-P2), filled while decomposing. */
     private val refOperands = LinkedHashMap<org.tatrman.ttrp.ast.SourceLocation, String>()
+
+    private val lostGroupKeys = mutableListOf<SourceLocation>()
+    private val lostSortKeys = mutableListOf<SourceLocation>()
 
     fun decompose(
         program: P.FragmentProgramContext,
@@ -78,7 +84,7 @@ class TtrSqlDecomposer(
             } else {
                 ChainStmt(finalChain, loc.of(program.queryExpression()))
             }
-        return Result(out, derived.toList(), refOperands.toMap())
+        return Result(out, derived.toList(), refOperands.toMap(), lostGroupKeys.toList(), lostSortKeys.toList())
     }
 
     // ---- query / core ----
@@ -282,7 +288,7 @@ class TtrSqlDecomposer(
     ): ChainElem {
         val entries = mutableListOf<org.tatrman.ttrp.ast.ConfigEntry>()
         val groupKeys =
-            group?.groupItem()?.mapNotNull { (exprFolder.fold(it.expr(), ap) as? ColumnRef)?.column }.orEmpty()
+            group?.groupItem()?.mapNotNull { keyColumn(it.expr(), ap, lostGroupKeys) }.orEmpty()
         if (groupKeys.isNotEmpty()) entries += GroupByEntry(groupKeys, loc.of(group!!))
         for (item in list.selectItem()) {
             if (item is P.ExprItemContext) {
@@ -299,14 +305,24 @@ class TtrSqlDecomposer(
     }
 
     private fun sortElem(ob: P.OrderByClauseContext): ChainElem {
-        val keys =
-            ob.sortKey().mapNotNull { (exprFolder.fold(it.expr(), emptyMap()) as? ColumnRef)?.column }
+        val keys = ob.sortKey().mapNotNull { keyColumn(it.expr(), emptyMap(), lostSortKeys) }
         return opCall(
             "sort",
             keys.map { namedArg(null, ColumnRef(null, it, loc.of(ob)), loc.of(ob)) },
             null,
             loc.of(ob),
         )
+    }
+
+    /** The column that a key names, or null for anything else, whose place goes into [lost]. */
+    private fun keyColumn(
+        key: P.ExprContext,
+        ap: Map<String, String>,
+        lost: MutableList<SourceLocation>,
+    ): String? {
+        val column = (exprFolder.fold(key, ap) as? ColumnRef)?.column
+        if (column == null) lost += loc.of(key)
+        return column
     }
 
     private fun limitElem(lc: P.LimitClauseContext): ChainElem {

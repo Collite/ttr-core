@@ -243,6 +243,8 @@ enum class TtrpDiagnosticId(
     SQL_013("TTRP-SQL-013", "spell the ON condition explicitly"),
     SQL_014("TTRP-SQL-014", "add ORDER BY before LIMIT (deterministic results, A4/Q9)"),
     SQL_015("TTRP-SQL-015", null), // generic TTR-SQL syntax error (grammar reject, no curated form)
+    SQL_016("TTRP-SQL-016", "in a recipe: name it in a WITH cte (SELECT a + b AS k …) and group by that column"),
+    SQL_017("TTRP-SQL-017", "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n"),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(
