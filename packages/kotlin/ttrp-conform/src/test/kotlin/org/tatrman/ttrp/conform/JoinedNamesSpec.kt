@@ -4,6 +4,7 @@ package org.tatrman.ttrp.conform
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.doubles.plusOrMinus
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.graph.TtrpPipeline
 
@@ -149,6 +150,11 @@ class JoinedNamesSpec :
                         RecipePlanted.check("$recipe.ttrp", rows)
                         for (row in rows.getValue(found)) {
                             withClue(row) { row["customer_email"] shouldBe mail(row.int("customer")) }
+                        }
+                        // What customers 10 and 20 asked to return in a year, over what they bought in it.
+                        for (row in rows["return_share.rows"].orEmpty()) {
+                            val share = if (row.int("line_id") == 906) 20.0 / 29 else 780.0 / 2197
+                            withClue(row) { (row["share"] as Number).toDouble() shouldBe (share plusOrMinus 0.001) }
                         }
                     }
                 }
