@@ -28,6 +28,62 @@ data class RecipeRuleSet(
      * set. Null (omitted) where it has none, and in a manifest of an earlier version.
      */
     val lists: Map<String, String>? = null,
+    /** What it decides by, for whoever reads the bundle. Null (omitted) in a manifest of an earlier version. */
+    val table: RecipeRuleTable? = null,
+)
+
+/**
+ * A rule set as its author would write it, with every short form of a row written out. Cells, conditions and values are
+ * texts in the language's own spelling. [RecipeRuleSet.fingerprint] covers all of it, so no other fingerprint does.
+ */
+@Serializable
+data class RecipeRuleTable(
+    val inputs: List<RecipeRuleInput>,
+    /** The named values, as written; null (omitted) without any. */
+    val bindings: List<RecipeRuleValue>? = null,
+    /** `if`: the rows are its branches, each with its condition as the one cell. Null (omitted) for a `switch`. */
+    val form: String? = null,
+    /** The columns of a `switch`; none of an `if`. */
+    val columns: List<String>,
+    /** `exclusive` · `first` · `all`; an `if` is `first`. */
+    val mode: String,
+    val rows: List<RecipeRuleRow>,
+    /** The `else`. Where the decision gives the number of its row, it is the one after the last of [rows]. */
+    val otherwise: RecipeRuleOutcome? = null,
+)
+
+@Serializable
+data class RecipeRuleInput(
+    val name: String,
+    /** As written; of a set, the name of its schema. */
+    val type: String,
+    val set: Boolean,
+)
+
+@Serializable
+data class RecipeRuleValue(
+    val name: String,
+    val value: String,
+)
+
+@Serializable
+data class RecipeRuleRow(
+    /** From 1: the number that `ttr_explain` and the verdict's row have for it. */
+    val row: Int,
+    /** One for each column; `-` always passes. */
+    val cells: List<String>,
+    val route: String,
+    /** The reason with its `{fills}`; null (omitted) where none is written. */
+    val because: String? = null,
+    /** The values that the row sets; null (omitted) without any. */
+    val values: List<RecipeRuleValue>? = null,
+)
+
+@Serializable
+data class RecipeRuleOutcome(
+    val route: String,
+    val because: String? = null,
+    val values: List<RecipeRuleValue>? = null,
 )
 
 /** How the decision decides. A decision that ends with its own `switch` has no rule sets and no engine of its own. */

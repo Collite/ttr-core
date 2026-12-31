@@ -254,6 +254,13 @@ place in the recipe block it is an ordinary name, so existing columns and variab
   the document that is no case of another piece.
 - `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table. A rule set has
   `lists`: for each input that is an item of a closed list, the name of the list.
+  Its `table` is what it decides by, as its author would write it: the inputs, the named values, the columns, the mode, each row
+  with its number, its cells, its route, the reason with its `{fills}` and the values it sets, and `otherwise` for the `else`.
+  Nested, shortened and named cells are written out, and `-` is a cell that always passes. An `if` has `form: "if"`, no columns
+  and a row for each branch, with the condition as its one cell. The number of a row is the one that the explanation of a decision
+  gives; find the row by it and not by the text, for the explanation can write the condition of an `if` with more brackets. The rule
+  set's own fingerprint covers the table, so it is in no other one. It covers more than the table: the schemas of the sets and the
+  rule sets that this one uses too, so it can change while the table stays.
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
   its answer must fit: a template list's has the template `unknown` beside those of the model, without parameters, and every
   parameter may be null. A type is `text`, `int`, `decimal`, `date`, `timestamp` or `bool`: `smallint` and `long` are `int`,
