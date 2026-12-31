@@ -42,7 +42,7 @@ object RecipeBundleCheck {
             ) {
                 emptyList()
             } else {
-                plan.graph?.let { RecipeReadCheck.check(it, model, index) }.orEmpty()
+                plan.graph?.let { RecipeReadCheck.check(it, model, index, plan.frontendReport?.world) }.orEmpty()
             }
         if (unread.isNotEmpty()) return Inspection(unread, emptyList())
         if (ForeignRecipeCompiler

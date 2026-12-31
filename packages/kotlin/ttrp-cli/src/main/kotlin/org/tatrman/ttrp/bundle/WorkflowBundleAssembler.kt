@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.bundle
 
 import org.tatrman.ttr.metadata.world.AutomationFingerprints
+import org.tatrman.ttr.metadata.world.ModelReads
 import org.tatrman.ttrp.cases.CaseFile
 import org.tatrman.ttrp.cases.CasePiece
 import org.tatrman.ttrp.cases.CasePieceName
@@ -125,20 +126,23 @@ class WorkflowBundleAssembler(
             w: CheckedWorkflow,
             plan: TtrpPipeline.PlanResult,
         ): List<TtrpDiagnostic> {
-            val model =
-                plan.frontendReport
-                    ?.modelIndex
-                    ?.snapshot
-                    ?.model ?: return emptyList()
-            return w.allSteps.filterIsInstance<CheckedStep.Call>().distinctBy { it.operation.qname }.mapNotNull { s ->
+            val index = plan.frontendReport?.modelIndex ?: return emptyList()
+            val model = index.snapshot.model
+            val bound = BoundReads(index, plan.frontendReport?.world)
+            return w.allSteps.filterIsInstance<CheckedStep.Call>().distinctBy { it.operation.qname }.flatMap { s ->
+                fun error(
+                    id: TtrpDiagnosticId,
+                    message: String,
+                ) = TtrpDiagnostic(id, Severity.ERROR, message, s.location)
+
                 val problem = runCatching { AutomationFingerprints.operation(s.operation, model) }.exceptionOrNull()
-                problem?.let {
-                    TtrpDiagnostic(
-                        TtrpDiagnosticId.WF_005,
-                        Severity.ERROR,
-                        "the ${it.message}",
-                        s.location,
-                    )
+                if (problem != null) {
+                    listOf(error(TtrpDiagnosticId.WF_005, "the ${problem.message}"))
+                } else {
+                    AutomationFingerprints
+                        .queries(s.operation, model)
+                        .flatMap { bound.wrong(ModelReads(model).readers(it)) }
+                        .map { error(TtrpDiagnosticId.RES_005, it) }
                 }
             }
         }

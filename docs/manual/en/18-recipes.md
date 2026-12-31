@@ -257,6 +257,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
+| `TTRP-RES-005` | an entity that nobody has bound, or whose [binding](08-mapping.md) names no table, view, query or column of the model; also one that is read only through a query, and then the message says by which |
 | `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
 | `TTRP-SQL-019`, `-020` | `NULLS FIRST` or `OFFSET` in a SQL island |
 | `TTRP-SQL-022` | two columns with one name in a `SELECT` or a `GROUP BY` of a SQL island that the `SELECT` does not name apart, or that name alone in `HAVING` |

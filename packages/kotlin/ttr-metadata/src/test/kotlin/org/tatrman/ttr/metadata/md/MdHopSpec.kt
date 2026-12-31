@@ -206,6 +206,41 @@ class MdHopSpec :
                 setOf("er.entity.store_sales.ext_sales_price")
         }
 
+        "an attribute whose target is no name does not get the column of its own name" {
+            fun bound(column: String) =
+                listOf(
+                    "" to "def er2db_attribute n { attribute: er.entity.sale.note, target: { column: $column } }",
+                    ", binding: { target: { column: $column } }" to "",
+                ).map { (ofAttribute, own) -> Triple("", ofAttribute, own) } +
+                    Triple(", columns: { note: { target: { column: $column } } }", "", "")
+
+            fun columns(
+                ofEntity: String,
+                ofAttribute: String,
+                own: String,
+            ): Map<String, Set<String>> {
+                val sources =
+                    mapOf(
+                        "db" to
+                            "model db schema dbo\ndef table t_sale { columns: [def column note { type: text }, " +
+                            "def column o_note { type: text }] }",
+                        "er" to
+                            "model er\ndef entity sale { binding: { target: { table: db.dbo.t_sale }$ofEntity }, " +
+                            "attributes: [def attribute note { type: text$ofAttribute }] }",
+                        "binding" to "model binding\n$own",
+                    )
+                val (docs, resolver) = MdHopFixture.project(sources)
+                return PhysicalIndex(docs, resolver).columnToErAttr.filterValues { it.isNotEmpty() }
+            }
+            for ((ofEntity, ofAttribute, own) in bound("\"db.dbo.t_sale.o_note\"")) {
+                columns(ofEntity, ofAttribute, own) shouldBe
+                    mapOf("db.dbo.table.t_sale.o_note" to setOf("er.entity.sale.note"))
+            }
+            for ((ofEntity, ofAttribute, own) in bound("\"db.dbo.t_sale.o note\"")) {
+                columns(ofEntity, ofAttribute, own) shouldBe emptyMap()
+            }
+        }
+
         "R1 R3 R4: every cubelet dimension and attribute in the landing table derives without md2er" {
             val (docs, resolver) = MdHopFixture.project()
             val hop = DerivedMdErHop(docs, resolver)
