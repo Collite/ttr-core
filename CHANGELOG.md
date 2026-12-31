@@ -6,10 +6,10 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Fixed — NOT IN with empty values, and a sort or a select that lost an expression
+### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
 
 - **`x NOT IN (SELECT …)` means what it means in SQL,** in a recipe: no row where the subquery has an empty value, and none for an empty
-  `x`. `NOT EXISTS` is as before.
+  `x`, unless the subquery gives no row at all. `NOT EXISTS` is as before.
 - **`sort(a - b)` and `select(a - b)` are errors in the flow form,** in a program and in a recipe (`TTRP-EXP-002`, `TTRP-EXP-004`). The
   key was left out, and so was the value. Write `calc { k = a - b } -> sort(k)` and `select(short = a - b)`.
 - **Two columns with one name are an error in a recipe** (`TTRP-EXP-006`): two aggregates, as in
