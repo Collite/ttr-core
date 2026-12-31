@@ -3597,7 +3597,7 @@
     {
       "id": "TTRP-SQL-018",
       "area": "SQL",
-      "suggestedAlternative": "in a recipe: name the negative in the SELECT (-n AS k) and write ORDER BY k"
+      "suggestedAlternative": "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
     },
     {
       "id": "TTRP-SQL-019",

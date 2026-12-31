@@ -144,7 +144,7 @@ class TtrSqlKeysSpec :
                         "SELECT channel, COUNT(*) AS n FROM named GROUP BY channel",
                 ),
             ).shouldBeEmpty()
-            for (named in listOf("quantity * unit_price AS k", "-quantity AS k")) {
+            for (named in listOf("quantity * unit_price AS k", "-quantity AS k", ":as_of - sold_date AS k")) {
                 refused(recipe("SELECT order_number, $named FROM sales ORDER BY k LIMIT 10")).shouldBeEmpty()
             }
             refused(
