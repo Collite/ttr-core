@@ -97,6 +97,17 @@ no program on a database but the two kinds that are named at the end.
   error when it ran. The text for the other databases stays as it is, and so does a `round` with two arguments. A bundle whose SQL Server text
   has such a `round` gets another fingerprint.
 
+### Fixed — a load that met Git at work in the checkout failed (after grammar 0.23.5)
+
+`LocalFsStorage` and `GitArchiveStorage` walked through the folder `.git` too. Git makes files there and removes them at any time, and JGit does
+so after every fetch, on a thread of its own. A walk that had just seen such a file ended with a `NoSuchFileException`, and with it the load.
+Now both pass over every folder `.git`.
+
+- **Who could meet it:** a source that reads a whole checkout. One that names a folder in it, as `model`, could not.
+- **A branch that is called like a model file, as `fix.ttr`, was read as one:** Git keeps a file of that name in `.git`. No more.
+- A walk that ends with an error leaves no folder open. Until now it could leave some open until the process ended.
+- An error anywhere else in the checkout still ends the load. No load has fewer files without a word.
+
 ### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
 
 **Look at the programs that run in Polars and read `right.x` after a join.** Where both tables have an `x`, the script took the left one's,
