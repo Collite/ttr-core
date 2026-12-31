@@ -217,6 +217,13 @@ class SidesOnPolarsTest :
             )) {
                 refused(program(then), written)
             }
+            // The same where the orders come in by a port: the load before it says which columns they have.
+            val inside = program("${halves}union(early, late) -> filter(right.email is null)")
+            val byPort =
+                inside
+                    .replace("review(out found)", "review(in o, out found)")
+                    .replace("    o = load(files.orders, schema: orders_csv)\n", "")
+            refused("raw = load(files.orders, schema: orders_csv)\n\n$byPort\n\nraw -> review.o", "`right.email`")
         }
 
         test("a word is no reason to refuse where the name fits one column only") {
