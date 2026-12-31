@@ -95,13 +95,27 @@ class PreludeGenerator {
     companion object {
         const val TO_NUMBER = "_to_number"
 
+        /** The same for a recipe, which has one way to round for all its engines. */
+        const val TO_NUMBER_OF_RECIPE = "_ttrp_to_number"
+
         /**
-         * As a database rounds a half: away from zero, and a float to the even number where the number is a whole one.
-         * A text that is no number ends the script with the error of Polars.
+         * A float as the decimal that a person reads in it, 1.005 and not 1.00499…, by the step that DuckDB takes. Cast
+         * without its text a large one is off: 98765432109.375 becomes 98765432109.374998839296.
          */
-        private val NUMBER =
-            """
-            def $TO_NUMBER(s, to, digits):
+        const val AS_DECIMAL = ".cast(pl.String).cast(pl.Decimal(38, 12))"
+
+        /** A database rounds a half away from zero, and a float to the even number where the number is a whole one. */
+        private val NUMBER = toNumber(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
+
+        /** The helper of a recipe's script. */
+        val NUMBER_OF_RECIPE = toNumber(TO_NUMBER_OF_RECIPE, "s$AS_DECIMAL.round(digits, mode=away)")
+
+        /** The helper [name], which rounds a float by [float]. A text that is no number ends the script with Polars' error. */
+        private fun toNumber(
+            name: String,
+            float: String,
+        ) = """
+            def $name(s, to, digits):
                 away = "half_away_from_zero"
                 if s.dtype == pl.String:
                     text = s.str.strip_chars()
@@ -111,7 +125,7 @@ class PreludeGenerator {
                 if s.dtype == pl.Decimal:
                     s = s.round(digits, mode=away)
                 elif s.dtype.is_float():
-                    s = s.round(digits, mode="half_to_even" if to == pl.Int64 else away)
+                    s = $float
                 return s.cast(to)
             """.trimIndent().lines()
     }

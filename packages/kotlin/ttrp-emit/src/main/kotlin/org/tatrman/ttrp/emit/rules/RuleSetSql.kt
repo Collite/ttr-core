@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.rules
 
+import org.tatrman.translator.functions.RoundingOperators
 import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.rules.BecausePart
 import org.tatrman.ttrp.rules.CheckedBinding
@@ -749,14 +750,11 @@ private class Island(
         sql: String,
     ): String = if (type == null) sql else "CAST($sql AS ${RuleSetSql.sqlType(type)})"
 
-    /**
-     * A double as a decimal, through its shortest text: cast directly, PostgreSQL keeps 15 digits and DuckDB all. The step
-     * at twelve places is for DuckDB, which rounds a text like `6e-08` up to one unit of the last place whatever its size.
-     */
+    /** A double as a decimal of the type [type], by the step that a recipe takes on DuckDB. */
     private fun toDecimal(
         sql: String,
         type: String,
-    ) = "CAST(CAST(CAST($sql AS TEXT) AS DECIMAL(38,12)) AS $type)"
+    ) = "CAST(${RoundingOperators.asDecimal(sql)} AS $type)"
 
     /** A decimal operand in full width: DuckDB computes up to 18 digits in 64 bits, and an overflow ends the statement. */
     private fun wide(

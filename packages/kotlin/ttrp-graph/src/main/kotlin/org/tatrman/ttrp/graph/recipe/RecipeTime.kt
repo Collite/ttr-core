@@ -137,6 +137,13 @@ class RecipeTime(
      */
     val dateArithmetic = mutableMapOf<org.tatrman.ttrp.ast.SourceLocation, String>()
 
+    /**
+     * The type of the number that a `round`, a cast or an `avg` takes, by the place of that call. Engines round a half
+     * and cut off in ways of their own, so the lowering writes the type on the value and the SQL is made by it. A number
+     * whose type is not known is not here and is left to the engine.
+     */
+    val roundedTypes = mutableMapOf<org.tatrman.ttrp.ast.SourceLocation, TtrpType>()
+
     /** Null while typing a row's columns: nothing is reported then. */
     private var sink: MutableList<TtrpDiagnostic>? = diags
     private val model = report.modelIndex
@@ -330,7 +337,7 @@ class RecipeTime(
             is FunctionCall -> call(e, row, origin)
             is AggregateCall -> aggregateCall(e, row, origin)
             is Cast -> {
-                type(e.expr, row, origin)
+                takes(e, e.expr, type(e.expr, row, origin))
                 RecipeType.Scalar(e.target)
             }
             is CaseWhen -> {
@@ -357,13 +364,14 @@ class RecipeTime(
     ): RecipeType {
         val args = e.args.map { type(it, row, origin) }
         val arg = (args.firstOrNull() as? RecipeType.Scalar)?.type
+        if (e.function.name == "avg") takes(e, e.args.firstOrNull(), args.firstOrNull())
         return RecipeType.Scalar(
             when (e.function.name) {
                 "count" -> TtrpType.Integer
                 "min", "max" -> arg
                 // It has the digits of its column, and more before the point than the column says.
                 "sum" -> arg?.takeIf { isNumber(it) }?.let { if (digitsOf(it) == 0) it else commonNumber(listOf(it)) }
-                "avg" -> arg?.takeIf { isNumber(it) }?.let { TtrpType.Decimal() }
+                "avg" -> arg?.takeIf { isNumber(it) }?.let { if (isFloat(it)) TtrpType.Number else TtrpType.Decimal() }
                 else -> null
             },
         )
@@ -427,6 +435,10 @@ class RecipeTime(
                         if (args.any { it is RecipeType.Duration }) {
                             err(TtrpDiagnosticId.TYP_001, "`${e.function.name}` takes no duration", e.location)
                         }
+                        if (e.function.name == "round") {
+                            takes(e, e.args.firstOrNull(), args.firstOrNull())
+                            writtenDigits(e, args)
+                        }
                         rounded(e, args.firstOrNull() ?: RecipeType.UNKNOWN)
                     }
                     "coalesce", "greatest", "least" -> oneOf(e.args, args)
@@ -468,6 +480,37 @@ class RecipeTime(
         )
     }
 
+    /** Notes the [type] of [value], the number that the call [e] rounds, casts or averages. */
+    private fun takes(
+        e: Expression,
+        value: Expression?,
+        type: RecipeType?,
+    ) {
+        val known = (type as? RecipeType.Scalar)?.type?.takeIf { isNumber(it) } ?: return
+        // A rounded float has its digits on every engine, whatever type the recipe calls it.
+        val inner = (value as? FunctionCall)?.takeIf { it.function.name == "round" && isFloat(known) }
+        roundedTypes[e.location] = inner?.let { places(it) }?.let { decimal(it) } ?: known
+    }
+
+    /**
+     * Refuses digits that are computed where an engine may hold the number as a float: it is made a decimal of so many
+     * digits then, and a type has them in the text.
+     */
+    private fun writtenDigits(
+        e: FunctionCall,
+        args: List<RecipeType>,
+    ) {
+        val value = (args.firstOrNull() as? RecipeType.Scalar)?.type?.takeIf { isNumber(it) } ?: return
+        if (digitsOf(value) != null || places(e) != null) return
+        // A `between` has its left side twice.
+        if (sink.orEmpty().any { it.id == TtrpDiagnosticId.EXP_009 && it.location == e.location }) return
+        err(
+            TtrpDiagnosticId.EXP_009,
+            "the digits of this `round` are no number in the text, and an engine may hold what it rounds as a float",
+            e.location,
+        )
+    }
+
     /** The type that the catalogue gives every value of the function; null for one that nobody knows. */
     private fun catalogued(e: FunctionCall): TtrpType? =
         BuiltinCatalog
@@ -484,6 +527,7 @@ class RecipeTime(
         val types = args.map { (it as? RecipeType.Scalar)?.type ?: return RecipeType.UNKNOWN }
         if (!types.all { isNumber(it) }) return RecipeType.UNKNOWN
         wholeNumber(types)?.let { return RecipeType.Scalar(it) }
+        if (types.any { isFloat(it) }) return RecipeType.Scalar(TtrpType.Number)
         return RecipeType.Scalar(decimal(digits(types.map { digitsOf(it) })))
     }
 
@@ -492,10 +536,9 @@ class RecipeTime(
         e: FunctionCall,
         value: RecipeType,
     ): RecipeType {
-        if ((value as? RecipeType.Scalar)?.type?.let { ColumnType.plain(it) } !is TtrpType.Decimal) return value
-        val places = e.args.getOrNull(1) ?: return RecipeType.Scalar(decimal(0))
-        val written = (places as? Literal)?.value as? LiteralValue.Num
-        return RecipeType.Scalar(decimal(written?.raw?.toIntOrNull()))
+        val given = (value as? RecipeType.Scalar)?.type?.let { ColumnType.plain(it) }
+        if (given !is TtrpType.Decimal && given != TtrpType.Number) return value
+        return RecipeType.Scalar(decimal(places(e)))
     }
 
     /**
@@ -1004,6 +1047,20 @@ class RecipeTime(
 
         private val FLOATS = setOf(TtrpType.Float, TtrpType.Double)
 
+        /**
+         * Whether an engine holds a number of the type [t] as a float. What is computed of a float has the type `number`:
+         * like a decimal without digits it fits every decimal, and it is known to be none.
+         */
+        fun isFloat(t: TtrpType): Boolean = ColumnType.plain(t).let { it in FLOATS || it == TtrpType.Number }
+
+        /** The digits that the `round` [e] leaves, below zero for tens; null where the text has them not as a number. */
+        fun places(e: FunctionCall): Int? {
+            val written = e.args.getOrNull(1) ?: return 0
+            val negated = (written as? FunctionCall)?.takeIf { it.function == CatalogId.NEG }?.args?.singleOrNull()
+            val number = (((negated ?: written) as? Literal)?.value as? LiteralValue.Num)?.raw?.toIntOrNull()
+            return number?.let { if (negated == null) it else -it }
+        }
+
         private val BIGINT = TtrpType.Named("bigint")
 
         /** Whether [t] is a number, also by a name that only a model writes (`bigint`, `money`). */
@@ -1037,6 +1094,7 @@ class RecipeTime(
             val known = types.filterNotNull()
             wholeNumber(known)?.let { return it }
             known.firstOrNull()?.takeIf { ColumnType.plain(it) in FLOATS }?.let { return it }
+            if (known.any { isFloat(it) }) return TtrpType.Number
             return decimal(Digits.most(types.map { t -> t?.let { digitsOf(it) } }))
         }
     }

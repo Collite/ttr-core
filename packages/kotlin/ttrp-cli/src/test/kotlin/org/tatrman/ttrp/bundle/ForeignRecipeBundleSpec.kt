@@ -9,6 +9,7 @@ import org.tatrman.ttrp.emit.recipe.ForeignRecipeVerifier
 import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonArray
@@ -189,6 +190,14 @@ class ForeignRecipeBundleSpec :
             val now = text("${line}_quantity ", "${line}_quantity ")
             (text("${line}_quantity ", "${line}_line_no ") == now) shouldBe false
             text("${line}_reason ", "${line}_state ") shouldBe now
+        }
+        test("a statement that a storage's engine runs rounds for that engine and not for the one that joins") {
+            val number = "cast(l.unit_price as float) * 2 / 2"
+            val (dir, _) =
+                build(Files.readString(fixture).replace("l.quantity AS returns", "cast($number as int) AS returns"))
+            val statement = Files.readString(dir.resolve("islands/received.lines.sql"))
+            statement shouldContain "SIGN("
+            statement shouldNotContain "DECIMAL(38"
         }
         test("explanation edits preserve executable bytes and text approval") {
             val (a, am) = build()

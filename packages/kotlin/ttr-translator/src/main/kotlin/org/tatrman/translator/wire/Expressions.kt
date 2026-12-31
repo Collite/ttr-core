@@ -1010,6 +1010,9 @@ object Expressions {
             // (unparses per dialect: PG/ANSI `EXTRACT`, etc.). Its unit rides as a SYMBOL literal like
             // the DATE* family. Emitted by the MD dot-path inline-viaCalc lowering.
             "extract" -> org.apache.calcite.sql.`fun`.SqlStdOperatorTable.EXTRACT
+            // In no operator table, so that a plan can name it and a text cannot.
+            org.tatrman.translator.functions.RoundingOperators.AS_DECIMAL_CODE ->
+                org.tatrman.translator.functions.RoundingOperators.AS_DECIMAL
             // CEP-P2 — faithful CONVERT / TRY_CONVERT custom operators.
             "convert" -> org.tatrman.translator.functions.ConvertOperators.CONVERT
             "try_convert" -> org.tatrman.translator.functions.ConvertOperators.TRY_CONVERT

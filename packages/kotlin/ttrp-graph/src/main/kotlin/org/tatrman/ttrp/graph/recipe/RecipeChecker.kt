@@ -239,6 +239,7 @@ class RecipeChecker(
                 implicitLatestDates = time.implicitLatestDates.toMap(),
                 latestDateEntries = time.latestDateEntries.toMap(),
                 dateArithmetic = time.dateArithmetic.toMap(),
+                roundedTypes = time.roundedTypes.toMap(),
                 elseNone = sw?.elseRoute?.let { it.name == null } ?: false,
                 kinds =
                     recipe.roleContainers

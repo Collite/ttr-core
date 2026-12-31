@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.dialects
 
+import org.apache.calcite.sql.SqlCall
 import org.apache.calcite.sql.SqlDialect
+import org.apache.calcite.sql.SqlNode
+import org.apache.calcite.sql.SqlWriter
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.validate.SqlConformance
+import org.tatrman.translator.functions.RoundingOperators
 
 /**
  * DuckDB Calcite [SqlDialect]. DuckDB's SQL surface for the constructs the unparser emits
@@ -28,6 +32,24 @@ class DuckDbSqlDialect(
 ) : PostgresqlSqlDialect(context) {
     /** TF-P2.S2 — ORDER BY keys as expressions, so an order-only key does not leak a result column; see [SortByExpressionConformance]. */
     override fun getConformance(): SqlConformance = SortByExpressionConformance(super.getConformance())
+
+    /** Writes the step from a double to a decimal out ([RoundingOperators.AS_DECIMAL]). */
+    override fun unparseCall(
+        writer: SqlWriter,
+        call: SqlCall,
+        leftPrec: Int,
+        rightPrec: Int,
+    ) {
+        if (call.operator !== RoundingOperators.AS_DECIMAL) {
+            super.unparseCall(writer, call, leftPrec, rightPrec)
+            return
+        }
+        writer.print(RoundingOperators.BEFORE)
+        call.operand<SqlNode>(0).unparse(writer, 0, 0)
+        writer.setNeedWhitespace(true)
+        writer.print(RoundingOperators.AFTER)
+        writer.setNeedWhitespace(true)
+    }
 
     companion object {
         @JvmField

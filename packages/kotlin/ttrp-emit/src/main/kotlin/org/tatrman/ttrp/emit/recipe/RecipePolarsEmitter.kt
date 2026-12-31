@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.emit.polars.PolarsExprRenderer
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
 import org.tatrman.ttrp.emit.polars.PolarsStep
+import org.tatrman.ttrp.emit.polars.PreludeGenerator
 import org.tatrman.ttrp.emit.sql.EmitInput
 import org.tatrman.ttrp.emit.sql.JoinDedup
 import org.tatrman.ttrp.emit.sql.SqlGraphEmitter
@@ -51,6 +52,9 @@ class RecipePolarsEmitter(
         return buildString {
             append("import polars as pl\n")
             append(JOIN_HELPER).append('\n')
+            if (lines.any { "${PreludeGenerator.TO_NUMBER_OF_RECIPE}(" in it }) {
+                PreludeGenerator.NUMBER_OF_RECIPE.forEach { append(it).append('\n') }
+            }
             lines.forEach { append(it).append('\n') }
             outputs.forEach { (name, v) ->
                 append(

@@ -29,6 +29,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonArray
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.explain.NormalizedGraphJson
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.EdgeKind
@@ -38,6 +39,7 @@ import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.recipe.bound
+import org.tatrman.ttrp.emit.sql.DialectRegistry
 import org.tatrman.ttrp.emit.sql.EmitColumn
 import org.tatrman.ttrp.emit.sql.SqlTextPlanner
 import org.tatrman.ttrp.emit.sql.SqlTier
@@ -77,6 +79,15 @@ object ForeignRecipeCompiler {
                     "SHA-256",
                 ).digest(text.toByteArray(Charsets.UTF_8))
                 .joinToString("") { "%02x".format(it) }
+
+    /** The engine of the storage that a [container] without inputs reads; a server makes the text for it. */
+    private fun engineOf(
+        world: BoundWorld,
+        container: Container,
+    ): SqlDialect {
+        val engine = world.engines[container.target]?.engine
+        return DialectRegistry.forEngine(engine?.type ?: "postgres", engine?.version)
+    }
 
     private fun obj(vararg pairs: Pair<String, JsonElement>) = JsonObject(linkedMapOf(*pairs))
 
@@ -332,6 +343,7 @@ object ForeignRecipeCompiler {
                             textKeys = true,
                             materialized = materialized,
                             omitReason = container.label == model.decision,
+                            runsOn = SqlDialect.DUCKDB.takeIf { inputs.isNotEmpty() } ?: engineOf(bound, container),
                         )
                     val output = planner.emit(masked.containers.getValue(container.id), port.name)
                     columns = output.columns
