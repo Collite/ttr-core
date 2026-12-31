@@ -34,8 +34,8 @@ import java.time.Duration
  * `ttrp checks`: asks an `automation` service to run the golden cases of what a branch changed, waits for the end and
  * keeps the answer. The cases run in the service, for the steps of a piece are there.
  *
- * Exit 0 every case passed · 1 a case failed or was not decided, or a piece has none · 2 nobody knows: the service was
- * not reached, did not allow it, or did not end in time.
+ * Exit 0 every case passed, or the branch changed nothing that is checked · 1 a case failed or was not decided, or a
+ * piece has none · 2 nobody knows: the service was not reached, did not allow it, or did not end in time.
  */
 class ChecksCommand(
     /** How long to wait before the state is asked for again. */
@@ -67,6 +67,12 @@ class ChecksCommand(
         val base = address()
         pieces.firstOrNull { !PIECE.matches(it) }?.let {
             unknown("`$it` is no piece; write `workflow:<name>`, `recipe:<name>` or `llm_call:<name>`")
+        }
+        if (slot == MAIN && pieces.isEmpty()) {
+            unknown(
+                "`$MAIN` is what a branch is compared with, so nothing of it differs; name the branch with `--slot`, " +
+                    "or with `--piece` what to check of `$MAIN`",
+            )
         }
         // A header takes no other character, and the refusal of the library would say the token.
         if (token?.all { it in '!'..'~' } == false) unknown("$TOKEN holds something else than a token")
@@ -188,17 +194,33 @@ class ChecksCommand(
     private fun json(body: ByteArray): JsonObject? =
         runCatching { Json.parseToJsonElement(body.decodeToString()) as? JsonObject }.getOrNull()
 
-    /** 0 when every case passed, else 1. What an approval would be refused for is said. */
+    /** 0 when every case passed or nothing was to be checked, else 1. What an approval would be refused for is said. */
     private fun verdict(answer: JsonObject): Int {
-        fun list(name: String) = (answer[name] as? JsonArray)?.filterIsInstance<JsonObject>()
+        // What this command cannot read is no empty list: that one says that nothing was to be checked.
+        fun list(name: String): JsonArray =
+            answer[name] as? JsonArray ?: unknown("the service answered a check without `$name`")
+
+        fun objects(name: String) =
+            list(name).map {
+                it as? JsonObject ?: unknown("the service answered `$name` that this command cannot read")
+            }
 
         fun JsonObject.text(name: String) = (this[name] as? JsonPrimitive)?.contentOrNull
-        val cases = list("cases") ?: unknown("the service answered a check without its cases")
+        val bundle =
+            answer.text("bundleId")?.takeIf { it.isNotBlank() }
+                ?: unknown("the service answered a check without `bundleId`, the bundle it is of")
+        val cases = objects("cases")
         // A piece that was to be checked and has no case would pass unseen.
         val none =
-            (answer["withoutCases"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull }
-                ?: unknown("the service answered a check without `withoutCases`, the pieces that have no case")
-        val scores = list("scores").orEmpty()
+            list("withoutCases").map {
+                (it as? JsonPrimitive)?.takeIf { name -> name.isString }?.content
+                    ?: unknown("the service answered `withoutCases` that this command cannot read")
+            }
+        val scores = objects("scores")
+        if (listOf(pieces, cases, none, scores).all { it.isEmpty() }) {
+            say("nothing to check: no piece and no case of $bundle differs from $MAIN's")
+            return 0
+        }
         // Neither passed nor failed: something else than the piece ended it, such as its deadline.
         val (open, ended) = cases.partition { it["passed"] is JsonNull }
         val failed = ended.filter { (it["passed"] as? JsonPrimitive)?.booleanOrNull != true }
@@ -215,13 +237,13 @@ class ChecksCommand(
         }
         val calls = scores.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
         val seen = cases.mapNotNull { it.text("piece") } + calls
-        val without = (none.map { it ?: "?" } + pieces.filter { it !in seen }).distinct()
+        val without = (none + pieces.filter { it !in seen }).distinct()
         for (p in without) say("NO CASE $p")
         if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
         val undecided = if (open.isEmpty()) "" else ", ${open.size} not decided"
         say("${cases.size} cases: ${ended.size - failed.size} passed, ${failed.size} failed$undecided")
         val good = failed.isEmpty() && open.isEmpty() && without.isEmpty() && measured.size == scores.size
-        return if (good && (cases.isNotEmpty() || scores.isNotEmpty())) 0 else 1
+        return if (good) 0 else 1
     }
 
     private fun refused(r: HttpResponse<ByteArray>): Nothing {
@@ -259,6 +281,9 @@ class ChecksCommand(
     private companion object {
         const val TOKEN = "TTR_AUTOMATION_TOKEN"
         const val PATH = "automation/checks"
+
+        /** The slot of what is served, which a check without `--piece` compares a branch with. */
+        const val MAIN = "main"
         const val LONGEST = 1000
         val ONE_ANSWER: Duration = Duration.ofSeconds(60)
         val AWAY = setOf(502, 503, 504)
