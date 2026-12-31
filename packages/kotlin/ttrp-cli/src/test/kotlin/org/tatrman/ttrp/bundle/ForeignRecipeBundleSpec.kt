@@ -196,7 +196,7 @@ class ForeignRecipeBundleSpec :
             val (dir, _) =
                 build(Files.readString(fixture).replace("l.quantity AS returns", "cast($number as int) AS returns"))
             val statement = Files.readString(dir.resolve("islands/received.lines.sql"))
-            statement shouldContain "AS DECIMAL(19, 0)) AS INTEGER"
+            statement shouldContain "SIGN("
             statement shouldNotContain "DECIMAL(38"
         }
         test("explanation edits preserve executable bytes and text approval") {

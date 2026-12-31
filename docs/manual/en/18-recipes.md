@@ -205,9 +205,10 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **Rounding means one thing, whichever engine runs the recipe.** That holds for `round`, for a cast to a whole number or to fewer digits,
   for `avg`, and for a number that a `because:` shows. A half goes away from zero, so 2.5 is 3 and -2.5 is -3. `cast(x as int)` rounds and
   never cuts off. The average of 3 and 4 is 3.5. The build writes what each engine needs for it.
-  - **What has to hold to the last digit is a `decimal` in the model.** A `float` has 15 digits, and past them the last one may differ
-    between the engines. So may a quotient that is closer to a half than its twelfth digit after the point. A column that the model calls
-    only `number` is rounded like a `float`, for it can be one.
+  - **What has to hold to the last digit is a `decimal` in the model.** A `float` that is computed can miss its half by a bit: 2050.70 * 1.15
+    is 2358.3049999999994. Rounded to digits after the point, such a number can differ in the last one between the engines, from about two
+    thousand upwards. A quotient and an average are `float` numbers on DuckDB, so they can too. A column that the model calls only `number`
+    is rounded like a `float`, for it can be one.
   - **On PostgreSQL an `avg` of whole numbers is written over a decimal** in a recipe that casts it to a whole number, right there or in a
     later step. In any other recipe its text stays `AVG(quantity)`.
   - **The digits of a `round` are a number in the text** where the value is a `float`, a quotient, an average or a `decimal` whose digits the

@@ -403,6 +403,60 @@ class RecipeRoundingSpec :
             }
         }
 
+        // ---- a float that a whole number is made of: a half that is missed by a bit, and more than 15 digits ----
+
+        val nearest =
+            mapOf(
+                "0.5" to "1",
+                "1.5" to "2",
+                "2.5" to "3",
+                "-2.5" to "-3",
+                "-3.5" to "-4",
+                "2.4999" to "2",
+                "0.49999999999999994" to "1",
+                "2.4999999999999996" to "3",
+                "3.4999999999999996" to "4",
+                "14.499999999999998" to "15",
+                "-14.499999999999998" to "-15",
+                "12345678901234.46" to "12345678901234",
+                "1000000000000000.5" to "1000000000000001",
+                "1234567890123456" to "1234567890123456",
+                "9007199254740991" to "9007199254740991",
+                "1000000000000000000" to "1000000000000000000",
+                null to null,
+            ).entries.toList()
+        val floatLines =
+            floatColumn + "INSERT INTO return_request_line " +
+                "(rl_line_id, rl_request_number, rl_line_no, rl_item_sk, rl_quantity, rl_unit_price) VALUES " +
+                nearest
+                    .mapIndexed { i, (x, _) ->
+                        "(${8800 + i}, 880, 1, 101, 1, ${x?.let { "CAST('$it' AS double precision)" }})"
+                    }.joinToString(", ") + ";"
+        val wholes =
+            mapOf<String, (String) -> RecipeConform.EngineRun>(
+                "duckdb" to { source -> DuckDbRecipeEngine(scripts + floatLines).use { direct(it, source) } },
+                "pg" to { source ->
+                    RecipePlanted.pgEngine("ttrp_rounding_wholes", scripts + floatLines).use { direct(it, source) }
+                },
+                "pg, through a query server" to { source ->
+                    RecipePlanted.pgEngine("ttrp_rounding_wholes", scripts + floatLines).use { served(it, source) }
+                },
+                "polars" to { source ->
+                    DuckDbRecipeEngine(scripts + floatLines).use {
+                        val plan = RecipePlanted.planSource(source, "rounding.ttrp")
+                        RecipePolars.run(it.connection, plan, RecipePlanted.AS_OF)
+                    }
+                },
+            )
+        for ((way, runOn) in wholes.filterKeys { it in ways }) {
+            test("$way: a float becomes the whole number that is nearest, also past 15 digits") {
+                val texts = listOf("round($float)", "cast($float as bigint)", "cast(round($float) as bigint)")
+                val statements = texts.map { ofLines(it).replace("= 990", "= 880") }
+                val wanted = nearest.mapIndexed { i, (_, whole) -> 8800 + i to whole }.toMap()
+                differences(runOn(sql(statements)), texts, texts.map { wanted }) shouldBe emptyList()
+            }
+        }
+
         // ---- each language ----
 
         val share = "round(quantity * 1.0 / 20000, 4)"

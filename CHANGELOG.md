@@ -66,7 +66,9 @@ fewer digits, `avg`, and a number that a `because:` shows gave different values 
 everywhere, a cast to a whole number rounds and never cuts off, and the average of whole numbers has its digits.
 
 - **What changes a value:**
-  - On PostgreSQL a `float`: `round(x)` and `cast(x as int)` of 2.5 were 2 and are 3. `round(x, 2)` of a `float` ended with an error and runs.
+  - On PostgreSQL a `float`: `round(x)` and `cast(x as int)` of 2.5 were 2 and are 3, and a whole number of 16 digits stays as it is.
+    `round(x, 2)` of a `float` ended with an error and runs. **`round(1e20)` ends with an error now:** a rounded `float` has room for a
+    `bigint`, up to about 9.2e18.
   - On DuckDB a quotient, an average and what is computed of a `float`: `cast(… as int)` of 2.5 was 2 and is 3, and 1.005 to two digits was 1.0
     and is 1.01. In a `because:`, a share of 0.00015 was shown as 0.0001 and is 0.0002.
   - On SQL Server: `cast(x as int)` of 2.7 was 2 and is 3, and `avg` of 3 and 4 was 3 and is 3.5. These statements are compared by their text;
