@@ -243,6 +243,7 @@ enum class TtrpDiagnosticId(
         "TTRP-FRG-005",
         "name the fragment file .ttrb / .ttrb-cs / .ttr.sql / .ttr.py, or start it with a `# ttr: dialect=…` line",
     ),
+    FRG_006("TTRP-FRG-006", "take them out of the comment; a condition that needs them stands in a flow form"),
 
     // ---- Stage 6.1 TTR-SQL dialect ids (SQL) — messages/suggestions come from the reject
     // table (ttr-sql.rejects.toml); the enum carries the DEFAULT suggestion, overridable per-site.

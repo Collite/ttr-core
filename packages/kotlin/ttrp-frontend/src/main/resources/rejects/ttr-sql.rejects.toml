@@ -186,7 +186,7 @@ decision = "C2-b"
 id       = "TTRP-SQL-025"
 form     = "a comment inside a comment, in a program"
 example  = "/* one /* two */"
-message  = "a database counts comments inside comments, so it can read this text in another way than it stands here"
+message  = "not every database reads a comment inside a comment alike"
 suggest  = "end the first comment before the second one begins"
 decision = "C2-b"
 

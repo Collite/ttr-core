@@ -1369,7 +1369,12 @@ class TtrpChecker(
         for ((name, group) in sites.groupBy { displayName(it.op) }) {
             if (!isDisplayName(name)) {
                 group.mapTo(diags) { site ->
-                    val message = "the name of a display becomes a file's name, and `$name` cannot be one"
+                    val message =
+                        if (name.isBlank()) {
+                            "a display needs a name, for it becomes a file's name"
+                        } else {
+                            "the name of a display becomes a file's name, and `$name` cannot be one"
+                        }
                     diag(TtrpDiagnosticId.DSP_006, message, site.op.location)
                 }
                 continue

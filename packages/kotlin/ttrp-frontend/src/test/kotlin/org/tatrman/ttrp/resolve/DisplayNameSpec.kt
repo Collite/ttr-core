@@ -35,6 +35,11 @@ class DisplayNameSpec :
             }
         }
 
+        "display() has no name, and is refused" {
+            refused("display()") shouldContainExactly
+                listOf("TTRP-DSP-006" to "display()")
+        }
+
         val names =
             listOf(
                 "shown",

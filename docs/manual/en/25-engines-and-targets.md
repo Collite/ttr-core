@@ -123,6 +123,7 @@ The check refuses these with their place, for every engine:
   name of the file in `out/` and stands in the scripts. Another one is refused with `TTRP-DSP-006`.
 - **In an SQL text:** a comment inside a comment (`TTRP-SQL-025`), a no-break space between two words (`-026`), and a letter right behind a
   number, as in `1e5` (`-027`).
+- **In a bare file,** SQL, pandas or TTR-B: three double quotes in a row (`TTRP-FRG-006`).
 
 A backslash is a plain sign in a condition and in a literal of an SQL text: `'C:\new'` is looked for as it stands here.
 

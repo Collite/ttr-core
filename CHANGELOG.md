@@ -18,12 +18,13 @@ A script whose text has none of these signs is the same as before. A bundle that
 **What stops at its next build, in `ttrp check` and in the editor,** each with its place:
 
 - **The name of a `display`** may have letters, digits, spaces and `_ - . , ( )`. The check refuses another one with `TTRP-DSP-006`, for the
-  name becomes a file's name and stands in the scripts.
+  name becomes a file's name and stands in the scripts. A `display()` without a name is refused too; it wrote a file that was called `.arrow`.
 - **A comment inside a comment** in an SQL text of a program is refused, `TTRP-SQL-025`.
 - **A no-break space between two words** in an SQL text of a program, `TTRP-SQL-026`. It often comes with a text that was copied from a page.
 - **A letter right behind a number** in an SQL text, `TTRP-SQL-027`: `1e5` or `1_000`. Write `100000`, or `1 AS e5` for a name. This is so in
   a recipe too.
 - **A zero character** in an SQL text.
+- **A bare SQL, pandas or TTR-B file with three double quotes in a row** is refused at their place, `TTRP-FRG-006`.
 
 ### Fixed — each container reads its own rows: some read those of another until now (after grammar 0.23.5)
 

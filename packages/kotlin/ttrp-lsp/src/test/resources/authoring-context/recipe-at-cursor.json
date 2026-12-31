@@ -3532,6 +3532,11 @@
       "suggestedAlternative": "name the fragment file .ttrb / .ttrb-cs / .ttr.sql / .ttr.py, or start it with a `# ttr: dialect=…` line"
     },
     {
+      "id": "TTRP-FRG-006",
+      "area": "FRG",
+      "suggestedAlternative": "take them out of the comment; a condition that needs them stands in a flow form"
+    },
+    {
       "id": "TTRP-SQL-001",
       "area": "SQL",
       "suggestedAlternative": "TTR-SQL is read-only; writes go through canonical `store` (A3)"
