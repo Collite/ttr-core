@@ -115,8 +115,8 @@ class QuotedBindingTargetSpec :
             try {
                 files.forEach { (name, text) ->
                     // in the folder of its package, or the load refuses it
-                    val folder = PACKAGE.find(text).shouldNotBeNull().groupValues[1].replace('.', '/')
-                    val file = root.resolve(folder).resolve(name)
+                    val declared = PACKAGE.find(text).shouldNotBeNull().groupValues[1]
+                    val file = root.resolve(declared.replace('.', '/')).resolve(name)
                     Files.createDirectories(file.parent)
                     Files.writeString(file, text)
                 }

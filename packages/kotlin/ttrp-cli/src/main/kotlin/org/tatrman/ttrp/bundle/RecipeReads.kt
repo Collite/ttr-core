@@ -68,8 +68,10 @@ internal class RecipeReads(
     }
 
     /** The entities of the model that [names] has as `er.entity.<name>`. */
-    private fun named(names: Set<String>): List<Entity> =
-        index.objectsByQname.values.filterIsInstance<Entity>().filter { "er.entity.${it.qname.name}" in names }
+    private fun named(names: Set<String>): List<Entity> {
+        val objects = index.objectsByQname.values
+        return objects.filterIsInstance<Entity>().filter { "er.entity.${it.qname.name}" in names }
+    }
 
     /** What a query reads: entities as `er.entity.<name>`, and saved queries by their names. */
     class Reads(

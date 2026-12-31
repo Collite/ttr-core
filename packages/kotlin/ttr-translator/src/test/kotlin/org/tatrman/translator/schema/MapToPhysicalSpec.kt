@@ -467,7 +467,8 @@ class MapToPhysicalSpec :
         }
 
         "a binding's column in another case of letters is not found, whatever database would be asked" {
-            val table = FixtureModel.customersQname.toBuilder().setName("CUSTOMER_T").build()
+            val customers = FixtureModel.customersQname
+            val table = customers.toBuilder().setName("CUSTOMER_T").build()
 
             fun statement(column: String): String {
                 val model =
