@@ -83,7 +83,9 @@ internal class PolarsSides(
             if (made.isNotEmpty() || passesCopies(node, held)) holding += step.varName
             if (node is Join || again) joined += step.varName
             // The first join has given `email_right`; a third `email` would have that name too, and Polars refuses it.
-            val third = node is Join && again && !keepsLeftOnly(node) && (made.isNotEmpty() || held.isNotEmpty())
+            val third =
+                node is Join && again && !keepsLeftOnly(node) &&
+                    (made.isNotEmpty() || held.isNotEmpty() || nameTakenTwice(step) != false)
             step.copy(
                 copies = made,
                 bare = if (needsBare(node)) held else emptySet(),
@@ -206,18 +208,6 @@ internal class PolarsSides(
             is Own -> place.column
             is Taken -> columnOf(place.of)
             Other -> error("a column that is not there has no name")
-        }
-
-    /** What Polars calls the column of [e] where it has no alias: as the first column in it, if it begins with one. */
-    private fun nameIn(e: Expression): String? =
-        when (e) {
-            is ColumnRef -> e.column
-            is FunctionCall -> if (e.function.name == "nullif") null else e.args.firstOrNull()?.let { nameIn(it) }
-            is CaseWhen -> e.branches.firstOrNull()?.let { nameIn(it.second) }
-            is Cast -> nameIn(e.expr)
-            is InList -> nameIn(e.expr)
-            is IsNull -> nameIn(e.expr)
-            else -> null
         }
 
     /**
@@ -368,10 +358,10 @@ internal class PolarsSides(
         operand: Boolean,
     ): Place? {
         val input = step.inputVars[0]
-        if (has(column, input) == false) return null
         val copy = find(word, column, input, operand, everyCopy = true) ?: return null
-        val wanted = find(word, column, input, operand)
-        if (copy == Other || wanted == null) return copy
+        if (copy == Other) return Other
+        if (has(column, input) == false) return null
+        val wanted = find(word, column, input, operand) ?: return copy
         val now = under(column, wanted, step, plainOf(node).filter { it.first == column }.map { it.second })
         return if (now == Own(column) || isFirst(copy, column)) now else copy
     }
@@ -423,8 +413,11 @@ internal class PolarsSides(
                     !operand && isSide(word) -> word == if (right) PortNames.RIGHT else PortNames.LEFT
                     else -> null
                 }
-            // Only the left side's columns are left.
-            if (right && keepsLeftOnly(join)) return Other.takeIf { own == true }
+            // Only the left side's columns are left. A name that the right side never had is no column of it.
+            if (right && keepsLeftOnly(join)) {
+                val named = own ?: (find(word, column, step.inputVars[at], operand) != null)
+                return Other.takeIf { named && (column == "*" || has(column, step.inputVars[at]) != false) }
+            }
             val place =
                 when (own) {
                     true -> Own(column)
@@ -470,6 +463,36 @@ internal class PolarsSides(
                     passesAll(node) -> input(0)
                     else -> false
                 }
+            else -> null
+        }
+    }
+
+    /** Whether the join [step] would give out two columns of one name, or null where nobody knows that here. */
+    private fun nameTakenTwice(step: PolarsStep): Boolean? {
+        val (left, right) = step.inputVars.map { names(it) ?: return null }
+        return (left intersect right).any { "${it}_right" in left || "${it}_right" in right }
+    }
+
+    /** The names that the frame [at] can have, or null where nobody knows them here. */
+    private fun names(at: String): Set<String>? {
+        val step = byVar[at] ?: return null
+
+        fun input(i: Int) = names(step.inputVars[i])
+        return when (val node = step.node) {
+            is Load -> known[at]
+            is Filter, is Sort, is Limit, is Union -> input(0)
+            is Join -> {
+                val left = input(0) ?: return null
+                if (keepsLeftOnly(node)) return left
+                val right = input(1) ?: return null
+                left + right + (left intersect right).map { "${it}_right" }
+            }
+            is Aggregate ->
+                if (node.distinctAllColumns) input(0) else (node.groupBy + node.aggregations.map { it.name }).toSet()
+            is Project -> {
+                val own = node.columns.indices.mapNotNull { node.aliases.getOrNull(it) ?: nameIn(node.columns[it]) }
+                if (passesAll(node)) input(0)?.plus(own) else own.toSet()
+            }
             else -> null
         }
     }
@@ -525,5 +548,17 @@ internal class PolarsSides(
     companion object {
         /** What the name of a copy starts with. */
         const val COPY = "_ttrp_of_"
+
+        /** What Polars calls the column of [e] without an alias: as the first column in it, if it begins with one. */
+        fun nameIn(e: Expression): String? =
+            when (e) {
+                is ColumnRef -> e.column
+                is FunctionCall -> if (e.function.name == "nullif") null else e.args.firstOrNull()?.let { nameIn(it) }
+                is CaseWhen -> e.branches.firstOrNull()?.let { nameIn(it.second) }
+                is Cast -> nameIn(e.expr)
+                is InList -> nameIn(e.expr)
+                is IsNull -> nameIn(e.expr)
+                else -> null
+            }
     }
 }

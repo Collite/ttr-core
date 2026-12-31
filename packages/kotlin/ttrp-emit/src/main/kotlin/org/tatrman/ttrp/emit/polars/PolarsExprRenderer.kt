@@ -41,11 +41,7 @@ class PolarsExprRenderer(
             is ColumnRef -> "pl.col(${quote(column(e))})"
             is Literal -> "pl.lit(${literal(e.value)})"
             is IsNull -> "${render(e.expr)}.${if (e.negated) "is_not_null" else "is_null"}()"
-            is InList -> {
-                val items = e.items.joinToString(", ") { literalOrRender(it) }
-                val base = "${render(e.expr)}.is_in([$items])"
-                if (e.negated) "(~$base)" else base
-            }
+            is InList -> if (e.negated) "(~${inList(e)})" else inList(e)
             is Cast -> "${render(e.expr)}.cast(${polarsType(e.target)})"
             is CaseWhen -> caseWhen(e)
             is FunctionCall -> functionCall(e)
@@ -82,10 +78,39 @@ class PolarsExprRenderer(
                 )
         }
 
+    /**
+     * Without its negation. A list of values is asked with `is_in`, which takes a `NULL` in it for a value like any
+     * other. So a list with something else than values is what SQL calls it, one comparison or the next.
+     */
+    private fun inList(e: InList): String {
+        if (e.items.isEmpty()) {
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail =
+                    "a condition has an IN (SELECT …) beside something else or after a join; in Polars it has to be " +
+                        "the whole WHERE of a SELECT from one table",
+                location = e.location,
+                suggestedAlternative = "filter by it in a WITH of its own, and read that",
+            )
+        }
+        val target = render(e.expr)
+        val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
+        if (null !in values) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
+        return e.items.joinToString(" | ", "(", ")") { "($target == ${render(it)})" }
+    }
+
     /** Aggregate expression body, e.g. `pl.col("amount").sum().alias("total")` (alias added by caller). */
     fun aggregate(e: AggregateCall): String {
-        val arg = e.args.singleOrNull() ?: error("aggregate expects one arg")
-        val base = render(arg)
+        // `COUNT(*)` counts rows, also those that are empty.
+        if (e.args.isEmpty() && e.function.name == "count") return "pl.len().cast(pl.Int64)"
+        val arg =
+            e.args.singleOrNull() ?: throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail = "aggregate '${e.function.name}' takes one value in Polars",
+                location = e.location,
+            )
+        // Each different value once; an empty one counts in none of them.
+        val base = render(arg).let { if (e.distinct && e.function.name != "count") "$it.unique()" else it }
         return when (e.function.name) {
             "sum" -> "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
             "avg" -> "$base.mean()"
@@ -119,7 +144,7 @@ class PolarsExprRenderer(
             "lower" -> "${a[0]}.str.to_lowercase()"
             "upper" -> "${a[0]}.str.to_uppercase()"
             "length" -> "${a[0]}.str.len_chars()"
-            "round" -> if (a.size > 1) "${a[0]}.round(${a[1]})" else "${a[0]}.round()"
+            "round" -> "${a[0]}.round(${digits(e)}, mode=\"half_away_from_zero\")"
             else ->
                 throw TtrpEmitException(
                     EmitDiagnosticId.UNSUPPORTED_NODE,
@@ -127,6 +152,17 @@ class PolarsExprRenderer(
                     location = e.location,
                 )
         }
+    }
+
+    /** The digits of a `round`, a number in the text: Polars takes no column there, and no digits before the point. */
+    private fun digits(e: FunctionCall): String {
+        val given = e.args.getOrNull(1) ?: return "0"
+        return ((given as? Literal)?.value as? LiteralValue.Num)?.raw?.takeIf { it.toUIntOrNull() != null }
+            ?: throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail = "round takes its digits in Polars as a number from 0 upwards, written in the text",
+                location = e.location,
+            )
     }
 
     private fun caseWhen(e: CaseWhen): String {
@@ -142,8 +178,6 @@ class PolarsExprRenderer(
         sb.append(".otherwise(").append(e.elseExpr?.let { render(it) } ?: "None").append(")")
         return sb.toString()
     }
-
-    private fun literalOrRender(e: Expression): String = if (e is Literal) literal(e.value) else render(e)
 
     private fun literal(v: LiteralValue): String =
         when (v) {

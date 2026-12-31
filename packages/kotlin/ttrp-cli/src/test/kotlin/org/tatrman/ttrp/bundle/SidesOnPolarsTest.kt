@@ -214,6 +214,12 @@ class SidesOnPolarsTest :
                 "j -> calc { email = right.email } -> filter(left.email is null)" to "`left.email`",
                 "${halves}union(early, late) -> filter(right.email is null)" to "`right.email`",
                 "$semi -> select(right.email)" to "`right.email`",
+                "$semi -> select(order_id) -> calc { status = left.order_id * 10 } -> filter(right.status > 20)" to
+                    "`right.status`",
+                "c = a -> select(order_id)\n" +
+                    "c -> join(right: b, kind: semi, on: left.order_id = right.status) " +
+                    "-> calc { status = left.order_id * 10 } -> filter(right.status > 20) -> select(order_id)" to
+                    "`right.status`",
             )) {
                 refused(program(then), written)
             }
@@ -230,6 +236,13 @@ class SidesOnPolarsTest :
             joined("j -> aggregate { total = sum(right.order_id) } -> filter(right.total > 5) -> select(total)")
                 .shouldGive("10")
             joined("a -> filter(left.order_id > 2) -> select(order_id)").shouldGive("3")
+            joined("j -> calc { total = left.order_id } -> filter(right.total > 2) -> select(left.order_id)")
+                .shouldGive("3")
+            // Neither table has a `total`, so the word can only mean the new value.
+            joined(
+                "a -> join(right: b, kind: semi, on: left.order_id = right.status) " +
+                    "-> calc { total = left.order_id * 10 } -> filter(right.total > 20) -> select(order_id)",
+            ).shouldGive("3")
             joined("j -> select(email = right.email, left.order_id) -> filter(right.email = \"dee@example.com\")")
                 .shouldGive("dee/3")
             joined(

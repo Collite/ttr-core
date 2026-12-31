@@ -1,0 +1,374 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.bundle
+
+/**
+ * A text of [TwoEnginesSpec] over the tables `o` and `l`. It gives the same rows on both engines, or the build
+ * [refused] it with these words. [onDatabase] is what DuckDB runs where [text] is no SQL.
+ */
+class TwoEnginesText(
+    val name: String,
+    val text: String,
+    val language: String = "sql",
+    val sorted: Boolean = false,
+    val refused: String? = null,
+    val onDatabase: String? = null,
+)
+
+object TwoEnginesTexts {
+    private const val JOINED = "FROM o a JOIN l b ON b.status = a.order_id"
+    private const val WITH = "WITH t AS (SELECT a.order_id, a.status FROM o a)\n"
+
+    private fun same(
+        name: String,
+        text: String,
+    ) = TwoEnginesText(name, text)
+
+    private fun sorted(
+        name: String,
+        text: String,
+    ) = TwoEnginesText(name, text, sorted = true)
+
+    private fun refused(
+        name: String,
+        text: String,
+        why: String,
+    ) = TwoEnginesText(name, text, refused = why)
+
+    private fun flow(
+        name: String,
+        text: String,
+        onDatabase: String,
+        sorted: Boolean = false,
+    ) = TwoEnginesText(name, text, "flow", sorted, onDatabase = onDatabase)
+
+    private fun pandas(
+        name: String,
+        text: String,
+        onDatabase: String,
+        sorted: Boolean = false,
+    ) = TwoEnginesText(name, text, "pandas", sorted, onDatabase = onDatabase)
+
+    private val selects =
+        listOf(
+            same("SELECT *", "SELECT * FROM l"),
+            same("SELECT t.*", "SELECT b.* FROM l b"),
+            same("SELECT * over a WITH", "${WITH}SELECT * FROM t"),
+            same("a list with a column twice", "SELECT a.order_id AS a, a.order_id AS b FROM o a"),
+            same("two columns of one name, each with its own", "SELECT a.status AS x, b.status AS y $JOINED"),
+            refused("two columns of one name", "SELECT a.status, b.status $JOINED", "TTRP-SQL-022"),
+            refused(
+                "a value without a name beside its column",
+                "SELECT a.order_id, a.order_id + 1 FROM o a",
+                "`order_id`",
+            ),
+            refused("SELECT without FROM", "SELECT 1 AS n", "without a FROM"),
+            refused("VALUES", "VALUES (1), (2)", "TTRP-EMT-006"),
+            same("DISTINCT", "SELECT DISTINCT a.email FROM o a"),
+            same("DISTINCT over two", "SELECT DISTINCT b.status, b.email FROM l b"),
+            same("a minus and a bracket", "SELECT a.order_id - (a.status - 5) - 1 AS n FROM o a"),
+            same("whole numbers divided", "SELECT a.order_id / 2 AS n FROM o a"),
+            same("a decimal divided", "SELECT a.amount / 4 AS n FROM o a"),
+            same("a CASE without ELSE", "SELECT a.order_id, CASE WHEN a.email = 'ann' THEN 1 END AS k FROM o a"),
+            same("a CASE with an empty condition", "SELECT CASE WHEN a.status > 1 THEN 1 ELSE 0 END AS k FROM o a"),
+            same("COALESCE and NULLIF", "SELECT COALESCE(a.status, 0) AS k, NULLIF(a.status, 1) AS m FROM o a"),
+            same("UPPER and LENGTH", "SELECT UPPER(a.email) AS k, LENGTH(a.email) AS n FROM o a"),
+            same("CAST to a decimal with digits", "SELECT CAST(a.amount / 3 AS decimal(12, 1)) AS k FROM o a"),
+            same("CAST to a text with a length", "SELECT CAST(a.email AS varchar(2)) AS k FROM o a"),
+            same("CAST of a decimal to a whole number", "SELECT CAST(a.amount AS int) AS k FROM o a"),
+            same("CAST of a quotient to a whole number", "SELECT CAST(a.order_id / 2 AS int) AS k FROM o a"),
+            same("ROUND to a digit", "SELECT ROUND(a.amount / 3, 1) AS k FROM o a"),
+            same("ROUND of a half", "SELECT ROUND(a.amount) AS k, ROUND(a.order_id / 2) AS m FROM o a"),
+            refused("ROUND to digits from a column", "SELECT ROUND(a.amount, a.status) AS k FROM o a", "round takes"),
+        )
+
+    private val conditions =
+        listOf(
+            same("IN a list", "SELECT a.order_id FROM o a WHERE a.status IN (1, 3)"),
+            same("IN a list with NULL", "SELECT a.order_id FROM o a WHERE a.status IN (1, NULL)"),
+            same("IN a list with a negative number", "SELECT a.order_id FROM o a WHERE a.status IN (-1, 1)"),
+            same("IN a list of columns", "SELECT a.order_id FROM o a WHERE a.status IN (a.order_id, 3)"),
+            same("NOT IN a list", "SELECT a.order_id FROM o a WHERE a.email NOT IN ('ann', 'bob')"),
+            same("NOT IN a list, the value empty", "SELECT a.order_id FROM o a WHERE a.status NOT IN (1, 2)"),
+            same("NOT IN a list with NULL", "SELECT a.order_id FROM o a WHERE a.status NOT IN (1, NULL)"),
+            same("NOT x IN a list", "SELECT a.order_id FROM o a WHERE NOT a.status IN (1, 2)"),
+            same("IS NOT NULL", "SELECT a.order_id FROM o a WHERE a.status IS NOT NULL"),
+            same("NOT x IS NULL", "SELECT a.order_id FROM o a WHERE NOT a.status IS NULL"),
+            same("NOT before a bracket", "SELECT a.order_id FROM o a WHERE NOT (a.email = 'ann' OR a.status = 3)"),
+            same("NOT NOT", "SELECT a.order_id FROM o a WHERE NOT NOT a.email = 'ann'"),
+            same("<> and !=", "SELECT a.order_id FROM o a WHERE a.email <> 'ann' AND a.status != 3"),
+            same("BETWEEN", "SELECT a.order_id FROM o a WHERE a.status BETWEEN 2 AND 3"),
+            same("NOT BETWEEN", "SELECT a.order_id FROM o a WHERE a.status NOT BETWEEN 2 AND 3"),
+            same("OR with an empty value", "SELECT a.order_id FROM o a WHERE a.status = 1 OR a.amount < 100"),
+            same("a quote in a text", "SELECT a.order_id FROM o a WHERE a.email <> 'it''s'"),
+        )
+
+    private val subqueries =
+        listOf(
+            same("IN (SELECT)", "SELECT a.order_id FROM o a WHERE a.order_id IN (SELECT b.status FROM l b)"),
+            same("NOT IN (SELECT)", "SELECT a.order_id FROM o a WHERE a.status NOT IN (SELECT b.order_id FROM l b)"),
+            same(
+                "NOT IN (SELECT) that leaves rows",
+                "SELECT a.order_id FROM o a WHERE a.status NOT IN (SELECT b.order_id FROM l b WHERE b.order_id < 3)",
+            ),
+            same(
+                "NOT IN (SELECT) with an empty value in it",
+                "SELECT a.order_id FROM o a WHERE a.order_id NOT IN (SELECT b.status FROM l b)",
+            ),
+            same(
+                "NOT IN (SELECT) without a row",
+                "SELECT a.order_id FROM o a WHERE a.status NOT IN (SELECT b.order_id FROM l b WHERE b.order_id > 9)",
+            ),
+            same("NOT x IN (SELECT)", "SELECT a.order_id FROM o a WHERE NOT a.order_id IN (SELECT b.status FROM l b)"),
+            refused(
+                "IN (SELECT) beside a condition",
+                "SELECT a.order_id FROM o a WHERE a.order_id > 1 AND a.order_id IN (SELECT b.status FROM l b)",
+                "whole WHERE",
+            ),
+            refused(
+                "NOT IN (SELECT) beside a condition",
+                "SELECT a.order_id FROM o a WHERE a.order_id > 1 AND a.order_id NOT IN (SELECT b.order_id FROM l b)",
+                "whole WHERE",
+            ),
+            refused(
+                "IN (SELECT) after a join",
+                "SELECT a.order_id $JOINED WHERE b.email IN (SELECT c.email FROM l c WHERE c.amount > 1)",
+                "whole WHERE",
+            ),
+            refused(
+                "IN (SELECT an expression)",
+                "SELECT a.order_id FROM o a WHERE a.order_id IN (SELECT b.status + 1 FROM l b)",
+                "one column on each side",
+            ),
+            refused(
+                "an expression IN (SELECT)",
+                "SELECT a.order_id FROM o a WHERE a.order_id + 1 IN (SELECT b.status FROM l b)",
+                "one column on each side",
+            ),
+            refused(
+                "EXISTS",
+                "SELECT a.order_id FROM o a WHERE EXISTS (SELECT b.order_id FROM l b WHERE b.status = a.order_id)",
+                "EXISTS has no form",
+            ),
+            refused(
+                "NOT EXISTS",
+                "SELECT a.order_id FROM o a WHERE NOT EXISTS (SELECT b.order_id FROM l b WHERE b.status = a.order_id)",
+                "EXISTS has no form",
+            ),
+        )
+
+    private fun joined(
+        kind: String,
+        on: String = "b.status = a.order_id",
+    ) = "SELECT a.order_id AS x, b.order_id AS y FROM o a $kind l b ON $on"
+
+    private val joins =
+        listOf(
+            same("JOIN", joined("JOIN")),
+            same("LEFT JOIN", joined("LEFT JOIN")),
+            same("RIGHT JOIN", joined("RIGHT JOIN")),
+            same("FULL JOIN", joined("FULL JOIN")),
+            same(
+                "LEFT JOIN, the right key",
+                "SELECT a.order_id AS x, b.status AS y FROM o a LEFT JOIN l b ON b.status = a.order_id",
+            ),
+            same(
+                "FULL JOIN, both keys",
+                "SELECT a.order_id AS x, b.status AS y FROM o a FULL JOIN l b ON b.status = a.order_id",
+            ),
+            same(
+                "LEFT JOIN, the right side IS NULL",
+                "SELECT a.order_id FROM o a LEFT JOIN l b ON b.status = a.order_id WHERE b.order_id IS NULL",
+            ),
+            refused(
+                "JOIN on more than a key",
+                joined("LEFT JOIN", "b.status = a.order_id AND b.email = 'x2'"),
+                "non-equi ON",
+            ),
+            refused("JOIN on an inequality", joined("JOIN", "b.status < a.order_id"), "non-equi ON"),
+            refused("JOIN with OR", joined("JOIN", "b.status = a.order_id OR b.order_id = 1"), "non-equi ON"),
+            refused("JOIN on an expression", joined("JOIN", "b.status = a.order_id + 1"), "non-equi ON"),
+            refused("CROSS JOIN with an ON", joined("CROSS JOIN"), "a CROSS JOIN has no ON"),
+            same(
+                "one WITH joined twice",
+                "${WITH}SELECT p.order_id AS x, s.order_id AS y FROM t p JOIN t s ON s.status = p.status",
+            ),
+            same(
+                "three tables",
+                "SELECT a.email AS x, b.email AS y, c.email AS z $JOINED JOIN o c ON c.order_id = b.order_id",
+            ),
+            same(
+                "three tables, the last one not read",
+                "SELECT a.email AS x $JOINED JOIN o c ON c.order_id = b.order_id",
+            ),
+            same(
+                "three tables, only the first one read",
+                "SELECT a.email AS x $JOINED JOIN o c ON c.status = a.status",
+            ),
+        )
+
+    private val groups =
+        listOf(
+            same("COUNT(*)", "SELECT COUNT(*) AS n FROM o a"),
+            same("COUNT(*) of no row", "SELECT COUNT(*) AS n FROM o a WHERE a.order_id > 90"),
+            same("COUNT(*) by a key", "SELECT a.status, COUNT(*) AS n FROM o a GROUP BY a.status"),
+            same("COUNT(*) after a join", "SELECT a.email, COUNT(*) AS n $JOINED GROUP BY a.email"),
+            same("COUNT of a column", "SELECT COUNT(a.status) AS n, COUNT(a.order_id) AS m FROM o a"),
+            same("COUNT(DISTINCT)", "SELECT COUNT(DISTINCT a.status) AS n FROM o a"),
+            same(
+                "SUM and AVG of different values",
+                "SELECT SUM(DISTINCT a.status) AS n, AVG(DISTINCT a.status) AS m FROM o a",
+            ),
+            same(
+                "SUM of different values by a key",
+                "SELECT a.email, SUM(DISTINCT a.status) AS n FROM o a GROUP BY a.email",
+            ),
+            same("SUM of nothing", "SELECT SUM(a.amount) AS n FROM o a WHERE a.order_id > 90"),
+            same("SUM of empty values", "SELECT a.status, SUM(a.amount) AS n FROM o a GROUP BY a.status"),
+            same("AVG", "SELECT AVG(a.amount) AS n FROM o a"),
+            same("SUM of a CASE", "SELECT SUM(CASE WHEN a.email = 'ann' THEN 1 ELSE 0 END) AS n FROM o a"),
+            same("two aggregates in one item", "SELECT MAX(a.order_id) - MIN(a.order_id) AS n FROM o a"),
+            same("a constant beside an aggregate", "SELECT 'all' AS kind, COUNT(a.order_id) AS n FROM o a"),
+            same(
+                "a key with a name of its own",
+                "SELECT a.status AS s, COUNT(a.order_id) AS n FROM o a GROUP BY a.status",
+            ),
+            same(
+                "an expression of a key",
+                "SELECT a.status + 1 AS k, COUNT(a.order_id) AS n FROM o a GROUP BY a.status",
+            ),
+            same("a key that is not selected", "SELECT COUNT(a.order_id) AS n FROM o a GROUP BY a.status"),
+            same("a key after its aggregate", "SELECT COUNT(a.order_id) AS n, a.status FROM o a GROUP BY a.status"),
+            same(
+                "two keys of one name",
+                "SELECT a.status AS x, b.status AS y, COUNT(a.order_id) AS n $JOINED GROUP BY a.status, b.status",
+            ),
+            refused(
+                "an expression as a key",
+                "SELECT a.status + 1 AS k, COUNT(*) AS n FROM o a GROUP BY a.status + 1",
+                "TTRP-SQL-016",
+            ),
+            refused("a key by its position", "SELECT a.status, COUNT(*) AS n FROM o a GROUP BY 1", "TTRP-SQL-016"),
+            same("HAVING by a name", "SELECT a.status, COUNT(*) AS n FROM o a GROUP BY a.status HAVING n > 1"),
+            same("HAVING by a key", "SELECT a.status, COUNT(*) AS n FROM o a GROUP BY a.status HAVING a.status > 1"),
+            refused(
+                "HAVING by an aggregate",
+                "SELECT a.status, COUNT(*) AS n FROM o a GROUP BY a.status HAVING COUNT(*) > 1",
+                "a condition over groups",
+            ),
+            same("DISTINCT over groups", "SELECT DISTINCT COUNT(a.order_id) AS n FROM o a GROUP BY a.status, a.email"),
+        )
+
+    private val sorts =
+        listOf(
+            sorted("ORDER BY", "SELECT a.email, a.order_id FROM o a ORDER BY a.email, a.order_id"),
+            sorted("ORDER BY DESC", "SELECT a.order_id FROM o a ORDER BY a.order_id DESC"),
+            sorted(
+                "ORDER BY, the second one DESC",
+                "SELECT a.email, a.order_id FROM o a ORDER BY a.email, a.order_id DESC",
+            ),
+            sorted("ORDER BY, an empty value", "SELECT a.order_id, a.amount FROM o a ORDER BY a.amount"),
+            sorted(
+                "ORDER BY DESC, an empty value",
+                "SELECT a.order_id, a.amount FROM o a ORDER BY a.amount DESC NULLS LAST",
+            ),
+            sorted("ORDER BY a new name", "SELECT a.email, 0 - a.order_id AS k FROM o a ORDER BY k"),
+            refused(
+                "NULLS FIRST",
+                "SELECT a.order_id, a.amount FROM o a ORDER BY a.amount NULLS FIRST",
+                "TTRP-SQL-019",
+            ),
+            refused("ORDER BY an expression", "SELECT a.order_id FROM o a ORDER BY 0 - a.order_id", "TTRP-SQL-017"),
+            refused("ORDER BY a position", "SELECT a.email, a.order_id FROM o a ORDER BY 2", "TTRP-SQL-017"),
+            refused(
+                "ORDER BY a column that is not selected",
+                "SELECT a.order_id FROM o a ORDER BY a.email",
+                "TTRP-SQL-024",
+            ),
+            refused(
+                "ORDER BY a column whose name is given to a value",
+                "SELECT a.email, 0 - a.order_id AS order_id FROM o a ORDER BY a.order_id",
+                "TTRP-SQL-024",
+            ),
+            sorted("LIMIT", "SELECT a.order_id FROM o a ORDER BY a.order_id LIMIT 2"),
+            sorted("LIMIT 0", "SELECT a.order_id FROM o a ORDER BY a.order_id LIMIT 0"),
+            refused("LIMIT without ORDER BY", "SELECT a.order_id FROM o a LIMIT 2", "TTRP-SQL-014"),
+            refused("OFFSET", "SELECT a.order_id FROM o a ORDER BY a.order_id LIMIT 2 OFFSET 1", "TTRP-SQL-020"),
+            same(
+                "ORDER BY DESC and LIMIT in a WITH",
+                "WITH t AS (SELECT a.order_id FROM o a ORDER BY a.order_id DESC LIMIT 2)\n" +
+                    "SELECT SUM(t.order_id) AS n FROM t",
+            ),
+        )
+
+    private const val COUNTS = "SELECT COUNT(a.order_id) AS n FROM o a GROUP BY a.status"
+    private const val OTHER_COUNTS = "SELECT COUNT(b.order_id) AS n FROM l b GROUP BY b.status"
+
+    private val sets =
+        listOf(
+            same("UNION ALL", "SELECT a.status AS n FROM o a UNION ALL SELECT b.status AS n FROM l b"),
+            same("UNION", "SELECT a.status AS n FROM o a UNION SELECT b.status AS n FROM l b"),
+            same("UNION ALL of groups", "$COUNTS UNION ALL $OTHER_COUNTS"),
+            same("UNION of groups", "$COUNTS UNION $OTHER_COUNTS"),
+            same("UNION with other names", "SELECT a.status AS n FROM o a UNION ALL SELECT b.order_id AS m FROM l b"),
+            refused("INTERSECT", "SELECT a.status AS n FROM o a INTERSECT SELECT b.status AS n FROM l b", "INTERSECT"),
+            refused("EXCEPT", "SELECT a.status AS n FROM o a EXCEPT SELECT b.status AS n FROM l b", "EXCEPT"),
+        )
+
+    private const val JOIN = "join(right: l, kind: inner, on: left.order_id = right.status)"
+    private const val SEMI = "join(right: l, kind: semi, on: left.order_id = right.status)"
+
+    private val otherLanguages =
+        listOf(
+            flow(
+                "a LEFT join, the right key empty",
+                "o -> join(right: l, kind: left, on: left.order_id = right.status) -> filter(right.status is null) " +
+                    "-> select(left.order_id) -> found",
+                "SELECT a.order_id FROM o a LEFT JOIN l b ON b.status = a.order_id WHERE b.status IS NULL",
+            ),
+            flow(
+                "a union",
+                "a = o -> select(status)\nb = l -> select(status)\nunion(a, b) -> found",
+                "SELECT status FROM o UNION ALL SELECT status FROM l",
+            ),
+            flow("a count of rows", "o -> aggregate { n = count() } -> found", "SELECT COUNT(*) AS n FROM o"),
+            flow(
+                "a column under a new name after a join",
+                "o -> $JOIN -> calc { total = left.order_id } -> filter(right.total > 1) " +
+                    "-> select(left.order_id) -> found",
+                "SELECT a.order_id $JOINED WHERE a.order_id > 1",
+            ),
+            flow(
+                "a value made after a semi join",
+                "o -> $SEMI -> calc { total = left.order_id * 10 } -> filter(right.total > 10) " +
+                    "-> select(order_id) -> found",
+                "SELECT order_id FROM o WHERE order_id IN (SELECT status FROM l) AND order_id * 10 > 10",
+            ),
+            TwoEnginesText(
+                "a column whose table a semi join has left out",
+                "c = o -> select(order_id)\nc -> $SEMI -> calc { status = left.order_id } " +
+                    "-> filter(right.status > 1) -> select(order_id) -> found",
+                "flow",
+                refused = "TTRP-EMT-007",
+            ),
+            pandas(
+                "sort downwards",
+                "o.sort(by: order_id, dir: desc).select(order_id)",
+                "SELECT order_id FROM o ORDER BY order_id DESC",
+                sorted = true,
+            ),
+            pandas(
+                "aggregate",
+                "o.aggregate(by: status, n: count(order_id))",
+                "SELECT status, COUNT(order_id) AS n FROM o GROUP BY status",
+            ),
+            TwoEnginesText(
+                "sort with the empty values first",
+                "o.sort(by: amount, nulls: first).select(order_id, amount)",
+                "pandas",
+                refused = "TTRP-PD-012",
+            ),
+        )
+
+    val all: List<TwoEnginesText> =
+        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages
+}
