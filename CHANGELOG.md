@@ -12,8 +12,9 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   `age(since: sold_date) / 7`. PostgreSQL and SQL Server cut the quotient off and DuckDB does not, so 7 / 2 was 3 or 3.5 by where the text
   ran, and a rule set got one or the other. SQL, TTR-pandas, TTR-B and TTR-P's own steps are checked alike, in results, conditions, keys and
   aggregates.
-- **Write a cast to one side:** `cast(quantity as decimal(19, 2)) / 2`. A cast or a `round` around the quotient comes too late. For a whole
-  number round that quotient and cast it: `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`.
+- **Write a cast to one side:** `cast(quantity as decimal(19, 2)) / 2`, or `quantity * 1.0 / 2` in TTR-B, which has no cast. A cast or a
+  `round` around the quotient comes too late. For a whole number round that quotient and cast it:
+  `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`.
 - **Rounded to digits after the point, such a quotient can still differ in the last one:** `round(cast(201 as decimal(19, 2)) / 200, 2)` is
   1.01 on PostgreSQL and 1.0 on DuckDB. Rounded to a whole number it does not.
 - **Not touched:** a quotient with a decimal or a float on one side, a rule set and a workflow, whose quotient has six digits, and a program,

@@ -159,6 +159,7 @@ class WholeDivisionSpec :
         "a condition in SQL" {
             val from = "FROM er.entity.sales_line s"
             once("where", sql("SELECT s.order_number $from WHERE s.quantity / 2 > 1"))
+            once("between", sql("SELECT s.order_number $from WHERE s.quantity / 2 BETWEEN 1 AND 3"))
             once("in", sql("SELECT s.order_number $from WHERE s.quantity / 2 IN (1, 2)"))
             once("is null", sql("SELECT s.order_number $from WHERE s.quantity / s.item IS NULL"))
             once(
@@ -219,7 +220,8 @@ class WholeDivisionSpec :
             said.severity shouldBe Severity.ERROR
             said.message shouldContain "`cast(quantity as bigint) / 2`"
             said.message shouldContain "bigint and integer"
-            said.suggestedAlternative!! shouldContain "cast(a as decimal(19, 2)) / b"
+            said.suggestedAlternative!! shouldContain
+                "cast(a as decimal(19, 2)) / b, or in TTR-B, which has no cast, a * 1.0 / b"
         }
 
         "a rule set divides as before, and a program on a database runs as it is written" {

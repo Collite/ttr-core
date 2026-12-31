@@ -452,6 +452,8 @@ class RecipeTime(
     ) {
         val types = args.map { (it as? RecipeType.Scalar)?.type ?: return }
         if (wholeNumber(types) == null || e.args.any { (it as? FunctionCall)?.function == CatalogId.DIV }) return
+        // A `between` has its left side twice.
+        if (sink.orEmpty().any { it.id == TtrpDiagnosticId.EXP_008 && it.location == e.location }) return
         // The alias of a SQL text is kept as a side of a join, so the names stand alone here.
         val division =
             NodeExpressions.rewrite(e) { x ->

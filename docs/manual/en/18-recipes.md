@@ -197,10 +197,11 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   columns and the aggregates; a column of a table that is not grouped is refused with `TTRP-SQL-023`.
 - **Two whole numbers are not divided.** `7 / 2` is 3 on PostgreSQL and SQL Server and 3.5 on DuckDB, and a recipe may run on either. So
   `quantity / 2` is refused with `TTRP-EXP-008`, in a result, a condition, a key and an aggregate, in every language. Make one side a
-  decimal first: `cast(quantity as decimal(19, 2)) / 2`. A cast or a `round` around the quotient comes too late. Who wants a whole number
-  rounds and casts that quotient: `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`. Rounded to digits after the point, such a
-  quotient can still differ in the last one: `round(cast(201 as decimal(19, 2)) / 200, 2)` is 1.01 on PostgreSQL and 1.0 on DuckDB.
-  Rounded to a whole number it does not. A count, a sum of whole numbers, the days
+  decimal first: `cast(quantity as decimal(19, 2)) / 2`. TTR-B has no cast, so write `quantity * 1.0 / 2` there; it gives the same. A cast
+  or a `round` around the quotient comes too late. Who wants a whole number rounds and casts that quotient:
+  `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`. Rounded to digits after the point, such a quotient can still differ in the
+  last one: `round(cast(201 as decimal(19, 2)) / 200, 2)` is 1.01 on PostgreSQL and 1.0 on DuckDB. Rounded to a whole number it does not.
+  A count, a sum of whole numbers, the days
   of `age(since: …)` and the `1` and `0` of a `CASE` are whole numbers too: a share is
   `cast(sum(CASE WHEN late THEN 1 ELSE 0 END) as decimal(19, 2)) / count(*)`. Where the type of a side is not known, nothing is said.
 
