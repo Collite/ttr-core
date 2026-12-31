@@ -102,6 +102,40 @@ class TtrSqlKeysSpec :
             }
         }
 
+        "a DISTINCT over a GROUP BY selects each of the grouped columns" {
+            val joined = "FROM lines l JOIN requests r ON r.id = l.request"
+            val lost =
+                mapOf(
+                    "SELECT DISTINCT COUNT(*) AS n FROM sales s GROUP BY customer, s.channel" to
+                        listOf("customer", "s.channel"),
+                    "SELECT DISTINCT s.customer FROM sales s GROUP BY s.customer, s.channel" to listOf("s.channel"),
+                    "SELECT DISTINCT customer + 1 AS k FROM sales GROUP BY customer" to listOf("customer"),
+                    "SELECT DISTINCT l.state $joined GROUP BY l.state, r.state" to listOf("r.state"),
+                    "SELECT DISTINCT state $joined GROUP BY l.state, r.state" to listOf("l.state", "r.state"),
+                    "SELECT DISTINCT r.state $joined GROUP BY l.state" to listOf("l.state"),
+                    "WITH a AS (SELECT DISTINCT COUNT(*) AS n FROM sales GROUP BY item)\nSELECT n FROM a" to
+                        listOf("item"),
+                )
+            for ((select, keys) in lost) {
+                withClue(select) {
+                    refused(recipe(select)) shouldContainExactly keys.map { "TTRP-SQL-021" to it }
+                    refused(program(select)).shouldBeEmpty()
+                    refused(recipe(select.replace("DISTINCT ", ""))).shouldBeEmpty()
+                }
+            }
+            val taken =
+                listOf(
+                    "SELECT DISTINCT customer, s.channel, COUNT(*) AS n FROM sales s GROUP BY s.customer, channel",
+                    "SELECT DISTINCT s.customer AS who FROM sales s GROUP BY s.customer",
+                    "SELECT DISTINCT l.state AS a, r.state AS b $joined GROUP BY l.state, r.state",
+                    "SELECT DISTINCT COUNT(*) AS n FROM sales",
+                    "WITH g AS (SELECT customer, COUNT(*) AS n FROM sales GROUP BY customer)\nSELECT DISTINCT n FROM g",
+                )
+            for (select in taken) {
+                withClue(select) { refused(recipe(select)).shouldBeEmpty() }
+            }
+        }
+
         "in a WITH and in a subquery too" {
             refused(
                 recipe(

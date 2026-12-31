@@ -3,7 +3,7 @@
 #
 # id 014 is FIXED by S15 (LIMIT/OFFSET on unordered input). Do not renumber it.
 # 015 is the generic TTR-SQL syntax reject (anything outside the C2-b cut with no curated form).
-# 016 to 020 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
+# 016 to 021 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
 
 [[reject]]
 id       = "TTRP-SQL-001"
@@ -163,4 +163,12 @@ form     = "OFFSET, in a recipe"
 example  = "ORDER BY n LIMIT 10 OFFSET 5"
 message  = "a recipe takes the first rows only, not with OFFSET"
 suggest  = "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-021"
+form     = "SELECT DISTINCT over a GROUP BY by a column that is not selected, in a recipe"
+example  = "SELECT DISTINCT COUNT(*) AS n FROM t GROUP BY a"
+message  = "a recipe takes a DISTINCT over a GROUP BY only where every grouped column is selected"
+suggest  = "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g"
 decision = "C2-b"
