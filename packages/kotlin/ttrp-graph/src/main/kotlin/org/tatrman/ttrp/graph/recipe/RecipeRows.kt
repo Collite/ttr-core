@@ -2,9 +2,12 @@
 package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.dialect.sql.SqlOperands
+import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.Column
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
+import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.Aggregate
 import org.tatrman.ttrp.graph.model.Branch
@@ -66,8 +69,15 @@ private data class SidedColumn(
     val origin: String?,
     val names: Set<String> = emptySet(),
     val operand: String? = null,
+    /** The join made it equal to the column of its name before it, so the name alone says enough. */
+    val equal: Boolean = false,
 ) {
     fun cameWith(name: String): Boolean = operand?.let { it == name } ?: (name in names)
+
+    /** What an error calls the table that it is from: a name of the text, never a variable of the decomposition. */
+    fun table(): String? =
+        (listOfNotNull(operand?.let { SqlOperands.variable(it) }) + names)
+            .firstOrNull { it != PortNames.LEFT && it != PortNames.RIGHT && !SqlOperands.isInner(it) }
 
     fun on(side: String): SidedColumn = copy(names = names - PortNames.LEFT - PortNames.RIGHT + side)
 }
@@ -273,10 +283,57 @@ class RecipeRows(
 
     private fun bothSides(join: Join): List<SidedColumn> {
         val names = operands.of(join)
-        val left = inputColumns(join.id, PortNames.LEFT)
-        return (if (names.size > 2) left else left.map { it.copy(operand = names.first()) })
-            .map { it.on(PortNames.LEFT) } +
-            inputColumns(join.id, PortNames.RIGHT).map { it.copy(operand = names.last()).on(PortNames.RIGHT) }
+        val input = inputColumns(join.id, PortNames.LEFT)
+        val left =
+            (if (names.size > 2) input else input.map { it.copy(operand = names.first()) })
+                .map { it.on(PortNames.LEFT) }
+        val right = inputColumns(join.id, PortNames.RIGHT).map { it.copy(operand = names.last()).on(PortNames.RIGHT) }
+        val equated = equated(join, left, right)
+        return left + right.map { c -> if (equated.any { it === c }) c.copy(equal = true) else c }
+    }
+
+    /**
+     * The columns of [right] that [join] makes equal to the one of [left] with their name. After a left join such a
+     * column may be empty, and the left one is the one that is meant; after a right or a full join the left one may be
+     * empty as well, so there the name alone never says enough.
+     */
+    private fun equated(
+        join: Join,
+        left: List<SidedColumn>,
+        right: List<SidedColumn>,
+    ): List<SidedColumn> {
+        val on = join.on?.takeIf { join.type == JoinType.INNER || join.type == JoinType.LEFT } ?: return emptyList()
+        val cols = left + right
+
+        fun stands(
+            side: List<SidedColumn>,
+            c: SidedColumn,
+        ) = side.any { it === c } && (c.equal || side.first { it.name == c.name } === c)
+
+        return conjuncts(on).mapNotNull { eq ->
+            if (eq !is FunctionCall || eq.function != CatalogId.EQ) return@mapNotNull null
+            val (a, b) = eq.args.map { (it as? ColumnRef)?.let { ref -> read(cols, ref) } ?: return@mapNotNull null }
+            val (l, r) = if (left.any { it === a }) a to b else b to a
+            if (l.name != r.name || !stands(left, l) || !stands(right, r)) return@mapNotNull null
+            right.first { it.name == r.name }
+        }
+    }
+
+    private fun conjuncts(e: Expression): List<Expression> =
+        if (e is FunctionCall && e.function == CatalogId.AND) e.args.flatMap { conjuncts(it) } else listOf(e)
+
+    /**
+     * The two tables that [ref] could mean at [node], where it names a column that both sides of a join have and does
+     * not say whose, and the join does not make the two equal; else null.
+     */
+    fun undecided(
+        ref: ColumnRef,
+        node: Node,
+    ): Pair<String?, String?>? {
+        if (ref.port != null || ref.location in graph.refOperands) return null
+        val named = (if (node is Join) bothSides(node) else inputColumns(node.id)).filter { it.name == ref.column }
+        val other = named.drop(1).firstOrNull { !it.equal } ?: return null
+        return named.first().table() to other.table()
     }
 
     // ---- join entry (S2.4e, ⚑R352-A) ---------------------------------------------------------------------------

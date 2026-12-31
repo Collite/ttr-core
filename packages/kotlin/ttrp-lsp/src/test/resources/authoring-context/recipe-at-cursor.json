@@ -3819,6 +3819,11 @@
       "suggestedAlternative": "sort takes columns only — name the value first: calc { k \u003d a - b } -\u003e sort(k)"
     },
     {
+      "id": "TTRP-EXP-003",
+      "area": "EXP",
+      "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right."
+    },
+    {
       "id": "TTRP-TYP-001",
       "area": "TYP",
       "suggestedAlternative": "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)"

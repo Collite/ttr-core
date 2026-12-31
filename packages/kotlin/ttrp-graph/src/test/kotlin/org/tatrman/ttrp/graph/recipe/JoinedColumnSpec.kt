@@ -15,7 +15,8 @@ import java.nio.file.Files
 
 /**
  * Entities that are joined and have columns of one name and of different types. A column that says whose it is has the
- * type of that one, wherever it stands in the join; one that does not say it is the left one's.
+ * type of that one, wherever it stands in the join; one that does not say it is refused, unless the join makes the
+ * two equal.
  */
 class JoinedColumnSpec :
     StringSpec({
@@ -242,7 +243,7 @@ class JoinedColumnSpec :
         ) = said(candidates, "takes_$type(code: orders.chosen)")
 
         "without SQL a side is named by its word, its variable or its entity, also after a filter" {
-            for (between in listOf("", "-> filter(day > 0) ")) {
+            for (between in listOf("", "-> filter(left.day > 0) ")) {
                 for ((right, named) in mapOf(
                     "numbers" to mapOf("number" to numbers + "right.code", "text" to texts + "left.code"),
                     "texts" to mapOf("number" to numbers + "left.code", "text" to texts + "right.code"),
@@ -275,11 +276,34 @@ class JoinedColumnSpec :
             }
         }
 
-        "a column that does not say whose it is stays the left one's" {
-            chosen(chain("numbers", "code"), "text").map { it.message }.shouldBeEmpty()
-            chosen(chain("numbers", "code"), "number").single().id shouldBe TtrpDiagnosticId.REC_103
-            chosen(chain("texts", "code"), "number").map { it.message }.shouldBeEmpty()
-            chosen(chain("texts", "code"), "text").single().id shouldBe TtrpDiagnosticId.REC_103
+        "a column of both tables that does not say whose it is, is refused with both" {
+            for (right in listOf("numbers", "texts")) {
+                val refused = said(chain(right, "code"), "takes_number(code: orders.order_number)").single()
+                refused.id shouldBe TtrpDiagnosticId.EXP_003
+                refused.message shouldContain "`numbers`"
+                refused.message shouldContain "`texts`"
+            }
+            val inSql = said(sql("t.order_number, code", "tn"), "takes_number(code: orders.order_number)").single()
+            inSql.id shouldBe TtrpDiagnosticId.EXP_003
+            inSql.message shouldContain "`named_text`"
+            inSql.message shouldContain "`named_number`"
+            val condition = sql("t.order_number, t.code", "tn").replace("ON", "ON day > 3 AND")
+            said(condition, "takes_number(code: orders.order_number)").single().id shouldBe TtrpDiagnosticId.EXP_003
+        }
+
+        "the column that the tables are joined by needs no table, but after a right or a full join it does" {
+            fun joined(kind: String) =
+                chain("numbers", "order_number").replace("kind: inner", "kind: $kind")
+
+            fun undecided(candidates: String) =
+                said(candidates, "takes_number(code: orders.order_number)").count { it.id == TtrpDiagnosticId.EXP_003 }
+            undecided(joined("inner")) shouldBe 0
+            undecided(joined("left")) shouldBe 0
+            undecided(joined("right")) shouldBe 1
+            undecided(joined("full")) shouldBe 1
+            for (order in orders) {
+                withClue(order) { undecided(sql("order_number, n.code", order)) shouldBe 0 }
+            }
         }
 
         "a whole number is a date where the attribute that is named leads to the calendar" {

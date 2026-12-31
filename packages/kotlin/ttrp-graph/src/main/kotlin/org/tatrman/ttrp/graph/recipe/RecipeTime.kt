@@ -35,6 +35,8 @@ import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.RecipeGraph
+import org.tatrman.ttrp.graph.model.Select
+import org.tatrman.ttrp.graph.model.Sort
 import org.tatrman.ttrp.graph.model.TimeSugar
 import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.TtrpChecker
@@ -180,6 +182,7 @@ class RecipeTime(
             val node = graph.nodes[id] ?: continue
             val row = rows.input(node.id)
             val origin = rows.inputOrigin(node.id)
+            undecided(node)
             when (node) {
                 is TimeSugar -> sugar(node, row, origin)
                 is Aggregate -> {
@@ -199,6 +202,38 @@ class RecipeTime(
         }
         return diags.toList()
     }
+
+    /** Refuses a name that two joined tables have, where [node] does not say whose it is and it makes a difference. */
+    private fun undecided(node: Node) {
+        for (ref in namedColumns(node)) {
+            val (one, other) = rows.undecided(ref, node) ?: continue
+            val tables = listOfNotNull(one, other).distinct().joinToString(" and ") { "`$it`" }
+            err(
+                TtrpDiagnosticId.EXP_003,
+                "`${ref.column}` is a column of two joined tables" + if (tables.isEmpty()) "" else ", $tables",
+                ref.location,
+            )
+        }
+    }
+
+    /** The columns that [node] reads from its input. A `latest` has a rule of its own for its date ([JoinEntry]). */
+    private fun namedColumns(node: Node): List<ColumnRef> =
+        when (node) {
+            is Select ->
+                node.columns.mapIndexed { i, c -> node.sources[i] ?: ColumnRef(null, c, node.location) }
+            is Sort -> node.keys.mapIndexed { i, c -> node.sources[i] ?: ColumnRef(null, c, node.location) }
+            is Aggregate -> {
+                val made = node.groupBy + node.aggregations.map { it.name }
+                node.groupBy.map { node.source(it) } +
+                    columnsOf(node.aggregations.map { it.value }) +
+                    columnsOf(listOfNotNull(node.having)).filter { it.port != null || it.column !in made }
+            }
+            is TimeSugar -> if (node.kind == "latest") emptyList() else columnsOf(node.args.map { it.second })
+            else -> columnsOf(RecipeChecker.nodeExpressions(node))
+        }
+
+    private fun columnsOf(expressions: List<Expression>): List<ColumnRef> =
+        expressions.flatMap { RecipeChecker.walk(it) }.filterIsInstance<ColumnRef>()
 
     // ---- expressions ------------------------------------------------------------------------------------
 
