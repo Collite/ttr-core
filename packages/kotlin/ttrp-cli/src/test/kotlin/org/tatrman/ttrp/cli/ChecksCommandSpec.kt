@@ -205,6 +205,19 @@ class ChecksCommandSpec :
             }
         }
 
+        "why a token was not taken is said: one that has expired is not a wrong one" {
+            val expired =
+                """{"error":{"code":"unauthenticated","message":"a verified bearer token is required",""" +
+                    """"detail":{"reason":"expired","more":"not for here"}}}"""
+            Service(DONE, start = 401, refusal = expired).use { s ->
+                val r = s.checks()
+                r.ends(2)
+                r.output shouldContain
+                    "it does not take the token (unauthenticated · a verified bearer token is required · expired)"
+                r.output shouldNotContain "not for here"
+            }
+        }
+
         "a silent service, and one that is not there" {
             Service("silent").use { s ->
                 val r = s.checks("--timeout", "1")
@@ -362,7 +375,8 @@ private class Service(
         tokens += e.requestHeaders.getFirst("Authorization").orEmpty()
         if (e.requestMethod == "POST") {
             if (start == 302) e.responseHeaders.add("Location", "/automation/checks/elsewhere")
-            return e.send(start, if (start in 200..299) """{"checkId":"$id"}""" else refusal)
+            val begun = """{"checkId":"$id","message":"it has the token $SECRET"}"""
+            return e.send(start, if (start in 200..299) begun else refusal)
         }
         val state = synchronized(this) { states[minOf(next++, states.lastIndex)] }
         when {

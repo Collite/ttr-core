@@ -257,9 +257,11 @@ class ChecksCommand(
         val body = json(r.body())
         // The service has them inside `error`; a proxy before it can have them at the top.
         val error = body?.get("error") as? JsonObject ?: body
+        // Why a token was not taken, such as `expired`. Nothing else of `detail` is said.
+        val reason = (error?.get("detail") as? JsonObject)?.get("reason")
         val said =
-            listOf("error", "code", "message", "reason")
-                .mapNotNull { (error?.get(it) as? JsonPrimitive)?.contentOrNull }
+            (listOf("error", "code", "message", "reason").map { error?.get(it) } + reason)
+                .mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
                 .distinct()
                 .joinToString(" · ")
         val what =

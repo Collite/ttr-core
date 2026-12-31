@@ -228,6 +228,7 @@ What else is right now:
 
 - **The code and the sentence of a refusal are in the message,** such as `the service answered 404: it refused (piece_unknown · …)`. The
   command looked for them in the wrong place of the answer and said only `it refused`. The exit code is 2 as before.
+- **A token that is not taken has its reason,** such as `expired`.
 
 ### Changed — `ttrp checks` ends with 0 when a branch changed nothing that is checked (after grammar 0.23.4)
 
