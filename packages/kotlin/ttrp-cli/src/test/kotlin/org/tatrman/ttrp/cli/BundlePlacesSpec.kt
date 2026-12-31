@@ -300,6 +300,30 @@ class BundlePlacesSpec :
             }
         }
 
+        "deploy of a document sends the bundle that it builds, and nothing else that lies in its folder" {
+            Sample.program { source, dir, places ->
+                val envelope = Files.writeString(dir.resolve("envelope.json"), "{\"name\": \"notify\", \"version\": 1}")
+
+                fun deploy(): CliktCommandTestResult {
+                    val door = listOf("--door", "http://127.0.0.1:1", "--dry-run")
+                    val command = listOf("deploy", "$source", "--envelope", "$envelope") + door
+                    return TtrpCommand().subcommands(DeployCommand()).test(command)
+                }
+                val clean = deploy()
+                clean.ends(0)
+                val bundle = source.resolveSibling(places.single())
+                for (path in listOf("logs/a.log", "out/a.arrow", "staging/a.arrow", "backup/manifest.json", "c.csv")) {
+                    Files.createDirectories(bundle.resolve(path).parent)
+                    Files.writeString(bundle.resolve(path), "mine")
+                }
+                val again = deploy()
+                again.ends(0)
+                again.stdout shouldBe clean.stdout
+                again.stderr shouldContain "not sent: backup/, c.csv. An input"
+                Files.readString(bundle.resolve("out/a.arrow")) shouldBe "mine"
+            }
+        }
+
         "run and deploy say it in words when the disk refuses" {
             Sample.program { source, dir, _ ->
                 val envelope = Files.writeString(dir.resolve("envelope.json"), "{\"name\": \"notify\", \"version\": 1}")

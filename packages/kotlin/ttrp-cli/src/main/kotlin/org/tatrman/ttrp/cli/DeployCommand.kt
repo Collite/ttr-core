@@ -18,6 +18,7 @@ import kotlinx.serialization.json.putJsonObject
 import org.tatrman.ttrp.bundle.BundleAssembler
 import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.bundle.BundleTar
+import org.tatrman.ttrp.bundle.NotWhole
 import org.tatrman.ttrp.project.TtrpManifestReader
 import java.io.ByteArrayOutputStream
 import java.net.URI
@@ -29,19 +30,22 @@ import java.nio.file.Path
 
 /**
  * `ttr deploy <bundle-dir | file.ttrp> --envelope <env.json> --door <url>` (contracts §13/§15): pack the
- * built F-lite bundle into its verbatim tar, stamp the envelope's `artifact.bundleHash` (and, with a
- * `--sidecar`, `provenance.compileRecord`) from the actual artifact, and multipart-`POST /v1/envelopes`.
+ * built F-lite bundle, which is what its manifest names, into its verbatim tar, stamp the envelope's
+ * `artifact.bundleHash` (and, with a `--sidecar`, `provenance.compileRecord`) from the actual artifact, and
+ * multipart-`POST /v1/envelopes`.
  *
  * The CLI is a **client of the §13 envelope CONTRACT, not the door's Kotlin DTO** — it carries the
  * operator-authored envelope through as opaque JSON and injects only the two content-address fields it is
  * authoritative for (the bundle it is shipping determines the hash). The door re-derives and rejects any
  * mismatch (PLT-ENV-001/009), so the stamp is a convenience, not a trust boundary.
  *
- * Exit: 0 accepted (or `--dry-run` ok) · 1 rejected / door error · 2 usage / pre-flight failure.
+ * Exit: 0 accepted (or `--dry-run` ok) · 1 rejected / door error · 2 usage / pre-flight failure · 3 the disk refused.
  */
 class DeployCommand : CliktCommand(name = "deploy") {
     override fun help(context: Context) =
-        "Pack a built bundle, stamp the envelope's content-address, and deploy it to a Radegast door."
+        "Pack a built bundle, stamp the envelope's content-address, and deploy it to a Radegast door. The bundle is " +
+            "its manifest.json and the files that it names, each as it was built. Nothing else in the folder is " +
+            "sent, and nothing that a run left there."
 
     private val target by argument(help = "a built <program>.bundle dir, or a <program>.ttrp to build first")
     private val envelopePath by option("--envelope", "-e", help = "the deployment envelope (JSON)").required()
@@ -55,7 +59,7 @@ class DeployCommand : CliktCommand(name = "deploy") {
 
     override fun run() {
         val bundleDir = resolveBundleDir()
-        val tar = BundleTar.pack(bundleDir)
+        val tar = packed(bundleDir)
         val bundleHash = BundleTar.sha256(tar)
 
         val envFile = Path.of(envelopePath).toAbsolutePath()
@@ -135,6 +139,20 @@ class DeployCommand : CliktCommand(name = "deploy") {
             }
         }
     }
+
+    private fun packed(bundleDir: Path): ByteArray =
+        try {
+            BundleTar.pack(bundleDir).also {
+                BundlePlaces.notSent(bundleDir)?.let { echo("ttr deploy: $it", err = true) }
+            }
+        } catch (e: NotWhole) {
+            val why = "$bundleDir is no whole bundle, so nothing is sent: ${e.message}"
+            echo("ttr deploy: $why; build it again", err = true)
+            throw ProgramResult(2)
+        } catch (e: java.io.IOException) {
+            echo("ttr deploy: ${refusal(e)}", err = true)
+            throw ProgramResult(DISK)
+        }
 
     private fun readSidecar(path: String): ByteArray {
         val p = Path.of(path).toAbsolutePath()

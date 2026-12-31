@@ -3,8 +3,10 @@ package org.tatrman.ttrp.bundle
 
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.contentOrNull
 import java.io.IOException
 import java.io.UncheckedIOException
 import java.nio.file.FileVisitResult
@@ -129,6 +131,16 @@ object BundlePlaces {
                 paths.joinToString(", ", what)
             }
 
+    /** What to say of the files and links in the bundle at [dir] that [BundleTar.pack] leaves out, or null for none. */
+    fun notSent(dir: Path): String? {
+        val place = real(dir)
+        val own = named(manifest(place)).keys + MANIFEST
+        val names = names(unnamed(place, own).keys.sorted()) { top -> own.any { it.startsWith("$top/") } }
+        if (names.isEmpty()) return null
+        return names.joinToString(", ", "in $dir, not named by its $MANIFEST and not sent: ", ". ") +
+            "An input that the program reads has to be in its project: put it there and build again"
+    }
+
     /** A file or a link that no manifest names, as it was seen. */
     private data class Unnamed(
         val isLink: Boolean,
@@ -137,9 +149,15 @@ object BundlePlaces {
     )
 
     /** What is below [place], or [place] itself, and is not named by the manifest of a bundle there. */
-    private fun unnamed(place: Path): Map<Path, Unnamed> {
+    private fun unnamed(place: Path): Map<Path, Unnamed> =
+        unnamed(place, if (isBundle(place)) named(manifest(place)).keys + MANIFEST else emptySet())
+
+    /** What is below [place], or [place] itself, and is not in [own]. */
+    private fun unnamed(
+        place: Path,
+        own: Set<String>,
+    ): Map<Path, Unnamed> {
         if (!Files.exists(place, LinkOption.NOFOLLOW_LINKS)) return emptyMap()
-        val own = if (isBundle(place)) named(manifest(place)) + MANIFEST else emptySet()
         try {
             return Files.walk(place).use { all ->
                 all
@@ -182,25 +200,37 @@ object BundlePlaces {
                 .filter { !Files.isRegularFile(new.resolve(it)) }
                 .sorted()
                 .partition { seen.getValue(it).isLink }
-        val names =
-            files.filter { it.nameCount == 1 || "${it.getName(0)}" !in OF_A_RUN }.map { file ->
-                val top = file.getName(0)
-                if (file.nameCount > 1 && !Files.exists(new.resolve(top))) "$top/" else "$file"
-            }
+        // Before the copies, which make the directories that are asked for here.
+        val names = names(files) { Files.exists(new.resolve(it)) }
         for (file in files) {
             Files.createDirectories(new.resolve(file).parent)
             Files.copy(place.resolve(file), new.resolve(file), StandardCopyOption.COPY_ATTRIBUTES)
         }
-        return Taken(seen, names.distinct(), links.map { "$it" })
+        return Taken(seen, names, links.map { "$it" })
     }
 
-    /** The files that [manifest] names: by path, or in a list since version 5. */
-    private fun named(manifest: JsonObject?): Set<String> =
+    /** [files] in words: a directory that the bundle has not ([has]) stands there once, what a run left does not. */
+    private fun names(
+        files: List<Path>,
+        has: (Path) -> Boolean,
+    ): List<String> =
+        files
+            .filter { it.nameCount == 1 || "${it.getName(0)}" !in OF_A_RUN }
+            .map { if (it.nameCount > 1 && !has(it.getName(0))) "${it.getName(0)}/" else "$it" }
+            .distinct()
+
+    /** The files that [manifest] names, each with its sum: by path, or in a list since version 5. */
+    internal fun named(manifest: JsonObject?): Map<String, String?> =
         when (val files = manifest?.get("files")) {
-            is JsonObject -> files.keys
-            is JsonArray -> files.mapNotNull { ((it as? JsonObject)?.get("path") as? JsonPrimitive)?.content }.toSet()
-            else -> emptySet()
+            is JsonObject -> files.mapValues { (_, sum) -> text(sum) }
+            is JsonArray -> {
+                val each = files.filterIsInstance<JsonObject>()
+                each.mapNotNull { file -> text(file["path"])?.let { it to text(file["sha256"]) } }.toMap()
+            }
+            else -> emptyMap()
         }
+
+    private fun text(of: JsonElement?): String? = (of as? JsonPrimitive)?.contentOrNull
 
     /** Runs [action] in [directory], which is gone afterwards, unless it has the only copy of an earlier bundle. */
     fun <T> inDirectory(
@@ -273,8 +303,12 @@ object BundlePlaces {
     private fun manifest(place: Path): JsonObject? {
         val file = place.resolve(MANIFEST)
         if (!Files.isRegularFile(file)) return null
-        return runCatching { Json.parseToJsonElement(Files.readString(file)) }.getOrNull() as? JsonObject
+        return runCatching { Files.readString(file) }.getOrNull()?.let(::parsed)
     }
+
+    /** The manifest that is written in [text], or null when it is none. */
+    internal fun parsed(text: String): JsonObject? =
+        runCatching { Json.parseToJsonElement(text) }.getOrNull() as? JsonObject
 
     /** Makes the [moves], and what stood in the way goes into [replaced]; from there it comes back when one fails. */
     private fun install(
