@@ -64,7 +64,8 @@ class DecimalDigitsEnginesSpec :
                 RuleSetSql.lower(
                     ruleSet(
                         "def schema item { n: int }\n" +
-                            "rules limit(items: set of item) { if count(items) > 0 then found else none }",
+                            "rules limit(items: set of item) {\n    total := count(items)\n" +
+                            "    if total > 0 then found else none\n}",
                     ),
                     RuleCandidates("(SELECT $candidate AS id)", listOf("id")),
                     mapOf(
