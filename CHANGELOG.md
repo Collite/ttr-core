@@ -40,6 +40,27 @@ no program on a database but the two kinds that are named at the end.
   one is a database. Write the target into the program.
 - The new page [Engines and targets](docs/manual/en/25-engines-and-targets.md) lists the forms.
 
+### Changed — a recipe does not divide two whole numbers (after grammar 0.23.5)
+
+- **Two whole numbers divided in the text of a recipe are refused,** with `TTRP-EXP-008`: `quantity / 2`, `sum(quantity) / count(*)`,
+  `age(since: sold_date) / 7`. PostgreSQL and SQL Server cut the quotient off and DuckDB does not, so 7 / 2 was 3 or 3.5 by where the text
+  ran, and a rule set got one or the other. SQL, TTR-pandas, TTR-B and TTR-P's own steps are checked alike, in results, conditions, keys and
+  aggregates.
+- **Write a cast to one side:** `cast(quantity as decimal(19, 2)) / 2`, or `quantity * 1.0 / 2` in TTR-B, which has no cast. A cast or a
+  `round` around the quotient comes too late. For a whole number round that quotient and cast it:
+  `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`.
+- **Rounded to digits after the point, such a quotient can still differ in the last one:** `round(cast(201 as decimal(19, 2)) / 200, 2)` is
+  1.01 on PostgreSQL and 1.0 on DuckDB. Rounded to a whole number it does not.
+- **Not touched:** a quotient with a decimal or a float on one side, a rule set and a workflow, whose quotient has six digits, and a program,
+  whose text runs as it is written. Where the build does not know the type of a side, it says nothing.
+- No statement and no fingerprint of a recipe that still builds moves by this check.
+
+### Fixed — `round(x)` on SQL Server (after grammar 0.23.5)
+
+- `round(x)` with one argument is written `ROUND(x, 0)` for SQL Server. Its `ROUND` wants the number of digits, so the statement ended with an
+  error when it ran. The text for the other databases stays as it is, and so does a `round` with two arguments. A bundle whose SQL Server text
+  has such a `round` gets another fingerprint.
+
 ### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
 
 **Look at the programs that run in Polars and read `right.x` after a join.** Where both tables have an `x`, the script took the left one's,

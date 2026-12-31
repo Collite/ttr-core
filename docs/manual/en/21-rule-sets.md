@@ -65,7 +65,8 @@ expressions are TTR-P's own: arithmetic, comparisons, `and`, `or`, `not`, `in`, 
 `if … then … else …`, and the functions `coalesce`, `concat`, `upper`, `lower`, `length`, `substring`, `abs`, `round` and
 `ceil`. There are no parameters, durations or casts: what comes from outside is an input.
 
-An operation on a missing value gives a missing value. A quotient has six decimal places, also between two whole numbers,
+An operation on a missing value gives a missing value. A quotient has six decimal places, also between two whole numbers
+(the text of a recipe [refuses that division](18-recipes.md#expressions-in-recipes)),
 and a division by zero gives a missing value. A quotient is exact to about 15 digits in all, so a very large one is not
 exact in its last places, and a `float` or a quotient of 10^26 or more ends the whole statement with an error; sums, differences and products of whole numbers and decimals are exact, a product to ten
 decimal places. `substring(text, start, length)` counts from 1, and a computed start below 1 reads as 1. Functions take
