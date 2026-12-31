@@ -421,6 +421,12 @@ object CaseChecks {
             }
             if (call.returns?.rows != true && c.rows.size != 1) {
                 wrong(c.line, "the ${file.piece} answers one row, and the case `${c.name}` expects ${c.rows.size}")
+            } else if (c.rows.isEmpty()) {
+                wrong(
+                    c.line,
+                    "the case `${c.name}` expects no row, and an answer without one does not fit in a run: where nothing " +
+                        "is to be found, expect a row of `$UNKNOWN`",
+                )
             }
             for (r in c.rows) {
                 for ((name, value) in r.fields) {

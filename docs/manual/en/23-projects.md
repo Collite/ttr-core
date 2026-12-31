@@ -170,6 +170,8 @@ others stand under `parameters:`. The set goes into the bundle of every recipe a
 A field of a template list is `{ template: change_quantity, params: { quantity: 5 } }`, with every parameter of the template and `null`
 for one that the text does not give. The text that a step's column has is taken as well. `unknown` stands alone.
 
+`rows:` is never empty: where nothing is to be found in a text, expect a row of `unknown`, as a run does.
+
 > **A case taken from a run holds live data**: names, amounts, what a customer wrote. Whoever may read the repository reads it.
 > Look through it before you commit it, and replace what does not belong there.
 

@@ -331,6 +331,32 @@ class PieceCasesSpec :
             }
         }
 
+        "a golden set that expects no row is refused, also of a call that answers several" {
+            ModelProject.with {
+                write(
+                    "hartland/words/calls.ttrm",
+                    "package hartland.words\nmodel automation\n\n" +
+                        "def closed_list wishes { items: { wait: { description: \"asks to wait\" } } }\n" +
+                        "def llm_call wishes_of { model: \"typing-small\", prompt: \"What is asked for? {text}\", " +
+                        "params: { text: text }, returns: rows { wish: closed_list.wishes } }\n",
+                )
+                val file = "hartland/words/tests/wishes.yaml"
+
+                fun set(rows: String) =
+                    "piece: { kind: llm_call, name: wishes_of }\ncases:\n" +
+                        "  - { name: a, text: wait, result: { rows: [ { wish: wait }, { wish: unknown } ] } }\n" +
+                        "  - { name: b, text: thanks, result: { rows: $rows } }\n"
+                write(file, set("[ { wish: unknown } ]"))
+                build().ends(0)
+                write(file, set("[]"))
+                val r = build()
+                r.ends(1)
+                r.output shouldContain "$file:4:"
+                r.output shouldContain "TTRP-CASE-005"
+                r.output shouldContain "expect a row of `unknown`"
+            }
+        }
+
         "two files of one name from two folders are refused, and both are named" {
             ModelProject.with {
                 write("$CALLS/a.yaml", REMARKS)
