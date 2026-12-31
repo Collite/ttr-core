@@ -2,11 +2,13 @@
 package org.tatrman.ttrp.resolve
 
 import org.tatrman.ttr.metadata.world.ResolvedWorld
+import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.Assignment
 import org.tatrman.ttrp.ast.ChainElem
 import org.tatrman.ttrp.ast.ChainStmt
 import org.tatrman.ttrp.ast.ContainerDecl
 import org.tatrman.ttrp.ast.DottedRef
+import org.tatrman.ttrp.ast.ExprArg
 import org.tatrman.ttrp.ast.FragmentBody
 import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.RecipeDecl
@@ -17,6 +19,8 @@ import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.dialect.b.TtrbSkin
+import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.recipe.LdForms
 import org.tatrman.ttrp.recipe.RecipeContainers
 
 /**
@@ -25,7 +29,8 @@ import org.tatrman.ttrp.recipe.RecipeContainers
  * place. The recipe's own check says it of a recipe.
  *
  * A step after an arrow has the table before the arrow too. So a union does not name that one again, and a join does
- * not name another one on its left: the rows before the arrow would be read by nobody. A `load` reads none.
+ * not name another one on its left: the rows before the arrow would be read by nobody. A `load` and a `values` read
+ * none.
  */
 internal object SetOperations {
     /** Each operation with what SQL calls it. */
@@ -86,7 +91,7 @@ internal object SetOperations {
                 val name = (before as? DottedRef)?.parts?.joinToString(".") ?: return@mapNotNull null
                 if (op !is OpCall || op.name != "union") return@mapNotNull null
                 val again = op.args.firstOrNull { TableNames.nameOf(it) == name } ?: return@mapNotNull null
-                val others = op.args.filter { it !== again }.mapNotNull { TableNames.nameOf(it) }
+                val others = op.args.filter { it !== again }.mapNotNull { written(it) }
                 error(
                     TtrpDiagnosticId.PRS_004,
                     "`$name` is in this union already",
@@ -105,23 +110,27 @@ internal object SetOperations {
                 if (op !is OpCall) return@mapNotNull null
                 val first = (before as? DottedRef)?.parts?.joinToString(".")
                 when (op.name) {
-                    "load" -> loadAfter(op, first)
+                    "load", "values" -> sourceAfter(op, first)
                     in TWO_SIDED -> otherLeft(op, first)
                     else -> null
                 }
             }
         }
 
-    private fun loadAfter(
+    private fun sourceAfter(
         op: OpCall,
         first: String?,
     ): TtrpDiagnostic =
         error(
             TtrpDiagnosticId.PRS_003,
-            "`load` does not read ${rows(first)}",
+            "`${op.name}` does not read ${rows(first)}",
             op.location,
-            "begin a chain with the `load`; " +
-                "for the rows of both tables put it in the brackets of a `join` or a `union`",
+            "begin a chain with the `${op.name}`" +
+                if (op.name == "load") {
+                    "; for the rows of both tables put it in the brackets of a `join` or a `union`"
+                } else {
+                    ""
+                },
         )
 
     /** The name before the arrow may stand on the left again: that is the same table. */
@@ -132,14 +141,20 @@ internal object SetOperations {
         val left = op.args.firstOrNull { it.name == "left" } ?: return null
         val named = TableNames.nameOf(left)
         if (first != null && first == named) return null
-        val right = op.args.firstOrNull { it.name == "right" }?.let { TableNames.nameOf(it) } ?: "…"
+        val right = op.args.firstOrNull { it.name == "right" }?.let { written(it) } ?: "…"
         return error(
             TtrpDiagnosticId.PRS_003,
             "`${op.name}` has a left table already: ${rows(first)}",
             left.location,
             "write `${first ?: "…"} -> ${op.name}(right: $right)`, or without the arrow " +
-                "`${op.name}(left: ${named ?: "…"}, right: $right)`",
+                "`${op.name}(left: ${written(left) ?: "…"}, right: $right)`",
         )
+    }
+
+    /** The table as its author wrote it. A `load` in the brackets is a variable by now. */
+    private fun written(arg: Arg): String? {
+        val ref = (arg.value as? ExprArg)?.expr as? ColumnRef
+        return if (ref != null && LdForms.isHoisted(ref)) "load(…)" else TableNames.nameOf(arg)
     }
 
     private fun rows(first: String?): String = first?.let { "`$it`" } ?: "the rows before the arrow"

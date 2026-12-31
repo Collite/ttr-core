@@ -52,7 +52,6 @@ object AuthoringContextBuilder {
         listOf(
             "load",
             "store",
-            "transfer",
             "display",
             "join",
             "aggregate",
@@ -62,9 +61,6 @@ object AuthoringContextBuilder {
             "sort",
             "distinct",
             "limit",
-            "sample",
-            "head",
-            "tail",
             "project",
             "select",
             "calc",

@@ -40,6 +40,11 @@ object LdForms {
     /** The hoisted variables' prefix; a name the document already uses is skipped. */
     const val HOIST_PREFIX = "_ld"
 
+    /** Whether [ref] stands for a `load` in the brackets. It has the place of that call, not of a name. */
+    fun isHoisted(ref: ColumnRef): Boolean =
+        ref.column.startsWith(HOIST_PREFIX) &&
+            ref.location.offsetEnd - ref.location.offsetStart != ref.column.length
+
     fun desugar(doc: TtrpDocument): TtrpDocument {
         val run = Run(names(doc.statements))
         return doc.copy(statements = run.statements(doc.statements))
