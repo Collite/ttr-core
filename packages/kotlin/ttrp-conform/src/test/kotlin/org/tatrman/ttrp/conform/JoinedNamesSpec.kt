@@ -138,6 +138,38 @@ class JoinedNamesSpec :
                 }
             }
 
+            test("$engine: a condition on a group, a sum and a column with another name are those of the named table") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        withClue(from) {
+                            rowsOf(
+                                sql(
+                                    "SELECT r.customer, COUNT(*) AS n\nFROM $from\nWHERE l.state = 'received'\n" +
+                                        "GROUP BY r.customer HAVING r.customer > 10",
+                                ),
+                            ).map { it.int("customer") to it.int("n") } shouldContainExactlyInAnyOrder listOf(20 to 1)
+                            // By the line's own column the sums would be 200 and 60.
+                            rowsOf(
+                                sql(
+                                    "SELECT l.customer, SUM(r.customer) AS total\nFROM $from\n" +
+                                        "WHERE l.state = 'received'\nGROUP BY l.customer",
+                                ),
+                            ).map { it.int("customer") to it.int("total") } shouldContainExactlyInAnyOrder
+                                listOf(50 to 40, 20 to 40)
+                            rowsOf(
+                                sql(
+                                    "WITH a AS (SELECT l.customer, r.customer AS buyer FROM $from\n" +
+                                        "WHERE l.state = 'received')\n" +
+                                        "SELECT a.buyer, COUNT(*) AS n\n" +
+                                        "FROM a JOIN er.entity.customer c ON c.sk = a.customer\nGROUP BY a.buyer",
+                                ),
+                            ).map { it.int("buyer") to it.int("n") } shouldContainExactlyInAnyOrder
+                                listOf(10 to 6, 20 to 1)
+                        }
+                    }
+                }
+            }
+
             // Each limit ends where the next customer begins, so the first rows are the same in every engine.
             test("$engine: rows are sorted by the column that is named, whichever one is selected") {
                 val first =
