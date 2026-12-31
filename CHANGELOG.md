@@ -29,6 +29,11 @@ This gave the late orders alone. It was so in every version until now, in the fl
 - **A `union`, an `intersect` or an `except` on a database or in a recipe is refused by `ttrp check` and the editor,** with `TTRP-CAP-006` and
   its place. It never built there. An SQL text of a program on a database may have them, for it runs as it is written.
 
+### Fixed — a `load` in the brackets of a step keeps its `schema:` (after grammar 0.23.5)
+
+`join(right: load(files.lines, schema: lines_csv), …)` was refused, with `TTRP-PRS-008` or for want of a schema. It is the same now as a
+variable with that `load`. A schema that is written out, `schema: { … }`, still needs the variable.
+
 ### Fixed — a table's full name took the variable that is called like its last part: wrong rows until now (after grammar 0.23.5)
 
 **Such a text gave wrong rows, and no error said so.** Look at the recipes and programs that write a table's full name in the brackets of a
