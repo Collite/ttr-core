@@ -17,23 +17,38 @@ import java.nio.file.Path
 /**
  * Whether several texts give one recipe. The measure is what the bundle is sealed by: its fingerprints, and the pieces it
  * uses with theirs. So a comment and the spaces of an SQL text, and an import that changes nothing, are no difference; a
- * name that an import gives another object is one.
+ * name that an import gives another object is one. The package is in no fingerprint, but in the entity of the verdicts,
+ * which other recipes read by its name.
  */
 internal object RecipeTwins {
     fun isOne(
         one: RunManifest,
         other: RunManifest,
-    ): Boolean = one.recipe?.fingerprints == other.recipe?.fingerprints && one.uses == other.uses
+    ): Boolean =
+        one.recipe?.fingerprints == other.recipe?.fingerprints &&
+            one.uses == other.uses &&
+            verdicts(one) == verdicts(other)
 
-    /** What a message adds for two that are not one: the reasons, when nothing else differs. A translator changes them. */
+    /** The sum of the file that declares the entity of the verdicts, with its package. */
+    private fun verdicts(manifest: RunManifest): String? =
+        manifest.files["catalog/${manifest.recipe?.name}_verdict.ttrm"]
+
+    /** What a message adds for two that differ in one thing alone: the package, or the reasons (a translator's do). */
     fun where(
         one: RunManifest,
         other: RunManifest,
     ): String {
         val (a, b) = one.recipe?.fingerprints to other.recipe?.fingerprints
-        val isReasons = a != null && b != null && a.copy(labels = b.labels) == b && one.uses == other.uses
-        return if (isReasons) REASONS else ""
+        val isSameRest = a != null && b != null && a.copy(labels = b.labels) == b && one.uses == other.uses
+        return when {
+            !isSameRest -> ""
+            a?.labels == b?.labels -> PACKAGE
+            verdicts(one) == verdicts(other) -> REASONS
+            else -> ""
+        }
     }
+
+    private const val PACKAGE = "; they differ only in the package that the line `package` names"
 
     private const val REASONS =
         "; they differ only in the reasons after `because:`, which are the same in every language"

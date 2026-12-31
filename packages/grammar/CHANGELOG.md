@@ -12,6 +12,17 @@ The canonical version lives in the `// @grammar-version:` marker at the top of
 `src/generated/version.ts`, re-exported from `@tatrman/grammar` as
 `TTR_GRAMMAR_VERSION`.
 
+## TTR-P 0.12 — 2026-12-31
+
+The package of a recipe. `TTRP.g4` only; `TTR.g4` is as before.
+
+- `package <name>`, the first line of a document with a recipe. In YAML the key `package` (`schemas/pieces-yaml.schema.json`).
+- A new token, `package`, still usable as a name. Every 0.11 document parses to the same tree, but for one that has the word
+  `package` alone with a bare name behind it, which did nothing.
+- A name alone at the top of a document still parses, and the compiler refuses it (`TTRP-PRS-013`).
+
+What the line does, and the diagnostics `TTRP-PRS-012` and `-013`, are in `docs/manual/en/18-recipes.md`.
+
 ## Schemas — 2026-12-25
 
 - `schemas/pieces-yaml.schema.json`: a workflow, a recipe or a rule set of TTR-P written in YAML (`<name>.ttrp.yaml`). Neither

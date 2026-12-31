@@ -13,10 +13,12 @@ import org.tatrman.ttr.semantics.RemovedConstructs
 import org.tatrman.ttr.semantics.RemovedConstructs.Cut
 import org.tatrman.ttrp.ast.ActionsBlock
 import org.tatrman.ttrp.ast.IslandForm
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.WiringValue
+import org.tatrman.ttr.parser.loader.TtrLoader
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -133,6 +135,7 @@ class RecipeChecker(
             )
 
         checkShape(recipe)
+        checkPackageName()
         checkRemoved(recipe)
         model?.let { diags += EngineAttributes.check(it) }
         checkIslandSchemas(recipe)
@@ -247,12 +250,12 @@ class RecipeChecker(
                             }
                         }.distinct()
                         .sorted(),
-                programPackage =
-                    programs
+                packageName =
+                    report.document.statements
+                        .filterIsInstance<PackageDecl>()
                         .firstOrNull()
                         ?.qname
-                        ?.`package`
-                        ?.ifEmpty { null },
+                        ?.text,
                 document = recipe.document,
                 asOf =
                     when (val a = recipe.asOf) {
@@ -267,6 +270,21 @@ class RecipeChecker(
                     },
             )
         return Result(recipeModel, diags.toList())
+    }
+
+    /** What is generated for the recipe is a text of the model's language, where not every word can be in a name. */
+    private fun checkPackageName() {
+        val line = report.document.statements.firstNotNullOfOrNull { it as? PackageDecl } ?: return
+        val word = line.qname.parts.firstOrNull { !TtrLoader.parseString("package $it\n").ok } ?: return
+        diags +=
+            TtrpDiagnostic(
+                TtrpDiagnosticId.PRS_012,
+                Severity.ERROR,
+                "`$word` in `package ${line.qname.text}` is a word of the model's own language, " +
+                    "which no package can have",
+                line.location,
+                "choose another name for the package",
+            )
     }
 
     // ---- the grammar cut (D-142) --------------------------------------------------------------------------

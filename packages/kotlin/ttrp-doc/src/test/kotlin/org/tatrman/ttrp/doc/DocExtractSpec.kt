@@ -99,6 +99,30 @@ class DocExtractSpec :
                 .first()
                 .id shouldBe "TTRP-DOC-001"
         }
+        test("all recipes of a page have the package that its first lines name, and a later line names no other") {
+            fun page(vararg heads: String) =
+                heads
+                    .mapIndexed { i, head ->
+                        "```ttrp preamble\n${head}import hartland.*\n```\n\n" +
+                            "```ttrp\nrecipe: r$i\nrecipe { key: order.order_number }\n```\n\n"
+                    }.joinToString("", "# Two recipes\n\n")
+
+            fun found(text: String) =
+                DocExtractor.extract(text, "x.md").diagnostics.map {
+                    "${it.id} ${it.message}: ${text.substring(it.span[0], it.span[1])}"
+                }
+            val said = "TTRP-PRS-012 all recipes of a page have one package, and the page's first lines name"
+            for (text in listOf(page("package a.b\n", "package a.b\n"), page("package a.b\n", ""))) {
+                val extracted = DocExtractor.extract(text, "x.md")
+                extracted.diagnostics shouldBe emptyList()
+                extracted.recipes.map { it.text.lineSequence().first() } shouldBe listOf("package a.b", "package a.b")
+            }
+            found(page("package a.b\n", "package a.c\n")) shouldBe listOf("$said `a.b`: package a.c")
+            found(page("", "// 🚀\npackage a.c\n")) shouldBe listOf("$said none: package a.c")
+            // The lines before a later skeleton are read no more than a later preamble.
+            val behind = "\n```ttrp\nrecipe: other\npackage a.c\nrecipe { key: order.order_number }\n```\n"
+            found(page("") + behind) shouldBe listOf("$said none: package a.c")
+        }
         test("canonical recipe members before a skeleton give one located DOC-001 instead of parser errors") {
             val members =
                 listOf(

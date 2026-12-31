@@ -312,5 +312,6 @@ Every finding refuses the rule set, except the two warnings, `TTRP-RUL-022` and 
 | `TTRP-RUL-022` | warning: a row can never fire |
 | `TTRP-RUL-023` | no value is in a range, as in `[5..1]` |
 | `TTRP-RUL-024` | warning: a gap or an overlap that depends on the data |
+| `TTRP-EXP-007` | a text that a condition or a cell compares with, or that another rule set is given, has a blank at its end; the service reads every text without such blanks, so nothing would be equal |
 
 A circle, and a name given to two rule sets, are reported in every document that takes part.

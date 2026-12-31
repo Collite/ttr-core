@@ -4,6 +4,7 @@ package org.tatrman.ttrp.cli
 import org.tatrman.ttr.md.resolve.MemberCatalog
 import org.tatrman.ttr.metadata.LoadIssue
 import org.tatrman.ttrp.ast.ImportDecl
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.SchemaDecl
 import org.tatrman.ttrp.ast.SourceLocation
@@ -159,7 +160,7 @@ class ModelRepository private constructor(
             val file = source.path.toString()
             val alone =
                 source.document.statements.all {
-                    it is RulesDecl || it is SchemaDecl || it is ImportDecl || it is UsesWorld
+                    it is RulesDecl || it is SchemaDecl || it is ImportDecl || it is UsesWorld || it is PackageDecl
                 }
             if (alone) {
                 findings += pipeline.check(text, file).diagnostics.map(Finding::of)

@@ -41,7 +41,7 @@ function parseGrammar(g4) {
 const RESERVED_PORTS = ['in', 'out', 'err', 'rejects', 'true', 'false', 'else'];
 /** Control keywords (C3-e) + reserved `finishes` (TTRP-CTL-001). */
 const CONTROL_KEYWORDS = ['after', 'with', 'control', 'finishes'];
-const DECLARATION_KEYWORDS = ['uses', 'world', 'import', 'container', 'def', 'target', 'schema', 'relation'];
+const DECLARATION_KEYWORDS = ['package', 'uses', 'world', 'import', 'container', 'def', 'target', 'schema', 'relation'];
 const OPERATOR_KEYWORDS = ['and', 'or', 'not', 'is', 'between', 'in', 'group', 'by', 'as', 'distinct', 'cast'];
 const CASE_KEYWORDS = ['if', 'case', 'when', 'then', 'else', 'end'];
 const CONSTANT_KEYWORDS = ['null', 'true', 'false'];

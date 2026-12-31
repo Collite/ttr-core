@@ -235,3 +235,4 @@ Every finding is an error, except the warnings `TTRP-WF-026`, `TTRP-WF-030` and 
 | `TTRP-WF-030` | warning: a value that may be missing is given where one is required |
 | `TTRP-WF-031` | warning: a deployment as the caller or on behalf of a user runs a workflow that asks an agent |
 | `TTRP-WF-032` | the answer of a template is compared with a text that it never is, such as a template's name |
+| `TTRP-EXP-007` | a text in a `case`, or one that a condition compares with, has a blank at its end; the service reads every text without such blanks |

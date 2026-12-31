@@ -42,6 +42,14 @@ data class ImportDecl(
     override val trailingTrivia: List<Trivia> = emptyList(),
 ) : Statement
 
+/** `package <name>`, the first line of a recipe's document: what the build generates stands in `<name>.generated`. */
+data class PackageDecl(
+    val qname: Qname,
+    override val location: SourceLocation,
+    override val leadingTrivia: List<Trivia> = emptyList(),
+    override val trailingTrivia: List<Trivia> = emptyList(),
+) : Statement
+
 /** Program-level `def schema <name> { col: type, … }` (D-c, Stage 1.3 — program schema home). */
 data class SchemaDecl(
     val name: String,

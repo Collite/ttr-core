@@ -1,10 +1,11 @@
 // TTR-P canonical grammar — the C3-converged canonical surface (P1 Stage 1.1).
+// 0.12: the package of a recipe — `package <name>`; see "0.11 → 0.12" below.
 // 0.11: a call's own time-out and retry; see "0.10 → 0.11" below.
 // 0.10: workflows — `workflow <name> { … }`; see "0.9 → 0.10" below.
 // 0.9: a decision may name a rule set; see "0.8 → 0.9" below.
 // 0.8: rule sets — `rules <name>(<inputs>) { … }`; see "0.7 → 0.8" below.
 // 0.7 (CN-P8): qualified quality calls with named arguments (DC-13); no new tokens.
-// @grammar-version: 0.11  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
+// @grammar-version: 0.12  (TTR-P spec version is an integer cut; see docs/how-to/change-the-grammar.md)
 //   0.1 → 0.2 (PL-P2.S1, additive minor): runtime params (F-4-i) + on-failure
 //   islands / retries (F-4-iv/F-4-ii).
 //   0.2 → 0.3 (AG B5, additive minor): a container body may live in a file —
@@ -78,6 +79,9 @@
 //     Every 0.9 document parses to the same AST.
 //   0.10 → 0.11 (additive minor): `x := call <operation>(…) { timeout: 30 seconds, retry: 2 }`, the call's own values.
 //     No new token. Every 0.10 document parses to the same AST.
+//   0.11 → 0.12 (additive minor): `package <name>`, the first line of a recipe's document.
+//     One new token, soft: PACKAGE. The one 0.11 text that reads differently is the bare word `package` with a bare
+//     name behind it, which was two references that meant nothing.
 //
 // This .g4 is read directly by the ANTLR Gradle plugin in ttrp-frontend (Kotlin/JVM only; there is no antlr-ng/TS
 // target). The TextMate grammar of ttrp-vscode-ext takes its keywords from the lexer rules below.
@@ -128,6 +132,7 @@ document        : statement* EOF ;
 statement
     : usesWorld
     | importDecl
+    | packageDecl                // 0.12: before bindingOrChain, so `package a.b` is the line and never two references
     | schemaDecl                 // program-level `def schema <name> { col: type, … }` (D-c, Stage 1.3)
     | paramDecl                  // PL-P2.S1 (F-4-i): program-level runtime param `param <n>: <type> = <default>`
     | recipeBlock                // AU-core-P0 (D-25): the recipe block — listed before bindingOrChain so a soft
@@ -145,6 +150,7 @@ statement
 
 usesWorld       : USES WORLD STRING ;
 importDecl      : IMPORT qname (DOT STAR)? ;
+packageDecl     : PACKAGE qname ;                      // its place is a TtrpChecks check (TTRP-PRS-012)
 programHeader   : PROGRAM identifier ;
 schemaDecl      : DEF SCHEMA identifier LBRACE (schemaField (COMMA schemaField)*)? RBRACE ;
 
@@ -465,6 +471,7 @@ identifier      : IDENT | IN | OUT | ERR | BY | SCHEMA | DISTINCT | ON | FROM
                 | QUERY | GIVEN | LLM | WRITE_MAY_FOLLOW_TYPING                                                 // 0.9
                 | RULES | IF                                                                                  // 0.8
                 | WORKFLOW | REQUEST | RESULT | DECIDE | DO | LET | FOR | EACH | WHILE | RETURN | FAIL        // 0.10
+                | PACKAGE                                                                                     // 0.12
                 ;
 idPart          : identifier | TRUE | FALSE | NULL | END ;   // 0.5: `end` after a dot — `this.period.end` (DC-6)
 
@@ -567,6 +574,9 @@ EACH         : 'each' ;
 WHILE        : 'while' ;
 RETURN       : 'return' ;
 FAIL         : 'fail' ;
+
+// 0.12 — the package of a recipe, soft.
+PACKAGE      : 'package' ;
 
 // 0.8 — the rule set (both soft: also in `identifier`). Comments stay off the token lines (S16).
 RULES        : 'rules' ;

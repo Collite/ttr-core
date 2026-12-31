@@ -14,6 +14,7 @@ import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.Name
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.ParamDecl
 import org.tatrman.ttrp.ast.PerColumn
 import org.tatrman.ttrp.ast.PortDecl
@@ -39,12 +40,13 @@ internal object PieceYaml {
     private fun file(document: TtrpDocument): Map<String, Any> =
         entries {
             val statements = document.statements
+            statements.filterIsInstance<PackageDecl>().forEach { put("package", it.qname.text) }
             statements.filterIsInstance<UsesWorld>().forEach { put("uses world", it.world) }
             val imports = statements.filterIsInstance<ImportDecl>()
             if (imports.isNotEmpty()) put("import", imports.map { it.qname.text + if (it.wildcard) ".*" else "" })
             for (s in statements) {
                 when (s) {
-                    is UsesWorld, is ImportDecl -> Unit
+                    is PackageDecl, is UsesWorld, is ImportDecl -> Unit
                     is SchemaDecl ->
                         put(
                             "def schema ${s.name}",

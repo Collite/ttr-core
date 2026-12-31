@@ -4,6 +4,7 @@ package org.tatrman.ttrp.yaml
 
 import org.antlr.v4.runtime.ParserRuleContext
 import org.tatrman.ttrp.ast.ImportDecl
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.ParamDecl
 import org.tatrman.ttrp.ast.SchemaColumn
 import org.tatrman.ttrp.ast.SchemaDecl
@@ -47,6 +48,8 @@ internal class PieceYamlReader(
 
     private fun document(root: Field): List<Statement> {
         val map = YamlMap(source, root, YamlBlock.FILE)
+        // The keys of a file have no order that says anything, and the line stands first in the tree.
+        val named = map.take("package")?.let { packageOf(it) }
         val built = mutableListOf<Pair<Field, List<Statement>>>()
         map.take("uses world")?.let { f ->
             built += f to listOfNotNull(source.string(f)?.let { UsesWorld(it, source.cover(f)) })
@@ -67,8 +70,11 @@ internal class PieceYamlReader(
             built += f to listOfNotNull(read())
         }
         map.close()
-        return built.sortedBy { (f, _) -> source.atKey(f).offsetStart }.flatMap { it.second }
+        return listOfNotNull(named) + built.sortedBy { (f, _) -> source.atKey(f).offsetStart }.flatMap { it.second }
     }
+
+    private fun packageOf(f: Field): PackageDecl? =
+        source.parse(f, rule = { it.qname() }) { PackageDecl(qname(it), source.cover(f)) }
 
     /** `hartland.model`, or `hartland.model.*` for everything in it. */
     private fun import(f: Field): ImportDecl? =

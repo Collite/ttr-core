@@ -59,6 +59,26 @@ recipe {
 
 A document holds **one** recipe block.
 
+### The package of a recipe
+
+The first line of the document can say which package the recipe belongs to:
+
+```ttrp
+package hartland.orders
+uses world "hartland.worlds.hero"
+import hartland.*
+```
+
+What `ttrp build` generates for the recipe then stands in `<package>.generated`: here the entity of its verdicts is
+`hartland.orders.generated.er.entity.<recipe>_verdict`. Without the line it stands in `automation.generated`.
+
+- The line stands before every other one, once. Rule sets, workflows and programs have no such line (`TTRP-PRS-012`).
+- `package` stays usable as a name, of a column for example. A part of the package's name cannot be a word that the model's language
+  keeps for itself, such as `staging` or `search`.
+- The package is part of no fingerprint. A recipe that gets the line, or another one, is not approved anew.
+- A recipe's name is one in an estate, whatever its package: the table of its verdicts is called after the recipe alone. Two recipes
+  of one name in two packages are an error of the project's check, as in one package.
+
 ## Role containers and island forms
 
 A role container is a container header with a role word in front and an **island form** in place of plain `target`:
@@ -240,6 +260,8 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-006` | a header or switch value outside the listed ones (`mode: sometimes`) |
 | `TTRP-PRS-007` | a nested recipe, a `target` role without a body, `because:`/`reason:` mistakes, a header written twice, a switch without routes, a route named `all`/`none`, an `out` port on a decision |
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
+| `TTRP-PRS-012` | the line `package <name>` after another line, a second time, inside a block, without a name, with a word of the model's language in it, or in a document without a recipe; on a Markdown page another package than the first lines name |
+| `TTRP-PRS-013` | a name alone at the top of a document, or several on one line, as `imports hartland.model` for `import hartland.model`; also one left over behind a statement |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
 | `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |
@@ -267,6 +289,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
 | `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
 | `TTRP-EXP-006` | two columns of one name in a `select`, a `calc` or a grouping, or an aggregate that is called like another column of it |
+| `TTRP-EXP-007` | a text with a blank at its end that the service compares with, in a statement that joins two databases or in a [rule set](21-rule-sets.md): it reads every text without such blanks, so nothing would be equal |
 | `TTRP-PD-011`, `-012` | in a TTR-pandas island, a `by:` that is something else than a column; an order that a recipe has not (`nulls: first`) |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 

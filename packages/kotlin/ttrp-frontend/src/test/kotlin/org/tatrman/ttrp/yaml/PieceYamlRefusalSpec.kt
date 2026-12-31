@@ -157,7 +157,7 @@ class PieceYamlRefusalSpec :
             "two spaces before a name",
             "workflow  w: {steps: []}\n",
             "1:0 the file holds no piece: `rules <name>`, `recipe` or `workflow <name>`",
-            "1:0 `workflow  w` is no key of a piece's file, which has `uses world`, `import`, `recipe`, " +
+            "1:0 `workflow  w` is no key of a piece's file, which has `package`, `uses world`, `import`, `recipe`, " +
                 "`def schema <name>`, `param <name>`, `rules <name>`, `workflow <name>`",
         )
 

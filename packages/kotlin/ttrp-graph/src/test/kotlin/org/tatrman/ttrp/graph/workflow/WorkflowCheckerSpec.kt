@@ -234,6 +234,16 @@ class WorkflowCheckerSpec :
                     "TTRP-WF-019 `request.order` is no constant",
                 ),
                 Case(
+                    "a case has no blank at its end",
+                    "switch request.note { case \"open \": { } }\n$DONE",
+                    "TTRP-EXP-007 \"open \" has a blank at its end, and a text that is compared has none",
+                ),
+                Case(
+                    "a condition compares with no text that has a blank at its end",
+                    "if request.note = \"open \" { }\n$DONE",
+                    "TTRP-EXP-007 \"open \" has a blank at its end, and a text that is compared has none",
+                ),
+                Case(
                     "a condition is one",
                     "if request.block { }\n$DONE",
                     "TTRP-RUL-009 `request.block` is int, not a condition",

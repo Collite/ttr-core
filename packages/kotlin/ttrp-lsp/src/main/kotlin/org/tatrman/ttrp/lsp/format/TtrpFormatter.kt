@@ -19,6 +19,7 @@ import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.AssignEntry
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.OpCall
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.PortDecl
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RelationArg
@@ -123,6 +124,7 @@ class TtrpFormatter {
             when (stmt) {
                 is UsesWorld -> "${pad}uses world \"${stmt.world}\""
                 is ImportDecl -> "${pad}import ${stmt.qname.text}${if (stmt.wildcard) ".*" else ""}"
+                is PackageDecl -> "${pad}package ${stmt.qname.text}"
                 is SchemaDecl -> "${pad}def schema ${stmt.name} { ${stmt.columns.joinToString(", ") { col(it) }} }"
                 is ContainerDecl -> renderContainer(stmt, indent)
                 is ControlDep -> pad + renderControl(stmt)

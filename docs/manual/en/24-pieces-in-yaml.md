@@ -10,7 +10,7 @@ they mean the same, compile to the same bundle and have the same fingerprints. U
 - A model written in YAML may lie in the same directories: its reader and its linter leave a `.ttrp.yaml` out.
 - A finding names the line and the column in the YAML, also inside an expression or an SQL text.
 - `ttrp print <file>` prints a piece from either form in canonical TTR-P, and `ttrp print --yaml <file>` in canonical YAML.
-  Comments and blank lines are not printed, and the world and the imports come first. A file with several rule sets or
+  Comments and blank lines are not printed, and the package, the world and the imports come first. A file with several rule sets or
   workflows prints as TTR-P only.
 - A program has no form in YAML.
 
@@ -50,6 +50,7 @@ rules overdue_invoice:
 
 | part of the file | key | value |
 |---|---|---|
+| the package | `package` | its name; for a [recipe](18-recipes.md#the-package-of-a-recipe) only |
 | the world | `uses world` | its name |
 | the imports | `import` | a list |
 | a schema | `def schema <name>` | a map of columns to types |

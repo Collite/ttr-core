@@ -321,8 +321,22 @@ class RuleTyper(
             wrong("$type has no order here — only numbers and dates do", at)
             return null
         }
+        if (!ordered) {
+            listOf(x, y).firstNotNullOfOrNull(::padded)?.let {
+                refuse(TtrpDiagnosticId.EXP_007, PaddedText.said(it), at)
+                return null
+            }
+        }
         return x to y
     }
+
+    /** The text with blanks at its end that [x] is, also under a name of its own; null for anything else. */
+    fun padded(x: RuleExpr): String? =
+        when (x) {
+            is RuleExpr.Const -> x.text?.takeIf { x.type == RuleType.TEXT && PaddedText.isPadded(it) }
+            is RuleExpr.Binding -> (names.binding(x.name) as? CheckedBinding.Value)?.let { padded(it.expr) }
+            else -> null
+        }
 
     /** A text constant where a date is expected, read as that date; anything else as it is. */
     fun asType(

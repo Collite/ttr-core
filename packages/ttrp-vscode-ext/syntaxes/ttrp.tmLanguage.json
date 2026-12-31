@@ -42,7 +42,7 @@
     },
     {
       "name": "keyword.control.declaration.ttrp",
-      "match": "\\b(uses|world|import|container|def|target|relation|schema)\\b"
+      "match": "\\b(uses|world|import|container|def|target|relation|schema|package)\\b"
     },
     {
       "name": "keyword.control.flow.ttrp",

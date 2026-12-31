@@ -30,6 +30,7 @@ import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.ParamDecl
 import org.tatrman.ttrp.ast.ParamDefault
 import org.tatrman.ttrp.ast.PortDecl
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.ProgramHeader
 import org.tatrman.ttrp.ast.Qname
 import org.tatrman.ttrp.ast.RelationArg
@@ -92,6 +93,7 @@ object TtrpAstDump {
                     put("qname", s.qname.text)
                     put("wildcard", s.wildcard)
                 }
+            is PackageDecl -> obj("PackageDecl", s.location) { put("qname", s.qname.text) }
             is ProgramHeader -> obj("ProgramHeader", s.location) { put("name", s.name) }
             is org.tatrman.ttrp.ast.SchemaDecl ->
                 obj("SchemaDecl", s.location) {

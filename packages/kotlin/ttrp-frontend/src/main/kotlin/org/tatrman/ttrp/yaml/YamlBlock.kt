@@ -13,7 +13,7 @@ internal enum class YamlBlock(
 ) {
     FILE(
         "a piece's file",
-        listOf("uses world", "import", "recipe"),
+        listOf("package", "uses world", "import", "recipe"),
         listOf("def schema", "param", "rules", "workflow"),
     ),
     PARAM("a `param`", listOf("type", "default")),
