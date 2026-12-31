@@ -29,9 +29,13 @@ def parameter settlement { type: working_days, value: 5 }
 ```
 
 A recipe lists the parameters it uses (`parameters: [tolerance]`) and reads them as `:tolerance`. Types: `decimal`,
-`int`, `text`, `date`, `days`, `working_days`, `bool`.
+`int`, `text`, `date`, `days`, `working_days`, `bool`, in small letters. Any other word is an error, `bigint`, `integer`
+and `timestamp` too, and so is a parameter without a type or without a value: `ttr/automation-invalid-value` or
+`ttr/automation-missing-property` at its definition. A recipe that is built alone does not read the errors of the model;
+there it is `TTRP-REC-021`, where the recipe lists the parameter.
 
-Give a `decimal` its scale, the `precision` above, when a [rule set](21-rule-sets.md) takes it. A rule set never rounds
+The digits of a `decimal` stand in `length` and `precision`, as above; `decimal(12,2)` does not load. Give it its scale,
+the `precision`, when a [rule set](21-rule-sets.md) takes it. A rule set never rounds
 what it is given: a decimal parameter without a scale, or a value with more digits after the point than the scale, is an
 error (`TTRP-REC-103`).
 

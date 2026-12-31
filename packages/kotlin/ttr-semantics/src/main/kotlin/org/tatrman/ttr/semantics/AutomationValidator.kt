@@ -55,7 +55,7 @@ data class AutomationDiagnostic(
  * within the project (`role.ops` → the role `ops`), the way the recipe compiler reads them.
  */
 object AutomationValidator {
-    private val PARAMETER_TYPES = setOf("decimal", "int", "text", "date", "days", "working_days", "bool")
+    private val PARAMETER_TYPES = ParameterType.entries.map { it.word }.toSet()
 
     // Keep aligned with EngineAttributes.UNITS and the TypeScript duration() validator.
     private val DURATION_UNITS = setOf("seconds", "minutes", "hours", "days", "working_days", "weeks", "months")

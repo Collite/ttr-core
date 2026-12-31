@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.parser.model.AutoValue
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RecipeDecl
@@ -40,7 +41,10 @@ internal class DecisionRules(
 ) {
     val diagnostics = mutableListOf<TtrpDiagnostic>()
 
-    /** An input reads a context whose schema or LLM call is not found; that is reported at the context. */
+    /**
+     * An input reads what is wrong itself, and that is reported there: a context whose schema or LLM call is not found,
+     * or a parameter of no type that one has.
+     */
     private var incomplete = false
 
     /** An `in` port of the decision: the rows behind it; [context] is null for the candidates. */
@@ -273,7 +277,15 @@ internal class DecisionRules(
         val given =
             when {
                 name == AS_OF -> TtrpType.Datetime
-                recipe.parameters.any { it.text == name } -> parameterOf(name)?.let { typeOf(it) }
+                recipe.parameters.any { it.text == name } ->
+                    parameterOf(name)?.let { parameter ->
+                        val known =
+                            ParameterType.of(parameter.type) ?: run {
+                                incomplete = true
+                                return null
+                            }
+                        known.bound(parameter.scale)
+                    }
                 else -> {
                     fail(TtrpDiagnosticId.REC_020, "`:$name` is not in the recipe's `parameters:`", at)
                     return null
@@ -383,17 +395,6 @@ internal class DecisionRules(
             (ruleSet.rows.map { it.outcome } + listOfNotNull<CheckedOutcome>(ruleSet.otherwise))
                 .map { it.route }
                 .distinct()
-
-        private fun typeOf(parameter: AutomationParameter): TtrpType? =
-            when (val type = parameter.type?.lowercase()) {
-                null -> null
-                "days", "working_days" -> TtrpType.Integer
-                "decimal" -> TtrpType.Decimal(scale = parameter.scale)
-                else ->
-                    ColumnType.parse(type)?.let {
-                        TtrpType.parse(it.kind.name.lowercase(), it.precision, it.scale)
-                    }
-            }
 
         /** Whether every value of [from] is one of [to]. A decimal that does not say its scale is taken at its word. */
         internal fun fits(

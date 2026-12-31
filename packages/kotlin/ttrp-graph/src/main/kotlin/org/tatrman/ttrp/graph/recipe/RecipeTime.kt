@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationProgram
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -546,10 +547,11 @@ class RecipeTime(
     /** `days(:p)` / `working_days(:p)` — the parameter must be a `days`, `working_days` or `int` one. */
     private fun durationParam(e: DurationParam): RecipeType {
         val p = parameters[e.param]
-        if (p != null && p.type !in setOf("days", "working_days", "int")) {
+        val type = p?.let { ParameterType.of(it.type) }
+        if (type != null && type !in setOf(ParameterType.DAYS, ParameterType.WORKING_DAYS, ParameterType.INT)) {
             err(
                 TtrpDiagnosticId.TYP_001,
-                "`${e.unit.spelling}(:${e.param})` takes a `days`, `working_days` or `int` parameter; `${e.param}` is ${p.type}",
+                "`${e.unit.spelling}(:${e.param})` takes a `days`, `working_days` or `int` parameter; `${e.param}` is ${type.word}",
                 e.location,
             )
         }
@@ -557,15 +559,13 @@ class RecipeTime(
     }
 
     private fun parameterType(p: AutomationParameter): RecipeType =
-        when (p.type) {
-            "days" -> RecipeType.Duration(DurationUnit.DAYS)
-            "working_days" -> RecipeType.Duration(DurationUnit.WORKING_DAYS)
-            "decimal" -> RecipeType.Scalar(TtrpType.Decimal())
-            "int" -> RecipeType.Scalar(TtrpType.Integer)
-            "text" -> RecipeType.Scalar(TtrpType.Str)
-            "date" -> RecipeType.Scalar(TtrpType.Date)
-            "bool" -> RecipeType.Scalar(TtrpType.Bool)
-            else -> RecipeType.UNKNOWN
+        when (val type = ParameterType.of(p.type)) {
+            // Refused where the recipe lists the parameter.
+            null -> RecipeType.UNKNOWN
+            ParameterType.DAYS -> RecipeType.Duration(DurationUnit.DAYS)
+            ParameterType.WORKING_DAYS -> RecipeType.Duration(DurationUnit.WORKING_DAYS)
+            ParameterType.DECIMAL, ParameterType.INT, ParameterType.TEXT, ParameterType.DATE, ParameterType.BOOL ->
+                RecipeType.Scalar(type.bound())
         }
 
     // ---- the sugar ops -----------------------------------------------------------------------------------

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -77,7 +78,7 @@ class SugarLowering(
 
     private val diags = mutableListOf<TtrpDiagnostic>()
     private val derived = LinkedHashMap<String, DerivedParam>()
-    private val parameterTypes = model.parameterDecls.associate { it.name to it.type }
+    private val parameterTypes = model.parameterDecls.associate { it.name to ParameterType.checked(it.type) }
     private lateinit var g: TtrpGraph
 
     fun lower(graph: TtrpGraph): Result {
@@ -205,7 +206,7 @@ class SugarLowering(
             val date =
                 p.name == RecipeChecker.AS_OF ||
                     p.name in derived ||
-                    parameterTypes[p.name] in setOf("date", "timestamp")
+                    parameterTypes[p.name] == ParameterType.DATE
             if (!date) return@rewrite null
             FunctionCall(AGE, listOf(col, p), call.location, argNames = listOf("since", "and"))
         }
@@ -224,7 +225,7 @@ class SugarLowering(
             is DurationParam -> if (e.unit == DurationUnit.WORKING_DAYS) null else e.param to e.unit.spelling
             is ParamRef ->
                 when (parameterTypes[e.name]) {
-                    "days", "int", "integer" -> e.name to DurationUnit.DAYS.spelling
+                    ParameterType.DAYS, ParameterType.INT -> e.name to DurationUnit.DAYS.spelling
                     else -> null
                 }
             else -> null

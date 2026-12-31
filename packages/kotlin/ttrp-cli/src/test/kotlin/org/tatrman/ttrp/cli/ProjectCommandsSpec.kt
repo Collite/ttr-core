@@ -287,6 +287,47 @@ class ProjectCommandsSpec :
             }
         }
 
+        "a parameter of a type that no parameter has: the project names its text, and one document names the recipe" {
+            ModelProject.with {
+                val decimal = "{ type: decimal, length: 12, precision: 2 }, value: 50.00"
+                change(ModelProject.PARAMETERS, decimal, "bigint, value: 50")
+                val r = build()
+                r.ends(1)
+                r.output shouldContain "operations.ttrm:67:"
+                r.output shouldContain "parameter 'invoice_tolerance': type 'bigint' is not one of decimal, int, text"
+                built().shouldBeEmpty()
+                val alone = run("build", "$root/${ModelProject.PAYMENT}", "--out", "$bundles")
+                alone.ends(1)
+                alone.output shouldContain "release_payment_block.ttrp:10:"
+                alone.output shouldContain "TTRP-REC-021"
+                alone.output shouldContain "`bigint`"
+                built().shouldBeEmpty()
+            }
+        }
+
+        "a parameter of such a type that nobody uses is an error of the project alone" {
+            ModelProject.with {
+                val text = Files.readString(root.resolve(ModelProject.PARAMETERS))
+                write(ModelProject.PARAMETERS, "$text\ndef parameter spare { type: money, value: 5 }\n")
+                val r = build()
+                r.ends(1)
+                r.output shouldContain "parameter 'spare': type 'money' is not one of"
+                built().shouldBeEmpty()
+                run("build", "$root/${ModelProject.PAYMENT}", "--out", "$bundles").ends(0)
+            }
+        }
+
+        "the digits of a decimal behind its word are no type: the text does not load" {
+            ModelProject.with {
+                change(ModelProject.PARAMETERS, "{ type: decimal, length: 12, precision: 2 }", "decimal(12,2)")
+                val r = build()
+                r.ends(1)
+                r.output shouldContain "operations.ttrm:67:"
+                built().shouldBeEmpty()
+                run("build", "$root/${ModelProject.PAYMENT}", "--out", "$bundles").ends(1)
+            }
+        }
+
         "a piece that the project does not have" {
             ModelProject.with {
                 val r = run("impact", "block_stat", "--project", "$root")

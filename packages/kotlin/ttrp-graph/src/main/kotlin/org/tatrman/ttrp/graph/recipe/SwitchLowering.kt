@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.SwitchMode
 import org.tatrman.ttrp.diagnostics.Severity
@@ -87,7 +88,7 @@ object SwitchLowering {
             graph.edges.firstOrNull { it.kind == EdgeKind.DATA && it.to == PortRef(swId, PortNames.IN) }?.from
                 ?: return Result(graph, emptyList())
         val row = model.routeRow.orEmpty()
-        val paramTypes = model.parameterDecls.associate { it.name to parameterType(it.type) }
+        val paramTypes = model.parameterDecls.associate { it.name to ParameterType.checked(it.type).bound() }
         val loc = sw.location
         val diags = mutableListOf<TtrpDiagnostic>()
         for (reserved in listOf(ROUTE, VERDICT_REASON).filter { it in row }) {
@@ -272,18 +273,6 @@ object SwitchLowering {
             TtrpType.Float, TtrpType.Double, TtrpType.Number ->
                 Cast(Cast(value, TtrpType.Decimal(38, FILL_SCALE), loc), TtrpType.Str, loc)
             else -> Cast(value, TtrpType.Str, loc)
-        }
-
-    /** A `def parameter`'s type as the type its `:name` binds. */
-    private fun parameterType(type: String?): TtrpType? =
-        when (type?.lowercase()) {
-            "decimal" -> TtrpType.Decimal()
-            "int", "integer", "days", "working_days" -> TtrpType.Integer
-            "text" -> TtrpType.Str
-            "date" -> TtrpType.Date
-            "timestamp", "datetime" -> TtrpType.Timestamp
-            "bool", "boolean" -> TtrpType.Bool
-            else -> null
         }
 
     /** `concat` (`||`) — the catalogue's string concatenation (AU-core-P2: a `because:` text). */

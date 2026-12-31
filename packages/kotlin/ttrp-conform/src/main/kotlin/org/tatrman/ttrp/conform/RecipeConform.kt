@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.conform
 
 import org.tatrman.translate.v1.SqlDialect
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.emit.recipe.RecipeStatement
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
 import org.tatrman.ttrp.emit.sql.SqlTier
@@ -31,10 +32,10 @@ object RecipeBindings {
         out[RecipeStatements.AS_OF] = asOf
         model.parameterDecls.forEach { p ->
             out[p.name] =
-                when (p.type) {
-                    "decimal" -> p.value?.let { BigDecimal(it) }
-                    "days", "working_days", "int" -> p.value?.toInt()
-                    else -> p.value
+                when (ParameterType.checked(p.type)) {
+                    ParameterType.DECIMAL -> p.value?.let { BigDecimal(it) }
+                    ParameterType.INT, ParameterType.DAYS, ParameterType.WORKING_DAYS -> p.value?.toInt()
+                    ParameterType.TEXT, ParameterType.DATE, ParameterType.BOOL -> p.value
                 }
         }
         model.derivedParams.forEach { d ->

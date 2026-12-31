@@ -3,6 +3,7 @@ package org.tatrman.ttrp.resolve
 
 import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.AutomationLlmCall
+import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.DbColumn
 import org.tatrman.ttr.metadata.model.DbTable
@@ -20,6 +21,7 @@ import org.tatrman.ttr.metadata.query.MetadataQuery
 import org.tatrman.ttr.metadata.registry.RegistrySnapshot
 import org.tatrman.ttr.metadata.world.EntityBindings
 import org.tatrman.ttr.semantics.AutomationValidator
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.TtrpDocument
 
@@ -217,6 +219,23 @@ class ModelIndex(
                         "one of ${AutomationValidator.TEMPLATE_PARAMETER_TYPES.joinToString(", ") { "`$it`" }}"
                 }
             }
+
+    /**
+     * Why no recipe can take [parameter]: its type or its value is missing, or the type is none that a parameter has.
+     * The checks of the model say it too, as with [templateError].
+     */
+    fun parameterError(parameter: AutomationParameter): String? {
+        val what = "the parameter `${parameter.qname.name}`"
+        val type = parameter.type
+        return when {
+            type == null -> "$what has no type"
+            ParameterType.of(type) == null ->
+                "$what is `$type`, and the type of a parameter is one of " +
+                    ParameterType.entries.joinToString(", ") { "`${it.word}`" }
+            parameter.value == null -> "$what has no value"
+            else -> null
+        }
+    }
 
     /** Every automation object of the model, imported or not — a `def program` names its recipe, not the reverse. */
     fun automationAll(): List<org.tatrman.ttr.metadata.model.AutomationObject> =
