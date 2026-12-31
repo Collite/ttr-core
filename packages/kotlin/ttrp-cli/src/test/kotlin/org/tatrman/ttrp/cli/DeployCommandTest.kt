@@ -10,6 +10,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.bundle.BundleTar
+import org.tatrman.ttrp.bundle.HandMadeBundle
 import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.nio.file.Path
@@ -23,16 +24,7 @@ class DeployCommandTest :
     FunSpec({
         fun ttrp() = TtrpCommand().subcommands(DeployCommand())
 
-        // A minimal built bundle dir (the deploy never parses the manifest — it tars the dir verbatim).
-        fun bundleDir(): Path {
-            val dir = Files.createTempDirectory("deploy-bundle")
-            Files.writeString(
-                dir.resolve("manifest.json"),
-                """{"schemaVersion":2,"world":{"qname":"w","fingerprint":"sha256:w"},"islands":[],"waves":[]}""",
-            )
-            Files.writeString(dir.resolve("run.sh"), "echo hi\n")
-            return dir
-        }
+        fun bundleDir(): Path = HandMadeBundle.write()
 
         fun envelope(): Path {
             val f = Files.createTempFile("env", ".json")

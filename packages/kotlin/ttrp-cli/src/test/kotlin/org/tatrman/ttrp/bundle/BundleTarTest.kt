@@ -15,10 +15,7 @@ import java.nio.file.Files
 class BundleTarTest :
     StringSpec({
         "R2-4: packing is byte-deterministic — two packs of the same bundle are identical" {
-            val dir = Files.createTempDirectory("bundle")
-            Files.writeString(dir.resolve("manifest.json"), """{"schemaVersion":2}""")
-            Files.createDirectories(dir.resolve("islands"))
-            Files.writeString(dir.resolve("islands/crunch.sql"), "select 1")
+            val dir = HandMadeBundle.write()
 
             val a = BundleTar.pack(dir)
             val b = BundleTar.pack(dir)
@@ -27,10 +24,7 @@ class BundleTarTest :
         }
 
         "R2-4: OS/editor cruft is excluded so it can't drift the bundle hash" {
-            val dir = Files.createTempDirectory("bundle")
-            Files.writeString(dir.resolve("manifest.json"), """{"schemaVersion":2}""")
-            Files.createDirectories(dir.resolve("islands"))
-            Files.writeString(dir.resolve("islands/crunch.sql"), "select 1")
+            val dir = HandMadeBundle.write()
             val clean = BundleTar.sha256(BundleTar.pack(dir))
 
             // The kind of files Finder / an open editor leave behind.
