@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.cli
 
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
 import org.tatrman.ttr.md.resolve.MemberCatalog
 import org.tatrman.ttr.metadata.LoadIssue
 import org.tatrman.ttrp.ast.ImportDecl
@@ -11,6 +9,7 @@ import org.tatrman.ttrp.ast.SchemaDecl
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.UsesWorld
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.bundle.RecipeTwins
 import org.tatrman.ttrp.bundle.RunManifest
 import org.tatrman.ttrp.bundle.UsedPiece
@@ -28,14 +27,8 @@ import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttrp.yaml.PieceForms
-import java.io.IOException
-import java.nio.file.FileVisitResult
 import java.nio.file.Files
-import java.nio.file.LinkOption
 import java.nio.file.Path
-import java.nio.file.SimpleFileVisitor
-import java.nio.file.StandardCopyOption
-import java.nio.file.attribute.BasicFileAttributes
 
 /** What a command over a project says of one place: a finding of the compiler, or of the model's own checks. */
 data class Finding(
@@ -259,27 +252,24 @@ class ModelRepository private constructor(
         language: String,
         members: MemberCatalog?,
     ): Built {
-        val target = real(out)
+        val target = BundlePlaces.real(out)
         ProjectModel.roots(manifest).firstOrNull { target.startsWith(it) }?.let {
             throw NoProject(
                 "the bundles cannot go into $target: a bundle holds model texts, and the project reads every one " +
                     "below $it as its own; give another directory with --out",
             )
         }
-        // Beside its place, so that a bundle is moved there and never written there.
-        val near = generateSequence(target) { it.parent }.first(Files::isDirectory)
-        return inDirectory(Files.createTempDirectory(near, ".ttrp-build")) { work ->
+        return BundlePlaces.aside(target) { work ->
             val compiled = compile(work, language, members)
-            if (compiled.errors.isNotEmpty()) return@inDirectory Built(compiled, emptyList(), emptyList())
-            Files.createDirectories(target)
-            compiled.pieces.map { target.resolve(it.folder) }.forEach(::replaceable)
-            install(compiled.pieces, target, work.resolve("replaced"))
+            if (compiled.errors.isNotEmpty()) return@aside Built(compiled, emptyList(), emptyList())
+            val made = compiled.pieces.map { BundlePlaces.Made(it.bundle, Path.of(it.folder)) }
+            val placed = BundlePlaces.put(out, made, work)
             val own = compiled.pieces.map { it.folder }.toSet()
             val left =
                 Files.list(target).use { l ->
                     l.filter { "${it.fileName}".endsWith(".bundle") && "${it.fileName}" !in own }.sorted().toList()
                 }
-            Built(compiled, compiled.pieces.map { out.resolve(it.folder) }, left)
+            Built(compiled, placed.map { it.dir }, left, placed.mapNotNull(BundlePlaces::kept))
         }
     }
 
@@ -288,55 +278,9 @@ class ModelRepository private constructor(
         val bundles: List<Path>,
         /** Bundles in the directory that no piece of the project makes. */
         val left: List<Path>,
+        /** What to say of the files that were taken along from earlier bundles. */
+        val kept: List<String> = emptyList(),
     )
-
-    /** A build replaces an earlier bundle or an empty directory, and nothing else that someone put there. */
-    private fun replaceable(place: Path) {
-        if (!Files.exists(place, LinkOption.NOFOLLOW_LINKS)) return
-        val why =
-            when {
-                Files.isSymbolicLink(place) -> "a link and no bundle"
-                !Files.isDirectory(place) -> "a file and no bundle"
-                isBundle(place) || Files.list(place).use { it.findAny().isEmpty } -> return
-                else -> "a directory and no bundle: it has no `manifest.json` of one"
-            }
-        throw NoProject(
-            "$place is $why, so the build does not replace it; move it, or give another --out",
-        )
-    }
-
-    private fun isBundle(place: Path): Boolean {
-        val manifest = place.resolve("manifest.json")
-        if (!Files.isRegularFile(manifest)) return false
-        val json = runCatching { Json.parseToJsonElement(Files.readString(manifest)) }.getOrNull() as? JsonObject
-        return json != null && "schemaVersion" in json && "toolchain" in json
-    }
-
-    private fun install(
-        pieces: List<Piece>,
-        target: Path,
-        replaced: Path,
-    ) {
-        Files.createDirectories(replaced)
-        val moved = mutableListOf<Piece>()
-        try {
-            for (p in pieces) {
-                val place = target.resolve(p.folder)
-                if (Files.exists(place, LinkOption.NOFOLLOW_LINKS)) {
-                    Files.move(place, replaced.resolve(p.folder), StandardCopyOption.ATOMIC_MOVE)
-                }
-                moved += p
-                Files.move(p.bundle.dir, place, StandardCopyOption.ATOMIC_MOVE)
-            }
-        } catch (e: IOException) {
-            for (p in moved) {
-                remove(target.resolve(p.folder))
-                val old = replaced.resolve(p.folder)
-                if (Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, target.resolve(p.folder))
-            }
-            throw e
-        }
-    }
 
     companion object {
         /** What no diagnostic of the compiler says, under one id. */
@@ -365,52 +309,8 @@ class ModelRepository private constructor(
             return ModelRepository(dir, found.manifest, found.diagnostics.map(Finding::of))
         }
 
-        /** Runs [action] in [directory], which is gone afterwards. */
-        fun <T> inDirectory(
-            directory: Path = Files.createTempDirectory("ttrp-project"),
-            action: (Path) -> T,
-        ): T =
-            try {
-                action(directory)
-            } finally {
-                remove(directory)
-            }
-
-        /** Removes [path] and what is below it. A link goes, and what it names stays. */
-        private fun remove(path: Path) {
-            if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
-            Files.walkFileTree(
-                path,
-                object : SimpleFileVisitor<Path>() {
-                    override fun visitFile(
-                        file: Path,
-                        attrs: BasicFileAttributes,
-                    ): FileVisitResult = gone(file)
-
-                    override fun visitFileFailed(
-                        file: Path,
-                        exc: IOException,
-                    ): FileVisitResult = gone(file)
-
-                    override fun postVisitDirectory(
-                        dir: Path,
-                        exc: IOException?,
-                    ): FileVisitResult = gone(dir)
-
-                    // What cannot be removed stays: the bundles are in their places by then.
-                    private fun gone(file: Path): FileVisitResult {
-                        runCatching { Files.deleteIfExists(file) }
-                        return FileVisitResult.CONTINUE
-                    }
-                },
-            )
-        }
-
-        /** Where [path] is, links resolved as far as it exists. */
-        private fun real(path: Path): Path {
-            val full = path.toAbsolutePath().normalize()
-            val there = generateSequence(full) { it.parent }.first(Files::exists)
-            return there.toRealPath().resolve(there.relativize(full)).normalize()
-        }
+        /** Runs [action] in a temporary directory, which is gone afterwards. */
+        fun <T> inDirectory(action: (Path) -> T): T =
+            BundlePlaces.inDirectory(Files.createTempDirectory("ttrp-project"), action)
     }
 }

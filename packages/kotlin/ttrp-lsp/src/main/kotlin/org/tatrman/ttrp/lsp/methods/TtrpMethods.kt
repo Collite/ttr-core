@@ -6,6 +6,7 @@ import com.google.gson.JsonObject
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.ast.ActionsBlock
 import org.tatrman.ttrp.ast.DecisionDecl
@@ -315,8 +316,10 @@ class TtrpMethods(
         val outDir =
             filePath?.parent?.takeIf { Files.isWritable(it) }
                 ?: Files.createTempDirectory("ttrp-bundle")
-        return BundleAssembler(org.tatrman.ttrp.cli.ToolchainVersion.current)
-            .build(doc.text, fileNameOf(doc.uri), ctx.manifest, ctx.modelsRoot, outDir, recipeDir = filePath?.parent)
+        return BundlePlaces.one(outDir) { work ->
+            BundleAssembler(org.tatrman.ttrp.cli.ToolchainVersion.current)
+                .build(doc.text, fileNameOf(doc.uri), ctx.manifest, ctx.modelsRoot, work, recipeDir = filePath?.parent)
+        }
     }
 
     private fun requireVersion(

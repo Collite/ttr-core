@@ -18,12 +18,21 @@ ttrp build . --check             # what the build would say; writes nothing
 project, a model text included, has an error.** The bundles of an earlier build then stay as they were. A document given
 by itself still builds alone.
 
+A bundle is written into a directory of its own, whose name begins with `.ttrp-build`. When it is complete, the earlier one is
+moved out of the place and the new one into it. So a build that is stopped never leaves a part of a bundle there. This holds
+for a project, for one document, for a page with several recipes, and for what `ttrp run` and the editor build. A build that
+was stopped can leave its directory behind. When your bundles are in their places, delete it. Else build again, and copy the
+files that you had put into a bundle from that directory.
+
 - Two pieces that would write a folder of one name are an error. So is one name of one kind that is written twice in the
   project, in whatever forms and directories. A recipe [derived](literate-recipes.md) from a text in two languages may stand
   in the project twice; a build of the whole project then still refuses the two folders of one name.
 - A folder in `--out` that no piece of the project makes any more is named in a message, and stays.
-- A build replaces earlier bundles, which it knows by their `manifest.json`, and nothing else. A link, a file or another directory at the place of a bundle stops the
-  build before it writes a bundle.
+- A build, also that of one document, replaces earlier bundles, which it knows by their `manifest.json`, and nothing else. A
+  link, a file or another directory at the place of a bundle stops the build before it writes a bundle.
+- A file of the earlier bundle that the new one does not have is gone. A file that the `manifest.json` of the earlier bundle
+  does not name, such as an input that you put there or what a run left, is taken along, and the build names it. A link is
+  not taken along, and is named too.
 - `--out` cannot be inside a directory of the model: the next check would read the bundles as model texts.
 
 The model is read from `models/` and from the directories that the `modeler.toml` names:

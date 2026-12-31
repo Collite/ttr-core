@@ -1,0 +1,254 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.bundle
+
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import java.io.IOException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
+
+/** Something that is no bundle stands at the place of one. The message says what, and nothing was replaced. */
+class PlaceTaken(
+    message: String,
+) : IllegalArgumentException(message)
+
+/**
+ * How a bundle comes to its place, for every command that leaves one there: it is written into a directory aside, on
+ * the same disk. When it is complete, the earlier one is moved out of the place and the new one into it. So the place
+ * never holds a part of a bundle; between the two moves it holds none, and both are in the directory aside.
+ *
+ * A file that the earlier bundle's manifest does not name is somebody's own, or what a run left. It is taken along.
+ */
+object BundlePlaces {
+    private const val MANIFEST = "manifest.json"
+
+    /** A bundle that was written aside, and its [place] in the directory of the bundles. */
+    class Made(
+        val bundle: BundleAssembler.BundleResult,
+        val place: Path,
+    )
+
+    /**
+     * Lets [write] make bundles in a directory aside, and puts each into [out], at the place it has in that directory:
+     * all of them or, when [write] fails, none.
+     */
+    fun build(
+        out: Path,
+        write: (Path) -> List<BundleAssembler.BundleResult>,
+    ): List<BundleAssembler.BundleResult> =
+        aside(out) { work ->
+            val new = Files.createDirectory(work.resolve("new"))
+            put(out, write(new).map { Made(it, new.relativize(it.dir)) }, work)
+        }
+
+    /** [build] for one bundle. */
+    fun one(
+        out: Path,
+        write: (Path) -> BundleAssembler.BundleResult,
+    ): BundleAssembler.BundleResult = build(out) { listOf(write(it)) }.single()
+
+    /** Runs [action] in a new directory on the disk of [out], which is gone afterwards. */
+    fun <T> aside(
+        out: Path,
+        action: (Path) -> T,
+    ): T {
+        val near = generateSequence(real(out)) { it.parent }.first(Files::isDirectory)
+        return inDirectory(Files.createTempDirectory(near, ".ttrp-build"), action)
+    }
+
+    /** Moves what was [made] into [out], all of it or nothing. [work] is the directory of [aside]. */
+    fun put(
+        out: Path,
+        made: List<Made>,
+        work: Path,
+    ): List<BundleAssembler.BundleResult> {
+        val target = Files.createDirectories(real(out))
+        val moves =
+            made.flatMap { m ->
+                val place = target.resolve(m.place).also(::replaceable)
+                val record = m.bundle.record?.let { Move(it, place.resolveSibling(it.fileName).also(::writable)) }
+                listOfNotNull(Move(m.bundle.dir, place), record)
+            }
+        val earlier = made.map { takeAlong(target.resolve(it.place), it.bundle.dir) }
+        install(moves, Files.createDirectory(work.resolve("replaced")))
+        return made.zip(earlier) { m, (files, links) ->
+            val place = out.resolve(m.place)
+            val record = m.bundle.record?.let { place.resolveSibling(it.fileName) }
+            m.bundle.copy(dir = place, record = record, kept = files, links = links)
+        }
+    }
+
+    /** What to say of the files and links that no build wrote and [bundle] found at its place, or null for none. */
+    fun kept(bundle: BundleAssembler.BundleResult): String? =
+        listOf("kept " to bundle.kept, "left behind, as links: " to bundle.links)
+            .filter { (_, paths) -> paths.isNotEmpty() }
+            .ifEmpty { null }
+            ?.joinToString("; ", "in ${bundle.dir}, written by no build: ") { (what, paths) ->
+                paths.joinToString(", ", what)
+            }
+
+    /**
+     * Copies into [new] each file of the bundle at [place] that its manifest does not name and [new] has not. A link is
+     * not taken along. Returns the paths of the files, and those of the links. A directory of files that [new] has not
+     * is named once, for all that is in it.
+     */
+    private fun takeAlong(
+        place: Path,
+        new: Path,
+    ): Pair<List<String>, List<String>> {
+        if (!isBundle(place)) return emptyList<String>() to emptyList()
+        val own = named(manifest(place)) + MANIFEST
+        val (links, files) =
+            Files.walk(place).use { all ->
+                all
+                    .filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(it) }
+                    .map { place.relativize(it) }
+                    .filter { "$it".replace('\\', '/') !in own && !Files.isRegularFile(new.resolve(it)) }
+                    .sorted()
+                    .toList()
+                    .partition { Files.isSymbolicLink(place.resolve(it)) }
+            }
+        val names =
+            files.map { file ->
+                val top = file.getName(0)
+                if (file.nameCount > 1 && !Files.exists(new.resolve(top))) "$top/" else "$file"
+            }
+        for (file in files) {
+            Files.createDirectories(new.resolve(file).parent)
+            Files.copy(place.resolve(file), new.resolve(file), StandardCopyOption.COPY_ATTRIBUTES)
+        }
+        return names.distinct() to links.map { "$it" }
+    }
+
+    /** The files that [manifest] names: by path, or in a list since version 5. */
+    private fun named(manifest: JsonObject?): Set<String> =
+        when (val files = manifest?.get("files")) {
+            is JsonObject -> files.keys
+            is JsonArray -> files.mapNotNull { ((it as? JsonObject)?.get("path") as? JsonPrimitive)?.content }.toSet()
+            else -> emptySet()
+        }
+
+    /** Runs [action] in [directory], which is gone afterwards. */
+    fun <T> inDirectory(
+        directory: Path,
+        action: (Path) -> T,
+    ): T =
+        try {
+            action(directory)
+        } finally {
+            remove(directory)
+        }
+
+    /** Where [path] is, links resolved as far as it exists. */
+    fun real(path: Path): Path {
+        val full = path.toAbsolutePath().normalize()
+        val there = generateSequence(full) { it.parent }.first(Files::exists)
+        return there.toRealPath().resolve(there.relativize(full)).normalize()
+    }
+
+    private class Move(
+        val from: Path,
+        val to: Path,
+    )
+
+    /** A build replaces an earlier bundle or an empty directory, and nothing else that someone put there. */
+    private fun replaceable(place: Path) {
+        if (!Files.exists(place, LinkOption.NOFOLLOW_LINKS)) return
+        val why =
+            when {
+                Files.isSymbolicLink(place) -> "a link and no bundle"
+                !Files.isDirectory(place) -> "a file and no bundle"
+                isBundle(place) || Files.list(place).use { it.findAny().isEmpty } -> return
+                else -> "a directory and no bundle: it has no `manifest.json` of one"
+            }
+        throw taken(place, why)
+    }
+
+    /** The record of a compile stands beside the bundle, a plain file. */
+    private fun writable(place: Path) {
+        if (Files.exists(place, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(place, LinkOption.NOFOLLOW_LINKS)) {
+            throw taken(place, "no file")
+        }
+    }
+
+    private fun taken(
+        place: Path,
+        why: String,
+    ) = PlaceTaken(
+        "$place is $why, so the build does not replace it; move it, or build into another directory with " +
+            "`ttrp build --out`",
+    )
+
+    private fun isBundle(place: Path): Boolean {
+        val manifest = manifest(place) ?: return false
+        return "schemaVersion" in manifest && "toolchain" in manifest
+    }
+
+    private fun manifest(place: Path): JsonObject? {
+        val file = place.resolve(MANIFEST)
+        if (!Files.isRegularFile(file)) return null
+        return runCatching { Json.parseToJsonElement(Files.readString(file)) }.getOrNull() as? JsonObject
+    }
+
+    /** Makes the [moves], and what stood in the way goes into [replaced]; from there it comes back when one fails. */
+    private fun install(
+        moves: List<Move>,
+        replaced: Path,
+    ) {
+        val begun = mutableListOf<Pair<Path, Path>>()
+        try {
+            moves.forEachIndexed { i, move ->
+                val old = replaced.resolve("$i")
+                Files.createDirectories(move.to.parent)
+                if (Files.exists(move.to, LinkOption.NOFOLLOW_LINKS)) {
+                    Files.move(move.to, old, StandardCopyOption.ATOMIC_MOVE)
+                }
+                begun += move.to to old
+                Files.move(move.from, move.to, StandardCopyOption.ATOMIC_MOVE)
+            }
+        } catch (e: IOException) {
+            for ((place, old) in begun) {
+                remove(place)
+                if (Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, place)
+            }
+            throw e
+        }
+    }
+
+    /** Removes [path] and what is below it. A link goes, and what it names stays. */
+    private fun remove(path: Path) {
+        if (!Files.exists(path, LinkOption.NOFOLLOW_LINKS)) return
+        Files.walkFileTree(
+            path,
+            object : SimpleFileVisitor<Path>() {
+                override fun visitFile(
+                    file: Path,
+                    attrs: BasicFileAttributes,
+                ): FileVisitResult = gone(file)
+
+                override fun visitFileFailed(
+                    file: Path,
+                    exc: IOException,
+                ): FileVisitResult = gone(file)
+
+                override fun postVisitDirectory(
+                    dir: Path,
+                    exc: IOException?,
+                ): FileVisitResult = gone(dir)
+
+                // What cannot be removed stays: the bundles are in their places by then.
+                private fun gone(file: Path): FileVisitResult {
+                    runCatching { Files.deleteIfExists(file) }
+                    return FileVisitResult.CONTINUE
+                }
+            },
+        )
+    }
+}

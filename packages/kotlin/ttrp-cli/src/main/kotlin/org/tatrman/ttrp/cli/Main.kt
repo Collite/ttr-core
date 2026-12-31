@@ -16,8 +16,10 @@ import com.github.ajalt.clikt.parameters.options.required
 import com.github.ajalt.clikt.parameters.options.versionOption
 import com.github.ajalt.clikt.parameters.options.convert
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.bundle.EmitPluginLoader
 import org.tatrman.ttrp.member.ConnectedMemberCatalog
+import org.tatrman.ttrp.bundle.PlaceTaken
 import org.tatrman.ttrp.bundle.PlacementVariants
 import org.tatrman.ttrp.conform.BundleInvoker
 import org.tatrman.ttrp.conform.ConformRunner
@@ -197,19 +199,22 @@ class BuildCommand : CliktCommand(name = "build") {
                 return@withBuildErrors
             }
             val result =
-                BundleAssembler(ToolchainVersion.current).build(
-                    source =
-                        org.tatrman.ttrp.yaml.PieceFiles
-                            .read(abs),
-                    recipeDir = abs.parent,
-                    fileName = abs.toString(),
-                    pipelineManifest = manifestResult.manifest,
-                    modelsRoot = manifestResult.manifest.modelsRoot(),
-                    outDir = Path.of(out ?: "."),
-                    language = language,
-                    memberCatalog = members,
-                )
+                BundlePlaces.one(Path.of(out ?: ".")) { work ->
+                    BundleAssembler(ToolchainVersion.current).build(
+                        source =
+                            org.tatrman.ttrp.yaml.PieceFiles
+                                .read(abs),
+                        recipeDir = abs.parent,
+                        fileName = abs.toString(),
+                        pipelineManifest = manifestResult.manifest,
+                        modelsRoot = manifestResult.manifest.modelsRoot(),
+                        outDir = work,
+                        language = language,
+                        memberCatalog = members,
+                    )
+                }
             if (json) echo(BuildJson.success(result)) else echo(result.dir.toString())
+            BundlePlaces.kept(result)?.let { echo("ttrp build: $it", err = true) }
         }
     }
 
@@ -243,6 +248,7 @@ class BuildCommand : CliktCommand(name = "build") {
                 }
                 built.bundles.forEach { echo(it.toString()) }
             }
+            built.kept.forEach { echo("ttrp build: $it", err = true) }
             built.left.forEach { echo("ttrp build: no piece of the project makes $it", err = true) }
             val errors = built.compiled.errors.size
             if (errors > 0) {
@@ -276,6 +282,10 @@ class BuildCommand : CliktCommand(name = "build") {
         } catch (e: NoProject) {
             if (json) echo(BuildJson.failure(emptyList()))
             echo(e.message ?: "no project", err = true)
+            throw ProgramResult(2)
+        } catch (e: PlaceTaken) {
+            if (json) echo(BuildJson.failure(emptyList()))
+            echo(e.message ?: "the place is taken", err = true)
             throw ProgramResult(2)
         } catch (e: java.io.IOException) {
             val message = refusal(e)
@@ -312,14 +322,22 @@ class RunCommand : CliktCommand(name = "run") {
                     org.tatrman.ttrp.yaml.PieceFiles
                         .isDocument("$p") -> {
                     val manifestResult = TtrpManifestReader.resolve(p.parent ?: p)
-                    BundleAssembler(ToolchainVersion.current)
-                        .build(
-                            Files.readString(p),
-                            p.toString(),
-                            manifestResult.manifest,
-                            manifestResult.manifest.modelsRoot(),
-                            p.parent ?: Path.of("."),
-                        ).dir
+                    try {
+                        BundlePlaces
+                            .one(p.parent) { work ->
+                                BundleAssembler(ToolchainVersion.current).build(
+                                    Files.readString(p),
+                                    p.toString(),
+                                    manifestResult.manifest,
+                                    manifestResult.manifest.modelsRoot(),
+                                    work,
+                                )
+                            }.also { b -> BundlePlaces.kept(b)?.let { echo("ttrp run: $it", err = true) } }
+                            .dir
+                    } catch (e: PlaceTaken) {
+                        echo("ttrp run: ${e.message}", err = true)
+                        throw ProgramResult(2)
+                    }
                 }
                 else -> {
                     echo("ttrp run: expected a .ttrp or a .ttrp.yaml file or a <program>.bundle dir", err = true)
