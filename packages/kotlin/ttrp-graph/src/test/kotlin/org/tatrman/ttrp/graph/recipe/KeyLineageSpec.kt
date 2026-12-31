@@ -61,7 +61,7 @@ class KeyLineageSpec :
             without("order_number").contextClass shouldBe keyed
             val others = without("customer")
             others.contextClass shouldBe set
-            others.lostKeyAt!! shouldContain "not on the key"
+            others.lostKeyAt!! shouldContain "one candidate meets the others"
         }
 
         "a calc that overwrites the key column loses it" {

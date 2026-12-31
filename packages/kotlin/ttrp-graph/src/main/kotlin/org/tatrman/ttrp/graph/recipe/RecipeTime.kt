@@ -216,7 +216,7 @@ class RecipeTime(
      * aggregate: a row holds a name once.
      */
     private fun namedTwice(node: Aggregate) {
-        for (key in twice(node.groupBy)) {
+        for (key in twice(node.groupBy.takeIf { !inSql(node) }.orEmpty())) {
             err(TtrpDiagnosticId.EXP_006, "two grouped columns are both called `$key`", node.location)
         }
         val taken = node.groupBy.toMutableSet()
@@ -227,18 +227,24 @@ class RecipeTime(
         }
     }
 
-    /** Refuses two columns of one name in a `select`: what follows could read only one of them. */
+    /**
+     * Refuses two columns of one name in a `select`: what follows could read only one of them. Where the text is SQL
+     * its own check says so, and names the column.
+     */
     private fun selectedTwice(node: Node) {
+        if (inSql(node) || (node is Project && node.passthrough)) return
         val names =
             when (node) {
                 is Select -> node.columns.map { node.renames[it] ?: it }
-                is Project -> node.columns.indices.mapNotNull { node.aliasOf(it) }.takeIf { !node.passthrough }.orEmpty()
+                is Project -> node.columns.indices.mapNotNull { node.aliasOf(it) }
                 else -> emptyList()
             }
         for (name in twice(names)) {
             err(TtrpDiagnosticId.EXP_006, "two selected columns are both called `$name`", node.location)
         }
     }
+
+    private fun inSql(node: Node): Boolean = graph.containerOf(node.id)?.fragment?.tag == "sql"
 
     private fun twice(names: List<String>): Set<String> =
         names
