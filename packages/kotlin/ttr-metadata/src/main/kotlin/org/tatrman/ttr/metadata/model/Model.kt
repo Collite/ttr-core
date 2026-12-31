@@ -361,6 +361,10 @@ data class DbColumn(
      * when absent / diagnostics-carrying. From ttr-semantics' `ResolvedAttributeSemantics`.
      */
     val semantics: ResolvedAttributeSemantics? = null,
+    /** Authored type length, as [Attribute.length] has it; [dataType] is the name of the type alone. */
+    val length: Int? = null,
+    /** Authored decimal scale, as [Attribute.precision] has it. Null when undeclared; zero is explicit. */
+    val precision: Int? = null,
 ) : ModelObject {
     override val kind: String = "column"
 }

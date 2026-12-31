@@ -164,7 +164,8 @@ internal class LlmCalls(
                 !fits(row[value.column], wanted) ->
                     fail(
                         "`$name` is `$type`, and `$port.${value.column}` is " +
-                            (row[value.column]?.let { ColumnType.spelled(it) } ?: "of no known type"),
+                            (row[value.column]?.let { ColumnType.spelled(it) } ?: "of no known type") +
+                            toWhole(row[value.column], wanted),
                         arg.location,
                     )
                 else -> out[name] = value.column
@@ -173,14 +174,26 @@ internal class LlmCalls(
         return out
     }
 
-    /** A parameter has one of six plain types. A column whose type only a model writes is an `int` if it is whole. */
+    /** How a number with a point becomes a whole one: in the recipe, where its text says which way it is rounded. */
+    private fun toWhole(
+        given: TtrpType?,
+        wanted: TtrpType,
+    ): String {
+        val number = given?.let { ColumnType.plain(it).kind } == TtrpType.Kind.NUMERIC
+        if (wanted != TtrpType.Integer || !number) return ""
+        return "; round and cast it in the recipe, `cast(round(…) as int)`"
+    }
+
+    /**
+     * A parameter has one of six plain types. An `int` takes whole numbers alone, for any other would be cut; that goes
+     * for a `decimal` without digits after the point too.
+     */
     private fun fits(
         given: TtrpType?,
         wanted: TtrpType,
     ): Boolean {
         val from = ColumnType.plain(given ?: return false)
-        val cut = given is TtrpType.Named && wanted == TtrpType.Integer && from != TtrpType.Integer
-        return from.kind == wanted.kind && !cut
+        return if (wanted == TtrpType.Integer) from == wanted else from.kind == wanted.kind
     }
 
     /** What [rules] reads of the answers of [contexts]. */

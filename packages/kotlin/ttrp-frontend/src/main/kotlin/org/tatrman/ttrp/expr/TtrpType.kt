@@ -15,7 +15,7 @@ package org.tatrman.ttrp.expr
  *   - `char`, `varchar`, `string`, `text`     -> [Str]       (canonical "string")
  *   - `float`                                 -> [Float]     (canonical "float")
  *   - `double`                                -> [Double]    (canonical "double")
- *   - `number`                                -> [Number]    (canonical "number")
+ *   - `number`                                -> [Number]    (canonical "number"), with digits a [Decimal]
  *   - `decimal`                               -> [Decimal]   (canonical "decimal", optional precision/scale)
  *   - `date`                                  -> [Date]
  *   - `timestamp`                             -> [Timestamp]
@@ -83,7 +83,8 @@ sealed class TtrpType(
         /**
          * Normalizes a surface type spelling (S23) to its canonical [TtrpType],
          * collapsing aliases. Unknown spellings become a [Named] custom type (the
-         * grammar's `id` case). [precision]/[scale] apply only to `decimal`.
+         * grammar's `id` case). [precision]/[scale] apply only to `decimal`, which `numeric` is another name of,
+         * and to `number`.
          */
         fun parse(
             spelling: String,
@@ -94,8 +95,9 @@ sealed class TtrpType(
                 "int", "integer" -> Integer
                 "float" -> Float
                 "double" -> Double
-                "number" -> Number
-                "decimal" -> Decimal(precision, scale)
+                // One type with `decimal`; without digits it keeps its own name.
+                "number" -> if (precision == null && scale == null) Number else Decimal(precision, scale)
+                "decimal", "numeric" -> Decimal(precision, scale)
                 "bool", "boolean" -> Bool
                 "char", "varchar", "string", "text" -> Str
                 "date" -> Date

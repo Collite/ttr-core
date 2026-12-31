@@ -3,6 +3,7 @@ package org.tatrman.ttrp.rules
 
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.expr.Digits
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.resolve.ColumnType
 
@@ -76,7 +77,7 @@ data class RuleType(
                 a.isNumeric && b.isNumeric ->
                     when {
                         a == FLOAT || b == FLOAT -> FLOAT
-                        else -> decimal(maxOf(a.column.scale ?: 0, b.column.scale ?: 0))
+                        else -> decimal(Digits.most(listOf(a, b).map { it.column.scale ?: 0 }) ?: 0)
                     }
                 a.isTemporal && b.isTemporal -> TIMESTAMP
                 a.column.kind == b.column.kind -> RuleType(a.column.copy(length = null))

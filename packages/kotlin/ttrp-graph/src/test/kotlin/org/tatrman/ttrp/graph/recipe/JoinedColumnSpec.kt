@@ -77,6 +77,7 @@ class JoinedColumnSpec :
         val rules =
             """
             def schema owed_row { owed: int }
+            rules takes_two(amount: decimal(12,2)) { if amount > 100 then keep else release }
             rules takes_number(code: int) { if code > 100 then keep else release }
             rules takes_text(code: text) { if code = "x" then keep else release }
             rules takes_rows(rows: set of owed_row) {
@@ -180,6 +181,20 @@ class JoinedColumnSpec :
                     said(sql("t.order_number, coalesce(t.code, '-') AS code", order), "takes_text(code: orders.code)")
                         .map { it.message }
                         .shouldBeEmpty()
+                }
+            }
+        }
+
+        "and it has its digits" {
+            for (order in orders) {
+                withClue(order) {
+                    said(sql("t.order_number, t.amount", order), "takes_two(amount: orders.amount)")
+                        .map { it.message }
+                        .shouldBeEmpty()
+                    val refused =
+                        said(sql("t.order_number, n.amount", order), "takes_two(amount: orders.amount)").single()
+                    refused.id shouldBe TtrpDiagnosticId.REC_103
+                    refused.message shouldContain "decimal(14,4)"
                 }
             }
         }

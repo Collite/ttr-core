@@ -1793,6 +1793,8 @@ class FileBasedSource(
             isPrimaryKey = col.isKey,
             search = col.search.toSearchHints(),
             semantics = semantics,
+            length = col.type?.length,
+            precision = col.type?.precision,
         )
 
     /**

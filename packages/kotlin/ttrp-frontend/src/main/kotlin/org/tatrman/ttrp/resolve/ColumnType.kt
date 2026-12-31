@@ -172,20 +172,14 @@ data class ColumnType(
 
         /**
          * A type that only a model writes (`bigint`, `money`, `datetime2`) as the plain type whose values it has. One
-         * that is no column's stays as it is, and so do `time` and a bare `numeric`: its digits stand beside its name
-         * in the model, and whoever has the name alone would round without knowing it.
+         * that is no column's stays as it is, and so does `time`.
          */
         fun plain(t: TtrpType): TtrpType {
             if (t !is TtrpType.Named) return t
             val named = parse(t.name) ?: return t
             return when (named.kind) {
                 Kind.INT, Kind.BIGINT, Kind.SMALLINT, Kind.TINYINT -> TtrpType.Integer
-                Kind.DECIMAL ->
-                    if (t.name.trim().equals("numeric", ignoreCase = true)) {
-                        t
-                    } else {
-                        TtrpType.Decimal(named.precision, named.scale)
-                    }
+                Kind.DECIMAL -> TtrpType.Decimal(named.precision, named.scale)
                 Kind.FLOAT, Kind.REAL -> TtrpType.Float
                 Kind.TEXT -> TtrpType.Str
                 Kind.BOOL -> TtrpType.Bool
@@ -196,17 +190,16 @@ data class ColumnType(
         }
 
         /** How a message names a type: by its canonical name, and a decimal with its digits. */
-        fun spelled(t: TtrpType): String =
-            if (t is TtrpType.Decimal && t.precision != null) {
-                "decimal(${t.precision},${t.scale ?: 0})"
-            } else {
-                t.canonical
-            }
+        fun spelled(t: TtrpType): String {
+            val digits = (t as? TtrpType.Decimal)?.scale ?: return t.canonical
+            if (t.precision != null) return "decimal(${t.precision},$digits)"
+            return "a decimal with $digits ${if (digits == 1) "digit" else "digits"} after the point"
+        }
 
         /**
          * Whether keys of the types [a] and [b] can be the same key: two whole numbers of any width, two texts, two
-         * times. Numbers with a point are compared as they always were: `int` beside `decimal` is the same key, and
-         * a name that only a model writes (`money`) is one beside another such name alone.
+         * times, two numbers with a point. `int` beside `decimal` is the same key too, as it always was; beside a name
+         * that only a model writes (`money`) it is not.
          */
         fun sameKey(
             a: TtrpType,
@@ -214,7 +207,7 @@ data class ColumnType(
         ): Boolean {
             if (a !is TtrpType.Named && b !is TtrpType.Named) return a.kind == b.kind
             val kind = keyKind(of(a))
-            return kind == keyKind(of(b)) && (kind != null && kind != Kind.DECIMAL || a.kind == b.kind)
+            return kind == keyKind(of(b)) && (kind != null || a.kind == b.kind)
         }
 
         private fun keyKind(t: ColumnType?): Kind? =
@@ -229,7 +222,7 @@ data class ColumnType(
             precision: Int?,
             scale: Int?,
         ): ColumnType? {
-            val p = precision ?: DEFAULT_DECIMAL_PRECISION
+            val p = precision ?: maxOf(DEFAULT_DECIMAL_PRECISION, scale ?: 0)
             val s = scale ?: if (precision == null) DEFAULT_DECIMAL_SCALE else 0
             if (p < 1 || p > MAX_DECIMAL_PRECISION || s < 0 || s > p) return null
             return ColumnType(Kind.DECIMAL, precision = p, scale = s)

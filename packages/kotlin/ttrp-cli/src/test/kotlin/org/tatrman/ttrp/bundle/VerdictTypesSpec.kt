@@ -158,7 +158,8 @@ class VerdictTypesSpec :
                     val said = refused { given(quantity = type) }.single()
                     said.first shouldBe TtrpDiagnosticId.REC_103
                     said.second shouldContain "is int, and it is given "
-                    said.second shouldNotContain "("
+                    // A type that is only a name is told without digits; what to write stands behind it.
+                    said.second.substringBefore(';') shouldNotContain "("
                 }
             }
         }

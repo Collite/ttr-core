@@ -365,6 +365,22 @@ internal class DecisionRules(
         at: SourceLocation,
     ): RecipeRuleInput? {
         val type = given?.let { ColumnType.spelled(it) } ?: "a value whose type is not known"
+        val digits = wanted.column.scale
+        if (digits != null && given?.let { ColumnType.plain(it) } is TtrpType.Decimal) {
+            return wrong(
+                "$what is $wanted, and it is given $type, so its value could be rounded; round it in the recipe, " +
+                    "`round(…, $digits)`, or give the input more digits",
+                at,
+                hint = null,
+            )
+        }
+        if (wanted == RuleType.INT && given?.let { RecipeTime.isNumber(it) } == true) {
+            return wrong(
+                "$what is $wanted, and it is given $type; round and cast it in the recipe, `cast(round(…) as int)`",
+                at,
+                hint = null,
+            )
+        }
         return wrong("$what is $wanted, and it is given $type", at)
     }
 
@@ -396,7 +412,7 @@ internal class DecisionRules(
                 .map { it.route }
                 .distinct()
 
-        /** Whether every value of [from] is one of [to]. A decimal that does not say its scale is taken at its word. */
+        /** Whether every value of [from] is one of [to]. A decimal whose digits nobody knows is taken at its word. */
         internal fun fits(
             from: TtrpType?,
             to: RuleType,

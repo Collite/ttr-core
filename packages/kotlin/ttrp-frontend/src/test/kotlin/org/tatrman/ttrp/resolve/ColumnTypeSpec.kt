@@ -91,8 +91,10 @@ class ColumnTypeSpec :
                     "bool" to "bit",
                     "timestamp" to "datetime2",
                     "date" to "smalldatetime",
-                    // as it was: a number with a point beside another, both written by a model alone or neither
+                    // a number with a point beside another, and an `int` beside a decimal
                     "int" to "decimal",
+                    "int" to "numeric",
+                    "money" to "decimal",
                     "float" to "decimal",
                     "money" to "numeric",
                     "real" to "smallmoney",
@@ -102,13 +104,11 @@ class ColumnTypeSpec :
                 listOf(
                     "int" to "money",
                     "int" to "real",
-                    "int" to "numeric",
                     "bigint" to "money",
                     "bigint" to "decimal",
                     "bigint" to "nvarchar",
                     "bigint" to "closed_list.kinds",
                     "int" to "text",
-                    "money" to "decimal",
                     "date" to "bigint",
                     "time" to "datetime2",
                 )

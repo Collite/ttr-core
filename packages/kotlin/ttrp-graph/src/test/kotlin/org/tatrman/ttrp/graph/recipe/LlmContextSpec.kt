@@ -166,14 +166,38 @@ class LlmContextSpec :
             for ((column, parameter) in taken) {
                 withClue("$column, $parameter") { found(column, parameter).map { it.message }.shouldBeEmpty() }
             }
-            val others = listOf("money" to "int", "real" to "int", "numeric" to "int", "nvarchar" to "int")
-            for ((column, parameter) in others) {
-                withClue("$column, $parameter") {
-                    val refused = found(column, parameter).single()
+            found("numeric", "decimal").map { it.message }.shouldBeEmpty()
+            val cast = "; round and cast it in the recipe, `cast(round(…) as int)`"
+            val others =
+                mapOf(
+                    "money" to "money$cast",
+                    "real" to "real$cast",
+                    "decimal" to "decimal$cast",
+                    "numeric" to "decimal$cast",
+                    "{ type: decimal, length: 12, precision: 0 }" to "decimal(12,0)$cast",
+                    "float" to "float$cast",
+                    "nvarchar" to "nvarchar",
+                )
+            for ((column, says) in others) {
+                withClue(column) {
+                    val refused = found(column, "int").single()
                     refused.id shouldBe TtrpDiagnosticId.REC_107
-                    refused.message shouldBe "`value` is `$parameter`, and `remarks.value` is $column"
+                    refused.message shouldBe "`value` is `int`, and `remarks.value` is $says"
                 }
             }
+        }
+
+        "a number with a point that the recipe casts goes into a parameter that is a whole number" {
+            val whole = RecipeFixtures.sharedPipeline { it.replace("value: decimal }", "value: int }") }
+
+            fun found(value: String) =
+                RecipeFixtures.findings(
+                    whole.plan(base.replace("o.value,", "$value AS value,"), "typed-order.ttrp"),
+                )
+            base shouldContain "o.value,"
+            found("o.value").single().id shouldBe TtrpDiagnosticId.REC_107
+            found("round(o.value)").single().id shouldBe TtrpDiagnosticId.REC_107
+            found("CAST(round(o.value) AS int)").map { it.message }.shouldBeEmpty()
         }
 
         "a parameter bound to a column that is not there, and to something that is no column" {

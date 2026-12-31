@@ -16,6 +16,8 @@ data class RecipeModel(
     val keyAttributes: List<String>,
     /** The key's column names (`order_number`) — what lineage tracks. */
     val keyColumns: List<String>,
+    /** The key columns that the candidates compute, each with its type, null where nobody knows it. */
+    val computedKeys: Map<String, TtrpType?>,
     val candidates: String?,
     val contexts: List<ContextInfo>,
     val decision: String?,
@@ -96,6 +98,8 @@ data class ParameterInfo(
     val type: String?,
     /** The value as written (`0.01`, `30`), or null when the declaration has none. */
     val value: String?,
+    /** The digits after the point of a `decimal` whose type says them. */
+    val scale: Int? = null,
 )
 
 /** The type of the value that a parameter of this type binds: a duration binds its count. [scale] is a decimal's. */

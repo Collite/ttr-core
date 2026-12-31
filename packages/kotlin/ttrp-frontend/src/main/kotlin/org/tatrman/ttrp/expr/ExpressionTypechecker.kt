@@ -17,6 +17,7 @@ import org.tatrman.ttrp.expr.catalog.FunctionCatalog
 import org.tatrman.ttrp.expr.catalog.FunctionKind
 import org.tatrman.ttrp.expr.catalog.RejectPurityCheck
 import org.tatrman.ttrp.expr.catalog.ReturnTypeRule
+import org.tatrman.ttrp.resolve.ColumnType
 
 /** A named, typed input column (schema is `port -> columns`; the `""` port = the unqualified/default input). */
 data class Column(
@@ -551,6 +552,8 @@ class ExpressionTypechecker(
         if (a.canonical == b.canonical) return a
         if (a.canonical == INTEGER && b.canonical in INT_WIDENS_TO) return b
         if (b.canonical == INTEGER && a.canonical in INT_WIDENS_TO) return a
+        // `number` is `decimal` without digits that anybody says, and so is what the two make.
+        if (a.canonical in INT_WIDENS_TO && b.canonical in INT_WIDENS_TO) return TtrpType.Number
         return null // e.g. integer + double, decimal + double — precision loss, needs explicit Cast
     }
 
@@ -587,8 +590,10 @@ class ExpressionTypechecker(
         from: TtrpType,
         to: TtrpType,
     ): Boolean {
-        if (from.kind == to.kind) return true
-        val pair = setOf(from.kind, to.kind)
+        // A name that only a model writes (`bigint`, `money`) is the plain type whose values it has.
+        val kinds = listOf(from, to).map { ColumnType.plain(it).kind }
+        if (from.kind == to.kind || kinds[0] == kinds[1]) return true
+        val pair = kinds.toSet()
         return pair == setOf(TtrpType.Kind.NUMERIC, TtrpType.Kind.STRING) ||
             pair == setOf(TtrpType.Kind.TEMPORAL, TtrpType.Kind.STRING)
     }
