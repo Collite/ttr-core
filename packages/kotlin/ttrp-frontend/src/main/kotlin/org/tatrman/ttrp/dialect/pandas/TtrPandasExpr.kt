@@ -73,23 +73,26 @@ class TtrPandasExpr(
                     negated = ctx.NOT() != null,
                     location = loc.of(ctx),
                 )
-            is P.BetweenPredicateContext ->
-                FunctionCall(
-                    CatalogId.AND,
-                    listOf(
-                        FunctionCall(
-                            CatalogId.GTE,
-                            listOf(addExpr(ctx.addExpr(0), ap), addExpr(ctx.addExpr(1), ap)),
-                            loc.of(ctx),
+            is P.BetweenPredicateContext -> {
+                val range =
+                    FunctionCall(
+                        CatalogId.AND,
+                        listOf(
+                            FunctionCall(
+                                CatalogId.GTE,
+                                listOf(addExpr(ctx.addExpr(0), ap), addExpr(ctx.addExpr(1), ap)),
+                                loc.of(ctx),
+                            ),
+                            FunctionCall(
+                                CatalogId.LTE,
+                                listOf(addExpr(ctx.addExpr(0), ap), addExpr(ctx.addExpr(2), ap)),
+                                loc.of(ctx),
+                            ),
                         ),
-                        FunctionCall(
-                            CatalogId.LTE,
-                            listOf(addExpr(ctx.addExpr(0), ap), addExpr(ctx.addExpr(2), ap)),
-                            loc.of(ctx),
-                        ),
-                    ),
-                    loc.of(ctx),
-                )
+                        loc.of(ctx),
+                    )
+                if (ctx.NOT() != null) FunctionCall(CatalogId.NOT, listOf(range), loc.of(ctx)) else range
+            }
             is P.BarePredicateContext -> addExpr(ctx.addExpr(), ap)
             else -> error("unhandled predicate: ${ctx::class.simpleName}")
         }

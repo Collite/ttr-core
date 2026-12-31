@@ -241,6 +241,7 @@ class PolarsIslandEmitter(
         n: Aggregate,
         input: String,
     ): String {
+        if (n.distinctAllColumns) return "$input.unique(maintain_order=True)"
         val keys =
             n.groupBy.joinToString(", ") { key ->
                 val read = n.source(key).column

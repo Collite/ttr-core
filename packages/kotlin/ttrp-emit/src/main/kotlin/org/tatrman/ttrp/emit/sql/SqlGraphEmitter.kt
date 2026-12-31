@@ -207,10 +207,30 @@ class SqlGraphEmitter(
         val ins = inputCols(n, container, outCols)
         return EmitNode(
             cteNames.getValue(n.id),
-            qualify(n, ins),
+            qualify(if (n is Aggregate && n.distinctAllColumns) allColumns(n, ins) else n, ins),
             inputsOf(n, container, cteNames, outCols),
             outCols.getValue(n.id),
             if (n is Join && ins.size == 2) joinKeep(n, ins[0], ins[1]) else emptySet(),
+        )
+    }
+
+    /** A `distinct` groups by every column of its row; the graph has only the mark, for the row is known here. */
+    private fun allColumns(
+        n: Aggregate,
+        ins: List<List<EmitColumn>>,
+    ): Aggregate {
+        val row = ins.firstOrNull().orEmpty().map { it.name }
+        val twice = row.firstOrNull { name -> row.count { it == name } > 1 }
+        val why =
+            when {
+                row.isEmpty() -> "the columns of its input are not known"
+                twice != null -> "two columns of its input have the name '$twice'; give one of them another name"
+                else -> return n.copy(groupBy = row)
+            }
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail = "distinct '${n.label}': $why",
+            location = n.location,
         )
     }
 
@@ -631,7 +651,8 @@ class SqlGraphEmitter(
             when (node) {
                 is Filter, is Sort, is Limit, is Distinct -> ins.firstOrNull() ?: emptyList()
                 is Join -> joinColumns(node, ins)
-                is Aggregate -> aggregateColumns(node, ins.firstOrNull() ?: emptyList())
+                is Aggregate ->
+                    ins.firstOrNull().orEmpty().let { if (node.distinctAllColumns) it else aggregateColumns(node, it) }
                 is Project -> projectColumns(node, ins.firstOrNull() ?: emptyList())
                 else ->
                     throw TtrpEmitException(

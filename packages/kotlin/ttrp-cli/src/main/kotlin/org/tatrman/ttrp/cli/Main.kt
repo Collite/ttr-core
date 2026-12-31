@@ -51,6 +51,7 @@ fun ttrp(): TtrpCommand =
             EvalCommand(),
             FetchCommand(),
             DeployCommand(),
+            ChecksCommand(),
         )
 
 class TtrpCommand : CliktCommand(name = "ttrp") {
@@ -164,14 +165,12 @@ class BuildCommand : CliktCommand(name = "build") {
             }
             if (check) {
                 val project = manifestResult.manifest
+                val source =
+                    org.tatrman.ttrp.yaml.PieceFiles
+                        .read(abs)
                 val plan =
-                    TtrpPipeline(project, project.modelsRoot(), memberCatalog = members)
-                        .plan(
-                            org.tatrman.ttrp.yaml.PieceFiles
-                                .read(abs),
-                            abs.toString(),
-                        )
-                val diagnostics =
+                    TtrpPipeline(project, project.modelsRoot(), memberCatalog = members).plan(source, abs.toString())
+                val found =
                     plan.diagnostics +
                         if (plan.ok &&
                             (plan.recipe != null || plan.workflows.isNotEmpty())
@@ -184,6 +183,15 @@ class BuildCommand : CliktCommand(name = "build") {
                         } else {
                             emptyList()
                         }
+                val isWhole = found.none { it.severity == Severity.ERROR }
+                val diagnostics =
+                    if (isWhole && (plan.recipe != null || plan.workflows.isNotEmpty())) {
+                        found +
+                            org.tatrman.ttrp.bundle.PieceCases
+                                .findings(source, abs, project, project.modelsRoot(), members)
+                    } else {
+                        found
+                    }
                 if (json) echo(BuildJson.failure(diagnostics)) else diagnostics.forEach { echo(it.render()) }
                 if (diagnostics.any { it.severity == Severity.ERROR }) throw ProgramResult(1)
                 return@withBuildErrors
@@ -780,14 +788,17 @@ object TtrpCli {
 
     /**
      * The recipe checker over [file] (AU-core-P1): what it learned, and every finding in source order — with what the
-     * build would refuse (an island that does not compile, review-119 M5).
+     * build would refuse (an island that does not compile, review-119 M5; a golden case that does not fit).
      */
     private fun checkRecipe(
         file: Path,
         manifest: org.tatrman.ttrp.project.TtrpManifest,
         modelsRoot: Path,
     ): Pair<org.tatrman.ttrp.graph.recipe.RecipeModel?, List<org.tatrman.ttrp.diagnostics.TtrpDiagnostic>> {
-        val plan = TtrpPipeline(manifest, modelsRoot).plan(Files.readString(file), file.toString())
+        val source =
+            org.tatrman.ttrp.yaml.PieceFiles
+                .read(file)
+        val plan = TtrpPipeline(manifest, modelsRoot).plan(source, file.toString())
         val refused =
             if (plan.ok) {
                 org.tatrman.ttrp.bundle.RecipeBundleCheck
@@ -797,7 +808,15 @@ object TtrpCli {
             } else {
                 emptyList()
             }
-        val findings = (plan.diagnostics + refused).sortedWith(compareBy({ it.location.line }, { it.location.column }))
+        val cases =
+            if (plan.ok && refused.none { it.severity == Severity.ERROR }) {
+                org.tatrman.ttrp.bundle.PieceCases
+                    .findings(source, file, manifest, modelsRoot)
+            } else {
+                emptyList()
+            }
+        val findings =
+            (plan.diagnostics + refused + cases).sortedWith(compareBy({ it.location.line }, { it.location.column }))
         return plan.recipe to findings
     }
 

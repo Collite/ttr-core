@@ -137,14 +137,17 @@ class TtrSqlDecomposer(
                     ops[i].INTERSECT() != null -> "intersect"
                     else -> "except"
                 }
+            // `union` keeps every row, as UNION ALL does. A UNION gives each row once.
+            val once = ops[i].UNION() != null && ops[i].ALL() == null
             elems =
-                listOf(
+                listOfNotNull(
                     opCall(
                         opName,
                         listOf(refArg(null, left, loc.of(qe)), refArg(null, right, loc.of(qe))),
                         null,
                         loc.of(qe),
                     ),
+                    if (once) opCall("distinct", emptyList(), null, loc.of(ops[i])) else null,
                 )
         }
         qe.orderByClause()?.let { elems = elems + sortElem(it, sorted) }

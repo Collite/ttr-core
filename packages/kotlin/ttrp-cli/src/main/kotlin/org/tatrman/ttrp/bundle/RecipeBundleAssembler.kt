@@ -2,6 +2,9 @@
 package org.tatrman.ttrp.bundle
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.cases.CaseFile
+import org.tatrman.ttrp.cases.CasePiece
+import org.tatrman.ttrp.cases.CasePieceName
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -284,6 +287,8 @@ class RecipeBundleAssembler(
             diagnostics +=
                 fixtureDiagnostic("golden fixtures were not collected: recipe has no file location", Severity.INFO)
         }
+        // What is in `tests/` and is no case of a piece: the cases of rule sets, and what the document keeps there.
+        val others = sortedMapOf<String, Path>()
         val tests =
             if (testsDir != null && Files.isDirectory(testsDir)) {
                 Files.list(testsDir).use { paths ->
@@ -293,7 +298,8 @@ class RecipeBundleAssembler(
                             Files.isRegularFile(it) &&
                                 !n.startsWith(".") &&
                                 n.substringAfterLast('.', missingDelimiterValue = "") in setOf("yaml", "yml")
-                        }.sorted()
+                        }.filter { PieceCases.text(it) == null }
+                        .sorted()
                         .map { path ->
                             val text =
                                 try {
@@ -308,12 +314,25 @@ class RecipeBundleAssembler(
                                 }
                             val relative = "tests/${path.fileName}"
                             write(bundleDir, relative, text, files)
+                            others[relative] = path
                             relative
                         }.toList()
                 }
             } else {
                 emptyList()
             }
+        val cases =
+            PieceCases.of(
+                CasePieceName(CaseFile.RECIPE, model.name),
+                recipeDir,
+                model.llmCalls.map { it.call },
+                requireNotNull(plan.frontendReport?.modelIndex),
+                others,
+            ) { CasePiece.of(plan) }
+        if (cases.errors.isNotEmpty()) throw BundleAssembler.BundleRefused(cases.diagnostics)
+        diagnostics += cases.diagnostics
+        for ((path, text) in cases.files) write(bundleDir, path, text, files)
+        val allTests = (tests + cases.files.keys).sorted()
 
         val recipe =
             RecipeManifest(
@@ -355,7 +374,7 @@ class RecipeBundleAssembler(
                 fingerprints = fingerprints,
                 protocol = model.protocol,
                 parts = parts.ifEmpty { null },
-                tests = tests.ifEmpty { null },
+                tests = allTests.ifEmpty { null },
                 foreignEvidence = foreign?.evidence,
                 decision = pieces.decision,
                 llmCalls = pieces.llmCalls.ifEmpty { null },
@@ -404,7 +423,7 @@ class RecipeBundleAssembler(
                 name = model.name,
                 fingerprints = fingerprints,
                 uses = pieces.uses,
-                tests = tests,
+                tests = allTests,
             )
         if (foreign != null) {
             manifest = ForeignRecipeCompiler.seal(manifest)
@@ -426,6 +445,7 @@ class RecipeBundleAssembler(
             manifest = manifest.copy(files = files.toMap())
         }
         if (writeArtifacts) Files.writeString(bundleDir.resolve("manifest.json"), manifest.toJson())
+        diagnostics += cases.olderThan(requireNotNull(manifest.fingerprints).text)
         // no launcher: the Server runs the statements
         return BundleAssembler.BundleResult(bundleDir, manifest, null, diagnostics, readme)
     }

@@ -3486,6 +3486,11 @@
       "suggestedAlternative": "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`"
     },
     {
+      "id": "TTRP-PRS-011",
+      "area": "PRS",
+      "suggestedAlternative": "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values alone: `select(customer) -> distinct()`"
+    },
+    {
       "id": "TTRP-FRG-001",
       "area": "FRG",
       "suggestedAlternative": "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"
@@ -4692,6 +4697,41 @@
       "id": "TTRP-WF-032",
       "area": "WF",
       "suggestedAlternative": "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name"
+    },
+    {
+      "id": "TTRP-CASE-001",
+      "area": "CASE",
+      "suggestedAlternative": "a case file is `piece: { kind: …, name: … }` and `cases:`, each case what the service answered for a run, with a name"
+    },
+    {
+      "id": "TTRP-CASE-002",
+      "area": "CASE",
+      "suggestedAlternative": "name a piece of this project, and put the file into `tests/` beside the text that defines it"
+    },
+    {
+      "id": "TTRP-CASE-003",
+      "area": "CASE",
+      "suggestedAlternative": "write the path of the step, as `per_block[0]/released/release`: rounds are counted from 0, a branch is not written"
+    },
+    {
+      "id": "TTRP-CASE-004",
+      "area": "CASE",
+      "suggestedAlternative": "write how the write ended: `Returned`, `Refused`, `NotSent`, `NoAnswer` or `TargetError`, with the fields it has"
+    },
+    {
+      "id": "TTRP-CASE-005",
+      "area": "CASE",
+      "suggestedAlternative": "write the columns, the parameters and the items as the model has them"
+    },
+    {
+      "id": "TTRP-CASE-006",
+      "area": "CASE",
+      "suggestedAlternative": "give one of the files another name: a bundle holds both in one folder"
+    },
+    {
+      "id": "TTRP-CASE-007",
+      "area": "CASE",
+      "suggestedAlternative": "look whether the case still shows what it was made for, and take a new one if not"
     },
     {
       "id": "TTRP-CN-001",

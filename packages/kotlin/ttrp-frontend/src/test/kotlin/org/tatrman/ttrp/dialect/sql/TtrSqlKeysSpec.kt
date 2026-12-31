@@ -98,6 +98,24 @@ class TtrSqlKeysSpec :
             }
         }
 
+        "a DISTINCT over a GROUP BY need not select each of the grouped columns" {
+            val joined = "FROM lines l JOIN requests r ON r.id = l.request"
+            val taken =
+                listOf(
+                    "SELECT DISTINCT COUNT(*) AS n FROM sales s GROUP BY customer, s.channel",
+                    "SELECT DISTINCT s.customer FROM sales s GROUP BY s.customer, s.channel",
+                    "SELECT DISTINCT customer + 1 AS k FROM sales GROUP BY customer",
+                    "SELECT DISTINCT l.state AS a, r.state AS b $joined GROUP BY l.state, r.state",
+                    "WITH a AS (SELECT DISTINCT COUNT(*) AS n FROM sales GROUP BY item)\nSELECT n FROM a",
+                )
+            for (select in taken) {
+                withClue(select) {
+                    refused(recipe(select)).shouldBeEmpty()
+                    refused(program(select)).shouldBeEmpty()
+                }
+            }
+        }
+
         "in a WITH and in a subquery too" {
             refused(
                 recipe(

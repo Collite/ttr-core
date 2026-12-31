@@ -3,7 +3,7 @@
 #
 # id 014 is FIXED by S15 (LIMIT/OFFSET on unordered input). Do not renumber it.
 # 015 is the generic TTR-SQL syntax reject (anything outside the C2-b cut with no curated form).
-# 016 to 020 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
+# 016 to 024 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
 
 [[reject]]
 id       = "TTRP-SQL-001"

@@ -262,6 +262,9 @@ ttrp test . --impact-of block_state # every rule set that uses a piece, see Proj
 
 A document that begins a rule set and cannot be read is an error, also when no golden file is for it. The path may be a link.
 
+A file that begins with `piece:` has the [cases of a recipe, a workflow or an LLM call](23-projects.md#golden-cases-of-recipes-workflows-and-llm-calls).
+The command names it and does not run it.
+
 The cases run on an embedded DuckDB, through the same SQL a recipe would run. A failing case prints what was expected, what
 came and the explanation:
 
