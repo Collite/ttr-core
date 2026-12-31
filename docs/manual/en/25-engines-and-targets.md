@@ -102,10 +102,10 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
 
 - **Read a table with an SQL text on its own database,** and let an arrow take the rows on. A file with a `schema:` is loaded inside the
   container on Polars that reads it.
-- **A `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table
-  itself, `raw = load(erp.accounts)` for an input `accounts`. The database looks for it by that name alone, so its schema has to be on the
-  search path. Where the path finds another table of this name, that one is read, and no error says so. Any other `load` outside is refused
-  before a container on a database.
+- **A `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
+  `raw = load(erp.accounts)` for an input `accounts`. The name is the one that the table has in the database, not that of the entity: `customers`
+  and not `customer`. The database looks for it by that name alone, so its schema has to be on the search path. Where the path finds another table
+  of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
 - **On Polars a `load` that nobody serves builds, and its run ends with an error** that names the missing file. This is so for a `load` outside
   every container, and for a database's table that is loaded inside one.
 - **An output that feeds two containers is read twice,** once for each. When somebody writes the table between the two, the containers see

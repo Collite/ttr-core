@@ -802,4 +802,38 @@ class HeroRecipeBundleSpec :
             after.text shouldNotBe before.text
             after.values shouldBe before.values
         }
+
+        // Nothing is handed over between the parts of a recipe, for they become one script. So a change of how a
+        // program hands its rows over moves no recipe: these values are of a compiler before such a change.
+        "a part outside the engines after a flow form: the fingerprints and the waves are the recorded ones" {
+            val file = "hartland/recipes/release_comment_block.ttrp"
+            val flow =
+                Triple(
+                    file,
+                    """
+                    |    candidates blocks(out blocks) target erp ~sql
+                    |        SELECT b.block_id, b.order_number, b.state
+                    |        FROM   er.entity.order_block b
+                    |        WHERE  b.block_type = 'comment'
+                    |    ~
+                    """.trimMargin().replace("~", "\"".repeat(3)),
+                    """
+                    |    candidates blocks(out blocks) target erp {
+                    |        blocks = load(er.entity.order_block) -> filter(block_type = "comment")
+                    |                                             -> select(block_id, order_number, state)
+                    |    }
+                    """.trimMargin(),
+                )
+            val typed = Triple(file, "typing(in remarks,", "typing(in blocks,")
+            val told = Triple(file, "remark: remarks.remark", "remark: blocks.state")
+            val m = json(build("release_comment_block", flow, typed, told))
+            m.o("fingerprints").mapValues { it.value.jsonPrimitive.content } shouldBe
+                mapOf(
+                    "text" to "sha256:056bc9b7e6823d2caff7b1b343f62e0c073afcdfa09433c815a28b5f719e50bb",
+                    "values" to "sha256:cf4cebb35ea628b58234678c397e0b46b5222084bbc7d909320e7854c6222e9f",
+                    "labels" to "sha256:0559ea8fa21f6e429550e1ea7683ea3d89f37a2ae6f87100462fe8432fa95e7e",
+                )
+            m.getValue("waves").jsonArray.map { wave -> wave.jsonArray.map { it.jsonPrimitive.content } } shouldBe
+                listOf(listOf("blocks"), listOf("remarks"), listOf("typing"), listOf("verdict"))
+        }
     })

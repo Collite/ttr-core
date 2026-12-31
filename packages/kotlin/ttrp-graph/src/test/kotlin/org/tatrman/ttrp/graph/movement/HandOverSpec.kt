@@ -46,6 +46,15 @@ class HandOverSpec :
         val alone by lazy { project(twin = false) }
         val twins by lazy { project(twin = true) }
 
+        /** The shared project with a table `stage` in the database of `erp_pg`. The world has a storage `stage` too. */
+        val namedLikeAStorage by lazy {
+            project(twin = false).also {
+                val tables = it.resolve("erp/db.ttrm")
+                val columns = "def column account_id { type: integer }, def column region { type: string }"
+                Files.writeString(tables, Files.readString(tables) + "\ndef table stage { columns: [$columns] }\n")
+            }
+        }
+
         fun plan(
             program: String,
             models: Path = alone,
@@ -197,6 +206,29 @@ class HandOverSpec :
             // The entity `customer` is the table `customers`.
             val entity = loaded("load(customer)", "customers", "sql", "erp_pg")
             errors("import erp.er.*\n\n$entity").shouldBeEmpty()
+        }
+
+        test("a table that is called like a storage of the world is a table") {
+            val text = "import erp.*\n\n" + loaded("load(stage)", "stage", "sql", "erp_pg")
+            errors(text, namedLikeAStorage).shouldBeEmpty()
+            // It has its own database, as every table.
+            val other = errors("import erp.*\n\n" + loaded("load(stage)", "stage", "sql", "dw_pg"), namedLikeAStorage)
+            withClue(other.joinToString("\n") { it.render() }) {
+                other.map { it.id } shouldBe listOf(TtrpDiagnosticId.MOV_005)
+                other.single().message shouldContain "the table is in the database of `erp_pg`"
+            }
+        }
+
+        test("a bare text over a table that is called like a storage is planned") {
+            val manifest =
+                TtrpManifest(
+                    world = "acme.worlds.dev",
+                    bareTarget = "erp_pg",
+                    defaultImports = listOf("erp.*"),
+                    manifestDir = namedLikeAStorage.parent,
+                )
+            val found = TtrpPipeline(manifest, namedLikeAStorage).plan("SELECT region FROM stage\n", "bare.ttr.sql")
+            withClue(found.diagnostics.joinToString("\n") { it.render() }) { found.ok shouldBe true }
         }
 
         test("a table that two databases have is read in either") {

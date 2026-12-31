@@ -26,10 +26,14 @@ data class MovementResult(
  * P3). Idempotent: an edge already wrapped in authored Store/Load is not double-wrapped.
  *
  * A container that writes its rows itself ([HandOver.Way.ITSELF]) needs no transfer. Its edge stays as it is.
+ *
+ * In a [recipe] no container writes them itself, for all of them become one script. Its graph goes into its fingerprint,
+ * so each crossing keeps its three steps.
  */
 class MovementSynthesizer(
     private val bound: BoundWorld,
     private val stagingName: String?,
+    private val recipe: Boolean = false,
 ) {
     fun synthesize(graph: TtrpGraph): MovementResult {
         var g = graph
@@ -79,7 +83,7 @@ class MovementSynthesizer(
         val eb = g.containers[b]?.target ?: return false
         // Already a synthesized Store/Transfer/Load boundary ⇒ not a raw crossing.
         if (g.nodes[e.from.nodeId] is Transfer || g.nodes[e.to.nodeId] is Load) return false
-        if (HandOver.way(g, bound, e) == HandOver.Way.ITSELF) return false
+        if (!recipe && HandOver.way(g, bound, e) == HandOver.Way.ITSELF) return false
         return bound.engines[ea]?.manifest?.type != bound.engines[eb]?.manifest?.type
     }
 

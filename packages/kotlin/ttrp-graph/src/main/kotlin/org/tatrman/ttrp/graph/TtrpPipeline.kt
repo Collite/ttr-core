@@ -344,7 +344,8 @@ class TtrpPipeline(
         val hoisted = MdReadHoist(bound).hoist(planned)
         val staging = StagingResolver(bound, manifest.staging).resolve(hoisted)
         diags += staging.diagnostics
-        val moved = MovementSynthesizer(bound, staging.staging?.qname?.name).synthesize(hoisted)
+        val moved =
+            MovementSynthesizer(bound, staging.staging?.qname?.name, recipe = recipeModel != null).synthesize(hoisted)
         val inv = InvocationBindingResolver(bound).resolve(moved.graph)
         diags += inv.diagnostics
         // A recipe's containers become one script, so nothing is handed over between them.

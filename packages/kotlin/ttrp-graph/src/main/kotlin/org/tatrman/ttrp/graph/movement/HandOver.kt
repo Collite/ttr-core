@@ -65,11 +65,18 @@ object HandOver {
         }
     }
 
-    /** The storage that [load] names itself, `files` in `load(files.orders)`; null for a table of the model. */
+    /**
+     * The storage that [load] names itself, `files` in `load(files.orders)`; null for a table of the model, also where a
+     * storage is called like it.
+     */
     private fun storage(
+        graph: TtrpGraph,
         bound: BoundWorld,
         load: Load,
-    ): ResolvedStorage? = bound.storages.firstOrNull { it.qname.name == load.source.substringBefore('.') }
+    ): ResolvedStorage? =
+        bound.storages
+            .firstOrNull { it.qname.name == load.source.substringBefore('.') }
+            .takeUnless { load.id in graph.loadSources }
 
     /** On a database a text reads a table by its bare name, so the input has to be called like it. A file is none. */
     private fun isCalledLikeItsTable(
@@ -78,7 +85,7 @@ object HandOver {
         load: Load,
         input: String,
     ): Boolean {
-        val storage = storage(bound, load)
+        val storage = storage(graph, bound, load)
         if (storage != null && storage.via == null) return false
         return listOfNotNull(load.source.substringAfterLast('.'), graph.loadSources[load.id]?.name)
             .any { it.equals(input, ignoreCase = true) }
@@ -91,7 +98,7 @@ object HandOver {
         index: ModelIndex?,
         load: Load,
     ): List<String> {
-        storage(bound, load)?.let { return listOfNotNull(it.via) }
+        storage(graph, bound, load)?.let { return listOfNotNull(it.via) }
         val source = graph.loadSources[load.id] ?: return emptyList()
         val storages = RecipePlacement.storages(source, bound.world, index)
         return bound.storages.filter { it.qname.name in storages }.mapNotNull { it.via }
