@@ -128,6 +128,14 @@ class TableNamesSpec :
             }
         }
 
+        test("a chain does not lead into another container; that is written beside them") {
+            flow("accounts -> other.x").map { it.message to it.suggestedAlternative } shouldBe
+                listOf(
+                    "`other.x` is no output of `c`" to
+                        "its outputs are `o`; beside the containers write `c.o -> other.x`",
+                )
+        }
+
         test("the place is that of the name") {
             val at = flow("i -> join(right: erp.accounts, $on) -> o").single().location
             at.line shouldBe 7

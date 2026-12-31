@@ -625,6 +625,12 @@ object TwoEnginesTexts {
             noTable("a chain that begins with a table that is not there", "nowhere -> union(l) -> found", "nowhere"),
             noTable("a union with a full name in pandas", "o.union(files.lines)", "files.lines", "pandas"),
             noTable(
+                "a union with a full name that ends like a variable of pandas",
+                "lines = l.filter(order_id > 3)\no.union(files.lines)",
+                "files.lines",
+                "pandas",
+            ),
+            noTable(
                 "a union with a full name of three parts in pandas",
                 "o.union(north.files.lines)",
                 "north.files.lines",
