@@ -167,6 +167,9 @@ cases:
 It stands in `tests/` beside the model text with the `def llm_call`. `text:` is the call's first parameter of the type `text`; the
 others stand under `parameters:`. The set goes into the bundle of every recipe and workflow that asks the call itself.
 
+A field of a template list is `{ template: change_quantity, params: { quantity: 5 } }`, with every parameter of the template and `null`
+for one that the text does not give. The text that a step's column has is taken as well. `unknown` stands alone.
+
 > **A case taken from a run holds live data**: names, amounts, what a customer wrote. Whoever may read the repository reads it.
 > Look through it before you commit it, and replace what does not belong there.
 
@@ -178,7 +181,7 @@ A bundle has the file unchanged, with its checksum. No fingerprint moves by it, 
 | `TTRP-CASE-002` | the project has no such piece, the file is not beside the text that defines it, or `request:` asks for another piece |
 | `TTRP-CASE-003` | a step that the piece does not have, or one that asks nobody |
 | `TTRP-CASE-004` | the outcome of a write: nobody has said it, or it has other fields |
-| `TTRP-CASE-005` | a column, a parameter or an item that the model does not have |
+| `TTRP-CASE-005` | a column, a parameter, an item or a template that the model does not have, or a parameter of a template that is left out |
 | `TTRP-CASE-006` | two files of one name would go into one bundle |
 | `TTRP-CASE-007` | warning: the case was made on another text of the piece, a read has another name now, `result:` still says `skipped`, or no piece uses the call of a golden set |
 

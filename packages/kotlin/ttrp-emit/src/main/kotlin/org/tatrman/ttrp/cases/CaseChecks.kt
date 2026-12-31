@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.cases
 
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
 import org.tatrman.ttr.metadata.model.AutomationClosedList
 import org.tatrman.ttr.metadata.model.AutomationLlmCall
+import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 
@@ -32,6 +35,10 @@ object CaseChecks {
 
     /** `unknown` is a member of every closed list, and nobody writes it there. */
     private const val UNKNOWN = "unknown"
+
+    /** The two names of an answer that is a template. */
+    private const val TEMPLATE = "template"
+    private const val PARAMS = "params"
 
     fun check(
         file: CaseFile.Runs,
@@ -367,11 +374,12 @@ object CaseChecks {
         }
     }
 
-    /** Holds a golden set against [call]; [closed] finds a list by its name. */
+    /** Holds a golden set against [call]; [closed] and [templates] find a list by its name. */
     fun check(
         file: CaseFile.GoldenSet,
         call: AutomationLlmCall,
         closed: (String) -> AutomationClosedList?,
+        templates: (String) -> AutomationTemplateList?,
     ): List<CaseFinding> {
         val found = mutableListOf<CaseFinding>()
 
@@ -426,6 +434,9 @@ object CaseChecks {
                             val what = if (said == null) "" else "`$said` is no item of `${kind.name}`; "
                             wrong(r.lineOf(name), "$what`$name` is one of ${list(items + UNKNOWN)}")
                         }
+                    } else if (kind is LlmFieldClass.TemplateList) {
+                        val of = templates(kind.name) ?: continue
+                        template(name, value, r.lineOf(name), of)?.let { (line, what) -> wrong(line, what) }
                     }
                 }
                 for (name in returns.keys - r.fields.keys) {
@@ -435,6 +446,58 @@ object CaseChecks {
         }
         return found
     }
+
+    /**
+     * The line and what is wrong with [value], the answer that is expected in the field [name] of the templates [of]; null for
+     * nothing. It is the object that an LLM answers, or that object as the text which a step's column holds.
+     */
+    private fun template(
+        name: String,
+        value: CaseValue,
+        line: Int,
+        of: AutomationTemplateList,
+    ): Pair<Int, String>? {
+        val text = (value as? CaseValue.Text)?.text
+        if (text == UNKNOWN) return null
+        val answer = value as? CaseValue.Fields ?: text?.let(::json)
+        if (answer == null || answer.fields.keys != setOf(TEMPLATE, PARAMS)) {
+            return line to "`$name` is `{ $TEMPLATE: …, $PARAMS: { … } }`, or `$UNKNOWN` alone"
+        }
+
+        // In a text the lines are that text's own.
+        fun at(
+            fields: CaseValue.Fields,
+            field: String,
+        ) = if (text == null) fields.lineOf(field) else line
+        val chosen = (answer.fields[TEMPLATE] as? CaseValue.Text)?.text
+        if (chosen == UNKNOWN) return at(answer, TEMPLATE) to "`$name` is `$UNKNOWN` alone where no template fits"
+        val wanted =
+            of.items.firstOrNull { it.name == chosen }?.params
+                ?: return at(answer, TEMPLATE) to
+                    (if (chosen == null) "" else "`$chosen` is no template of `${of.qname.name}`; ") +
+                    "`$name` has one of ${list(of.items.map { it.name })}, or is `$UNKNOWN`"
+        val given =
+            answer.fields[PARAMS] as? CaseValue.Fields
+                ?: return at(answer, PARAMS) to "`$PARAMS:` of `$name` is a mapping, `{}` for a template without any"
+        (given.fields.keys - wanted.keys).firstOrNull()?.let {
+            return at(given, it) to "the template `$chosen` has no parameter `$it`; it has ${list(wanted.keys)}"
+        }
+        return (wanted.keys - given.fields.keys).firstOrNull()?.let {
+            at(answer, PARAMS) to
+                "the template `$chosen` has `$it` too; write `$it: null` where the text does not give it"
+        }
+    }
+
+    /** The object that [text] is in JSON; null when it is none. */
+    private fun json(text: String): CaseValue.Fields? =
+        try {
+            Json.parseToJsonElement(text)
+            CaseYaml.read(text) as? CaseValue.Fields
+        } catch (_: SerializationException) {
+            null
+        } catch (_: CaseFileException) {
+            null
+        }
 
     private fun isFlag(v: CaseValue) = v is CaseValue.Text && !v.quoted && v.text in setOf("true", "false")
 

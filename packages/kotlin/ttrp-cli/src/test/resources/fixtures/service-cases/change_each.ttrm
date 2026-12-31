@@ -1,0 +1,65 @@
+// What the workflow change_each beside this file takes, asks and writes.
+package hartland.automation
+import hartland.queries.*
+model automation
+
+def schema order_asked { columns: [def column order { type: int }] }
+def schema order_seen { columns: [def column order { type: int }] }
+def schema missing_lines {
+    columns: [def column block_id { type: int }, def column short_quantity { type: int }]
+}
+def schema change_asked { columns: [def column remark { type: text, optional: true }, def column block { type: int }] }
+def schema change_typed { columns: [def column change { type: text }] }
+def schema change_in {
+    columns: [
+        def column block_id { type: int },
+        def column change { type: text },
+        def column clerk { type: int, optional: true },
+        def column action_id { type: text }
+    ]
+}
+def schema change_out { columns: [def column result_code { type: int }] }
+
+def operation read_missing_lines {
+    kind: query,
+    write: false,
+    request: order_key,
+    response: missing_lines,
+    query: active_order_blocks
+}
+
+def operation type_order_change {
+    kind: llm, write: false, request: change_asked, response: change_typed, llm_call: order_change, timeout: 30 seconds
+}
+
+def operation change_order {
+    kind: procedure,
+    connection: hartland_erp,
+    procedure: "erp.change_order",
+    write: true,
+    request: change_in,
+    response: change_out,
+    idempotency: action_id,
+    code: result_code,
+    returns: { 0: done },
+    timeout: 20 seconds
+}
+
+def llm_call order_change {
+    model: "typing-small",
+    prompt: """A customer wrote on the order block {block}: {remark}
+Which change does the customer ask for? Say unknown where it is none of these.""",
+    params: { remark: text, block: int },
+    returns: { change: template_list.order_changes },
+    timeout: 20 seconds,
+    retry: 2
+}
+
+def template_list order_changes {
+    items: {
+        change_quantity: { params: { quantity: int }, description: "asks for another quantity" },
+        change_day: { params: { day: date, before_noon: bool }, description: "asks for another day" },
+        change_price: { params: { price: decimal }, description: "asks for a price" },
+        cancel: { description: "does not want the goods any more" }
+    }
+}

@@ -4,6 +4,8 @@ package org.tatrman.ttrp.bundle
 import org.tatrman.ttr.md.resolve.MemberCatalog
 import org.tatrman.ttr.metadata.model.AutomationClosedList
 import org.tatrman.ttr.metadata.model.AutomationLlmCall
+import org.tatrman.ttr.metadata.model.AutomationObject
+import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.cases.CaseChecks
 import org.tatrman.ttrp.cases.CaseFile
@@ -175,13 +177,22 @@ internal class PieceCases private constructor(
             file: CaseFile.GoldenSet,
             call: AutomationLlmCall,
             index: ModelIndex,
-        ): List<TtrpDiagnostic> =
-            CaseChecks
-                .check(file, call) { name ->
-                    val lists = index.automationAll().filterIsInstance<AutomationClosedList>()
-                    val named = lists.filter { it.qname.name == name }
-                    named.firstOrNull { index.packageOf(it) == index.packageOf(call) } ?: named.firstOrNull()
-                }.map { diagnostic(path, it) }
+        ): List<TtrpDiagnostic> {
+            val all = index.automationAll()
+
+            // That of the call's own package before another one.
+            fun <T : AutomationObject> List<T>.named(name: String): T? {
+                val named = filter { it.qname.name == name }
+                return named.firstOrNull { index.packageOf(it) == index.packageOf(call) } ?: named.firstOrNull()
+            }
+            return CaseChecks
+                .check(
+                    file,
+                    call,
+                    closed = { all.filterIsInstance<AutomationClosedList>().named(it) },
+                    templates = { all.filterIsInstance<AutomationTemplateList>().named(it) },
+                ).map { diagnostic(path, it) }
+        }
 
         /** The directory of the model text that defines [call]; null for one that is in no file. */
         fun directoryOf(call: AutomationLlmCall): Path? =

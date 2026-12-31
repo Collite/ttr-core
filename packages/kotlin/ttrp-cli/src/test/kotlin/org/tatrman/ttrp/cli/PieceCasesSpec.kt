@@ -292,6 +292,45 @@ class PieceCasesSpec :
             }
         }
 
+        "a templated field of a golden set is held against its templates, as an object and as a step's text" {
+            ModelProject.with {
+                write("hartland/automation/change_each.ttrm", served("change_each.ttrm"))
+                write("hartland/workflows/change_each.ttrp", served("change_each.ttrp"))
+                for (right in listOf(
+                    "{ template: change_quantity, params: { quantity: 5 } }",
+                    "{ template: change_quantity, params: { quantity: null } }",
+                    "{ template: cancel, params: {} }",
+                    """'{"template":"change_day","params":{"day":"2026-12-30","before_noon":null}}'""",
+                    "unknown",
+                )) {
+                    write("$CALLS/changes.yaml", change(right))
+                    withClue(right) { build().ends(0) }
+                }
+                for ((wrong, why) in listOf(
+                    "{ template: change_quantit, params: { quantity: 5 } }" to "`change_quantit` is no template",
+                    "{ template: change_quantity, params: { quantit: 5 } }" to "no parameter `quantit`",
+                    "{ template: change_quantity, params: {} }" to "write `quantity: null`",
+                    "{ template: cancel, params: { quantity: 5 } }" to "no parameter `quantity`",
+                    "{ template: cancel, params: null }" to "`params:` of `change` is a mapping",
+                    "{ template: cancel }" to "`change` is `{ template: …, params: { … } }`",
+                    "{ template: unknown, params: {} }" to "`change` is `unknown` alone",
+                    """'{"template":"cancle","params":{}}'""" to "`cancle` is no template",
+                    "'{template: cancel, params: {}}'" to "`change` is `{ template: …, params: { … } }`",
+                    "cancel" to "`change` is `{ template: …, params: { … } }`",
+                    "null" to "`change` is `{ template: …, params: { … } }`",
+                )) {
+                    write("$CALLS/changes.yaml", change(wrong))
+                    val r = build()
+                    withClue("$wrong\n${r.output}") {
+                        r.statusCode shouldBe 1
+                        r.output shouldContain "changes.yaml:7:"
+                        r.output shouldContain "TTRP-CASE-005"
+                        r.output shouldContain why
+                    }
+                }
+            }
+        }
+
         "two files of one name from two folders are refused, and both are named" {
             ModelProject.with {
                 write("$CALLS/a.yaml", REMARKS)
@@ -463,6 +502,10 @@ private fun blocked(decision: String = "payment: { reads: {} }") =
     |
     """.trimMargin()
 
+/** A model text or a document that only some of the cases need. */
+private fun served(name: String): String =
+    checkNotNull(PieceCasesSpec::class.java.getResource("/fixtures/service-cases/$name")) { name }.readText()
+
 private fun state(read: String) =
     """
     |piece: { kind: recipe, name: still_blocked }
@@ -482,5 +525,17 @@ private val REMARKS =
     |  - name: asks to wait
     |    text: please wait
     |    result: { rows: [ { remark_type: hold } ] }
+    |
+    """.trimMargin()
+
+private fun change(expected: String) =
+    """
+    |piece: { kind: llm_call, name: order_change }
+    |cases:
+    |  - name: five pieces
+    |    text: make it five
+    |    parameters: { block: 7 }
+    |    result:
+    |      rows: [ { change: $expected } ]
     |
     """.trimMargin()
