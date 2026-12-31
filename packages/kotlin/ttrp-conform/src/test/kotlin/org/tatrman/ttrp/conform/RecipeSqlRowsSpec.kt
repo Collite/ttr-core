@@ -222,7 +222,7 @@ class RecipeSqlRowsSpec :
                     sql(
                         "WITH a AS ($orders),\nb AS (SELECT a.order_number FROM a\n" +
                             "WHERE a.order_number NOT IN (SELECT l.requested_variant FROM $lines l))\n" +
-                            "SELECT ${count(engine, "b.order_number")} AS n FROM b",
+                            "SELECT ${RecipePlanted.count(engine, "b.order_number")} AS n FROM b",
                     ),
                     "SELECT COUNT(*) FROM sales_order\n" +
                         "WHERE so_order_number NOT IN (SELECT rl_requested_variant_sk FROM return_request_line)",
