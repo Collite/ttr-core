@@ -18,6 +18,7 @@ import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
+import org.tatrman.ttrp.expr.typed
 import org.tatrman.ttrp.graph.model.Aggregation
 import org.tatrman.ttrp.graph.model.Calc
 import org.tatrman.ttrp.graph.model.Edge
@@ -266,12 +267,12 @@ object SwitchLowering {
             TtrpType.Str -> value
             is TtrpType.Decimal ->
                 Cast(
-                    Cast(value, TtrpType.Decimal(38, type.scale ?: FILL_SCALE), loc),
+                    Cast(value.typed(type), TtrpType.Decimal(38, type.scale ?: FILL_SCALE), loc),
                     TtrpType.Str,
                     loc,
                 )
             TtrpType.Float, TtrpType.Double, TtrpType.Number ->
-                Cast(Cast(value, TtrpType.Decimal(38, FILL_SCALE), loc), TtrpType.Str, loc)
+                Cast(Cast(value.typed(type), TtrpType.Decimal(38, FILL_SCALE), loc), TtrpType.Str, loc)
             else -> Cast(value, TtrpType.Str, loc)
         }
 

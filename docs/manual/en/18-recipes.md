@@ -127,8 +127,7 @@ name of the recipe's key.
 `context typing(in remarks, out rows) llm order_remark_type per candidate (remark: remarks.remark)` sends one call per
 row of its input and gives back the key with the call's answer. The call itself is a
 [`def llm_call`](19-automation.md#llm-calls-and-their-lists) of the model. Every parameter of the call takes a column. An `int` takes
-whole numbers alone: a `decimal` or a `float` is rounded and cast in the recipe, `cast(round(x) as int)`.
-Round first: a cast alone cuts the digits off on SQL Server, and the other databases round.
+whole numbers alone: a `decimal` or a `float` is cast in the recipe, `cast(x as int)`, which rounds it.
 
 - A rule set may read a field that is an item of a closed list, or a template's name. It may not read `free_text`
   (`TTRP-REC-108`).
@@ -199,11 +198,23 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   `quantity / 2` is refused with `TTRP-EXP-008`, in a result, a condition, a key and an aggregate, in every language. Make one side a
   decimal first: `cast(quantity as decimal(19, 2)) / 2`. TTR-B has no cast, so write `quantity * 1.0 / 2` there; it gives the same. A cast
   or a `round` around the quotient comes too late. Who wants a whole number rounds and casts that quotient:
-  `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`. Rounded to digits after the point, such a quotient can still differ in the
-  last one: `round(cast(201 as decimal(19, 2)) / 200, 2)` is 1.01 on PostgreSQL and 1.0 on DuckDB. Rounded to a whole number it does not.
+  `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`.
   A count, a sum of whole numbers, the days
   of `age(since: …)` and the `1` and `0` of a `CASE` are whole numbers too: a share is
   `cast(sum(CASE WHEN late THEN 1 ELSE 0 END) as decimal(19, 2)) / count(*)`. Where the type of a side is not known, nothing is said.
+- **Rounding means one thing, whichever engine runs the recipe.** That holds for `round`, for a cast to a whole number or to fewer digits,
+  for `avg`, and for a number that a `because:` shows. A half goes away from zero, so 2.5 is 3 and -2.5 is -3. `cast(x as int)` rounds and
+  never cuts off. The average of 3 and 4 is 3.5. The build writes what each engine needs for it.
+  - **What has to hold to the last digit is a `decimal` in the model.** A `float` has 15 digits, and past them the last one may differ
+    between the engines. So may a quotient that is closer to a half than its twelfth digit after the point. A column that the model calls
+    only `number` is rounded like a `float`, for it can be one.
+  - **On PostgreSQL an `avg` of whole numbers is written over a decimal** in a recipe that casts it to a whole number, right there or in a
+    later step. In any other recipe its text stays `AVG(quantity)`.
+  - **The digits of a `round` are a number in the text** where the value is a `float`, a quotient, an average or a `decimal` whose digits the
+    model does not say: `round(x, 2)`. A column or a parameter in their place is refused with `TTRP-EXP-009`. Give the value its digits
+    first, `round(cast(x as decimal(19, 4)), :digits)`.
+  - **A value whose type the build does not know is rounded in the engine's own way,** and SQL Server cuts it off in a cast to `int`. Give it
+    a type first: `cast(cast(x as decimal(19, 4)) as int)`.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -302,6 +313,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-EXP-006` | two columns of one name in a `select`, a `calc` or a grouping, or an aggregate that is called like another column of it |
 | `TTRP-EXP-007` | a text with a blank at its end that the service compares with, in a statement that joins two databases or in a [rule set](21-rule-sets.md): it reads every text without such blanks, so nothing would be equal |
 | `TTRP-EXP-008` | two whole numbers divided |
+| `TTRP-EXP-009` | a `round` to digits that are no number in the text, of a value without known digits: a `float`, a quotient, an average |
 | `TTRP-PD-011`, `-012` | in a TTR-pandas island, a `by:` that is something else than a column; an order that a recipe has not (`nulls: first`) |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 

@@ -8,6 +8,7 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
+import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.DurationExpr
@@ -20,6 +21,8 @@ import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
+import org.tatrman.ttrp.expr.TtrpType
+import org.tatrman.ttrp.expr.typed
 import org.tatrman.ttrp.graph.model.Aggregate
 import org.tatrman.ttrp.graph.model.Aggregation
 import org.tatrman.ttrp.graph.model.Calc
@@ -38,6 +41,7 @@ import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.TimeSugar
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.rewrite.GraphOps
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.LoadSource
 import org.tatrman.ttrp.resolve.LoadSourceResolver
 import org.tatrman.ttrp.resolve.ModelIndex
@@ -99,13 +103,14 @@ class SugarLowering(
             (rg.roles.values + listOfNotNull(rg.decision))
                 .flatMap { g.containers[it]?.memberIds.orEmpty() }
                 .toSet()
-        // 1. Date arithmetic → derived run-bound values, in every expression of the recipe's nodes.
+        // 1. Date arithmetic → derived run-bound values, in every expression of the recipe's nodes. What is rounded
+        //    gets its type first, while every call still stands where it was written.
+        val castsOpen = members.mapNotNull { g.nodes[it] }.flatMap(NodeExpressions::of).any(::castsOpenNumber)
+        val prepared = { e: Expression -> derive(roundedValues(e, castsOpen)) }
         for (id in members) {
-            g.nodes[id]?.let { n ->
-                g = GraphOps.swapNode(g, id, NodeExpressions.map(n) { derive(it) })
-            }
+            g.nodes[id]?.let { n -> g = GraphOps.swapNode(g, id, NodeExpressions.map(n, prepared)) }
         }
-        g = g.copy(logicalJoins = g.logicalJoins.mapValues { (id, e) -> if (id in members) derive(e) else e })
+        g = g.copy(logicalJoins = g.logicalJoins.mapValues { (id, e) -> if (id in members) prepared(e) else e })
         // A bound date minus a date column (`:as_of - placed_date`) in a calc, a projection (a TTR-SQL SELECT) or a
         // filter is the days between — the calendar count `age(since: placed_date, and: :as_of)` (the door
         // subtracts no dates; review-119 M1).
@@ -165,6 +170,34 @@ class SugarLowering(
         }
         return Result(g, derived.values.toList(), diags.toList())
     }
+
+    /** Whether [e] casts a number without known digits to a whole one. An average can be it, also of a step before. */
+    private fun castsOpenNumber(e: Expression): Boolean =
+        NodeExpressions.walk(e).any {
+            it is Cast &&
+                ColumnType.plain(it.target) == TtrpType.Integer &&
+                model.roundedTypes[it.location] == TtrpType.Decimal()
+        }
+
+    /**
+     * [e] with the type of every number that is rounded or averaged written on it ([RecipeModel.roundedTypes]). An
+     * average gets its own where a cast may be around it ([castsOpen]).
+     */
+    private fun roundedValues(
+        e: Expression,
+        castsOpen: Boolean,
+    ): Expression =
+        NodeExpressions.rewrite(e) { x ->
+            val type = model.roundedTypes[x.location] ?: return@rewrite null
+            when {
+                x is Cast -> x.copy(expr = x.expr.typed(type))
+                x is FunctionCall && x.function.name == "round" ->
+                    x.copy(args = listOf(x.args.first().typed(type)) + x.args.drop(1))
+                x is AggregateCall && x.function.name == "avg" ->
+                    x.copy(args = x.args.map { it.typed(type) }, type = TtrpType.Decimal().takeIf { castsOpen })
+                else -> null
+            }
+        }
 
     // ---- date arithmetic ------------------------------------------------------------------------------------
 

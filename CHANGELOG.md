@@ -15,11 +15,35 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **Write a cast to one side:** `cast(quantity as decimal(19, 2)) / 2`, or `quantity * 1.0 / 2` in TTR-B, which has no cast. A cast or a
   `round` around the quotient comes too late. For a whole number round that quotient and cast it:
   `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`.
-- **Rounded to digits after the point, such a quotient can still differ in the last one:** `round(cast(201 as decimal(19, 2)) / 200, 2)` is
-  1.01 on PostgreSQL and 1.0 on DuckDB. Rounded to a whole number it does not.
 - **Not touched:** a quotient with a decimal or a float on one side, a rule set and a workflow, whose quotient has six digits, and a program,
   whose text runs as it is written. Where the build does not know the type of a side, it says nothing.
 - No statement and no fingerprint of a recipe that still builds moves by this check.
+
+### Changed — rounding means one thing in a recipe, whichever engine runs it (after grammar 0.23.5)
+
+**Look at the recipes that round a `float`, a quotient or an average, or that run on SQL Server.** `round`, a cast to a whole number or to
+fewer digits, `avg`, and a number that a `because:` shows gave different values by where the text ran. A half now goes away from zero
+everywhere, a cast to a whole number rounds and never cuts off, and the average of whole numbers has its digits.
+
+- **What changes a value:**
+  - On PostgreSQL a `float`: `round(x)` and `cast(x as int)` of 2.5 were 2 and are 3. `round(x, 2)` of a `float` ended with an error and runs.
+  - On DuckDB a quotient, an average and what is computed of a `float`: `cast(… as int)` of 2.5 was 2 and is 3, and 1.005 to two digits was 1.0
+    and is 1.01. In a `because:`, a share of 0.00015 was shown as 0.0001 and is 0.0002.
+  - On SQL Server: `cast(x as int)` of 2.7 was 2 and is 3, and `avg` of 3 and 4 was 3 and is 3.5. These statements are compared by their text;
+    they were not run on a SQL Server.
+- **On PostgreSQL behind a query server, `cast(avg(quantity) as bigint)` of whole numbers** was 3.5 for 4: the server took the average for a
+  whole number and left the cast out. A recipe that has such a cast, around the average or in a later step, now averages decimals on PostgreSQL.
+  An `avg` in any other recipe keeps its text there.
+- **In Polars, where `ttrp conform` compares a recipe with its databases,** a `round` and a cast now give the same as there. A cast cut the
+  digits off. Polars has no `round(x, -1)`, so such a recipe cannot be compared in it.
+- **What may break: a `round` whose digits are no number in the text is refused,** with `TTRP-EXP-009`, where the value is a `float`, a
+  quotient, an average or a `decimal` whose digits the model does not say. Such a recipe was built before. Write the number in the recipe,
+  `round(x, 2)`, or give the value its digits first, `round(cast(x as decimal(19, 4)), :digits)`. For a column, the model can say them:
+  `{ type: decimal, length: 12, precision: 2 }`.
+- **A recipe with one of these values gets another statement,** so its approval has to be given anew. A `round` or a cast of a decimal
+  whose digits the model says keeps its text on PostgreSQL and DuckDB, and a recipe without any of these forms keeps it everywhere.
+- **Not touched:** a rule set, which rounds so already, and a program, whose text runs as it is written. Where the build does not know the
+  type of a value, the engine rounds in its own way.
 
 ### Fixed — `round(x)` on SQL Server (after grammar 0.23.5)
 

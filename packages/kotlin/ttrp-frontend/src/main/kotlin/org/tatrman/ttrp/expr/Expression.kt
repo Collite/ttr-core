@@ -62,13 +62,29 @@ sealed interface LiteralValue {
  * walker does the folding. There is no lambda arm and no subquery arm (B-T5 sweep:
  * not in the v1 IR).
  *
- * [type] is `null` until [ExpressionTypechecker] annotates it; every node carries a
+ * [type] is `null` until somebody annotates it ([typed]); every node carries a
  * [SourceLocation] for surgical diagnostics/edits.
  */
 sealed interface Expression {
     val location: SourceLocation
     val type: TtrpType?
 }
+
+/** This expression with [type] written on it, for whoever renders it. A duration carries its unit and stays as it is. */
+fun Expression.typed(type: TtrpType?): Expression =
+    when (this) {
+        is ColumnRef -> copy(type = type)
+        is Literal -> copy(type = type)
+        is MdPath -> copy(type = type)
+        is FunctionCall -> copy(type = type)
+        is AggregateCall -> copy(type = type)
+        is Cast -> copy(type = type)
+        is CaseWhen -> copy(type = type)
+        is InList -> copy(type = type)
+        is IsNull -> copy(type = type)
+        is ParamRef -> copy(type = type)
+        else -> this
+    }
 
 /** A column reference, port-qualified per C3-a-iv-4 (`left.x`); [port] null = unqualified. */
 data class ColumnRef(

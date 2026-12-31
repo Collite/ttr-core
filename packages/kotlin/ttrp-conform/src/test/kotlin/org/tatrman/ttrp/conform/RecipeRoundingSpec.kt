@@ -119,9 +119,16 @@ class RecipeRoundingSpec :
             "SELECT l.request_number AS k, $value AS x FROM $line l " +
                 "WHERE l.request_number > 9910 AND l.request_number < 9915 GROUP BY l.request_number"
 
-        fun ofAnEarlierStep(value: (String) -> String) =
-            "WITH v AS (SELECT l.line_id, cast(l.unit_price * 2 as decimal(19, 2)) / 2 AS share " +
-                "FROM $line l WHERE l.request_number = 990) SELECT v.line_id AS k, ${value("v.share")} AS x FROM v"
+        fun ofAnEarlierStep(
+            share: String,
+            value: (String) -> String,
+        ) = "WITH v AS (SELECT l.line_id, $share AS share FROM $line l WHERE l.request_number = 990) " +
+            "SELECT v.line_id AS k, ${value("v.share")} AS x FROM v"
+
+        fun ofAnAverageBefore(value: (String) -> String) =
+            "WITH v AS (SELECT l.request_number, avg(l.quantity) AS mean FROM $line l " +
+                "WHERE l.request_number > 9910 AND l.request_number < 9915 GROUP BY l.request_number) " +
+                "SELECT v.request_number AS k, ${value("v.mean")} AS x FROM v"
 
         // ---- the ways to an engine ----
 
@@ -212,6 +219,12 @@ class RecipeRoundingSpec :
                     put("pg") { direct(pg.value, it) }
                     put("pg, through a query server") { served(pg.value, it) }
                 }
+                if (RecipePolars.enabled) {
+                    put("polars") {
+                        val plan = RecipePlanted.planSource(it, "rounding.ttrp")
+                        RecipePolars.run(duck.value.connection, plan, RecipePlanted.AS_OF)
+                    }
+                }
             }
 
         /** What [run] has for each key in the context [i], or why it has nothing. */
@@ -220,6 +233,8 @@ class RecipeRoundingSpec :
             i: Int,
         ): Result<Map<Int, String?>> {
             run.failures["c$i.rows"]?.let { return Result.failure(AssertionError(it.lineSequence().first())) }
+            // A script in Polars has all the contexts, and its reason stands at the end.
+            run.failures["execution"]?.let { return Result.failure(AssertionError(it.trim().lines().last())) }
             val table = run.outputs.getValue("c$i.rows")
             val names = table.columns.map { it.name }
             val (k, x) = names.indexOf("k") to names.indexOf("x")
@@ -278,9 +293,18 @@ class RecipeRoundingSpec :
                 Kind("a float near zero", price("1000000")) { ofLines(it.of("$float / 1000000")) },
                 Kind("a quotient", price()) { ofLines(it.of("cast(l.unit_price * 2 as decimal(19, 2)) / 2")) },
                 Kind("a quotient with more digits", price("1000")) { ofLines(it.of("$decimal / 1000")) },
-                Kind("a quotient of an earlier step", price()) { ofAnEarlierStep(it.of) },
+                Kind("a quotient of an earlier step", price()) {
+                    ofAnEarlierStep("cast(l.unit_price * 2 as decimal(19, 2)) / 2", it.of)
+                },
+                Kind("a computed float of an earlier step", price()) { ofAnEarlierStep("$float * 2 / 2", it.of) },
                 Kind("an average of whole numbers", mean { BigDecimal(it.first) }) {
                     ofGroups(it.of("avg(l.quantity)"))
+                },
+                Kind("an average of whole numbers or nothing", mean { BigDecimal(it.first) }) {
+                    ofGroups(it.of("coalesce(avg(l.quantity), 0)"))
+                },
+                Kind("an average of whole numbers of an earlier step", mean { BigDecimal(it.first) }) {
+                    ofAnAverageBefore(it.of)
                 },
                 Kind("an average of decimals", mean { BigDecimal(it.second) }) { ofGroups(it.of("avg(l.unit_price)")) },
                 Kind("an average of floats", mean { BigDecimal(it.second) }) { ofGroups(it.of("avg($float)")) },
@@ -288,6 +312,7 @@ class RecipeRoundingSpec :
 
         fun differencesOf(
             kind: Kind,
+            forms: List<Form>,
             runOn: (String) -> RecipeConform.EngineRun,
         ) = differences(
             runOn(sql(forms.map(kind.statement))),
@@ -299,14 +324,16 @@ class RecipeRoundingSpec :
         for (kind in kinds.filter { "float" in it.name }) {
             test("pg, through a query server: ${kind.name} from a column that is one rounds a half away from zero")
                 .config(enabled = RecipePlanted.pgEnabled) {
-                    differencesOf(kind) { served(pgFloats.value, it) } shouldBe emptyList()
+                    differencesOf(kind, forms) { served(pgFloats.value, it) } shouldBe emptyList()
                 }
         }
 
         for ((way, runOn) in ways) {
+            // Polars rounds to no tens; a recipe that asks for it is refused there.
+            val written = if (way == "polars") forms.filter { it.digits >= 0 } else forms
             for (kind in kinds) {
                 test("$way: ${kind.name} rounds a half away from zero in every form") {
-                    differencesOf(kind, runOn) shouldBe emptyList()
+                    differencesOf(kind, written, runOn) shouldBe emptyList()
                 }
             }
 
@@ -397,7 +424,7 @@ class RecipeRoundingSpec :
         // ---- a statement over two storages: DuckDB joins them, and a condition on one of them runs where it is ----
 
         val fixtures = Path.of("src/test/resources/recipes/hartland")
-        for (engine in ways.keys.filter { "server" !in it }) {
+        for (engine in ways.keys.filter { "server" !in it && it != "polars" }) {
             test("$engine: a statement that joins two storages rounds in the same way") {
                 fun open(
                     storage: String,

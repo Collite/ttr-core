@@ -367,6 +367,11 @@ enum class TtrpDiagnosticId(
         "in a recipe: make one side a decimal, cast(a as decimal(19, 2)) / b, or in TTR-B, which has no cast, " +
             "a * 1.0 / b; for a whole number round that and cast it, cast(round(cast(a as decimal(19, 2)) / b) as int)",
     ),
+    EXP_009(
+        "TTRP-EXP-009",
+        "in a recipe: write the digits as a number, round(x, 2), or give the value its digits first, " +
+            "round(cast(x as decimal(19, 4)), n)",
+    ),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

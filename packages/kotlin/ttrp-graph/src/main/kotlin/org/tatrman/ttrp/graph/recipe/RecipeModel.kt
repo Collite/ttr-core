@@ -75,6 +75,8 @@ data class RecipeModel(
     val elseNone: Boolean = false,
     /** AU-core-P2: every `+`/`-` with a date operand, by location — [RecipeTime.dateArithmetic]. */
     val dateArithmetic: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
+    /** The type of every number that is rounded or averaged, by the place where that is — [RecipeTime.roundedTypes]. */
+    val roundedTypes: Map<org.tatrman.ttrp.ast.SourceLocation, TtrpType> = emptyMap(),
 )
 
 /**

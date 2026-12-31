@@ -277,7 +277,7 @@ class SqlTextPlanner(
                 val ins = original
                 val body =
                     PlanNodeBuilder(params = params, existenceAsJoin = true).body(
-                        en.node,
+                        EngineRounding(engineOf(storages)).of(en.node),
                         ins.map { it.plan },
                         ins.map { i ->
                             i.columns.map { it.name }
@@ -364,9 +364,10 @@ class SqlTextPlanner(
         inputs: List<Built>,
         node: Node = requireNotNull(source.node),
     ): Built {
+        val storages = inputs.flatMap { it.storages }.toSet()
         val plan =
             PlanNodeBuilder(params = params, existenceAsJoin = true).body(
-                node,
+                EngineRounding(engineOf(storages)).of(node),
                 inputs.map { it.plan },
                 inputs.map { it.columns.map { c -> c.name } },
                 source.joinKeep,
@@ -375,7 +376,7 @@ class SqlTextPlanner(
             plan = plan,
             inputs = inputs,
             node = node,
-            storages = inputs.flatMap { it.storages }.toSet(),
+            storages = storages,
             combined = inputs.any { it.combined },
         )
     }
@@ -499,7 +500,7 @@ class SqlTextPlanner(
         val filter = Filter("part-filter", "part-filter", predicate.location, predicate)
         val plan =
             PlanNodeBuilder(params = params).body(
-                filter,
+                EngineRounding(engineOf(source.storages)).of(filter),
                 listOf(source.plan),
                 listOf(source.columns.map { it.name }),
             )
@@ -531,6 +532,14 @@ class SqlTextPlanner(
             }
         return rebuild(source, inputs).copy(combined = true)
     }
+
+    /** The engine that computes a node over [storages]: the storage's own, and DuckDB where several meet. */
+    private fun engineOf(storages: Set<String>): SqlDialect =
+        when {
+            !cutStorage -> dialect
+            storages.size > 1 -> SqlDialect.DUCKDB
+            else -> partDialect ?: storages.singleOrNull()?.let { storageDialect(it) } ?: dialect
+        }
 
     private fun storageDialect(storage: String): SqlDialect {
         val engine = storageEngine(storage)
