@@ -70,20 +70,28 @@ everywhere, a cast to a whole number rounds and never cuts off, and the average 
     `round(x, 2)` of a `float` ended with an error and runs. **`round(1e20)` ends with an error now:** a rounded `float` has room for a
     `bigint`, up to about 9.2e18.
   - On DuckDB a quotient, an average and what is computed of a `float`: `cast(… as int)` of 2.5 was 2 and is 3, and 1.005 to two digits was 1.0
-    and is 1.01. In a `because:`, a share of 0.00015 was shown as 0.0001 and is 0.0002.
+    and is 1.01. In a `because:`, a share of 0.00015 was shown as 0.0001 and is 0.0002. A quotient by zero inside a `round` or a cast to a
+    decimal was infinite and ends with an error now, as it does on PostgreSQL; so does a number from 1e26 upwards.
   - On SQL Server: `cast(x as int)` of 2.7 was 2 and is 3, and `avg` of 3 and 4 was 3 and is 3.5. These statements are compared by their text;
     they were not run on a SQL Server.
 - **On PostgreSQL behind a query server, `cast(avg(quantity) as bigint)` of whole numbers** was 3.5 for 4: the server took the average for a
-  whole number and left the cast out. A recipe that has such a cast, around the average or in a later step, now averages decimals on PostgreSQL.
-  An `avg` in any other recipe keeps its text there.
+  whole number and left the cast out. The cast has a `ROUND` inside now, which stays: `CAST(ROUND(AVG(quantity)) AS BIGINT)`. The same goes for
+  every cast to a whole number, or to a decimal without digits, of a number that the recipe computes, `cast(price * 2 as int)`: another text
+  with the same value. The `avg` itself keeps its text on PostgreSQL. **Not repaired:** behind such a server `coalesce(avg(quantity), 0)` still
+  gives 4 for 3.5.
+- **Not one value on every engine yet:** a `float` that was computed and lies on half a cent can still round differently on DuckDB and
+  PostgreSQL, from about a thousand upwards. Amounts that have to hold are a `decimal` in the model.
 - **In Polars, where `ttrp conform` compares a recipe with its databases,** a `round` and a cast now give the same as there. A cast cut the
   digits off. Polars has no `round(x, -1)`, so such a recipe cannot be compared in it.
 - **What may break: a `round` whose digits are no number in the text is refused,** with `TTRP-EXP-009`, where the value is a `float`, a
   quotient, an average or a `decimal` whose digits the model does not say. Such a recipe was built before. Write the number in the recipe,
   `round(x, 2)`, or give the value its digits first, `round(cast(x as decimal(19, 4)), :digits)`. For a column, the model can say them:
   `{ type: decimal, length: 12, precision: 2 }`.
-- **A recipe with one of these values gets another statement,** so its approval has to be given anew. A `round` or a cast of a decimal
-  whose digits the model says keeps its text on PostgreSQL and DuckDB, and a recipe without any of these forms keeps it everywhere.
+- **A recipe with one of these values gets another statement and another fingerprint,** so its approval has to be given anew. A `round` or a
+  cast of a column whose length and digits the model says keeps its text on PostgreSQL and DuckDB, and a recipe without any of these forms
+  keeps it everywhere.
+- **A `because:` that shows a decimal rounded to tens,** `round(x, -1)`, says "10" now and said "10.0000".
+- **In a recipe with a Python step** a statement that a storage's own engine runs is rounded for that engine.
 - **Not touched:** a rule set, which rounds so already, and a program, whose text runs as it is written. Where the build does not know the
   type of a value, the engine rounds in its own way.
 

@@ -314,6 +314,9 @@ class RecipeRoundingSpec :
                 Kind("an average of whole numbers or nothing", mean { BigDecimal(it.first) }) {
                     ofGroups(it.of("coalesce(avg(l.quantity), 0)"))
                 },
+                Kind("an average of whole numbers made decimals, or nothing", mean { BigDecimal(it.first) }) {
+                    ofGroups(it.of("coalesce(avg(cast(l.quantity as decimal(19, 4))), 0)"))
+                },
                 Kind("an average of whole numbers of an earlier step", mean { BigDecimal(it.first) }) {
                     ofAnAverageBefore(it.of)
                 },
@@ -344,7 +347,7 @@ class RecipeRoundingSpec :
             val written = if (way == "polars") forms.filter { it.digits >= 0 } else forms
             for (kind in kinds) {
                 // A query server makes a whole number of `coalesce(avg(quantity), 0)` before anything rounds it.
-                val whole = "server" in way && kind.name.endsWith("or nothing")
+                val whole = "server" in way && kind.name == "an average of whole numbers or nothing"
                 test("$way: ${kind.name} rounds a half away from zero in every form") {
                     differencesOf(kind, written.filter { !whole || it.digits <= 0 }, runOn) shouldBe emptyList()
                 }

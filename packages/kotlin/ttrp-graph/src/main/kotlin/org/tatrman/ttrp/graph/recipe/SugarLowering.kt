@@ -41,7 +41,6 @@ import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.TimeSugar
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.rewrite.GraphOps
-import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.LoadSource
 import org.tatrman.ttrp.resolve.LoadSourceResolver
 import org.tatrman.ttrp.resolve.ModelIndex

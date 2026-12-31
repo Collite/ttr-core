@@ -146,9 +146,10 @@ class RecipeLoweringSpec :
                 listOf(TtrpType.Decimal(38, 4), TtrpType.Decimal(38, 4))
             leaves.filterIsInstance<ColumnRef>().map { it.column }.distinct() shouldContainExactlyInAnyOrder
                 listOf("reason", "share")
-            // a declared scale is kept; an integer or a date is cast as is
-            (SwitchLowering.fillText(ColumnRef(null, "v", at), TtrpType.Decimal(12, 2), at) as Cast).expr shouldBe
-                Cast(ColumnRef(null, "v", at), TtrpType.Decimal(38, 2), at)
+            // a declared scale is kept, and the value says its type to who rounds it; an integer or a date is cast as is
+            val declared = TtrpType.Decimal(12, 2)
+            (SwitchLowering.fillText(ColumnRef(null, "v", at), declared, at) as Cast).expr shouldBe
+                Cast(ColumnRef(null, "v", at, declared), TtrpType.Decimal(38, 2), at)
             (SwitchLowering.fillText(ColumnRef(null, "n", at), TtrpType.Integer, at) as Cast).expr shouldBe
                 ColumnRef(null, "n", at)
         }

@@ -23,11 +23,11 @@ object RoundingOperators {
         SqlBasicFunction.create("AS_DECIMAL", ReturnTypes.DOUBLE_NULLABLE, OperandTypes.NUMERIC)
 
     internal const val BEFORE = "CAST(CAST("
-    internal const val AFTER = " AS TEXT) AS DECIMAL(38,12))"
+    internal const val AFTER = "AS TEXT) AS DECIMAL(38,12))"
 
     /**
      * The number [sql] through its shortest text: cast directly, PostgreSQL keeps 15 digits and DuckDB all. The step at
      * twelve places is for DuckDB, which rounds a text like `6e-08` up to one unit of the last place whatever its size.
      */
-    fun asDecimal(sql: String): String = "$BEFORE$sql$AFTER"
+    fun asDecimal(sql: String): String = "$BEFORE$sql $AFTER"
 }

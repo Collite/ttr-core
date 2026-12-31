@@ -46,6 +46,7 @@ class DuckDbSqlDialect(
         }
         writer.print(RoundingOperators.BEFORE)
         call.operand<SqlNode>(0).unparse(writer, 0, 0)
+        writer.setNeedWhitespace(true)
         writer.print(RoundingOperators.AFTER)
         writer.setNeedWhitespace(true)
     }
