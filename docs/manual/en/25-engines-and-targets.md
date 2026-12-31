@@ -45,8 +45,8 @@ The build refuses these:
 
 - **An empty value in a downward sort stands last** in Polars, as in a recipe and in DuckDB. PostgreSQL puts it first where the text does
   not say `NULLS LAST`. Write it, and all of them give one order.
-- **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`. Write
-  `CAST(a AS decimal(12, 2)) / b`, and all of them give one value.
+- **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
+  `2.5` with `CAST(a AS decimal(19, 2)) / b`.
 - **A cast to a whole number rounds:** a decimal and a text round a half away from zero, `120.5` to `121`, and a float rounds it to the even
   number, `120.5` to `120`. That is so in Polars, DuckDB and PostgreSQL, but PostgreSQL refuses a text with a point.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.
