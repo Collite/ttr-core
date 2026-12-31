@@ -21,6 +21,7 @@ import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.catalog.FunctionCatalog
@@ -43,6 +44,8 @@ class TtrSqlDecomposer(
     catalog: FunctionCatalog,
     /** Table/port name → ordered column names, for `SELECT *` expansion (empty ⇒ star kept as a sentinel). */
     private val schemas: Map<String, List<String>> = emptyMap(),
+    /** The text runs as a statement made from its graph: see [TtrSql.decompose]. */
+    private val compiled: Boolean = false,
 ) {
     private val exprFolder = TtrSqlExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
