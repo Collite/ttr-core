@@ -111,7 +111,10 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
 - **Look at your recipes for such a text,** for the results of such a bundle were wrong. It does not build any more. Name the expression in a
   `WITH` and group by that column, or name it in the `SELECT` and sort by that name. For the largest first, name the negative and sort by it
   ([Recipes, Expressions](docs/manual/en/18-recipes.md#expressions-in-recipes)).
-- Every other recipe compiles to the same statement as before. The SQL of a program runs as it is written, so nothing changes there.
+- Every other recipe compiles to the same statement as before. The SQL of a program is taken as before: on a database it runs as it is
+  written.
+- **A program that runs in Polars still loses all of this without a word,** for its TTR-SQL is made from the graph too. So does TTR-pandas
+  there: a `.sort` with `dir: desc` or `nulls: first`, and a key that is an expression.
 
 ### Fixed — a binding may write the package of what it binds
 
