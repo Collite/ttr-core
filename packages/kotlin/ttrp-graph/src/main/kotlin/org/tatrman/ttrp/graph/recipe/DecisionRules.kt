@@ -374,6 +374,13 @@ internal class DecisionRules(
                 hint = null,
             )
         }
+        if (wanted == RuleType.INT && given?.let { RecipeTime.isNumber(it) } == true) {
+            return wrong(
+                "$what is $wanted, and it is given $type; round and cast it in the recipe, `cast(round(…) as int)`",
+                at,
+                hint = null,
+            )
+        }
         return wrong("$what is $wanted, and it is given $type", at)
     }
 
@@ -418,7 +425,7 @@ internal class DecisionRules(
                 is TtrpType.Decimal ->
                     to == RuleType.FLOAT ||
                         to.column.kind == ColumnType.Kind.DECIMAL &&
-                        (given.digits ?: 0) <= (to.column.scale ?: 0)
+                        (given.scale ?: 0) <= (to.column.scale ?: 0)
                 TtrpType.Bool -> to.column.kind == ColumnType.Kind.BOOL
                 TtrpType.Str -> to.column.kind == ColumnType.Kind.TEXT
                 TtrpType.Date -> to.column.kind == ColumnType.Kind.DATE

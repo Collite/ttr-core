@@ -228,13 +228,18 @@ class RecipeRows(
         return right + left
     }
 
-    /** The row of the first input. A decimal has as many digits as its column has in any of them. */
+    /**
+     * The row of the first input. A number has the type that holds the column of every input, so `0` above a decimal is
+     * a decimal. An input whose column has no known type says nothing: a written NULL looks like that too.
+     */
     private fun union(node: Union): Row? {
         val first = input(node.id, "in1") ?: return null
         val others = (2..node.arity).map { input(node.id, "in$it")?.values?.toList() }
         return first.entries.withIndex().associate { (i, column) ->
-            val all = listOf(column.value) + others.map { it?.getOrNull(i) }
-            column.key to if (column.value is TtrpType.Decimal) RecipeTime.commonNumber(all) else column.value
+            val first = column.value
+            val known = others.mapNotNull { it?.getOrNull(i) }
+            val number = first != null && RecipeTime.isNumber(first) && known.any { it != first }
+            column.key to if (number) RecipeTime.commonNumber(listOf(first) + known) else first
         }
     }
 

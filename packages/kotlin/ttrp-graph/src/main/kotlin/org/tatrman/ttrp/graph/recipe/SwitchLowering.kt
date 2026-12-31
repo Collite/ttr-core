@@ -266,7 +266,7 @@ object SwitchLowering {
             TtrpType.Str -> value
             is TtrpType.Decimal ->
                 Cast(
-                    Cast(value, TtrpType.Decimal(38, type.digits ?: FILL_SCALE), loc),
+                    Cast(value, TtrpType.Decimal(38, type.scale ?: FILL_SCALE), loc),
                     TtrpType.Str,
                     loc,
                 )

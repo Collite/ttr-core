@@ -191,7 +191,7 @@ data class ColumnType(
 
         /** How a message names a type: by its canonical name, and a decimal with its digits. */
         fun spelled(t: TtrpType): String {
-            val digits = (t as? TtrpType.Decimal)?.digits ?: return t.canonical
+            val digits = (t as? TtrpType.Decimal)?.scale ?: return t.canonical
             if (t.precision != null) return "decimal(${t.precision},$digits)"
             return "a decimal with $digits ${if (digits == 1) "digit" else "digits"} after the point"
         }

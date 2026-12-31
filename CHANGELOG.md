@@ -81,19 +81,26 @@ What else is right now:
 
 - **An `int` parameter of an LLM call takes no `decimal`, `numeric` or `float` column any more** (`TTRP-REC-107`), also none without
   digits after the point. It was taken without a word. Write `cast(round(x) as int)` in the recipe.
+- **A key by a function that nobody knows is an error,** such as `trim(code)`. It was `text`. Say the type: `cast(trim(code) as text)`.
 - **A decimal with more digits after the point than the input of a rule set has is an error,** `TTRP-REC-103`. It was rounded without a
   word, so 100.004 against a limit of 100 was no longer above it. The message says both types. Write `round(x, 2)` in the recipe, or give
   the input more digits. That goes for a column of a table, an attribute of an entity, a column of a given set and a computed value.
 - **A computed value has the digits that a rule set's own expressions give it,** by the same rule: a product has those of both factors.
   A column for which the model gives no digits, a quotient and an average have none. They are taken at their word, as every decimal was
-  before.
+  before. A column of a `UNION` has the most digits that it has in any input. It had the type of the first one, so `0` above a decimal was
+  a whole number.
+- **A value that nobody knows is not known beside a whole number either:** `coalesce(power(x, 2), 0)`, `CASE … ELSE 0`, and
+  `nullif(power(x, 2), 0)`. It was an `int`, so its digits were lost without a word. A rule set, an `int` of an LLM call and a key refuse it
+  now, as they refuse `power(x, 2)` alone. Write `cast(… as decimal(12,2))` around it.
 - **`numeric` is `decimal`,** also in `CAST(x AS numeric(12,4))`. It was refused by rule sets and LLM calls, and such a cast lost its
   digits: its statement cast to the type without them. A `money` key beside a `numeric` or a `decimal` one is one key now. `money` is
   `decimal(19,4)` for the compiler, so it has four digits.
+- **`number` with digits is a `decimal` with these digits,** in the model and in a cast. They were lost, and with them the check.
 - **A `because:` prints a decimal with the digits that it has,** also a computed one and one from a table. It had four places there, so
   `{share}` can read `0.50` where it read `0.5000`. Where nobody can know the digits it still has four.
 - **A key that the candidates compute from a `bigint` is `bigint`** in the generated catalog and in `recipe.verdictSchema`: `id * 10`,
-  `coalesce(a, id)`. It was `int`. **A key by a function that nobody knows is an error** that asks for a cast. It was `text`.
+  `coalesce(a, id)`. It was `int`. A `bigint` counts days and minutes, and leads to the calendar, as an `int` does.
+- A cast takes a `bigint` and a `money` column into `decimal`, `int` and text. It was refused with `TTRP-TYP-002`.
 - **`ttrp build x.ttrp` refuses a parameter whose value does not fit its type,** such as `type: int, value: 1.5` (`TTRP-REC-021`), in
   the words that the build of the whole project has.
 - `DbColumn` in `ttr-metadata` has `length` and `precision`, as `Attribute` has them.

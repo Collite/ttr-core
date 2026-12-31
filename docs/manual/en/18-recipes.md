@@ -316,8 +316,8 @@ matching row; `recipe.verdictSchema` of the manifest gives its name and its colu
 Each column has a type that holds every value the recipe can write. A whole number that a rule set `set`s is a `bigint`, and so is a
 key over a column that the model has as `bigint` or `long`; over an `int`, `smallint` or `tinyint` column it is an `int`. A number
 with a point is a `decimal` without digits. A key that the candidates compute has the type of what it is computed from: `id * 10` is a
-`bigint` where `id` is one. Where nobody can know the type, as with a function that is not TTR-P's, the build asks for it:
-`cast(… as int)`.
+`bigint` where `id` is one. Where nobody can know the type, as with a function that is not TTR-P's, the build asks for it. Most of
+these functions give text: `cast(trim(code) as text)`.
 
 A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
 a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with

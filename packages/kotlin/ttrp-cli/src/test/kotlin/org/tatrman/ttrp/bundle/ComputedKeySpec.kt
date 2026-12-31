@@ -61,13 +61,16 @@ class ComputedKeySpec :
         }
 
         "a key by a function that nobody knows is an error that asks for a cast" {
-            val said =
-                shouldThrow<BundleAssembler.BundleRefused> { keyed("reverse(b.state)", "int") }
-                    .diagnostics
-                    .map { it.message }
-            withClue("$said") {
-                said.single() shouldContain "`block_id`"
-                said.single() shouldContain "cast("
+            for (key in listOf("reverse(b.state)", "coalesce(ascii(b.state), 0)", "nullif(ascii(b.state), 0)")) {
+                val said =
+                    shouldThrow<BundleAssembler.BundleRefused> { keyed(key, "int") }
+                        .diagnostics
+                        .map { it.message }
+                withClue("$key: $said") {
+                    said.single() shouldContain "`block_id`"
+                    // Most functions that nobody knows give text, so that one stands first.
+                    said.single() shouldContain "`cast(… as text)`, or `as int`"
+                }
             }
             typeOf("CAST(reverse(b.state) AS text)", "int") shouldBe "text"
         }

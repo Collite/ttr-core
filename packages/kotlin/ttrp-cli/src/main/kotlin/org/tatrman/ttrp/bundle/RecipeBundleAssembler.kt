@@ -236,7 +236,10 @@ class RecipeBundleAssembler(
                 // Of a column the statement knows the type, of a computed key the checks do.
                 val known = model.computedKeys[k]
                 if (known == null && k in model.computedKeys) {
-                    refuse("nobody knows the type of the key `$k`, so write it: `cast(… as int)`", program)
+                    refuse(
+                        "nobody knows the type of the key `$k`, so say it: `cast(… as text)`, or `as int`, `as date`",
+                        program,
+                    )
                 }
                 val written = candidates?.columns?.firstOrNull { it.name == k }?.type
                 val type = known?.let { ColumnType.of(it) } ?: written?.let { ColumnType.parse(it) }

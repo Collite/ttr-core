@@ -30,17 +30,26 @@ class DecimalDigitsSpec :
                 "numeric_two" to "{ type: numeric, length: 12, precision: 2 }",
                 "numeric_four" to "{ type: numeric, length: 14, precision: 4 }",
                 "numeric_bare" to "numeric",
+                // another word for `decimal`
+                "number_two" to "{ type: number, length: 12, precision: 2 }",
+                "number_four" to "{ type: number, length: 14, precision: 4 }",
+                "number_bare" to "number",
+                // the model does not say how many of the fourteen stand after the point
+                "long" to "{ type: decimal, length: 14 }",
                 // four digits, whatever the model says
                 "coins" to "money",
                 "whole" to "int",
+                "wide" to "bigint",
+                "ratio" to "double",
             )
+        val wholes = setOf("whole", "wide")
 
         fun model(): Map<String, String> {
             fun all(what: String) =
                 columns.entries.joinToString(",\n  ") { (name, type) -> "def $what $name { type: $type }" }
 
             val read =
-                columns.keys.joinToString(", ") { "invoice.${if (it == "whole") "customer" else "amount"} AS $it" }
+                columns.keys.joinToString(", ") { "invoice.${if (it in wholes) "customer" else "amount"} AS $it" }
             return mapOf(
                 "measured_er.ttrm" to
                     "package hartland.shared\nmodel er\n\n" +
@@ -65,11 +74,16 @@ class DecimalDigitsSpec :
             """
             def schema amount_two { amount: decimal(12,2) }
             def schema amount_four { amount: decimal(14,4) }
+            def schema amount_int { amount: int }
             rules set_two(rows: set of amount_two) {
                 total := sum(rows.amount)
                 if total > 100 then keep else release
             }
             rules set_four(rows: set of amount_four) {
+                total := sum(rows.amount)
+                if total > 100 then keep else release
+            }
+            rules set_int(rows: set of amount_int) {
                 total := sum(rows.amount)
                 if total > 100 then keep else release
             }
@@ -82,6 +96,12 @@ class DecimalDigitsSpec :
                 .resolve("model")
                 .toFile()
                 .copyRecursively(dir.resolve("model").toFile())
+            // The key of the calendar in the inventory is a `bigint` here, in its table and in its entity.
+            for ((file, key) in mapOf("db/facts" to "inv_date_sk", "er/inventory" to "as_of_date")) {
+                val path = dir.resolve("model/hartland/$file.ttrm")
+                val text = Files.readString(path)
+                Files.writeString(path, text.replace(Regex("( $key +\\{ type: )int"), "$1bigint"))
+            }
             val shared = Files.createDirectories(dir.resolve("model/hartland/shared"))
             model().forEach { (file, text) -> Files.writeString(shared.resolve(file), text) }
             Files.writeString(dir.resolve("digits.ttrp"), "$rules\n")
@@ -132,8 +152,10 @@ class DecimalDigitsSpec :
 
         "a column with as many digits as the input or fewer, or with none that the model says" {
             for ((input, names) in mapOf(
-                "two" to listOf("two", "numeric_two", "whole", "bare", "numeric_bare"),
-                "four" to columns.keys,
+                "two" to
+                    wholes + listOf("two", "numeric_two", "number_two", "bare", "numeric_bare", "number_bare", "long"),
+                "four" to columns.keys - "ratio",
+                "int" to wholes,
             )) {
                 for (column in names) {
                     for ((where, context) in everywhere(column)) {
@@ -146,7 +168,8 @@ class DecimalDigitsSpec :
         }
 
         "a column with more digits is refused, with both types and the way to round it" {
-            val more = mapOf("four" to "decimal(14,4)", "numeric_four" to "decimal(14,4)", "coins" to "money")
+            val four = listOf("four", "numeric_four", "number_four").associateWith { "decimal(14,4)" }
+            val more = four + ("coins" to "money")
             for ((column, type) in more) {
                 for ((where, context) in everywhere(column)) {
                     withClue("$column of $where") {
@@ -230,6 +253,129 @@ class DecimalDigitsSpec :
             }
         }
 
+        "a column of a UNION has the most digits that it has in any input" {
+            fun union(vararg values: String) =
+                "context measures(in orders, out rows) target erp \"\"\"sql\n" +
+                    values.joinToString("\nUNION ALL\n") {
+                        "SELECT o.order_number, $it AS amount\n" +
+                            "FROM orders o JOIN er.entity.measured m ON m.order_number = o.order_number"
+                    } + "\n\"\"\""
+
+            val fit =
+                listOf(
+                    listOf("0", "m.two"),
+                    listOf("m.two", "0"),
+                    listOf("m.two", "NULL"),
+                    listOf("0", "NULL"),
+                    listOf("m.whole", "m.wide"),
+                )
+            for (values in fit) {
+                withClue("$values") { said(union(*values.toTypedArray())).map { it.message }.shouldBeEmpty() }
+            }
+            val more =
+                listOf(
+                    listOf("0", "m.four"),
+                    listOf("m.four", "0"),
+                    listOf("m.two", "m.four"),
+                    listOf("m.four", "NULL"),
+                    listOf("0", "m.two", "m.four"),
+                    listOf("0", "0", "m.four"),
+                )
+            for (values in more) {
+                withClue("$values") {
+                    val context = union(*values.toTypedArray())
+                    said(context).map { it.id } shouldBe listOf(TtrpDiagnosticId.REC_103)
+                    said(context, "four").map { it.message }.shouldBeEmpty()
+                }
+            }
+            said(union("0", "m.wide"), "int").map { it.message }.shouldBeEmpty()
+            withClue("a whole number above a decimal is no whole number") {
+                said(union("0", "m.two"), "int").map { it.id } shouldBe listOf(TtrpDiagnosticId.REC_103)
+            }
+        }
+
+        "a value that nobody knows is not known beside a whole number either" {
+            val unknown =
+                listOf(
+                    "power(m.two, 2)",
+                    "coalesce(power(m.two, 2), 0)",
+                    "coalesce(0, power(m.two, 2))",
+                    "CASE WHEN m.two > 0 THEN power(m.two, 2) ELSE 0 END",
+                    "nullif(power(m.two, 2), 0)",
+                )
+            for (value in unknown) {
+                for (input in listOf("two", "int")) {
+                    withClue("$value into $input") {
+                        said(sql(value), input).single().message shouldContain "a value whose type is not known"
+                    }
+                }
+                withClue("$value with a cast") {
+                    said(sql("CAST($value AS decimal(12,2))")).map { it.message }.shouldBeEmpty()
+                }
+            }
+            for (value in listOf("nullif(m.whole, 0)", "coalesce(m.whole, NULL)", "coalesce(NULL, m.wide, 0)")) {
+                withClue(value) { said(sql(value), "int").map { it.message }.shouldBeEmpty() }
+            }
+        }
+
+        "a float is refused also beside a whole number" {
+            for (value in listOf("m.ratio", "coalesce(m.ratio, 0)", "CASE WHEN m.two > 0 THEN m.ratio ELSE 0 END")) {
+                withClue(value) { said(sql(value)).map { it.id } shouldBe listOf(TtrpDiagnosticId.REC_103) }
+            }
+        }
+
+        "an int that is given a number with a point says how it becomes a whole one" {
+            for (value in listOf("m.two", "round(m.two)", "m.ratio")) {
+                withClue(value) { said(sql(value), "int").single().message shouldContain "`cast(round(…) as int)`" }
+            }
+            said(sql("CAST(round(m.two) AS int)"), "int").map { it.message }.shouldBeEmpty()
+        }
+
+        "a bigint that is computed counts days and minutes as an int does" {
+            fun timed(step: String) =
+                "context measures(in orders, out rows) target erp {\n" +
+                    "orders -> join(right: load(hartland.shared.db.measured_table), kind: inner, " +
+                    "on: left.order_number = right.order_number) -> $step -> calc(amount = two) -> rows\n}"
+
+            val steps =
+                listOf(
+                    "calc(late = minutes(2 * COLUMN))",
+                    "filter(days(7) > COLUMN * 2)",
+                    "calc(due = placed_date + COLUMN * 2)",
+                    "calc(due = placed_date - COLUMN * 2)",
+                )
+            for (step in steps) {
+                withClue(step) {
+                    val asInt = said(timed(step.replace("COLUMN", "whole"))).map { it.message }
+                    said(timed(step.replace("COLUMN", "wide"))).map { it.message } shouldBe asInt
+                }
+            }
+        }
+
+        "a bigint leads to the calendar as an int does" {
+            val context =
+                "context stock(in orders, out rows) target erp {\n" +
+                    "load(er.entity.inventory) -> latest(by: as_of_date, per: item, warehouse) -> " +
+                    "join(right: orders, kind: inner, on: left.warehouse = right.fulfilling_warehouse) -> rows\n}"
+            RecipeFixtures
+                .findings(
+                    pipeline.plan(
+                        """
+                        uses world "hartland.worlds.demo"
+                        import hartland.*
+                        recipe {
+                            key: order.order_number
+                            candidates placed(out orders) target erp { load(er.entity.order) -> orders }
+                            $context
+                            decision v(in orders) { orders -> switch { go: true  because: "x" } }
+                        }
+                        """.trimIndent(),
+                        "digits.ttrp",
+                    ),
+                ).map { it.message }
+                .shouldBeEmpty()
+        }
+
         "a sum, a least and a greatest value have the digits of their column, an average has none" {
             val group = "GROUP BY o.order_number"
             for (function in listOf("sum", "min", "max")) {
@@ -274,5 +420,7 @@ class DecimalDigitsSpec :
             printed("four") shouldContain TtrpType.Decimal(38, 4)
             printed("numeric_two") shouldContain TtrpType.Decimal(38, 2)
             printed("bare") shouldContain TtrpType.Decimal(38, 4)
+            printed("number_two") shouldContain TtrpType.Decimal(38, 2)
+            printed("long") shouldContain TtrpType.Decimal(38, 4)
         }
     })

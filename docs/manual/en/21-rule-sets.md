@@ -41,12 +41,14 @@ What is given has to fit. An `int` takes a whole number of any width. A `float` 
 to 2^53 (9 007 199 254 740 992). A `decimal` takes a whole number, and a decimal with as many digits after the point as it has or
 fewer. One with more is an error (`TTRP-REC-103`), because its value could be rounded: a column that the model has as `decimal` with
 `length: 14, precision: 4` does not fit `decimal(12,2)`, and neither does `money`, which has four digits. Write `round(amount, 2)` in
-the text that reads it, or give the input more digits. `numeric` is another word for `decimal`.
+the text that reads it, or give the input more digits. `numeric` and `number` are other words for `decimal`.
 
 A computed value has digits too: a sum or a difference as many as the longer of the two, a product those of both together,
-`round(x, 2)` two, and `coalesce`, `CASE`, `greatest` and `least` as many as the longest of their values. **Where nobody can know the
-digits, the value is taken at its word** and is rounded to the digits of the input: a `decimal` column for which the model gives no
-`precision`, a quotient, an average, and whatever is computed from one of these. Round it yourself to say how.
+`round(x, 2)` two, and `coalesce`, `CASE`, `greatest`, `least` and a column of a `UNION` as many as the longest of their values.
+**Where nobody can know the digits, the value is taken at its word** and is rounded to the digits of the input: a `decimal` column or
+parameter for which the model gives no `precision`, a quotient, an average, a distance by `geo_distance_m`, and whatever is computed
+from one of these or from a `float`. Round it yourself to say how. A value whose type nobody knows, as of a function that is not
+TTR-P's, is refused until a cast says it.
 
 Digits before the point are not compared. A value with more of them than the input has ends the whole statement with an error.
 

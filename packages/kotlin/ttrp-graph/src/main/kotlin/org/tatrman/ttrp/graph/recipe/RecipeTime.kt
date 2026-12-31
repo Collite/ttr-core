@@ -396,7 +396,7 @@ class RecipeTime(
                 // A duration compares with a count in its unit (`days_open > :inbound_close`, 17 §4.2) — never with a
                 // date, a text or a truth value.
                 if (args.any { it is RecipeType.Duration } &&
-                    args.any { (it as? RecipeType.Scalar)?.type?.let { t -> t.kind != TtrpType.Kind.NUMERIC } == true }
+                    args.any { (it as? RecipeType.Scalar)?.type?.let { t -> !isNumber(t) } == true }
                 ) {
                     err(
                         TtrpDiagnosticId.TYP_001,
@@ -415,7 +415,7 @@ class RecipeTime(
                     // literal or a `:param` amount; anything else stays this call).
                     in DURATION_UNITS -> {
                         val amount = (args.singleOrNull() as? RecipeType.Scalar)?.type
-                        if (args.size != 1 || (amount != null && amount.kind != TtrpType.Kind.NUMERIC)) {
+                        if (args.size != 1 || (amount != null && !isNumber(amount))) {
                             err(TtrpDiagnosticId.TYP_001, "`${e.function.name}(…)` takes one number", e.location)
                         }
                         RecipeType.Duration(DurationUnit.of(e.function.name)!!)
@@ -427,7 +427,8 @@ class RecipeTime(
                         rounded(e, args.firstOrNull() ?: RecipeType.UNKNOWN)
                     }
                     "coalesce", "greatest", "least" -> oneOf(e.args, args)
-                    "abs", "nullif" -> args.firstOrNull { it != RecipeType.UNKNOWN } ?: RecipeType.UNKNOWN
+                    // The second argument of `nullif` is only compared, so it says nothing of the value.
+                    "abs", "nullif" -> args.firstOrNull() ?: RecipeType.UNKNOWN
                     else -> {
                         args.firstOrNull { it is RecipeType.Duration }?.let {
                             err(TtrpDiagnosticId.TYP_001, "`${e.function.name}` takes no duration", e.location)
@@ -468,15 +469,22 @@ class RecipeTime(
         return RecipeType.Scalar(decimal(written?.raw?.toIntOrNull()))
     }
 
-    /** The type of a value that is one of [types]: the first that is known, and of numbers what holds them all. */
+    /**
+     * The type of a value that is one of [types]: the first that is known, and of numbers what holds them all. Beside a
+     * value that nobody knows a whole number says nothing: `coalesce(power(x, 2), 0)` can have digits after the point.
+     */
     private fun oneOf(
         values: List<Expression>,
         types: List<RecipeType>,
     ): RecipeType {
         val first = types.firstOrNull { it != RecipeType.UNKNOWN } ?: return RecipeType.UNKNOWN
         if ((first as? RecipeType.Scalar)?.type?.let { isNumber(it) } != true) return first
-        val written = types.filterIndexed { i, _ -> (values[i] as? Literal)?.value != LiteralValue.Null }
-        return RecipeType.Scalar(commonNumber(written.map { (it as? RecipeType.Scalar)?.type }))
+        val written =
+            types
+                .filterIndexed { i, _ -> (values[i] as? Literal)?.value != LiteralValue.Null }
+                .map { (it as? RecipeType.Scalar)?.type }
+        if (null in written && wholeNumber(written.filterNotNull()) != null) return RecipeType.UNKNOWN
+        return RecipeType.Scalar(commonNumber(written))
     }
 
     /** `working_days(between: a, and: b)` · `age(since: t)` — integers over dates. */
@@ -518,7 +526,7 @@ class RecipeTime(
         if (t is RecipeType.Duration) return false
         val st = (t as RecipeType.Scalar).type ?: return true
         if (st.kind == TtrpType.Kind.TEMPORAL) return true
-        if (st !is TtrpType.Integer) return false
+        if (ColumnType.plain(st) != TtrpType.Integer) return false
         if (origin == null) return true
         val attr = (e as? ColumnRef)?.let { origin.columnOf(it) } ?: return false
         return skReachesCalendar(attr)
@@ -548,11 +556,10 @@ class RecipeTime(
                     RecipeType.UNKNOWN
                 }
             // An integer next to a date reads as days (either order for `+`; only `date - n` for `-`).
-            (aTemporal && tb.kind == TtrpType.Kind.NUMERIC) ||
-                (bTemporal && ta.kind == TtrpType.Kind.NUMERIC && !sub) -> {
+            (aTemporal && isNumber(tb)) || (bTemporal && isNumber(ta) && !sub) -> {
                 val n = if (aTemporal) e.args[1] else e.args[0]
                 val num = if (aTemporal) tb else ta
-                if (num !is TtrpType.Integer) {
+                if (ColumnType.plain(num) != TtrpType.Integer) {
                     err(
                         TtrpDiagnosticId.TYP_001,
                         "a fraction of a day next to a date — use whole days, or hours",
@@ -968,15 +975,18 @@ class RecipeTime(
         /** A [dateArithmetic] kind: a date ± an integer number of days. */
         const val DAYS = "days"
 
+        private val FLOATS = setOf(TtrpType.Float, TtrpType.Double)
+
         private val BIGINT = TtrpType.Named("bigint")
 
-        private fun isNumber(t: TtrpType): Boolean = ColumnType.plain(t).kind == TtrpType.Kind.NUMERIC
+        /** Whether [t] is a number, also by a name that only a model writes (`bigint`, `money`). */
+        fun isNumber(t: TtrpType): Boolean = ColumnType.plain(t).kind == TtrpType.Kind.NUMERIC
 
         /** The digits after the point of a number of the type [t], null where nobody can know them. */
         private fun digitsOf(t: TtrpType): Int? =
             when (val plain = ColumnType.plain(t)) {
                 TtrpType.Integer -> 0
-                is TtrpType.Decimal -> plain.digits
+                is TtrpType.Decimal -> plain.scale
                 else -> null
             }
 
@@ -999,7 +1009,7 @@ class RecipeTime(
         fun commonNumber(types: List<TtrpType?>): TtrpType {
             val known = types.filterNotNull()
             wholeNumber(known)?.let { return it }
-            known.firstOrNull()?.takeIf { ColumnType.plain(it) == TtrpType.Float }?.let { return it }
+            known.firstOrNull()?.takeIf { ColumnType.plain(it) in FLOATS }?.let { return it }
             return decimal(Digits.most(types.map { t -> t?.let { digitsOf(it) } }))
         }
     }
