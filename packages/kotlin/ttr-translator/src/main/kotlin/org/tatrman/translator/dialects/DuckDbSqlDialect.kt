@@ -4,6 +4,7 @@ package org.tatrman.translator.dialects
 import org.apache.calcite.sql.SqlCall
 import org.apache.calcite.sql.SqlDialect
 import org.apache.calcite.sql.SqlNode
+import org.apache.calcite.sql.SqlNumericLiteral
 import org.apache.calcite.sql.SqlWriter
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.validate.SqlConformance
@@ -45,9 +46,10 @@ class DuckDbSqlDialect(
             return
         }
         writer.print(RoundingOperators.BEFORE)
+        writer.setNeedWhitespace(false)
         call.operand<SqlNode>(0).unparse(writer, 0, 0)
-        writer.setNeedWhitespace(true)
-        writer.print(RoundingOperators.AFTER)
+        writer.setNeedWhitespace(false)
+        writer.print(RoundingOperators.after(call.operand<SqlNumericLiteral>(1).intValue(true)))
         writer.setNeedWhitespace(true)
     }
 

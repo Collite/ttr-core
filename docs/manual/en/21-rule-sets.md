@@ -68,7 +68,9 @@ expressions are TTR-P's own: arithmetic, comparisons, `and`, `or`, `not`, `in`, 
 An operation on a missing value gives a missing value. A quotient has six decimal places, also between two whole numbers
 (the text of a recipe [refuses that division](18-recipes.md#expressions-in-recipes)),
 and a division by zero gives a missing value. A quotient is exact to about 15 digits in all, so a very large one is not
-exact in its last places, and a `float` or a quotient of 10^26 or more ends the whole statement with an error; sums, differences and products of whole numbers and decimals are exact, a product to ten
+exact in its last places. A `float` is read by its first 15 digits before it is rounded, [as in a recipe](18-recipes.md#expressions-in-recipes):
+2050.70 * 1.15 is 2358.3049999999994 as a `float`, and `round(x, 2)` gives 2358.31.
+A `float` or a quotient of 10^26 or more ends the whole statement with an error; sums, differences and products of whole numbers and decimals are exact, a product to ten
 decimal places. `substring(text, start, length)` counts from 1, and a computed start below 1 reads as 1. Functions take
 their values in order, without names.
 
