@@ -77,6 +77,12 @@ class BundleAssembler(
         /** AU-core-P2: what the compile said beside the bundle (warnings, information) — `ttrp build --json` prints it. */
         val diagnostics: List<org.tatrman.ttrp.diagnostics.TtrpDiagnostic> = emptyList(),
         val readme: String? = null,
+        /** The compile record of a program, a file beside [dir]. */
+        val record: Path? = null,
+        /** What stood in the earlier bundle at [dir] and no build wrote: it was taken along. See [BundlePlaces.kept]. */
+        val kept: List<String> = emptyList(),
+        /** The links of the earlier bundle at [dir], which were not. */
+        val links: List<String> = emptyList(),
     )
 
     /**
@@ -530,11 +536,10 @@ class BundleAssembler(
                 worldFingerprint = worldFingerprint,
                 objectsRead = objectsRead,
             )
-        Files.writeString(
-            bundleDir.parent.resolve(program.substringAfterLast('/').removeSuffix(".ttrp") + ".compile-record.json"),
-            record.toJson(),
-        )
-        return BundleResult(bundleDir, withRunSh, request)
+        val beside =
+            bundleDir.parent.resolve(program.substringAfterLast('/').removeSuffix(".ttrp") + ".compile-record.json")
+        Files.writeString(beside, record.toJson())
+        return BundleResult(bundleDir, withRunSh, request, record = beside)
     }
 
     /**

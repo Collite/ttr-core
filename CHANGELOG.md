@@ -6,6 +6,26 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — a bundle comes to its place whole, whichever command builds it (after grammar 0.23.4)
+
+- **`ttrp build` of one document or of a page writes the bundle aside and moves it to its place when it is complete,** as the build of a
+  project does. So do `ttrp run`, `ttr deploy` and the language server. A build that has an error leaves the earlier bundle as it was, and
+  one that is stopped leaves no part of a bundle there; both could leave a mixture of the old and the new one. A page moves the bundles
+  of all its recipes, or none.
+- **A file of the earlier bundle that the new one does not have is gone.** It stayed in the folder.
+- **A file that the earlier bundle's manifest does not name is taken along,** and the command names it on its error output, but for what a
+  run left in `logs/`, `out/` and `staging/`. The build of a project deleted such a file without a word, also an input that somebody had
+  put there. A link is not taken along; it is named too.
+- **Two builds of one place lose no such file.** When one changes while a build is at work, or something else comes to the place, the build
+  stops with exit code 3, leaves what is there and says so. An earlier bundle that cannot go back to its place is kept, and the message
+  says where; the build of a project deleted it.
+- **Do not build a program while it runs in its bundle:** the folder is a new one after each build, and the run can lose it. The language
+  server refuses to build or to run a program while a run that it started is at work there.
+- **What stands at the place of a bundle and is none is refused** with exit code 2: a link, a file, or a directory with files and without a
+  bundle's `manifest.json`. The build of one document wrote into it.
+- **The build of a project leaves the compile record of a program,** `<program>.compile-record.json`, beside its bundle, as the build of the
+  program alone does. It was lost.
+
 ### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
 
 - **`x NOT IN (SELECT …)` means what it means in SQL,** in a recipe: no row where the subquery has an empty value, and none for an empty

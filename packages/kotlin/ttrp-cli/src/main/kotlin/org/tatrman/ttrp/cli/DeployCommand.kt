@@ -16,6 +16,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.bundle.BundleTar
 import org.tatrman.ttrp.project.TtrpManifestReader
 import java.io.ByteArrayOutputStream
@@ -109,17 +110,23 @@ class DeployCommand : CliktCommand(name = "deploy") {
                     .isDocument("$p") -> {
                 val manifestResult = TtrpManifestReader.resolve(p.parent ?: p)
                 try {
-                    BundleAssembler(ToolchainVersion.current)
-                        .build(
-                            source = Files.readString(p),
-                            fileName = p.toString(),
-                            pipelineManifest = manifestResult.manifest,
-                            modelsRoot = manifestResult.manifest.modelsRoot(),
-                            outDir = p.parent ?: Path.of("."),
-                        ).dir
+                    BundlePlaces
+                        .one(p.parent) { work ->
+                            BundleAssembler(ToolchainVersion.current).build(
+                                source = Files.readString(p),
+                                fileName = p.toString(),
+                                pipelineManifest = manifestResult.manifest,
+                                modelsRoot = manifestResult.manifest.modelsRoot(),
+                                outDir = work,
+                            )
+                        }.also { b -> BundlePlaces.kept(b)?.let { echo("ttr deploy: $it", err = true) } }
+                        .dir
                 } catch (e: IllegalArgumentException) {
                     echo("ttr deploy: build failed — ${e.message}", err = true)
                     throw ProgramResult(2)
+                } catch (e: java.io.IOException) {
+                    echo("ttr deploy: build failed — ${refusal(e)}", err = true)
+                    throw ProgramResult(DISK)
                 }
             }
             else -> {
