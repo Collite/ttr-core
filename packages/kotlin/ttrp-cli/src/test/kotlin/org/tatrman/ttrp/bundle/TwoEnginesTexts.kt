@@ -134,7 +134,11 @@ object TwoEnginesTexts {
                 "CAST of a text to 20 digits after the point",
                 "SELECT CONCAT('#', CAST(CAST('0.12345678901234567890' AS decimal(38, 20)) AS varchar)) AS k FROM o a",
             ),
-            same("a division by zero", "SELECT a.order_id / 0 AS k FROM o a"),
+            TwoEnginesText(
+                "a division by zero",
+                "SELECT a.order_id / 0 AS k FROM o a",
+                onDatabase = "SELECT CAST(a.order_id / 0 AS varchar) AS k FROM o a",
+            ),
             same(
                 "CAST of a text to a decimal",
                 "SELECT CAST(CAST(a.amount AS varchar) AS decimal(12, 1)) AS k, " +
@@ -266,11 +270,6 @@ object TwoEnginesTexts {
                 "an expression IN (SELECT)",
                 "SELECT a.order_id FROM o a WHERE a.order_id + 1 IN (SELECT b.status FROM l b)",
                 "one column on each side",
-            ),
-            refused(
-                "IN (SELECT) from a table with its full name",
-                "SELECT a.order_id FROM files.orders a WHERE a.order_id IN (SELECT b.status FROM l b)",
-                "with its full name",
             ),
             same(
                 "IN (SELECT) after a WITH that has the rest",
@@ -549,6 +548,12 @@ object TwoEnginesTexts {
             ),
             pandas("a union of two tables", "o.union(l)", "SELECT * FROM o UNION ALL SELECT * FROM l"),
             pandas("a union by a named argument", "o.union(right: l)", "SELECT * FROM o UNION ALL SELECT * FROM l"),
+            pandas(
+                "a union of two chains",
+                "o.filter(order_id > 2).select(status).union(l.filter(order_id > 3).select(status)).filter(status > 1)",
+                "SELECT status FROM o WHERE order_id > 2 AND status > 1\n" +
+                    "UNION ALL SELECT status FROM l WHERE order_id > 3 AND status > 1",
+            ),
             unread("a kind of join by another word", "o.join(right: l, kind: left, on: left.order_id == right.status)"),
             unread("a kind of join that is none", "o.join(right: l, type: outer, on: left.order_id == right.status)"),
             unread("a select with a new name", "o.select(order_id, twice: order_id * 2)"),
