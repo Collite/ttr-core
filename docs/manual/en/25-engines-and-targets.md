@@ -27,7 +27,7 @@ The check refuses these, in SQL and, where it has the form, in TTR-pandas:
 | `NULLS FIRST` | `CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k` in the `SELECT`, and `ORDER BY k, n` |
 | `OFFSET` | `LIMIT` alone |
 | two result columns of one name | a name for each, `AS` |
-| an argument that a TTR-pandas method does not read, as `.select(n: a + b)` | the method that reads it, `.calc(n: a + b)` |
+| an argument that a TTR-pandas method does not read, as `.select(n: a + b)`; a recipe is refused for it too | the method that reads it, `.calc(n: a + b)` |
 
 The build refuses these:
 

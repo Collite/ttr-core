@@ -33,7 +33,8 @@ and no error said so. After `a -> join(right: b, …)`, `select(right.email)` ga
 ### Fixed — a program in Polars gives what a database gives for its text, or it is refused (after grammar 0.23.4)
 
 **Look at the programs that run in Polars.** A database runs an SQL text as it is written. For Polars a script is made from it, and that script
-left things out without a word. No recipe changes, and no program on a database but the two kinds that are named at the end.
+left things out without a word. **The build of a recipe can stop in one case,** the TTR-pandas argument below. No other recipe changes, and
+no program on a database but the two kinds that are named at the end.
 
 - **These gave other rows, or ended in an error, and are right now:** `ORDER BY … DESC` and `dir: desc`, which sorted upwards, `COUNT(*)`, `SUM(DISTINCT x)`,
   `NOT IN` with an empty value, `ROUND` of a half, `DISTINCT` and `UNION` over groups, `GROUP BY` a column that is not selected or has another
@@ -46,8 +47,13 @@ left things out without a word. No recipe changes, and no program on a database 
   expression or a position, `ORDER BY` a column that is not selected, `NULLS FIRST`, `OFFSET` and two result columns of one name. The build
   refuses `IN (SELECT …)` beside another condition, `EXISTS`, `INTERSECT`, `EXCEPT`, a `CROSS JOIN` with an `ON`, a join without a
   condition, `HAVING` by an aggregate itself, a `SELECT` without a `FROM`, and a cast to a type that Polars has not.
-- **An argument that a TTR-pandas method does not read is an error on Polars and in a recipe,** as `.select(n: a + b)` or `.limit(5, offset: 2)`.
-  It was dropped. So is a kind of join that does not exist, `type: outer`, which was read as an inner join.
+- **A build that can stop, also of a recipe: an argument that its TTR-pandas method does not read is an error** (`TTRP-PD-010`). It was
+  dropped without a word, so the text said something else than what ran:
+  - `.select(n: a + b)` lost the column `n`. Write `.calc(n: a + b)`, and select it.
+  - `.limit(5, offset: 2)` gave the first five rows. A recipe and a script have no `offset`.
+  - `.join(right: t, type: outer, on: …)` ran as an inner join. The kinds are `inner`, `left`, `right`, `full`, `cross`, `semi` and `anti`.
+
+  A bundle that is built already runs on as it is. The error comes with its next build.
 - **An empty value stands last in a downward sort.** PostgreSQL puts it first where the text does not say `NULLS LAST`.
 - **A TTR-pandas text for a database is refused by the build.** The database got it as it was and ended with a syntax error.
 - **A target that is changed after the check** is refused for an SQL or a TTR-pandas text, if one of the two engines is Polars and the other
