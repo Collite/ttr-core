@@ -251,6 +251,7 @@ The slot `main` is what a branch is compared with. To check pieces of `main` its
 | two packages have a query of one name (`duplicate-query`) | give one of them another name: a recipe names a query without its package |
 | a model text writes one query twice (`duplicate-query`) | keep one of the two |
 | a model text defines one name twice (`duplicate-qname`): a warning, which will be an error in a later version | keep one of the two: the model has one of them only |
+| two packages define one table, view, procedure, foreign key, entity, relation, role, drill map or area of one name (`duplicate-qname`): a warning | give one of them another name: the model keeps no package in such a name, so it has one of them only |
 | a recipe, a workflow or a rule set is written twice, in one form or in both | keep one of the two |
 | two texts derive different recipes of one name (`TTRP-DOC-002`) | make the [texts](literate-recipes.md#one-recipe-in-several-languages) say the same, or give one recipe a name of its own |
 | a grant or a deployment names a workflow or a recipe that no document writes | the name, or write the document |

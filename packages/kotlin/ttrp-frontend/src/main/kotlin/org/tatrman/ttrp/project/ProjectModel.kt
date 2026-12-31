@@ -57,8 +57,9 @@ object ProjectModel {
         val roots = roots(manifest)
         val result = load(roots, layout, written)
         val report = requireNotNull(result.report)
+        val sharedQueries = sharedQueryNames(result.files)
         val shared =
-            sharedQueryNames(result.files).map { (name, found) ->
+            sharedQueries.map { (name, found) ->
                 val (_, last) = found.last()
                 LoadReportIssue(
                     last.source.file,
@@ -73,8 +74,10 @@ object ProjectModel {
                 )
             }
         val twice = twiceInOneText(result.files)
-        // The loader warns of every definition written twice in one text; of a query it is an error already.
-        val said = twice.map { it.file to it.line }.toSet()
+        // The loader warns of every name that one text or two packages define twice; of a query it is an error already.
+        val said =
+            twice.map { it.file to it.line }.toSet() +
+                sharedQueries.values.flatten().map { (_, query) -> query.source.file to query.source.line }
         val others = report.issues.filterNot { it.severity == LoadIssue.Severity.WARNING && isTwice(it, said) }
         val issues = manifestIssues + others + shared + twice
         return Loaded(result, report.copy(issues = issues), roots)
