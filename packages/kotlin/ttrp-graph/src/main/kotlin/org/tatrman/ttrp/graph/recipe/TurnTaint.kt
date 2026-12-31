@@ -108,10 +108,11 @@ class TurnTaint(
             }
             is Aggregate -> {
                 val inp = input(node.id)
-                val out = node.groupBy.filter { it in inp }.toMutableSet()
+                // A key may have the name that the SELECT gives it, so its column is asked and not its name.
+                val out = node.groupBy.filter { node.source(it).column in inp }.toMutableSet()
                 node.aggregations.forEach { if (reads(it.value, inp)) out += it.name }
                 if (ALL in inp ||
-                    node.groupBy.any { it in inp } ||
+                    node.groupBy.any { node.source(it).column in inp } ||
                     node.having?.let { reads(it, inp) } == true
                 ) {
                     out += ALL

@@ -83,3 +83,19 @@ example  = "any form outside the method-chain cut with no curated diagnostic"
 message  = "not valid TTR-pandas"
 suggest  = "TTR-pandas is assignment + method chains over the roster (C2-c-ii)"
 decision = "C2-g"
+
+[[reject]]
+id       = "TTRP-PD-011"
+form     = "a key that is no column, in a recipe"
+example  = ".aggregate(by: a - b, …), .sort(by: a - b)"
+message  = "a recipe can group and sort by a column only, not by an expression"
+suggest  = "in a recipe: name it in .calc(k: a - b) first and write by: k"
+decision = "C2-c"
+
+[[reject]]
+id       = "TTRP-PD-012"
+form     = "an order that a recipe has not"
+example  = ".sort(by: n, nulls: first)"
+message  = "a recipe's .sort() takes dir: asc or desc and nulls: last, each after the key it is for"
+suggest  = "in a recipe: write .sort(by: n, dir: desc); empty values stand last"
+decision = "C2-c"

@@ -1,0 +1,8 @@
+// expect: TTRP-PD-012
+recipe {
+    key: order.order_number
+    candidates orders(in sales, out rows) target polars """pandas
+sales.sort(by: quantity, nulls: first).limit(10)
+"""
+    decision d(in orders) { orders -> switch { yes: true } }
+}

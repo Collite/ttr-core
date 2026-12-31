@@ -30,6 +30,7 @@ import org.tatrman.ttrp.ast.UsesWorld
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.dialect.sql.SqlOperands
 import org.tatrman.ttrp.expr.Column
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.ExpressionTypechecker
@@ -564,7 +565,7 @@ class TtrpChecker(
             }
             "select" -> if (ctx.shadow) selectOutput(op, prevOut, scope) else inputOf(op, prevOut, scope)
             "join" -> resolveJoin(op, ctx, scope)
-            "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx)
+            "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx, scope)
             "calc" -> calcOutput(op, inputOf(op, prevOut, scope))
             "union" -> firstSource(op, scope) ?: prevOut
             "branch", "filter", "sort", "distinct", "limit", "sample", "head", "tail" -> {
@@ -598,7 +599,8 @@ class TtrpChecker(
         for (entry in op.config?.entries.orEmpty()) {
             when (entry) {
                 is org.tatrman.ttrp.ast.AssignEntry -> refs += exprColumnRefs(entry.value)
-                is org.tatrman.ttrp.ast.GroupByEntry -> refs += entry.keys.map { ColumnRef(null, it, entry.location) }
+                is org.tatrman.ttrp.ast.GroupByEntry ->
+                    refs += entry.keys.map { entry.sources[it] ?: ColumnRef(null, it, entry.location) }
             }
         }
         val input = inputOf(op, prevOut, scope) ?: ports.values.flatten()
@@ -606,7 +608,7 @@ class TtrpChecker(
             // Behind a join with a port the rows are unknown, and a reference in SQL still says which table it means.
             // In a text that reads one table, its alias is no side of a join.
             val columns =
-                ctx.refOperands[ref.location]?.let { scope[it] }
+                ctx.refOperands[ref.location]?.let { scope[SqlOperands.variable(it)] }
                     ?: ref.port?.let { ports[it] }
                     ?: input
             val named = columns.filter { it.name == ref.column }
@@ -1209,7 +1211,8 @@ class TtrpChecker(
     private fun aggregateOutput(
         op: OpCall,
         input: List<Column>?,
-        @Suppress("UNUSED_PARAMETER") ctx: Ctx,
+        ctx: Ctx,
+        scope: Map<String, List<Column>?>,
     ): List<Column> {
         val config = op.config ?: return input ?: emptyList()
         val out = mutableListOf<Column>()
@@ -1218,7 +1221,10 @@ class TtrpChecker(
             when (entry) {
                 is org.tatrman.ttrp.ast.GroupByEntry ->
                     entry.keys.forEach { key ->
-                        val t = input?.firstOrNull { it.name == key }?.type ?: TtrpType.Str
+                        val source = entry.sources[key]
+                        val operand = source?.let { ctx.refOperands[it.location] }
+                        val rows = operand?.let { scope[SqlOperands.variable(it)] } ?: input
+                        val t = rows?.firstOrNull { it.name == (source?.column ?: key) }?.type ?: TtrpType.Str
                         out += Column(key, t)
                     }
                 is org.tatrman.ttrp.ast.AssignEntry -> {
@@ -1242,11 +1248,12 @@ class TtrpChecker(
         prevOut: List<Column>?,
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
-        var refs = op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }.filter { it.port == null }
+        var refs = op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }
         var input = prevOut
         if (input == null) {
             val first = refs.firstOrNull()
-            if (first != null && op.args.firstOrNull()?.name == null && scope.containsKey(first.column)) {
+            val source = first?.port == null && op.args.firstOrNull()?.name == null
+            if (first != null && source && scope.containsKey(first.column)) {
                 input = scope[first.column]
                 refs = refs.drop(1)
             }

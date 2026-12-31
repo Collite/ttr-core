@@ -56,7 +56,8 @@ class Review119Spec :
             val r =
                 RecipeFixtures.plan(
                     "$head\ncontext c(in orders, out rows) target erp {\n" +
-                        "orders -> calc(onum = order_number) -> select(onum, value) -> rows\n}\n$tail",
+                        "orders -> calc(onum = order_number) -> select(onum, value) -> rows\n}\n" +
+                        tail.replace("right.order_number", "right.onum").replace("value > 0", "left.value > 0"),
                     "review119.ttrp",
                 )
             r.recipe!!
