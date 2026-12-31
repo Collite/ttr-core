@@ -20,6 +20,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **`ttrp checks` without `--piece` ends with 0 when no piece and no case of the branch differs from `main`'s,** and says `nothing to check`
   with the bundle that was compared. It ended with 1, so a pull request that only changed a page or a grant was red.
 - **`--slot main` without `--piece` ends with 2,** before the service is asked: `main` does not differ from itself.
+- **A changed piece whose bundle the service cannot read** is said as `NOT READ`, and the command ends with 1.
 - **An answer that the command cannot read ends with 2,** such as one without `scores`. It was taken for an empty one.
 - **A pipeline that asks for the check has to build and commit the bundles first,** and to let the service load that commit. A branch with
   a changed text and an old bundle has nothing to check either.

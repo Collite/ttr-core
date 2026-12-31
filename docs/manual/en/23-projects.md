@@ -213,7 +213,7 @@ Two things it cannot know, and both look like this:
 
 - **The service has an older commit of the branch.** Compare the commit in the line with yours, and let the service load the
   branch again before you ask.
-- **A text or a case was changed and not built again.** The service reads the bundles, not the texts. Run `ttrp build .` and
+- **A text or a case was changed or added, and not built.** The service reads the bundles, not the texts. Run `ttrp build .` and
   commit the bundles first.
 
 The slot `main` is what a branch is compared with. To check pieces of `main` itself, name them with `--piece`.
@@ -221,7 +221,7 @@ The slot `main` is what a branch is compared with. To check pieces of `main` its
 | exit code | meaning |
 |---|---|
 | 0 | every case passed, and every LLM call was measured. The score of a golden set is no verdict: whoever approves judges it. Also when the branch changed nothing that is checked |
-| 1 | a case failed, a case neither passed nor failed because something else ended it, such as its deadline (`NOT DECIDED`), a piece that was to be checked has no case or the service cannot read its bundle (`NO CASE`; the warnings of the refresh say why), or an LLM call was not measured; also an option that the command does not have |
+| 1 | a case failed, a case neither passed nor failed because something else ended it, such as its deadline (`NOT DECIDED`), a piece that was to be checked has no case (`NO CASE`), the service cannot read the bundle of one (`NOT READ`; update the service, or build the piece again), or an LLM call was not measured; also an option that the command does not have |
 | 2 | nobody knows: the service was not reached, did not allow it, did not end in time, or gave an answer that the command cannot read. Also `--slot main` without `--piece` |
 
 ## Errors that only a project shows

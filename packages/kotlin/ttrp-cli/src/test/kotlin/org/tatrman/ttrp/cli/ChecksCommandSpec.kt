@@ -77,6 +77,24 @@ class ChecksCommandSpec :
             }
         }
 
+        "a piece whose bundle the service cannot read lacks no case, and is not passed" {
+            val both = """"withoutCases":["job:try_block","recipe:late"],"notRead":["job:try_block"]"""
+            Service(DONE.replace(NONE, both)).use { s ->
+                val r = s.checks()
+                r.ends(1)
+                r.output shouldContain "NOT READ job:try_block: the service cannot read its bundle"
+                r.output shouldNotContain "NO CASE job:try_block"
+                r.output shouldContain "NO CASE recipe:late"
+            }
+            // It counts by itself too, beside cases that passed and without any.
+            for (answer in listOf(DONE, EMPTY)) {
+                Service(answer.replace(NONE, """$NONE,"notRead":["recipe:late"]""")).use { s ->
+                    withClue(answer) { s.checks().ends(1) }
+                }
+            }
+            Service(EMPTY.replace(NONE, """$NONE,"notRead":[]""")).use { s -> s.checks().ends(0) }
+        }
+
         "a branch that changed no piece and no case has nothing to check, and the line says what was compared" {
             Service(EMPTY).use { s ->
                 val r = s.checks()
@@ -201,6 +219,8 @@ class ChecksCommandSpec :
                 """"cases":[]""" to """"cases":[null]""",
                 NONE to """"withoutCases":[null]""",
                 NONE to """"withoutCases":[{"piece":"recipe:late"}]""",
+                NONE to """$NONE,"notRead":null""",
+                NONE to """$NONE,"notRead":[7]""",
                 """"bundleId":"$BUNDLE",""" to "",
                 """"bundleId":"$BUNDLE"""" to """"bundleId":""""",
             )) {

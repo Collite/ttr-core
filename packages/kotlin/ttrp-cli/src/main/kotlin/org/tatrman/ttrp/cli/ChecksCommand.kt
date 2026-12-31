@@ -209,15 +209,19 @@ class ChecksCommand(
         val bundle =
             answer.text("bundleId")?.takeIf { it.isNotBlank() }
                 ?: unknown("the service answered a check without `bundleId`, the bundle it is of")
+
+        fun names(name: String) =
+            list(name).map {
+                (it as? JsonPrimitive)?.takeIf { piece -> piece.isString }?.content
+                    ?: unknown("the service answered `$name` that this command cannot read")
+            }
         val cases = objects("cases")
         // A piece that was to be checked and has no case would pass unseen.
-        val none =
-            list("withoutCases").map {
-                (it as? JsonPrimitive)?.takeIf { name -> name.isString }?.content
-                    ?: unknown("the service answered `withoutCases` that this command cannot read")
-            }
+        val none = names("withoutCases")
+        // Those of them that lack no case; an older service does not tell them apart.
+        val notRead = if ("notRead" in answer) names("notRead") else emptyList()
         val scores = objects("scores")
-        if (listOf(pieces, cases, none, scores).all { it.isEmpty() }) {
+        if (listOf(pieces, cases, none, notRead, scores).all { it.isEmpty() }) {
             say("nothing to check: no piece and no case of $bundle differs from $MAIN's")
             return 0
         }
@@ -238,12 +242,15 @@ class ChecksCommand(
         val calls = scores.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
         val seen = cases.mapNotNull { it.text("piece") } + calls
         val without = (none + pieces.filter { it !in seen }).distinct()
-        for (p in without) say("NO CASE $p")
+        for (p in without - notRead.toSet()) say("NO CASE $p")
+        for (p in notRead) {
+            say("NOT READ $p: the service cannot read its bundle; update the service, or build the piece again")
+        }
         if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
         val undecided = if (open.isEmpty()) "" else ", ${open.size} not decided"
         say("${cases.size} cases: ${ended.size - failed.size} passed, ${failed.size} failed$undecided")
-        val good = failed.isEmpty() && open.isEmpty() && without.isEmpty() && measured.size == scores.size
-        return if (good) 0 else 1
+        val unchecked = open.isNotEmpty() || without.isNotEmpty() || notRead.isNotEmpty() || measured.size < scores.size
+        return if (failed.isEmpty() && !unchecked) 0 else 1
     }
 
     private fun refused(r: HttpResponse<ByteArray>): Nothing {
