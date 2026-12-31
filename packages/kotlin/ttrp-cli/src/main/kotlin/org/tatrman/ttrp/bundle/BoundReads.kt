@@ -8,8 +8,9 @@ import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.RecipePlacement
 
 /**
- * Whether what is read can be found in the database: the entity has a binding, that names an object of the model, and the
- * object has the columns. Only a build asks this. Whoever has a bundle already takes its fingerprints and refuses nothing.
+ * Whether what is read can be found in the database: the entity has a binding that names an object of the model, and
+ * the object has the columns. Only a build asks. Whoever has a bundle already takes its fingerprints, and refuses
+ * nothing.
  */
 internal class BoundReads(
     private val index: ModelIndex,
