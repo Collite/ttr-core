@@ -1563,8 +1563,8 @@ class FileBasedSource(
     }
 
     /**
-     * What the `target:` of an entity's binding says, inside the entity or in a `def` of its own; null for none and for
-     * one that is no name, which [refuse] is told.
+     * What the `target:` of an entity's binding says, inside the entity or in a `def` of its own; null for none.
+     * [refuse] is told of one that is no name.
      */
     private fun entityTarget(
         target: TargetValue?,
@@ -1575,12 +1575,9 @@ class FileBasedSource(
         when (target) {
             is TargetObjectValue -> {
                 val entries = target.obj.entries
-                when {
-                    "table" in entries -> named("table", entries["table"], refuse)?.let { MappingTarget.Table(it) }
-                    "view" in entries -> named("view", entries["view"], refuse)?.let { MappingTarget.View(it) }
-                    "query" in entries -> queryTarget(entries["query"], mappingId, shortQueryTargets, refuse)
-                    else -> null
-                }
+                entries["table"]?.let { MappingTarget.Table(named("table", it, refuse)) }
+                    ?: entries["view"]?.let { MappingTarget.View(named("view", it, refuse)) }
+                    ?: entries["query"]?.let { queryTarget(it, mappingId, shortQueryTargets, refuse) }
             }
             // v2.1: bare-ref form `target: db.dbo.T` ⇒ implicit table mapping.
             is TargetReferenceValue -> MappingTarget.Table(refToQname(target.ref, "db", "dbo"))
@@ -1603,30 +1600,29 @@ class FileBasedSource(
         entries: Map<String, PropertyValue>,
         refuse: (SourceLocation, String) -> Unit,
     ): AttributeMappingTarget? =
-        when {
-            "column" in entries ->
-                named("column", entries["column"], refuse)?.let { AttributeMappingTarget.Column(it) }
-            "expression" in entries ->
-                AttributeMappingTarget.Expression((entries["expression"] as? PropertyValue.StringValue)?.raw ?: "")
-            else -> null
-        }
+        entries["column"]?.let { AttributeMappingTarget.Column(named("column", it, refuse)) }
+            ?: entries["expression"]?.let {
+                AttributeMappingTarget.Expression((it as? PropertyValue.StringValue)?.raw ?: "")
+            }
 
-    /** The name that a target has after [word]; null if [value] is none, which [refuse] is told. */
+    /**
+     * The name that a target has after [word]. If [value] is none, [refuse] is told, and the binding leads to a name
+     * that nothing has. It does not go missing: an attribute without a binding reads the column of its own name, and
+     * not everybody who reads a model stops at its errors.
+     */
     private fun named(
         word: String,
-        value: PropertyValue?,
+        value: PropertyValue,
         refuse: (SourceLocation, String) -> Unit,
-    ): QualifiedName? {
-        val name = targetName(value)
-        if (name == null && value != null) {
-            val written = scalarText(value)?.let { "'$it'" } ?: "this"
-            refuse(
-                value.source,
-                "ttr/binding-target-name: $written is not the name of a $word: its parts have a dot between them, " +
-                    "each is of letters, digits and `_`, and none begins with a digit",
-            )
-        }
-        return name?.let { Reference.toQname(it, "db", "dbo") }
+    ): QualifiedName {
+        targetName(value)?.let { return Reference.toQname(it, "db", "dbo") }
+        val written = scalarText(value)
+        refuse(
+            value.source,
+            "ttr/binding-target-name: ${written?.let { "'$it'" } ?: "this"} is not the name of a $word: its parts " +
+                "have a dot between them, each is of letters, digits and `_`, and none begins with a digit",
+        )
+        return qname("db", "dbo", "<${written ?: "no name"}>")
     }
 
     /**
@@ -1851,14 +1847,14 @@ class FileBasedSource(
      * reference to a logical query (LQ L-1, `er.query.<name>`) resolves as it does in the editor.
      */
     private fun queryTarget(
-        v: PropertyValue?,
+        v: PropertyValue,
         mappingId: String,
         shortQueryTargets: MutableSet<String>,
         refuse: (SourceLocation, String) -> Unit,
-    ): MappingTarget.SqlQuery? {
-        val target = named("query", v, refuse) ?: return null
-        if (targetName(v).orEmpty().split('.').size < 3) shortQueryTargets += mappingId
-        return MappingTarget.SqlQuery(target)
+    ): MappingTarget.SqlQuery {
+        val name = targetName(v)
+        if (name != null && name.split('.').size < 3) shortQueryTargets += mappingId
+        return MappingTarget.SqlQuery(named("query", v, refuse))
     }
 
     /**

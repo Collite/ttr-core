@@ -9,7 +9,6 @@ import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldEndWith
-import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.export.DefinitionGraph
@@ -328,7 +327,8 @@ class QuotedBindingTargetSpec :
                                 it.line shouldBe content.lines().indexOfFirst { line -> target in line } + 1
                                 it.message shouldContain text
                             }
-                            "${loaded.model.shouldNotBeNull().mappings}" shouldNotContain "<unresolved>"
+                            // It is there and leads nowhere: without one the column of the attribute's own name counts.
+                            "${loaded.held(word)}" shouldContain "<$text>"
                         }
                     }
                 }
@@ -342,7 +342,7 @@ class QuotedBindingTargetSpec :
                     val loaded = load(files)
                     loaded.errors.single().line shouldBe
                         files.getValue("binding.ttrm").lines().indexOfFirst { "table: $value" in it } + 1
-                    "${loaded.model.shouldNotBeNull().mappings}" shouldNotContain "<unresolved>"
+                    "${loaded.held("table")}" shouldContain (if ("[" in value) "<no name>" else "<$value>")
                 }
             }
         }

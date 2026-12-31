@@ -104,6 +104,24 @@ class EntitiesBehindQueriesSpec :
             }
         }
 
+        "a text that is no name leads nowhere in the build of one text too, which does not read the model's errors" {
+            // The table has a column of the attribute's own name, which an attribute without a binding reads.
+            val beside = "def column ob_state { type: varchar }"
+            val own = Triple("hartland/model/db.ttrm", beside, "$beside,\n        def column state { type: varchar }")
+            shouldNotThrowAny { HeroProject.build(stock, own) }
+            for ((was, target) in listOf(
+                "column: db.dbo.order_block.ob_state }" to "column: \"db.dbo.order_block.ob state\" }",
+                "table: db.dbo.order_block }" to "table: \"db.dbo.order-block\" }",
+            )) {
+                withClue(target) {
+                    refusal(stock, own, Triple(bindings, was, target)).let {
+                        it shouldContain "TTRP-RES-005"
+                        it shouldContain "<${target.substringAfter('"').substringBefore('"')}>"
+                    }
+                }
+            }
+        }
+
         "a column in another case of letters is another column, as it is for the statement" {
             // The translator looks a column up by its letters, in the table that the model has, and asks no database.
             for ((recipe, was, target) in listOf(
