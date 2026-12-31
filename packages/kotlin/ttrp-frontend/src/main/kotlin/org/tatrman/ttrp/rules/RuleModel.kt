@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.rules
 
+import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.resolve.ColumnType
@@ -301,4 +302,6 @@ data class CheckedRuleSet(
     /** The names of the rule sets it uses itself. */
     val uses: Set<String>,
     val location: SourceLocation,
+    /** The text it was checked from, as a tree, for whoever shows it. Null for what is no rule set of an author's. */
+    val written: RulesDecl? = null,
 )
