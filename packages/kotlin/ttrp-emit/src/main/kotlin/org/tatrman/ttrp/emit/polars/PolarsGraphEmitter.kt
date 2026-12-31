@@ -10,6 +10,7 @@ import org.tatrman.ttrp.graph.model.DisplayLeaves
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.TtrpGraph
 
@@ -71,8 +72,27 @@ class PolarsGraphEmitter(
             val producerVar = names[producer.id] ?: return@forEach
             sinksFor(container, port).forEach { steps += it.copy(inputVars = listOf(producerVar)) }
         }
-        return steps
+        // 4. A column that is named by its table after a join is read from that table.
+        return PolarsSides(graph, steps, columnsOf(container, steps)).read()
     }
+
+    /** By its variable, the columns of a load that reads a declared schema, here or before an IN port. */
+    private fun columnsOf(
+        container: Container,
+        steps: List<PolarsStep>,
+    ): Map<String, Set<String>> =
+        steps
+            .mapNotNull { step ->
+                val load = step.node as? Load ?: return@mapNotNull null
+                val port = PortRef(container.id, load.source)
+                val read =
+                    if (step.source == PolarsSource.Staged(step.varName)) {
+                        graph.edges.firstOrNull { it.to == port }?.let { graph.nodes[it.from.nodeId] as? Load }
+                    } else {
+                        load
+                    }
+                read?.let { resolveSchema(it) }?.let { schema -> step.varName to schema.map { it.first }.toSet() }
+            }.toMap()
 
     /**
      * The elaborated reject sites' partition frames (RJ-P5), by SSA var — mirrors

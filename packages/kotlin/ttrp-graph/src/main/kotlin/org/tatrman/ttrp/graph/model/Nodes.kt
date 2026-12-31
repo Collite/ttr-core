@@ -163,6 +163,11 @@ data class Join(
      */
     val onAllColumns: Boolean = false,
     override val provenance: Provenance? = null,
+    /**
+     * An engine without a right join has its inputs the other way round, as a left one: the port `left` is what the
+     * text calls `right`. The condition has the names of the ports, every later reference those of the text.
+     */
+    val exchanged: Boolean = false,
 ) : Node {
     override fun ports() =
         listOf(
@@ -212,6 +217,8 @@ data class Sort(
     val descending: Set<Int> = emptySet(),
     /** The reference of a key that the text writes with its side (`sort(right.customer)`), by its position. */
     val sources: Map<Int, ColumnRef> = emptyMap(),
+    /** The reference of a key that a SQL text writes with its table ([org.tatrman.ttrp.ast.ExprArg.written]). */
+    val written: Map<Int, ColumnRef> = emptyMap(),
 ) : Node {
     override fun ports() = unaryDataPorts()
 }

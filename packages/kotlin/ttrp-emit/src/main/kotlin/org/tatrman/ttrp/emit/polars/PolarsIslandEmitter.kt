@@ -42,6 +42,10 @@ sealed interface PolarsSource {
  * One straight-line statement of a Polars island: its [varName] (from
  * [org.tatrman.ttrp.emit.core.SsaNames]), the graph [node], its input variable names in port
  * order, plus [source] (for Loads) / [sinkPath] (for Store/Display sinks).
+ *
+ * [copies] and [bare] keep the side of a column ([PolarsSides]): by the position of a join's input the columns that are
+ * read later, each with the name of its copy, and the positions of the inputs whose copies end here. [suffix] is what a
+ * join after a join adds to a name that both of its inputs have.
  */
 data class PolarsStep(
     val varName: String,
@@ -49,6 +53,9 @@ data class PolarsStep(
     val inputVars: List<String> = emptyList(),
     val source: PolarsSource? = null,
     val sinkPath: String? = null,
+    val copies: Map<Int, Map<String, String>> = emptyMap(),
+    val bare: Set<Int> = emptySet(),
+    val suffix: String? = null,
 )
 
 data class PolarsEmitResult(
@@ -149,7 +156,10 @@ class PolarsIslandEmitter(
         hasGuard: Boolean,
     ): String {
         val v = step.varName
-        val ins = step.inputVars
+        val ins =
+            step.inputVars.mapIndexed { i, input ->
+                if (i in step.bare) "$input.select(pl.all().exclude(\"^${PolarsSides.COPY}.*\$\"))" else input
+            }
         return when (val n = step.node) {
             is Load -> "$v = ${loadExpr(step)}"
             is Filter -> "$v = ${ins[0]}.filter(${expr.render(requirePred(n.predicate, n))})"
@@ -157,7 +167,7 @@ class PolarsIslandEmitter(
             is Aggregate -> "$v = ${aggregate(n, ins[0])}"
             is Sort -> "$v = ${sort(n, ins[0])}"
             is Union -> "$v = pl.concat([${ins.joinToString(", ")}])"
-            is Join -> "$v = ${join(n, ins)}"
+            is Join -> "$v = ${join(n, ins, step)}"
             is Limit -> "$v = ${ins[0]}.head(${n.count ?: error("Limit needs a count")})"
             is Store -> "${ins[0]}.write_ipc(${quote(step.sinkPath ?: "staging/$v.arrow")}$IPC_COMPAT)"
             is Display -> displayStmt(n, ins[0], step.sinkPath)
@@ -279,7 +289,14 @@ class PolarsIslandEmitter(
     private fun join(
         n: Join,
         ins: List<String>,
+        step: PolarsStep,
     ): String {
+        val (first, second) =
+            ins.mapIndexed { i, input ->
+                val made = step.copies[i].orEmpty().map { (c, name) -> "pl.col(${quote(c)}).alias(${quote(name)})" }
+                if (made.isEmpty()) input else "$input.with_columns([${made.joinToString(", ")}])"
+            }
+        val suffix = step.suffix?.let { ", suffix=${quote(it)}" }.orEmpty()
         val how =
             when (n.type) {
                 JoinType.INNER -> "inner"
@@ -291,12 +308,12 @@ class PolarsIslandEmitter(
                 JoinType.CROSS -> "cross"
             }
         if (n.type == JoinType.CROSS || n.on == null) {
-            return "${ins[0]}.join(${ins[1]}, how=\"$how\")"
+            return "$first.join($second, how=\"$how\"$suffix)"
         }
         val (left, right) = equiKeys(n, n.on!!)
         val leftOn = left.joinToString(", ") { quote(it) }
         val rightOn = right.joinToString(", ") { quote(it) }
-        return "${ins[0]}.join(${ins[1]}, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\")"
+        return "$first.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
     }
 
     /** Extract equi-join key columns from a conjunction of `left.x = right.y` conditions. */
@@ -314,8 +331,9 @@ class PolarsIslandEmitter(
                     val a = e.args[0] as? ColumnRef
                     val b = e.args[1] as? ColumnRef
                     if (a == null || b == null) unsupportedJoin(n)
+                    if (a!!.port == b!!.port && (a.port == "left" || a.port == "right")) oneSided(n, a.port!!)
                     // Order by port: left.* → left_on, right.* → right_on.
-                    if (a!!.port == "right" || b!!.port == "left") {
+                    if (a.port == "right" || b.port == "left") {
                         left += b.column
                         right += a.column
                     } else {
@@ -329,6 +347,18 @@ class PolarsIslandEmitter(
         walk(on)
         return left to right
     }
+
+    private fun oneSided(
+        n: Join,
+        side: String,
+    ): Nothing =
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail =
+                "Join '${n.label}' compares two columns of its $side side; a join in Polars compares a column of one " +
+                    "side with a column of the other",
+            location = n.location,
+        )
 
     private fun unsupportedJoin(n: Join): Nothing =
         throw TtrpEmitException(
