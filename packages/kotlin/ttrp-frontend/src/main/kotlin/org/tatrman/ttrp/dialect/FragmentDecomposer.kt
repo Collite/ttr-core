@@ -56,7 +56,7 @@ object FragmentDecomposer {
                     val decomp = decompose(stmt, body, parameterAliases, locate, compiled = false)
                     if (decomp != null) {
                         diags += decomp.diagnostics
-                        val steps = decompose(stmt, body, parameterAliases, locate, compiled = true)
+                        val steps = decompose(stmt, body, parameterAliases, locate, compiled = true, ownColumns = true)
                         stmt.copy(body = body.copy(decomposition = decomp.copy(asSteps = steps?.ofProgram(decomp))))
                     } else {
                         stmt
@@ -104,18 +104,27 @@ object FragmentDecomposer {
     private const val RECIPE = "a recipe"
     private const val SCRIPT = "a Polars program"
 
-    /** [compiled]: see [TtrSql.decompose]. */
+    /** [compiled] and [ownColumns]: see [TtrSql.decompose]. */
     private fun decompose(
         decl: ContainerDecl,
         body: FragmentBody,
         parameterAliases: Map<String, String>,
         locate: (SourceLocation) -> TtrSqlLoc,
         compiled: Boolean,
+        ownColumns: Boolean = false,
     ): FragmentDecomposition? {
         val outPort = decl.ports.firstOrNull { it.kind == PortKind.OUT }?.name
         val loc = locate(body.interiorLocation)
         return when (body.tag) {
-            "sql" -> TtrSql.decompose(body.sourceText, body.interiorLocation, outPort, loc = loc, compiled = compiled)
+            "sql" ->
+                TtrSql.decompose(
+                    body.sourceText,
+                    body.interiorLocation,
+                    outPort,
+                    loc = loc,
+                    compiled = compiled,
+                    ownColumns = ownColumns,
+                )
             "pandas" -> TtrPandas.decompose(body.sourceText, body.interiorLocation, outPort, loc, compiled)
             else ->
                 // `ttrb` (English) / `ttrb-cs` (Czech): the tag picks the keyword skin (AG B2).

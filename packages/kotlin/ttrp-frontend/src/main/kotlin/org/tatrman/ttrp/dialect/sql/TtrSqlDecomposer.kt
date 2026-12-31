@@ -49,6 +49,8 @@ class TtrSqlDecomposer(
     private val schemas: Map<String, List<String>> = emptyMap(),
     /** The text runs as a statement made from its graph: see [TtrSql.decompose]. */
     private val compiled: Boolean = false,
+    /** Each SELECT gives out the columns that it names and no other: see [TtrSql.decompose]. */
+    private val ownColumns: Boolean = false,
 ) {
     private val exprFolder = TtrSqlExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
@@ -284,7 +286,7 @@ class TtrSqlDecomposer(
             }
             // DISTINCT and a set operation compare whole rows, so those have the selected columns and no other.
             val combined = (core.parent as? P.QueryExpressionContext)?.setOp().orEmpty().isNotEmpty()
-            val whole = core.DISTINCT() != null || combined
+            val whole = ownColumns || core.DISTINCT() != null || combined
             if (compiled) projectOverGroups(core.selectList(), aliasPort, keys, operands, whole)?.let { elems += it }
             projectedByAggregate = true
         }
