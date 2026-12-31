@@ -255,6 +255,8 @@ class PolarsIslandEmitter(
                     "give each a name of its own: SELECT order_id, order_id + 1 AS next_id",
                 )
             }
+            val constant = n.columns.none { c -> NodeExpressions.walk(c).any { it is ColumnRef } }
+            if (constant) return constants(n, input, computed)
             return "$input.select([${computed.joinToString(", ")}])"
         }
         // calc add-semantics: keep the input columns, add/override the computed ones. A guard project
@@ -264,6 +266,16 @@ class PolarsIslandEmitter(
         val withColumns = "$input.with_columns([${computed.joinToString(", ")}])"
         val dropsFlags = hasGuard && !computesValidityFlag(n)
         return if (dropsFlags) "$withColumns.select(pl.all().exclude(\"^_ttrp_v[0-9]+\$\"))" else withColumns
+    }
+
+    /** Values that read no column: a `select` of them alone gives one row and not one for each row of the table. */
+    private fun constants(
+        n: Project,
+        input: String,
+        computed: List<String>,
+    ): String {
+        val names = n.columns.indices.map { quote(n.aliases.getOrNull(it) ?: "literal") }
+        return "$input.with_columns([${computed.joinToString(", ")}]).select([${names.joinToString(", ")}])"
     }
 
     private fun named(name: String) = ".alias(${quote(name)})"
