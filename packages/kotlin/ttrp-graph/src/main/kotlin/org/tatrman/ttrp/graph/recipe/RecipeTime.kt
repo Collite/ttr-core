@@ -768,9 +768,7 @@ class RecipeTime(
         }
         if (attr != null) {
             val t = column(row, attr, node, "within") ?: return
-            if (t.kind == TtrpType.Kind.NUMERIC &&
-                isDate(RecipeType.Scalar(t), attr, origin)
-            ) {
+            if (isNumber(t) && isDate(RecipeType.Scalar(t), attr, origin)) {
                 calendarSkWithins += node.id
             }
             if (!isDate(RecipeType.Scalar(t), attr, origin)) {

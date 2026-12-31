@@ -11,6 +11,8 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.graph.model.Join
+import org.tatrman.ttrp.graph.model.JoinType
 import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
@@ -337,28 +339,29 @@ class DecimalDigitsSpec :
                     "orders -> join(right: load(hartland.shared.db.measured_table), kind: inner, " +
                     "on: left.order_number = right.order_number) -> $step -> calc(amount = two) -> rows\n}"
 
+            // Each is typed, and then refused for what the database does not compute, so the two answers are one.
+            val bound = "date arithmetic is lowered on a bound value only"
+            val added = "the door adds no days to a column"
             val steps =
-                listOf(
-                    "calc(late = minutes(2 * COLUMN))",
-                    "filter(days(7) > COLUMN * 2)",
-                    "calc(due = placed_date + COLUMN * 2)",
-                    "calc(due = placed_date - COLUMN * 2)",
+                mapOf(
+                    "calc(late = minutes(2 * COLUMN))" to bound,
+                    "filter(days(7) > COLUMN * 2)" to bound,
+                    "calc(due = placed_date + COLUMN * 2)" to added,
+                    "calc(due = placed_date - COLUMN * 2)" to added,
                 )
-            for (step in steps) {
+            for ((step, refusal) in steps) {
                 withClue(step) {
                     val asInt = said(timed(step.replace("COLUMN", "whole"))).map { it.message }
+                    asInt.last() shouldContain refusal
                     said(timed(step.replace("COLUMN", "wide"))).map { it.message } shouldBe asInt
                 }
             }
         }
 
         "a bigint leads to the calendar as an int does" {
-            val context =
-                "context stock(in orders, out rows) target erp {\n" +
-                    "load(er.entity.inventory) -> latest(by: as_of_date, per: item, warehouse) -> " +
-                    "join(right: orders, kind: inner, on: left.warehouse = right.fulfilling_warehouse) -> rows\n}"
-            RecipeFixtures
-                .findings(
+            fun stock(step: String): List<Join> {
+                val joined = "join(right: orders, kind: inner, on: left.warehouse = right.fulfilling_warehouse)"
+                val r =
                     pipeline.plan(
                         """
                         uses world "hartland.worlds.demo"
@@ -366,14 +369,22 @@ class DecimalDigitsSpec :
                         recipe {
                             key: order.order_number
                             candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                            $context
+                            context stock(in orders, out rows) target erp {
+                                load(er.entity.inventory) -> $step -> $joined -> rows
+                            }
                             decision v(in orders) { orders -> switch { go: true  because: "x" } }
                         }
                         """.trimIndent(),
                         "digits.ttrp",
-                    ),
-                ).map { it.message }
-                .shouldBeEmpty()
+                    )
+                withClue(step) { RecipeFixtures.findings(r).map { it.message }.shouldBeEmpty() }
+                return r.graph!!
+                    .nodes.values
+                    .filterIsInstance<Join>()
+            }
+            stock("latest(by: as_of_date, per: item, warehouse)")
+            // The days of the calendar by its key, never the key against a date.
+            stock("within(as_of_date, last: days(30))").count { it.type == JoinType.SEMI } shouldBe 1
         }
 
         "a sum, a least and a greatest value have the digits of their column, an average has none" {
