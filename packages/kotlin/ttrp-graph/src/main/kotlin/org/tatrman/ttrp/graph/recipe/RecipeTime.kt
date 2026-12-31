@@ -195,7 +195,7 @@ class RecipeTime(
                 is Join -> {
                     node.on?.let { on -> type(on, rows.condition(node), rows.conditionOrigin(node)) }
                 }
-                is Select, is Project -> {
+                is Select, is Project, is Calc -> {
                     selectedTwice(node)
                     RecipeChecker.nodeExpressions(node).forEach { type(it, row, origin) }
                 }
@@ -226,19 +226,21 @@ class RecipeTime(
     }
 
     /**
-     * Refuses two columns of one name in a `select`: what follows could read only one of them. Where the text is SQL
-     * its own check says so, and names the column.
+     * Refuses two columns of one name in a `select` or a `calc`: what follows could read only one of them. Where the
+     * text is SQL its own check says so, and names the column.
      */
     private fun selectedTwice(node: Node) {
-        if (inSql(node) || (node is Project && node.passthrough)) return
+        if (inSql(node)) return
         val names =
             when (node) {
                 is Select -> node.columns.map { node.renames[it] ?: it }
                 is Project -> node.columns.indices.mapNotNull { node.aliasOf(it) }
+                is Calc -> node.assignments.map { it.name }
                 else -> emptyList()
             }
+        val what = if (node is Calc) "values of one `calc`" else "selected columns"
         for (name in twice(names)) {
-            err(TtrpDiagnosticId.EXP_006, "two selected columns are both called `$name`", node.location)
+            err(TtrpDiagnosticId.EXP_006, "two $what are both called `$name`", node.location)
         }
     }
 

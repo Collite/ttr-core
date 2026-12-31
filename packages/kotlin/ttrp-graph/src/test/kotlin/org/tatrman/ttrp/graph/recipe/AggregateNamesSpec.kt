@@ -71,6 +71,11 @@ class AggregateNamesSpec :
             refused(pandas("select(left.customer, right.customer)"), "`customer`", "selected")
         }
 
+        "two values of one name are refused in a calc" {
+            refused(findings("{ load(er.entity.order) -> calc { n = value  n = customer } -> rows }"), "`n`", "`calc`")
+            refused(pandas("calc(n: left.value, n: right.value)"), "`n`", "`calc`")
+        }
+
         "two grouped columns of one name are refused in TTR-pandas" {
             refused(
                 pandas("aggregate(by: left.customer, by: right.customer, n: count(left.value))"),
