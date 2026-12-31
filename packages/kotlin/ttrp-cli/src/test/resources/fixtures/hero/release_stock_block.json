@@ -31,7 +31,7 @@
     },
     {
       "path": "catalog/release_stock_block_verdict.ttrm",
-      "sha256": "sha256:7783d60e9991b9e2c1027b4dd3f3b00b18e254b9a93ea04be4dabb94139e889d"
+      "sha256": "sha256:5e5ec9a68cd0c3b739f91600d4e97db6952e88feb16d9d1f78f055921f3758a0"
     },
     {
       "path": "islands/blocks.blocks.sql",
@@ -293,11 +293,11 @@
         },
         {
           "name": "lines_missing",
-          "type": "int"
+          "type": "bigint"
         },
         {
           "name": "pieces_short",
-          "type": "int"
+          "type": "bigint"
         },
         {
           "name": "parameters_fp",
