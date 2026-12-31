@@ -88,6 +88,8 @@ class EngineReadingSpec :
             for (text in listOf(
                 "o.select(order_id, twice: order_id * 2)",
                 "o.sort(by: order_id).limit(2, offset: 1)",
+                "o.sort(by: order_id).limit(count: 2)",
+                "o.sort(by: order_id).limit()",
                 "o.join(right: o, kind: left, on: left.order_id == right.status)",
                 "o.join(right: o, type: outer, on: left.order_id == right.status)",
             )) {

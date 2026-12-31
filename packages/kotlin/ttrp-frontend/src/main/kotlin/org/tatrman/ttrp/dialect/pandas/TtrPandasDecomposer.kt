@@ -19,6 +19,8 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.dialect.sql.TtrSqlLoc
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
+import org.tatrman.ttrp.expr.Literal
+import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.catalog.FunctionCatalog
 import org.tatrman.ttrp.parser.generated.TTRPandasParser as P
 
@@ -108,15 +110,15 @@ class TtrPandasDecomposer(
         return when (name) {
             "select" -> opCall("project", positionalExprs(args).map { arg(null, it, at) }, null, at)
             "calc" -> opCall("calc", emptyList(), ConfigBlock(namedAssignEntries(args), at), at)
-            "filter" -> opCall("filter", listOf(arg(null, firstExpr(args), at)), null, at)
+            "filter" -> opCall("filter", listOf(arg(null, firstExpr(args, at), at)), null, at)
             "join" -> joinCall(args, at)
             "aggregate" -> opCall("aggregate", emptyList(), ConfigBlock(aggregateEntries(args), at), at)
             "sort" -> opCall("sort", sortKeys(args, at), null, at)
             "union" -> opCall("union", unionRefs(args, at), null, at)
-            "limit" -> opCall("limit", listOf(arg(null, firstExpr(args), at)), null, at)
+            "limit" -> opCall("limit", listOf(arg(null, firstExpr(args, at), at)), null, at)
             "load" -> loadArgs(args, at)
-            "store" -> opCall("store", listOf(arg(null, firstExpr(args), at)), null, at)
-            "display" -> opCall("display", listOf(arg(null, firstExpr(args), at)), null, at)
+            "store" -> opCall("store", listOf(arg(null, firstExpr(args, at), at)), null, at)
+            "display" -> opCall("display", listOf(arg(null, firstExpr(args, at), at)), null, at)
             else ->
                 opCall(
                     name,
@@ -196,7 +198,15 @@ class TtrPandasDecomposer(
     private fun positionalExprs(args: List<P.ArgContext>): List<Expression> =
         args.filter { it.name == null }.map { exprFolder.fold(it.expr()) }
 
-    private fun firstExpr(args: List<P.ArgContext>): Expression = exprFolder.fold(args.first { it.name == null }.expr())
+    /** The value of a method that takes one. A call that has none, or only a named one, is told. */
+    private fun firstExpr(
+        args: List<P.ArgContext>,
+        at: SourceLocation,
+    ): Expression {
+        val given = args.firstOrNull { it.name == null } ?: args.firstOrNull()
+        if (given == null) lost += TtrpDiagnosticId.PD_010 to at
+        return given?.let { exprFolder.fold(it.expr()) } ?: Literal(LiteralValue.Null, at)
+    }
 
     private fun namedAssignEntries(args: List<P.ArgContext>): List<ConfigEntry> =
         args.filter { it.name != null }.map { AssignEntry(it.name.text, exprFolder.fold(it.expr()), loc.of(it)) }
