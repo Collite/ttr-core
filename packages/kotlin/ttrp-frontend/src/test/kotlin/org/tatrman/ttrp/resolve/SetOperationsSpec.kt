@@ -123,6 +123,27 @@ class SetOperationsSpec :
                     listOf("`values` does not read `a`" to "begin a chain with the `values`")
             }
         }
+
+        test("the advice says `load(…)` where the author wrote one") {
+            val on = "kind: inner, on: left.n = right.n"
+            assertSoftly {
+                told(said(flow("a -> union(a, load(erp.accounts)) -> o"))) shouldBe
+                    listOf(
+                        "`a` is in this union already" to
+                            "write `a -> union(load(…))` or `union(a, load(…))`; " +
+                            "for its rows twice, `union(a, a, load(…))`",
+                    )
+                told(said(flow("a -> join(left: b, right: load(erp.accounts), $on) -> o"))) shouldBe
+                    listOf(
+                        "`join` has a left table already: `a`" to
+                            "write `a -> join(right: load(…))`, " +
+                            "or without the arrow `join(left: b, right: load(…))`",
+                    )
+                // A variable may be called so.
+                told(said(flow("_ld0 = b -> filter(n > 1)\n    a -> union(a, _ld0) -> o"))).single().second shouldBe
+                    "write `a -> union(_ld0)` or `union(a, _ld0)`; for its rows twice, `union(a, a, _ld0)`"
+            }
+        }
     })
 
 private val CHECKED = setOf(TtrpDiagnosticId.CAP_006, TtrpDiagnosticId.PRS_003, TtrpDiagnosticId.PRS_004)
