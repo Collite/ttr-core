@@ -66,6 +66,21 @@ What else is right now:
 - **`integer`, `boolean`, `timestamp`, `datetime` and a type with capital letters are refused there too.** They were understood.
 - No fingerprint of a recipe that still builds moves. Who changes a type, for example `integer` to `int`, approves the values again.
 
+### Changed — three names that led to something else, or to nothing, are errors now (after grammar 0.23.4)
+
+- **A route under `review:` of a deployment that nothing decides is refused** (`ttr/automation-unknown-reference`) when a whole
+  project is checked or built. `review: { released: … }` beside a recipe that decides `release` was accepted, and no answer was ever
+  reviewed. The routes of a workflow are those of every recipe that it asks, also in a loop and in the workflows that it runs with
+  `do`; the message lists them. Nothing is said while one of these pieces has an error of its own.
+- **A parameter that several packages define is refused where it is named without its package:** `TTRP-REC-021` where a recipe that
+  imports these packages lists it, `ttr/automation-invalid-value` where a `review:` names it. The compiler took one for the type and
+  could take the other for the value. The validator for the editor says the second one too.
+- **The target of a binding that is written with a package is the table, the view or the query of that package.** The package was not
+  read, so `bank.db.dbo.CUSTOMER` led to the `CUSTOMER` of any other package. It is an error now where a program or a recipe reads the
+  entity, and the message names both packages. If both packages declare the table, the message says which of them the model keeps:
+  it has one table of a name. A target without a package, and a table in a file without one, are read as before.
+- `Model.sharedNames` in `ttr-metadata` is new: the packages that define a table, a view or a query of one name.
+
 ### Changed — `ttrp checks` ends with 0 when a branch changed nothing that is checked (after grammar 0.23.4)
 
 - **`ttrp checks` without `--piece` ends with 0 when no piece and no case of the branch differs from `main`'s,** and says `nothing to check`
