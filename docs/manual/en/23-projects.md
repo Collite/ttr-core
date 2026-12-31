@@ -169,6 +169,8 @@ others stand under `parameters:`. The set goes into the bundle of every recipe a
 
 A field of a template list is `{ template: change_quantity, params: { quantity: 5 } }`, with every parameter of the template and `null`
 for one that the text does not give. The text that a column of a workflow's step has is taken as well. `unknown` stands alone.
+A value has the type of its parameter: an `int`, a `decimal` and a `bool` stand without quotes, a `date` is a day that exists, and a
+`timestamp` has its offset, as in `"2026-12-30T08:00:00Z"`.
 
 `rows:` is never empty: where nothing is to be found in a text, expect a row of `unknown`, as a run does.
 
@@ -183,7 +185,7 @@ A bundle has the file unchanged, with its checksum. No fingerprint moves by it, 
 | `TTRP-CASE-002` | the project has no such piece, the file is not beside the text that defines it, or `request:` asks for another piece |
 | `TTRP-CASE-003` | a step that the piece does not have, or one that asks nobody |
 | `TTRP-CASE-004` | the outcome of a write: nobody has said it, or it has other fields |
-| `TTRP-CASE-005` | a column, a parameter, an item or a template that the model does not have, or a parameter of a template that is left out |
+| `TTRP-CASE-005` | a column, a parameter, an item or a template that the model does not have, or a parameter of a template that is left out or has a value of another type |
 | `TTRP-CASE-006` | two files of one name would go into one bundle |
 | `TTRP-CASE-007` | warning: the case was made on another text of the piece, a read has another name now, `result:` still says `skipped`, or no piece uses the call of a golden set |
 
