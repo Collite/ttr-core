@@ -107,7 +107,7 @@ private class TwoEnginesRun(
         when (val e = built.getValue(text).exceptionOrNull()) {
             null -> ""
             is BundleAssembler.BundleRefused -> e.diagnostics.joinToString("; ") { "${it.id.id}: ${it.message}" }
-            is TtrpEmitException -> "${e.id.code}: ${e.detail}"
+            is TtrpEmitException -> listOfNotNull(e.id.code, e.detail, e.suggestedAlternative).joinToString(": ")
             else -> throw e
         }
 

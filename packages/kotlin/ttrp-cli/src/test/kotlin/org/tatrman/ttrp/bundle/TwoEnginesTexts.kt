@@ -119,6 +119,22 @@ object TwoEnginesTexts {
                 "SELECT a.order_id, CAST(120.5 AS int) AS k FROM o a",
             ),
             same("SELECT of constants", "SELECT 1 AS n, 'x' AS m FROM o a"),
+            refused("two constants without a name", "SELECT 1, 2 FROM o a", "`literal`"),
+            refused(
+                "two values without a name that have none in Polars",
+                "SELECT NULLIF(a.status, 1), NULLIF(a.order_id, 2) FROM o a",
+                "`literal`",
+            ),
+            same(
+                "CONCAT with an empty value",
+                "SELECT a.order_id, CONCAT(CAST(a.status AS varchar), '-', CAST(a.amount AS varchar)) AS k, " +
+                    "CONCAT(NULLIF(a.email, 'ann'), CAST(a.status AS varchar)) AS m FROM o a",
+            ),
+            same(
+                "CAST of a text to 20 digits after the point",
+                "SELECT CONCAT('#', CAST(CAST('0.12345678901234567890' AS decimal(38, 20)) AS varchar)) AS k FROM o a",
+            ),
+            same("a division by zero", "SELECT a.order_id / 0 AS k FROM o a"),
             same(
                 "CAST of a text to a decimal",
                 "SELECT CAST(CAST(a.amount AS varchar) AS decimal(12, 1)) AS k, " +
@@ -180,6 +196,12 @@ object TwoEnginesTexts {
             refused("CAST to a decimal without digits", "SELECT CAST(a.amount AS decimal) AS k FROM o a", "its digits"),
             refused("CAST to an unknown type", "SELECT CAST(a.email AS uuid) AS k FROM o a", "a cast to `uuid`"),
             refused("ROUND to digits from a column", "SELECT ROUND(a.amount, a.status) AS k FROM o a", "round takes"),
+            refused("ROUND to digits below zero", "SELECT ROUND(a.amount, -1) AS k FROM o a", "round takes"),
+            refused(
+                "a function that a script does not have",
+                "SELECT SUBSTRING(a.email, 1, 2) AS k FROM o a",
+                "'substring' has no",
+            ),
         )
 
     private val conditions =
@@ -246,6 +268,16 @@ object TwoEnginesTexts {
                 "one column on each side",
             ),
             refused(
+                "IN (SELECT) from a table with its full name",
+                "SELECT a.order_id FROM files.orders a WHERE a.order_id IN (SELECT b.status FROM l b)",
+                "with its full name",
+            ),
+            same(
+                "IN (SELECT) after a WITH that has the rest",
+                "WITH t AS (SELECT a.order_id, b.email $JOINED WHERE a.order_id > 1)\n" +
+                    "SELECT t.order_id FROM t WHERE t.email IN (SELECT c.email FROM l c WHERE c.order_id > 1)",
+            ),
+            refused(
                 "EXISTS",
                 "SELECT a.order_id FROM o a WHERE EXISTS (SELECT b.order_id FROM l b WHERE b.status = a.order_id)",
                 "EXISTS has no form",
@@ -288,7 +320,7 @@ object TwoEnginesTexts {
             refused("JOIN on an inequality", joined("JOIN", "b.status < a.order_id"), "non-equi ON"),
             refused("JOIN with OR", joined("JOIN", "b.status = a.order_id OR b.order_id = 1"), "non-equi ON"),
             refused("JOIN on an expression", joined("JOIN", "b.status = a.order_id + 1"), "non-equi ON"),
-            refused("CROSS JOIN with an ON", joined("CROSS JOIN"), "a CROSS JOIN has no ON"),
+            refused("CROSS JOIN with an ON", joined("CROSS JOIN"), "kind: cross"),
             same(
                 "one WITH joined twice",
                 "${WITH}SELECT p.order_id AS x, s.order_id AS y FROM t p JOIN t s ON s.status = p.status",
@@ -307,6 +339,10 @@ object TwoEnginesTexts {
             ),
         )
 
+    private const val OF_CONSTANTS =
+        "COUNT(1) AS n, SUM(2) AS m, MIN(3) AS k, MAX('x') AS p, AVG(1.5) AS q, COUNT(DISTINCT 1) AS r, " +
+            "SUM(DISTINCT 2) AS s, SUM(CASE WHEN 1 = 1 THEN 2 ELSE 0 END) AS t, SUM(CAST('2' AS int)) AS u"
+
     private val groups =
         listOf(
             same("COUNT(*)", "SELECT COUNT(*) AS n FROM o a"),
@@ -315,6 +351,19 @@ object TwoEnginesTexts {
             same("COUNT(*) after a join", "SELECT a.email, COUNT(*) AS n $JOINED GROUP BY a.email"),
             same("COUNT of a column", "SELECT COUNT(a.status) AS n, COUNT(a.order_id) AS m FROM o a"),
             same("COUNT(DISTINCT)", "SELECT COUNT(DISTINCT a.status) AS n FROM o a"),
+            same("aggregates of a constant", "SELECT $OF_CONSTANTS FROM o a"),
+            same("aggregates of a constant by a key", "SELECT a.status, $OF_CONSTANTS FROM o a GROUP BY a.status"),
+            same("aggregates of a constant over no row", "SELECT $OF_CONSTANTS FROM o a WHERE a.order_id > 90"),
+            refused("two aggregates without a name", "SELECT SUM(a.amount), SUM(a.status) FROM o a", "`sum`"),
+            refused(
+                "an aggregate with the name of a key",
+                "SELECT MAX(a.order_id) AS status FROM o a GROUP BY a.status",
+                "`status`",
+            ),
+            same(
+                "a SUM that is too long for 32 bits",
+                "SELECT SUM(CAST(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END AS bigint)) AS n FROM o a",
+            ),
             same(
                 "SUM and AVG of different values",
                 "SELECT SUM(DISTINCT a.status) AS n, AVG(DISTINCT a.status) AS m FROM o a",
@@ -373,6 +422,10 @@ object TwoEnginesTexts {
                 "SELECT a.order_id, a.amount FROM o a ORDER BY a.amount DESC NULLS LAST",
             ),
             sorted("ORDER BY a new name", "SELECT a.email, 0 - a.order_id AS k FROM o a ORDER BY k"),
+            sorted(
+                "ORDER BY texts with capital letters",
+                "SELECT CASE WHEN a.order_id > 2 THEN UPPER(a.email) ELSE a.email END AS k FROM o a ORDER BY k",
+            ),
             refused(
                 "NULLS FIRST",
                 "SELECT a.order_id, a.amount FROM o a ORDER BY a.amount NULLS FIRST",
@@ -438,6 +491,23 @@ object TwoEnginesTexts {
             ),
             flow("a count", "o -> aggregate { n = count(amount) } -> found", "SELECT COUNT(amount) AS n FROM o"),
             flow(
+                "every row with every row",
+                "o -> join(right: l, kind: cross) -> select(left.order_id, other = right.order_id) -> found",
+                "SELECT a.order_id, b.order_id AS other FROM o a CROSS JOIN l b",
+            ),
+            TwoEnginesText(
+                "a join without a condition",
+                "o -> join(right: l, kind: inner) -> select(left.order_id) -> found",
+                "flow",
+                refused = "kind: cross",
+            ),
+            // In the flow form `concat` is what `||` is in SQL, on every engine.
+            flow(
+                "concat with an empty value",
+                "o -> calc { k = concat(email, cast(status as string)) } -> select(k) -> found",
+                "SELECT email || CAST(status AS varchar) AS k FROM o",
+            ),
+            flow(
                 "a column under a new name after a join",
                 "o -> $JOIN -> calc { total = left.order_id } -> filter(right.total > 1) " +
                     "-> select(left.order_id) -> found",
@@ -472,6 +542,13 @@ object TwoEnginesTexts {
                 "o.join(right: l, type: left, on: left.order_id == right.status).select(left.email, right.order_id)",
                 "SELECT a.email, b.order_id FROM o a LEFT JOIN l b ON b.status = a.order_id",
             ),
+            pandas(
+                "a cross join",
+                "o.join(right: l, type: cross).select(left.email, right.order_id)",
+                "SELECT a.email, b.order_id FROM o a CROSS JOIN l b",
+            ),
+            pandas("a union of two tables", "o.union(l)", "SELECT * FROM o UNION ALL SELECT * FROM l"),
+            pandas("a union by a named argument", "o.union(right: l)", "SELECT * FROM o UNION ALL SELECT * FROM l"),
             unread("a kind of join by another word", "o.join(right: l, kind: left, on: left.order_id == right.status)"),
             unread("a kind of join that is none", "o.join(right: l, type: outer, on: left.order_id == right.status)"),
             unread("a select with a new name", "o.select(order_id, twice: order_id * 2)"),
