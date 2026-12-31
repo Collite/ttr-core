@@ -1,0 +1,8 @@
+// expect: TTRP-SQL-017
+recipe {
+    key: order.order_number
+    candidates orders(out rows) target erp_pg """sql
+SELECT order_number, quantity * unit_price AS value FROM sales ORDER BY quantity * unit_price LIMIT 10
+"""
+    decision d(in orders) { orders -> switch { yes: true } }
+}
