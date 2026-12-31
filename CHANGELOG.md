@@ -6,6 +6,15 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — a recipe that is built alone refuses a parameter that has none of the seven types
+
+- **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`
+  or `bool`,** or that has no type or no value (`TTRP-REC-021`). The build of a whole project and the editor have refused such a
+  `def parameter` since grammar 0.16, but the build of one document does not read the errors of the model. It took an unknown word for
+  `text`, so a number was compared as a text, or the step failed in the service.
+- **`integer`, `boolean`, `timestamp`, `datetime` and a type with capital letters are refused there too.** They were understood.
+- No fingerprint of a recipe that still builds moves. Who changes a type, for example `integer` to `int`, approves the values again.
+
 ### Changed — four texts that built and did something else are errors now
 
 - **A workflow that compares the answer of a template with the template's name is refused** (`TTRP-WF-032`). The step holds the
