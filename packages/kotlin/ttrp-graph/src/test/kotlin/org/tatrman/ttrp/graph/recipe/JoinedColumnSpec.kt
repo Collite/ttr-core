@@ -429,11 +429,17 @@ class JoinedColumnSpec :
         }
 
         "the date of a `within` and the `by:` of a `latest` are those of the side that is named" {
-            for (sugar in listOf("within(DATE, last: days(3))", "latest(by: DATE, per: order_number)")) {
-                withClue(sugar) {
-                    fun of(date: String) = ids(chain("numbers", "0", "-> ${sugar.replace("DATE", date)} "))
-                    for (date in listOf("right.day", "numbers.day")) of(date).shouldBeEmpty()
-                    for (date in listOf("left.day", "texts.day")) of(date) shouldBe listOf(TtrpDiagnosticId.TYP_001)
+            val sugars = listOf("within(DATE, last: days(3))", "latest(by: DATE, per: order_number)")
+            for ((right, dated, other) in listOf(
+                Triple("numbers", "right.day", "left.day"),
+                Triple("texts", "left.day", "right.day"),
+            )) {
+                for (sugar in sugars) {
+                    withClue("$sugar, $right on the right") {
+                        fun of(date: String) = ids(chain(right, "0", "-> ${sugar.replace("DATE", date)} "))
+                        for (date in listOf(dated, "numbers.day")) of(date).shouldBeEmpty()
+                        for (date in listOf(other, "texts.day")) of(date) shouldBe listOf(TtrpDiagnosticId.TYP_001)
+                    }
                 }
             }
         }
