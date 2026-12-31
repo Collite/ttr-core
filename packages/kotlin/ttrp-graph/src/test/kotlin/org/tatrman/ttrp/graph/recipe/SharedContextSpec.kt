@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -87,6 +88,32 @@ class SharedContextSpec :
             // the side of the port is not known, so a name that could be its own is not refused
             val open = sql.replace("i.open_amount", "open_amount")
             RecipeFixtures.findings(plan(read, base.replace(shared, open))).map { it.message }.shouldBeEmpty()
+        }
+
+        "its key and the column it is bound to are whole numbers of any width, or of one kind" {
+            fun found(
+                column: String,
+                key: String,
+            ) = RecipeFixtures
+                .sharedPipeline(
+                    orders = {
+                        val customer = "def attribute customer             { type: int,"
+                        it.split(customer).size shouldBe 2
+                        it.replace(customer, "def attribute customer { type: $column,")
+                    },
+                ) { it.replace("def attribute customer    { type: int,", "def attribute customer { type: $key,") }
+                .plan(base, "shared-order.ttrp")
+                .let { RecipeFixtures.findings(it) }
+            for ((column, key) in listOf("int" to "bigint", "bigint" to "int", "smallint" to "long")) {
+                withClue("$column, $key") { found(column, key).map { it.message }.shouldBeEmpty() }
+            }
+            for ((column, key) in listOf("nvarchar" to "bigint", "int" to "money", "int" to "nvarchar")) {
+                withClue("$column, $key") {
+                    val refused = found(column, key).single()
+                    refused.id shouldBe TtrpDiagnosticId.REC_105
+                    refused.message shouldContain "is per `customer`, of the type $key, and"
+                }
+            }
         }
 
         "its ports need not be written" {

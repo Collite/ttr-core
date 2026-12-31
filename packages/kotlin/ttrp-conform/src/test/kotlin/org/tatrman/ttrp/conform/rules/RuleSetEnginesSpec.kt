@@ -4,6 +4,7 @@ package org.tatrman.ttrp.conform.rules
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeLessThan
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.conform.DuckDbRecipeEngine
@@ -242,6 +243,52 @@ class RuleSetEnginesSpec :
             if (RecipePlanted.pgEnabled) {
                 RecipePlanted.pgEngine("ttrp_rule_explained", listOf(script)).use { e ->
                     rows(e, sql).map { it.last() } shouldBe expected
+                }
+            }
+        }
+
+        test("a whole number of more than 32 bits, a key of two widths and four digits after the point") {
+            val set =
+                ruleSet(
+                    "def schema item { amount: int, price: decimal(19,4) }\n" +
+                        "rules large(items: set of item) {\n" +
+                        "  n     := count(items)\n  total := sum(items.amount)\n  paid  := sum(items.price)\n" +
+                        "  switch total {\n    mode: first\n" +
+                        "    case > 2147483647 : big   because \"{total}\" set whole := total, money := paid\n" +
+                        "    else              : small because \"{n}\"     set whole := total, money := paid\n  }\n}",
+                    "large",
+                )
+            val script =
+                "CREATE TABLE cand (id BIGINT);\n" +
+                    "CREATE TABLE items (id INTEGER, amount BIGINT, price DECIMAL(19,4));\n" +
+                    "INSERT INTO cand VALUES (5), (6), (3000000005);\n" +
+                    "INSERT INTO items VALUES (5, 3000000000, 0.0001), (5, 1, 0.0002), (6, 7, 1.5000);\n"
+            val sql =
+                RuleSetSql.lower(
+                    set,
+                    RuleCandidates("cand", listOf("id")),
+                    mapOf(
+                        "items" to
+                            RuleInputBinding.Rows(
+                                "items",
+                                listOf("id"),
+                                mapOf("amount" to "amount", "price" to "price"),
+                            ),
+                    ),
+                )
+            // 3000000005 has no row: cut to 32 bits it would be another number, and no candidate takes another's rows.
+            val expected =
+                listOf(
+                    listOf("5", "big", "3000000001", "3000000001", "0.0003"),
+                    listOf("6", "small", "1", "7", "1.5000"),
+                    listOf("3000000005", "small", "0", "0", "0.0000"),
+                )
+            DuckDbRecipeEngine(listOf(script)).use { e ->
+                rows(e, sql).map { it.take(5) } shouldContainExactlyInAnyOrder expected
+            }
+            if (RecipePlanted.pgEnabled) {
+                RecipePlanted.pgEngine("ttrp_rule_wide", listOf(script)).use { e ->
+                    rows(e, sql).map { it.take(5) } shouldContainExactlyInAnyOrder expected
                 }
             }
         }

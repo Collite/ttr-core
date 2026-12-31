@@ -173,7 +173,8 @@ list.
 
 Write `returns: rows { … }` when the answer is several rows. Every item is written out in the model. `unknown` is always
 a member of a closed list, so it is never written. The call's fingerprint covers the model, the prompt, the parameters,
-the answer and every item of every list it names: a changed description is a changed call.
+the answer and every item of every list it names: a changed description is a changed call. Texts with the answers you expect are the
+call's [golden set](23-projects.md#golden-cases-of-recipes-workflows-and-llm-calls).
 
 ## The world: identities, grants, deployments
 

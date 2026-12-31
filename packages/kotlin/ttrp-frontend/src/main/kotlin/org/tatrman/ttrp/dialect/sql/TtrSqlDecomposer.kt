@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.dialect.sql
 
+import org.antlr.v4.runtime.Token
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.Assignment
 import org.tatrman.ttrp.ast.Chain
@@ -14,6 +15,7 @@ import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.Statement
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
@@ -53,10 +55,17 @@ class TtrSqlDecomposer(
         val derivedInPorts: List<String>,
         /** See [org.tatrman.ttrp.ast.FragmentDecomposition.refOperands]. */
         val refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
+        /**
+         * What the statements lack of the text, each with its place and the id that refuses it: a `GROUP BY` or
+         * `ORDER BY` item that is no column, for they hold keys by name, and `DESC`, `NULLS FIRST` and `OFFSET`.
+         */
+        val lost: List<Pair<TtrpDiagnosticId, SourceLocation>> = emptyList(),
     )
 
     /** The operand each post-join qualified column named (AU-core-P2), filled while decomposing. */
     private val refOperands = LinkedHashMap<org.tatrman.ttrp.ast.SourceLocation, String>()
+
+    private val lost = mutableListOf<Pair<TtrpDiagnosticId, SourceLocation>>()
 
     fun decompose(
         program: P.FragmentProgramContext,
@@ -78,7 +87,7 @@ class TtrSqlDecomposer(
             } else {
                 ChainStmt(finalChain, loc.of(program.queryExpression()))
             }
-        return Result(out, derived.toList(), refOperands.toMap())
+        return Result(out, derived.toList(), refOperands.toMap(), lost.toList())
     }
 
     // ---- query / core ----
@@ -97,14 +106,17 @@ class TtrSqlDecomposer(
                     ops[i].INTERSECT() != null -> "intersect"
                     else -> "except"
                 }
+            // `union` keeps every row, as UNION ALL does. A UNION gives each row once.
+            val once = ops[i].UNION() != null && ops[i].ALL() == null
             elems =
-                listOf(
+                listOfNotNull(
                     opCall(
                         opName,
                         listOf(refArg(null, left, loc.of(qe)), refArg(null, right, loc.of(qe))),
                         null,
                         loc.of(qe),
                     ),
+                    if (once) opCall("distinct", emptyList(), null, loc.of(ops[i])) else null,
                 )
         }
         qe.orderByClause()?.let { elems = elems + sortElem(it) }
@@ -214,6 +226,7 @@ class TtrSqlDecomposer(
         var projectedByAggregate = false
         if (group != null || selectHasAggregate(core.selectList())) {
             elems += aggregateElem(core.selectList(), group, aliasPort)
+            if (core.DISTINCT() != null && group != null) refuseKeysNotSelected(core.selectList(), group, aliasPort)
             group?.having?.let {
                 elems +=
                     opCall(
@@ -282,7 +295,7 @@ class TtrSqlDecomposer(
     ): ChainElem {
         val entries = mutableListOf<org.tatrman.ttrp.ast.ConfigEntry>()
         val groupKeys =
-            group?.groupItem()?.mapNotNull { (exprFolder.fold(it.expr(), ap) as? ColumnRef)?.column }.orEmpty()
+            group?.groupItem()?.mapNotNull { keyColumn(it.expr(), ap, TtrpDiagnosticId.SQL_016) }.orEmpty()
         if (groupKeys.isNotEmpty()) entries += GroupByEntry(groupKeys, loc.of(group!!))
         for (item in list.selectItem()) {
             if (item is P.ExprItemContext) {
@@ -298,9 +311,38 @@ class TtrSqlDecomposer(
         return OpCall("aggregate", emptyList(), ConfigBlock(entries, loc.of(list)), loc.of(list))
     }
 
+    /** A grouping gives out all of its keys, so a DISTINCT after it would compare those too that are not selected. */
+    private fun refuseKeysNotSelected(
+        list: P.SelectListContext,
+        group: P.GroupByClauseContext,
+        ap: Map<String, String>,
+    ) {
+        /** The table, if it is written, and the column of [e]; null for anything else than a column. */
+        fun column(e: P.ExprContext): Pair<String?, String>? =
+            (exprFolder.fold(e, ap) as? ColumnRef)?.let { exprFolder.qualifiers[it.location] to it.column }
+
+        val keys = group.groupItem().mapNotNull { item -> column(item.expr())?.let { item.expr() to it } }
+        val selected = list.selectItem().filterIsInstance<P.ExprItemContext>().mapNotNull { column(it.expr()) }
+        for ((at, key) in keys) {
+            // `customer` is `o.customer`, unless two keys have that name.
+            val alone = keys.count { it.second.second == key.second } == 1
+            val found =
+                selected.any { (table, name) ->
+                    name == key.second && (table == key.first || (alone && (table == null || key.first == null)))
+                }
+            if (!found) lost += TtrpDiagnosticId.SQL_021 to loc.of(at)
+        }
+    }
+
     private fun sortElem(ob: P.OrderByClauseContext): ChainElem {
         val keys =
-            ob.sortKey().mapNotNull { (exprFolder.fold(it.expr(), emptyMap()) as? ColumnRef)?.column }
+            ob.sortKey().mapNotNull { key ->
+                val column = keyColumn(key.expr(), emptyMap(), TtrpDiagnosticId.SQL_017)
+                // `ASC` and `NULLS LAST` say what every emitter does anyway.
+                key.DESC()?.let { lost += TtrpDiagnosticId.SQL_018 to loc.of(it.symbol) }
+                key.FIRST()?.let { lost += TtrpDiagnosticId.SQL_019 to placeOf(key.NULLS().symbol, it.symbol) }
+                column
+            }
         return opCall(
             "sort",
             keys.map { namedArg(null, ColumnRef(null, it, loc.of(ob)), loc.of(ob)) },
@@ -309,8 +351,30 @@ class TtrSqlDecomposer(
         )
     }
 
+    private fun placeOf(
+        first: Token,
+        last: Token,
+    ): SourceLocation {
+        val end = loc.of(last)
+        return loc.of(first).copy(endLine = end.endLine, endColumn = end.endColumn, offsetEnd = end.offsetEnd)
+    }
+
+    /** The column that a key names, or null for anything else, which [id] refuses in a recipe. */
+    private fun keyColumn(
+        key: P.ExprContext,
+        ap: Map<String, String>,
+        id: TtrpDiagnosticId,
+    ): String? {
+        val column = (exprFolder.fold(key, ap) as? ColumnRef)?.column
+        if (column == null) lost += id to loc.of(key)
+        return column
+    }
+
     private fun limitElem(lc: P.LimitClauseContext): ChainElem {
         val n = lc.count.text
+        lc.off?.takeIf { it.text.any { digit -> digit in '1'..'9' } }?.let {
+            lost += TtrpDiagnosticId.SQL_020 to placeOf(lc.OFFSET().symbol, it)
+        }
         return opCall(
             "limit",
             listOf(namedArg(null, Literal(LiteralValue.Num(n), loc.of(lc)), loc.of(lc))),

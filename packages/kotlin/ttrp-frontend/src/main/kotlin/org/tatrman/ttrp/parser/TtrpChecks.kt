@@ -388,8 +388,26 @@ internal object TtrpChecks {
         out: MutableList<TtrpDiagnostic>,
         inRecipe: Boolean = false,
     ) {
-        for (elem in chain.elements) {
-            if (elem is OpCall) checkOpCall(elem, out, inRecipe)
+        chain.elements.forEachIndexed { i, elem ->
+            if (elem is OpCall) {
+                checkOpCall(elem, out, inRecipe)
+                if (elem.name == "distinct") checkDistinct(elem, isFirst = i == 0, out)
+            }
+        }
+    }
+
+    /** `distinct` compares whole rows. At the head of a chain it names its source; anything else would be dropped. */
+    private fun checkDistinct(
+        op: OpCall,
+        isFirst: Boolean,
+        out: MutableList<TtrpDiagnostic>,
+    ) {
+        val source = op.args.firstOrNull { it.name == null }?.takeIf { isFirst }
+        val arguments = op.args.filter { it !== source }.map { it.location }
+        val settings = op.config?.entries.orEmpty()
+        val dropped = arguments + settings.map { it.location }
+        dropped.firstOrNull()?.let {
+            out += diag(TtrpDiagnosticId.PRS_011, "`distinct` takes no column: it gives each different row once", it)
         }
     }
 

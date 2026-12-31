@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.resolve
 
+import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.PackageLayout
 import org.tatrman.ttr.metadata.layout.LayoutResolver
 import org.tatrman.ttr.metadata.graph.ModelGraph
@@ -36,7 +37,11 @@ object ModelRepo {
         if (roots.isEmpty()) return null
         // The checker is tolerant: it reports its own diagnostics, so the load verdict is not a gate here. The
         // model is the one `ttrp check` reads: the stock roles first, every root a peer source.
-        val loaded = ProjectModel.load(roots, PackageLayout.Flexible)
+        return index(ProjectModel.load(roots, PackageLayout.Flexible))
+    }
+
+    /** The index of a model that is loaded already. */
+    fun index(loaded: LoadResult): ModelIndex? {
         val model = loaded.model ?: return null
         val snapshot =
             RegistrySnapshot(

@@ -363,7 +363,10 @@ internal class DecisionRules(
         wanted: RuleType,
         given: TtrpType?,
         at: SourceLocation,
-    ) = wrong("$what is $wanted, and it is given ${given?.toString() ?: "a value whose type is not known"}", at)
+    ): RecipeRuleInput? {
+        val type = given?.let { ColumnType.spelled(it) } ?: "a value whose type is not known"
+        return wrong("$what is $wanted, and it is given $type", at)
+    }
 
     /** [hint] is null where the message itself says what to write. */
     private fun wrong(
@@ -398,7 +401,7 @@ internal class DecisionRules(
             from: TtrpType?,
             to: RuleType,
         ): Boolean =
-            when (from) {
+            when (val given = from?.let { ColumnType.plain(it) }) {
                 null -> false
                 TtrpType.Integer -> to.isNumeric
                 TtrpType.Float, TtrpType.Double -> to == RuleType.FLOAT
@@ -406,7 +409,7 @@ internal class DecisionRules(
                 is TtrpType.Decimal ->
                     to == RuleType.FLOAT ||
                         to.column.kind == ColumnType.Kind.DECIMAL &&
-                        (from.scale ?: 0) <= (to.column.scale ?: 0)
+                        (given.scale ?: 0) <= (to.column.scale ?: 0)
                 TtrpType.Bool -> to.column.kind == ColumnType.Kind.BOOL
                 TtrpType.Str -> to.column.kind == ColumnType.Kind.TEXT
                 TtrpType.Date -> to.column.kind == ColumnType.Kind.DATE

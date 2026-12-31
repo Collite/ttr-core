@@ -6,7 +6,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Changed — a recipe that is built alone refuses a parameter that has none of the seven types
+### Changed — a recipe that is built alone refuses a parameter that has none of the seven types (after grammar 0.23.4)
 
 - **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`
   or `bool`,** or that has no type or no value (`TTRP-REC-021`). The build of a whole project and the editor have refused such a
@@ -15,7 +15,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **`integer`, `boolean`, `timestamp`, `datetime` and a type with capital letters are refused there too.** They were understood.
 - No fingerprint of a recipe that still builds moves. Who changes a type, for example `integer` to `int`, approves the values again.
 
-### Changed — three names that led to something else, or to nothing, are errors now
+### Changed — three names that led to something else, or to nothing, are errors now (after grammar 0.23.4)
 
 - **A route under `review:` of a deployment that nothing decides is refused** (`ttr/automation-unknown-reference`) when a whole
   project is checked or built. `review: { released: … }` beside a recipe that decides `release` was accepted, and no answer was ever
@@ -29,6 +29,45 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   entity, and the message names both packages. If both packages declare the table, the message says which of them the model keeps:
   it has one table of a name. A target without a package, and a table in a file without one, are read as before.
 - `Model.sharedNames` in `ttr-metadata` is new: the packages that define a table, a view or a query of one name.
+
+### Added — golden cases of recipes, workflows and LLM calls
+
+- **A file `tests/*.yaml` that begins with `piece:` holds, in YAML or in JSON, the cases of a recipe or a workflow, or the golden set of a
+  `def llm_call`.** `ttrp build` holds each case against the piece and names the file and the line of what does not fit: a step, a
+  column, the outcome of a write (`TTRP-CASE-001` to `-007`). `CaseFile` in `ttrp-emit` reads such a file for other programs too.
+- **In a golden set, a template's parameter has a value of its type,** as an `automation` service reads an answer: `quantity: five` and
+  `quantity: "5"` are refused for an `int`, a day that does not exist for a `date`, a time without its offset for a `timestamp`.
+- **A workflow's bundle has its cases now,** unchanged, in `tests/`, with their checksums in the manifest. No fingerprint moves.
+- **`ttrp checks` asks an `automation` service to run the cases of a branch** and keeps its answer. It ends with 0, 1 or 2.
+- **Changed for recipes:** a file with `piece:` goes only into the bundle of its own piece, where every YAML file of `tests/` went
+  before. A file without it still does. `ttrp test` runs the cases of rule sets as before, and says of the others that the
+  service runs them.
+
+### Fixed — a workflow whose LLM call names a list that does not exist
+
+- **It is refused, and the build of the whole project says the file and the line.** Before, `ttrp build` ended with a stack trace.
+
+### Changed — a verdict's columns hold every value, and a rule set reads whole numbers of every width
+
+**Before you build with this version: a verdict table that stands already has to be widened.** Its columns for whole numbers go from
+`int` to `bigint`, and `automation` refuses a bundle that changes the type of a column in a table, unless it is a version that widens
+one by itself. Its changelog says which. The bundle before stays served.
+
+- **A whole number that a rule set sets is `bigint` in the generated catalog and in `recipe.verdictSchema`,** and so is a key over a
+  column that the model has as `bigint` or `long`. They were `int`, so the service could not write a value above 2 147 483 647.
+- **A key of the type `number`, `money`, `smallmoney` or `real` is `decimal` there, `bit` is `bool`, `datetime2` and `smalldatetime`
+  are `timestamp`.** They were `text`: a verdict table with such a key has to be made anew.
+- **A key of a type that no column has is an error,** `TTRP-REC-004`; `time` too. It was `text`.
+- **A rule set reads `bigint`, `long`, `smallint` and `tinyint` where it reads `int`,** `money` and `smallmoney` where it reads a
+  `decimal` with four digits after the point or more, `real` where it reads a `float`, and `nvarchar`, `bit` and `datetime2` where it
+  reads a `text`, a `bool` and a `timestamp`. They were refused, with `TTRP-REC-103`. An LLM call takes them for its parameters too, for
+  an `int` only the whole numbers (`TTRP-REC-107` before). A `numeric` is refused by both, as before.
+- **A key may be a whole number of another width than the candidates',** in a given set (`TTRP-REC-106` before) and in the query of a
+  shared context (`TTRP-REC-105` before). So may two names of one type be, for example `text` beside `nvarchar`, `bool` beside `bit`
+  and `timestamp` beside `datetime2`.
+- **Such a key beside a text or a number with a point is an error now,** for example `bigint` beside `nvarchar` or `money`. Two types
+  that only a model writes were taken for the same key, whatever they were.
+- No fingerprint moves, so nothing has to be approved again.
 
 ### Changed — four texts that built and did something else are errors now
 
@@ -66,6 +105,59 @@ of the schema.** `schemaVersion` stays 5.
 - **A type that is none of a column's is an error there and no `text`:** `TTRP-REC-106` for a column of a given schema,
   `TTRP-REC-107` for the key of a recipe with an LLM call. `time` is refused too, as a rule set and a workflow refuse it.
 
+### Added — a rule set's table in the manifest of a recipe
+
+- **`recipe.decision.ruleSets[].table` has what the rule set decides by:** its inputs, named values, columns, mode and rows, with the
+  cells, the route, the reason and the values of each, in the language's own spelling
+  ([Recipes, The bundle](docs/manual/en/18-recipes.md#the-bundle)). A reader of the bundle can show a rule set without its text.
+- No fingerprint changes by it, and `schemaVersion` stays 5. The service `automation` takes the field without an update.
+- The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
+  `RunManifest` of an earlier version, has to update first.
+
+### Fixed — DISTINCT, UNION and NOT BETWEEN lost a word on the way to the statement
+
+These run as a statement or a script made from the graph: a recipe, a program in the flow form, and a program's TTR-SQL or TTR-pandas in
+Polars. A program's own SQL on a database runs as it is written, so there these three were right.
+
+- **`x NOT BETWEEN a AND b` keeps its `NOT`, in TTR-SQL and in TTR-pandas.** It was read as `BETWEEN`: a recipe, or a program
+  in Polars, took exactly the rows that its text leaves out, and left out those that it asks for.
+- **`SELECT DISTINCT` and `distinct()` give each row once, with its columns.** The statement had none of the columns: it gave one row with a
+  column `dummy`, and in Polars a table without columns. Where the columns are not known, or two of them have one
+  name, the build stops.
+- **A column written to `distinct` is an error now** (`TTRP-PRS-011`): `distinct(customer)` left the column out without a word. For
+  one row for each customer write `aggregate { group by customer, largest = max(amount) }`; for the values alone,
+  `select(customer) -> distinct()`.
+- **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.
+- **A recipe's `SELECT DISTINCT` over a `GROUP BY` has to select every grouped column** (`TTRP-SQL-021`), for one that is not selected would
+  be compared too. Group in a `WITH` instead and take the `DISTINCT` over that. In a program in Polars this is not refused yet, and a row
+  may come twice, and so may one from a `UNION` of such groupings.
+- **Still open:**
+  - In a recipe, where two joined tables have a column of one name, a `GROUP BY` or an `ORDER BY` of the second one's column and
+    the `ON` of a later join may read the first one's. Until then, give the column a name of its own in a `WITH`,
+    `r.customer AS buyer`, and group or sort by that name.
+  - `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
+  - In a recipe, one `WITH` name joined twice (`FROM a p JOIN a s`) gives the columns of both from the first.
+  - In a recipe's `SELECT` with a `GROUP BY` or an aggregate, a constant, an expression of a key and a column that is not grouped
+    are missing in the result, and a grouped column comes out under its own name, not under its `AS`.
+  - In the flow form, `select(…)` drops an expression without a name. Alone, it gives a column `1`.
+- A text without these words keeps its statement and its fingerprints. A recipe with a `DISTINCT` or a `NOT BETWEEN` has another statement,
+  so it has to be approved anew.
+
+### Fixed — a recipe that groups or sorts by an expression, or sorts downwards, is an error now
+
+- **`GROUP BY` and `ORDER BY` in the SQL of a recipe take columns only** (`TTRP-SQL-016`, `TTRP-SQL-017`). Anything else was left out of the
+  compiled statement without a word: an expression, a function, a `CASE`, an aggregate such as `ORDER BY COUNT(*)`, and a position such as
+  `GROUP BY 1`. `GROUP BY customer, upper(channel)` grouped by the customer alone, and a `LIMIT` after such an `ORDER BY` took any rows.
+- **`DESC`, `NULLS FIRST` and `OFFSET` were left out in the same way** and are errors too (`TTRP-SQL-018` to `-020`). `ORDER BY value DESC LIMIT 10`
+  took the ten smallest. A recipe sorts upwards, with empty values last; `ASC` and `NULLS LAST` may be written.
+- **Look at your recipes for such a text,** for the results of such a bundle were wrong. It does not build any more. Name the expression in a
+  `WITH` and group by that column, or name it in the `SELECT` and sort by that name. For the largest first, name the negative and sort by it
+  ([Recipes, Expressions](docs/manual/en/18-recipes.md#expressions-in-recipes)).
+- Every other recipe compiles to the same statement as before. The SQL of a program is taken as before: on a database it runs as it is
+  written.
+- **A program that runs in Polars still loses all of this without a word,** for its TTR-SQL is made from the graph too. So does TTR-pandas
+  there: a `.sort` with `dir: desc` or `nulls: first`, and a key that is an expression.
+
 ### Fixed — a binding may write the package of what it binds
 
 - **`shop.er.entity.order` in an `er2db` binding is the entity `order` of the package `shop`** wherever a program or a recipe is
@@ -78,6 +170,9 @@ of the schema.** `schemaVersion` stays 5.
   table, `orders`, and no longer `table.orders`.
 - **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
   refused: it read a table of the entity's own name in place of the one the entity is bound to.
+- **If a binding, a relation or a foreign key of your model names something with a package of several parts, such as
+  `shop.model.db.dbo.orders`, build again what reads it and approve it again:** a recipe, a shared query, and a workflow with an
+  operation whose query reads it. It has another fingerprint, whether the entity is `writable` or not.
 - **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
   binding that means the entity or attribute and does not lead to it. One table with two different `whereFilter`s is two targets.
   Until now a program took the last of two. The error names both bindings, in a recipe as well.

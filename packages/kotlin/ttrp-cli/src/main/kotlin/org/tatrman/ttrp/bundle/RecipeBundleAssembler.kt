@@ -2,6 +2,9 @@
 package org.tatrman.ttrp.bundle
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.cases.CaseFile
+import org.tatrman.ttrp.cases.CasePiece
+import org.tatrman.ttrp.cases.CasePieceName
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -18,6 +21,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.graph.recipe.ContextClass
 import org.tatrman.ttrp.graph.recipe.RecipeModel
@@ -221,27 +225,22 @@ class RecipeBundleAssembler(
         val fingerprints = foreign?.fingerprints ?: RecipeFingerprints.of(plan, model, model.protocol, model.asOf)
         val pieces = RecipePieces.of(plan, model)
         val ruleValues =
-            statements
-                .filter { model.rules != null && it.island == model.decision }
-                .flatMap { it.columns }
-                .filter { it.name in model.rules!!.ruleSet.values }
-                .map { OutputColumn(it.name, catalogType(it.type)) }
-        val keyColumns = model.keyColumns.zip(keyTypes(model, statements)).map { (k, t) -> OutputColumn(k, t) }
+            model.rules
+                ?.ruleSet
+                ?.values
+                .orEmpty()
+                .map { (name, type) -> OutputColumn(name, verdictType(name, type.column, program)) }
+        val candidates = statements.firstOrNull { it.island == model.candidates }
+        val keyColumns =
+            model.keyColumns.map { k ->
+                val type = candidates?.columns?.firstOrNull { it.name == k }?.type
+                OutputColumn(k, verdictType(k, type?.let { ColumnType.parse(it) }, program))
+            }
         val verdictColumns = VERDICT_START + keyColumns + VERDICT_ROW + ruleValues + VERDICT_END
         val verdictOptional = VERDICT_OPTIONAL + ruleValues.map { it.name }
         val owned = (VERDICT_START + VERDICT_ROW + VERDICT_END).map { it.name }.toSet()
 
-        fun refuseOwnedColumn(message: String): Nothing =
-            throw BundleAssembler.BundleRefused(
-                listOf(
-                    TtrpDiagnostic(
-                        TtrpDiagnosticId.REC_000,
-                        Severity.ERROR,
-                        message,
-                        SourceLocation.UNKNOWN.copy(file = program),
-                    ),
-                ),
-            )
+        fun refuseOwnedColumn(message: String): Nothing = refuse(message, program)
 
         /** The name the build writes beside the key that [column] has: it would hide the key, or stand there twice. */
         fun writtenBesideKey(column: String): String? {
@@ -288,6 +287,8 @@ class RecipeBundleAssembler(
             diagnostics +=
                 fixtureDiagnostic("golden fixtures were not collected: recipe has no file location", Severity.INFO)
         }
+        // What is in `tests/` and is no case of a piece: the cases of rule sets, and what the document keeps there.
+        val others = sortedMapOf<String, Path>()
         val tests =
             if (testsDir != null && Files.isDirectory(testsDir)) {
                 Files.list(testsDir).use { paths ->
@@ -297,7 +298,8 @@ class RecipeBundleAssembler(
                             Files.isRegularFile(it) &&
                                 !n.startsWith(".") &&
                                 n.substringAfterLast('.', missingDelimiterValue = "") in setOf("yaml", "yml")
-                        }.sorted()
+                        }.filter { PieceCases.text(it) == null }
+                        .sorted()
                         .map { path ->
                             val text =
                                 try {
@@ -312,12 +314,25 @@ class RecipeBundleAssembler(
                                 }
                             val relative = "tests/${path.fileName}"
                             write(bundleDir, relative, text, files)
+                            others[relative] = path
                             relative
                         }.toList()
                 }
             } else {
                 emptyList()
             }
+        val cases =
+            PieceCases.of(
+                CasePieceName(CaseFile.RECIPE, model.name),
+                recipeDir,
+                model.llmCalls.map { it.call },
+                requireNotNull(plan.frontendReport?.modelIndex),
+                others,
+            ) { CasePiece.of(plan) }
+        if (cases.errors.isNotEmpty()) throw BundleAssembler.BundleRefused(cases.diagnostics)
+        diagnostics += cases.diagnostics
+        for ((path, text) in cases.files) write(bundleDir, path, text, files)
+        val allTests = (tests + cases.files.keys).sorted()
 
         val recipe =
             RecipeManifest(
@@ -359,7 +374,7 @@ class RecipeBundleAssembler(
                 fingerprints = fingerprints,
                 protocol = model.protocol,
                 parts = parts.ifEmpty { null },
-                tests = tests.ifEmpty { null },
+                tests = allTests.ifEmpty { null },
                 foreignEvidence = foreign?.evidence,
                 decision = pieces.decision,
                 llmCalls = pieces.llmCalls.ifEmpty { null },
@@ -408,7 +423,7 @@ class RecipeBundleAssembler(
                 name = model.name,
                 fingerprints = fingerprints,
                 uses = pieces.uses,
-                tests = tests,
+                tests = allTests,
             )
         if (foreign != null) {
             manifest = ForeignRecipeCompiler.seal(manifest)
@@ -430,6 +445,7 @@ class RecipeBundleAssembler(
             manifest = manifest.copy(files = files.toMap())
         }
         if (writeArtifacts) Files.writeString(bundleDir.resolve("manifest.json"), manifest.toJson())
+        diagnostics += cases.olderThan(requireNotNull(manifest.fingerprints).text)
         // no launcher: the Server runs the statements
         return BundleAssembler.BundleResult(bundleDir, manifest, null, diagnostics, readme)
     }
@@ -449,25 +465,40 @@ class RecipeBundleAssembler(
         return carries && (context == null || context.contextClass == ContextClass.PER_CANDIDATE)
     }
 
-    /** The key columns' types, from the candidates' statement (the key attribute's type), else text. */
-    private fun keyTypes(
-        model: RecipeModel,
-        statements: List<RecipeStatement>,
-    ): List<String> {
-        val candidates = statements.firstOrNull { it.island == model.candidates }
-        return model.keyColumns.map { k -> catalogType(candidates?.columns?.firstOrNull { it.name == k }?.type) }
-    }
+    private fun refuse(
+        message: String,
+        program: String,
+    ): Nothing =
+        throw BundleAssembler.BundleRefused(
+            listOf(
+                TtrpDiagnostic(
+                    TtrpDiagnosticId.REC_000,
+                    Severity.ERROR,
+                    message,
+                    SourceLocation.UNKNOWN.copy(file = program),
+                ),
+            ),
+        )
 
-    /** An emitted column type as a TTR-M attribute type. */
-    private fun catalogType(t: String?): String =
-        when (t?.substringBefore('(')?.lowercase()) {
-            null, "text", "varchar", "char", "string" -> "text"
-            "int", "integer", "bigint", "smallint" -> "int"
-            "decimal", "numeric", "float", "double" -> "decimal"
-            "date" -> "date"
-            "timestamp", "datetime" -> "timestamp"
-            "bool", "boolean" -> "bool"
-            else -> "text"
+    /**
+     * The type of a verdict's [column], for which the service makes a table: one that holds every value of [type]. A
+     * whole number of 64 bits is a `bigint`, any other an `int`. A `decimal` says no digits: it rounds nothing.
+     */
+    private fun verdictType(
+        column: String,
+        type: ColumnType?,
+        program: String,
+    ): String =
+        when (type?.kind) {
+            ColumnType.Kind.BIGINT -> "bigint"
+            ColumnType.Kind.INT, ColumnType.Kind.SMALLINT, ColumnType.Kind.TINYINT -> "int"
+            ColumnType.Kind.DECIMAL, ColumnType.Kind.FLOAT, ColumnType.Kind.REAL -> "decimal"
+            ColumnType.Kind.TEXT -> "text"
+            ColumnType.Kind.BOOL -> "bool"
+            ColumnType.Kind.DATE -> "date"
+            ColumnType.Kind.DATETIME, ColumnType.Kind.TIMESTAMP -> "timestamp"
+            ColumnType.Kind.TIME, null ->
+                refuse("the column `$column` of the verdict has no type that a table can be made with", program)
         }
 
     /**
