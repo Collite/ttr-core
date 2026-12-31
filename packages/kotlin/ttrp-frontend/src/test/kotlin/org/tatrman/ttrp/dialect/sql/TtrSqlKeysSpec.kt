@@ -8,9 +8,10 @@ import io.kotest.matchers.collections.shouldContainExactly
 import org.tatrman.ttrp.parser.TtrpParser
 
 /**
- * A recipe's SQL is compiled from its graph, and the graph groups and sorts by the names of columns, upwards and with
- * empty values last. So a `GROUP BY` or `ORDER BY` item that is no column is refused at its place, and so are `DESC`,
- * `NULLS FIRST` and `OFFSET`. A program's SQL runs as it is written, so nothing of it is.
+ * A recipe's SQL is compiled from its graph, and the graph groups and sorts by the names of columns, with empty values
+ * last, and sorts what the SELECT gives out. So a `GROUP BY` or `ORDER BY` item that is no column is refused at its
+ * place, and so are `NULLS FIRST`, `OFFSET` and a column that the SELECT or the grouping has not. A program's SQL runs
+ * as it is written, so nothing of it is.
  */
 class TtrSqlKeysSpec :
     StringSpec({
@@ -76,19 +77,14 @@ class TtrSqlKeysSpec :
 
         val sorted = "SELECT order_number, quantity FROM sales ORDER BY"
 
-        "a recipe is not sorted downwards, nor with the empty values first" {
-            refused(recipe("$sorted quantity DESC LIMIT 10")) shouldContainExactly listOf("TTRP-SQL-018" to "DESC")
+        "a recipe is sorted downwards, but not with the empty values first" {
+            refused(recipe("$sorted quantity DESC, order_number desc LIMIT 10")).shouldBeEmpty()
             refused(recipe("$sorted quantity NULLS FIRST LIMIT 10")) shouldContainExactly
                 listOf("TTRP-SQL-019" to "NULLS FIRST")
             refused(
                 recipe("$sorted quantity, order_number desc nulls\n  first, abs(quantity) DESC NULLS LAST LIMIT 10"),
             ) shouldContainExactly
-                listOf(
-                    "TTRP-SQL-018" to "desc",
-                    "TTRP-SQL-019" to "nulls\n  first",
-                    "TTRP-SQL-017" to "abs(quantity)",
-                    "TTRP-SQL-018" to "DESC",
-                )
+                listOf("TTRP-SQL-019" to "nulls\n  first", "TTRP-SQL-017" to "abs(quantity)")
         }
 
         "a recipe has no OFFSET" {
@@ -102,37 +98,21 @@ class TtrSqlKeysSpec :
             }
         }
 
-        "a DISTINCT over a GROUP BY selects each of the grouped columns" {
+        "a DISTINCT over a GROUP BY need not select each of the grouped columns" {
             val joined = "FROM lines l JOIN requests r ON r.id = l.request"
-            val lost =
-                mapOf(
-                    "SELECT DISTINCT COUNT(*) AS n FROM sales s GROUP BY customer, s.channel" to
-                        listOf("customer", "s.channel"),
-                    "SELECT DISTINCT s.customer FROM sales s GROUP BY s.customer, s.channel" to listOf("s.channel"),
-                    "SELECT DISTINCT customer + 1 AS k FROM sales GROUP BY customer" to listOf("customer"),
-                    "SELECT DISTINCT l.state $joined GROUP BY l.state, r.state" to listOf("r.state"),
-                    "SELECT DISTINCT state $joined GROUP BY l.state, r.state" to listOf("l.state", "r.state"),
-                    "SELECT DISTINCT r.state $joined GROUP BY l.state" to listOf("l.state"),
-                    "WITH a AS (SELECT DISTINCT COUNT(*) AS n FROM sales GROUP BY item)\nSELECT n FROM a" to
-                        listOf("item"),
-                )
-            for ((select, keys) in lost) {
-                withClue(select) {
-                    refused(recipe(select)) shouldContainExactly keys.map { "TTRP-SQL-021" to it }
-                    refused(program(select)).shouldBeEmpty()
-                    refused(recipe(select.replace("DISTINCT ", ""))).shouldBeEmpty()
-                }
-            }
             val taken =
                 listOf(
-                    "SELECT DISTINCT customer, s.channel, COUNT(*) AS n FROM sales s GROUP BY s.customer, channel",
-                    "SELECT DISTINCT s.customer AS who FROM sales s GROUP BY s.customer",
+                    "SELECT DISTINCT COUNT(*) AS n FROM sales s GROUP BY customer, s.channel",
+                    "SELECT DISTINCT s.customer FROM sales s GROUP BY s.customer, s.channel",
+                    "SELECT DISTINCT customer + 1 AS k FROM sales GROUP BY customer",
                     "SELECT DISTINCT l.state AS a, r.state AS b $joined GROUP BY l.state, r.state",
-                    "SELECT DISTINCT COUNT(*) AS n FROM sales",
-                    "WITH g AS (SELECT customer, COUNT(*) AS n FROM sales GROUP BY customer)\nSELECT DISTINCT n FROM g",
+                    "WITH a AS (SELECT DISTINCT COUNT(*) AS n FROM sales GROUP BY item)\nSELECT n FROM a",
                 )
             for (select in taken) {
-                withClue(select) { refused(recipe(select)).shouldBeEmpty() }
+                withClue(select) {
+                    refused(recipe(select)).shouldBeEmpty()
+                    refused(program(select)).shouldBeEmpty()
+                }
             }
         }
 
@@ -153,7 +133,67 @@ class TtrSqlKeysSpec :
                     "WITH a AS (SELECT order_number FROM sales ORDER BY order_number DESC LIMIT 10 OFFSET 5)\n" +
                         "SELECT order_number FROM a",
                 ),
-            ) shouldContainExactly listOf("TTRP-SQL-018" to "DESC", "TTRP-SQL-020" to "OFFSET 5")
+            ) shouldContainExactly listOf("TTRP-SQL-020" to "OFFSET 5")
+        }
+
+        "a recipe sorts only by what its SELECT gives out, by either of its names" {
+            fun by(order: String) =
+                refused(
+                    recipe(
+                        "SELECT s.order_number, s.customer AS buyer\n" +
+                            "FROM sales s JOIN accounts a ON a.id = s.account ORDER BY $order LIMIT 10",
+                    ),
+                )
+            for (order in listOf("buyer", "s.customer", "customer", "s.customer DESC")) {
+                withClue(order) { by(order).shouldBeEmpty() }
+            }
+            for (order in listOf("a.customer", "quantity", "s.quantity")) {
+                withClue(order) { by(order) shouldContainExactly listOf("TTRP-SQL-024" to order) }
+            }
+        }
+
+        "a grouped SELECT of a recipe reads the grouped columns and aggregates only" {
+            val by = "FROM sales GROUP BY customer, item"
+            for (item in listOf("customer AS buyer", "abs(customer) AS k", "'web' AS c", "MAX(channel) AS channel")) {
+                withClue(item) { refused(recipe("SELECT $item, COUNT(*) AS n $by")).shouldBeEmpty() }
+            }
+            refused(recipe("SELECT channel, COUNT(*) AS n $by")) shouldContainExactly
+                listOf("TTRP-SQL-023" to "channel")
+            refused(recipe("SELECT customer, SUM(quantity) * unit_price AS total $by")) shouldContainExactly
+                listOf("TTRP-SQL-023" to "unit_price")
+        }
+
+        "of two grouped columns with one name each needs a name of its own" {
+            val from = "FROM sales s JOIN accounts a ON a.id = s.account GROUP BY s.customer, a.customer"
+            refused(recipe("SELECT s.customer AS x, a.customer AS y, COUNT(*) AS n $from")).shouldBeEmpty()
+            refused(recipe("SELECT s.customer, a.customer AS y, COUNT(*) AS n $from")).shouldBeEmpty()
+            refused(recipe("SELECT s.customer AS x, COUNT(*) AS n $from")) shouldContainExactly
+                listOf("TTRP-SQL-022" to "a.customer")
+            refused(recipe("SELECT s.customer, a.customer, COUNT(*) AS n $from")) shouldContainExactly
+                listOf("TTRP-SQL-022" to "a.customer")
+        }
+
+        "of two selected columns with one name too, and their name alone is no key in HAVING" {
+            val from = "FROM sales s JOIN accounts a ON a.id = s.account"
+            refused(recipe("SELECT s.customer, a.customer $from")) shouldContainExactly
+                listOf("TTRP-SQL-022" to "a.customer")
+            refused(recipe("SELECT s.customer, s.customer, s.item AS customer $from")) shouldContainExactly
+                listOf("TTRP-SQL-022" to "s.item AS customer")
+            refused(recipe("SELECT s.customer, a.customer AS other $from ORDER BY a.customer LIMIT 5")).shouldBeEmpty()
+            val groups = "SELECT s.customer AS x, a.customer AS y, COUNT(*) AS n $from GROUP BY s.customer, a.customer"
+            refused(recipe("$groups HAVING customer > 10")) shouldContainExactly listOf("TTRP-SQL-022" to "customer")
+            for (having in listOf("a.customer > 10", "x > 10", "n > 1")) {
+                withClue(having) { refused(recipe("$groups HAVING $having")).shouldBeEmpty() }
+            }
+        }
+
+        "HAVING reads the grouped columns, not another table's column with the name of one" {
+            val from = "FROM sales s JOIN accounts a ON a.id = s.account GROUP BY s.customer"
+            refused(recipe("SELECT s.customer, COUNT(*) AS n $from HAVING a.customer > 10")) shouldContainExactly
+                listOf("TTRP-SQL-023" to "a.customer")
+            refused(recipe("SELECT s.customer, COUNT(*) AS n $from HAVING s.customer > 10 AND n > 1")).shouldBeEmpty()
+            refused(recipe("SELECT customer FROM sales s GROUP BY s.customer HAVING s.item > 10")) shouldContainExactly
+                listOf("TTRP-SQL-023" to "s.item")
         }
 
         "on each side of a UNION too" {
@@ -166,7 +206,8 @@ class TtrSqlKeysSpec :
             for (item in listOf("customer", "s.customer", "\"Customer\"", "(customer)", "customer, s.item")) {
                 withClue(item) {
                     refused(recipe("SELECT COUNT(*) AS n FROM sales s GROUP BY $item")).shouldBeEmpty()
-                    refused(recipe("SELECT customer, item FROM sales s ORDER BY $item LIMIT 10")).shouldBeEmpty()
+                    refused(recipe("SELECT customer, \"Customer\", item FROM sales s ORDER BY $item LIMIT 10"))
+                        .shouldBeEmpty()
                 }
             }
         }

@@ -107,7 +107,7 @@ object TtrSql {
         }
 
         // 3) Decompose.
-        val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas).decompose(tree, outPort)
+        val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas, compiled).decompose(tree, outPort)
         diags += orderedLimitCheck(result.statements)
         if (compiled) result.lost.mapTo(diags) { (id, at) -> reject(id, at) }
         return FragmentDecomposition(result.statements, diags, result.derivedInPorts, refOperands = result.refOperands)

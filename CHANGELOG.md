@@ -6,6 +6,44 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a column that two joined tables both have was read from the first one (after grammar 0.23.4)
+
+**Look at your own recipes when you build with this version.** Where two joined tables have a column of one name, a later join, a
+`GROUP BY` and an `ORDER BY` took it from the first table, whichever one the text names. No error said so. With a `customer` in the return
+lines and one in the requests, `LEFT JOIN customer c ON c.sk = r.customer` found the customer of the line and not the one of the request:
+a mail address, a name or a sum could be another customer's.
+
+- **Which recipes are touched:** two joined tables or inputs have a column of one name, and a later `ON`, a `GROUP BY` or an `ORDER BY`
+  takes it from the second one. Also those that read `right.x` after a `within`, a `latest` or a left join on `x`, and those that join a
+  relation or an input with a `WITH` made from it, or one `WITH` twice.
+- **How to find them without a run:** build the recipe again and compare `fingerprints.text` in the `manifest.json` of its bundle, or in
+  what `ttrp explain` prints. A recipe that is touched has another one and has to be approved anew. Any other recipe keeps it.
+- **Whether its rows were wrong is a question to your data.** Where the two columns always hold the same value, the rows stay the same.
+- **A program's SQL statement made from the graph had the same fault** and is repaired too. A step of a program that runs in Polars is
+  not: give the two columns names of their own there.
+
+What else is right now:
+
+- **`right.x` is the right table's column after a `within` over a key of the calendar and after a `latest`.** After a left join it is
+  empty in the rows without a partner. It was the left table's column.
+- **A relation or an input joined with a `WITH` made from it, and one `WITH` joined twice, are two tables.** After a `LEFT JOIN` a column
+  was empty in the rows without a partner, or both came from the first. The names of their own that the last release asked for are not
+  needed any more, and do no harm.
+- **`ORDER BY n DESC` sorts downwards in a recipe.** It was refused (`TTRP-SQL-018`, which is gone). In TTR-pandas
+  `.sort(by: n, dir: desc)` does so too: there `dir: desc` was dropped without a word, so such a recipe gives other rows now.
+- **A grouped `SELECT` gives out what it says:** constants, expressions of a key, and a grouped column under its `AS`. `SELECT DISTINCT`
+  may leave a grouped column out, so `TTRP-SQL-021` is gone.
+- **The checks of a recipe read the type of the column that is named,** not the first table's (`TTRP-REC-004`, `-103`, `-105`, `-106`).
+
+**New errors in a recipe, for texts that built before.** Each names the place, and the page on recipes says what to write instead:
+
+- `TTRP-EXP-003`: a name that two joined tables have, without its table, where the join does not make the two equal.
+- `TTRP-EXP-005`: a column with the name of a joined table that does not have it, while another one has.
+- `TTRP-SQL-022`: two selected or grouped columns of one name that the `SELECT` does not name apart.
+- `TTRP-SQL-023`: a column in a grouped `SELECT` that is outside the `GROUP BY` and outside an aggregate.
+- `TTRP-SQL-024`: an `ORDER BY` of a column that the `SELECT` does not give out.
+- `TTRP-PD-011`, `-012`: in TTR-pandas, a key that is an expression, and an order that a recipe has not.
+
 ### Changed — a recipe that is built alone refuses a parameter that has none of the seven types (after grammar 0.23.4)
 
 - **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`
@@ -29,6 +67,16 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   entity, and the message names both packages. If both packages declare the table, the message says which of them the model keeps:
   it has one table of a name. A target without a package, and a table in a file without one, are read as before.
 - `Model.sharedNames` in `ttr-metadata` is new: the packages that define a table, a view or a query of one name.
+
+### Changed — `ttrp checks` ends with 0 when a branch changed nothing that is checked (after grammar 0.23.4)
+
+- **`ttrp checks` without `--piece` ends with 0 when no piece and no case of the branch differs from `main`'s,** and says `nothing to check`
+  with the bundle that was compared. It ended with 1, so a pull request that only changed a page or a grant was red.
+- **`--slot main` without `--piece` ends with 2,** before the service is asked: `main` does not differ from itself.
+- **A changed piece whose bundle the service cannot read** is said as `NOT READ`, and the command ends with 1.
+- **An answer that the command cannot read ends with 2,** such as one without `scores`. It was taken for an empty one.
+- **A pipeline that asks for the check has to build and commit the bundles first,** and to let the service load that commit. A branch with
+  a changed text and an old bundle has nothing to check either.
 
 ### Added — golden cases of recipes, workflows and LLM calls
 

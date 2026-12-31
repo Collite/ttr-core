@@ -121,7 +121,7 @@ class LatestOwnDateSpec :
                     """
                     stock -> join(right: first, kind: inner, on: left.item = right.requested_variant and left.warehouse = right.center)
                           -> latest(by: as_of_date, per: line_id)
-                          -> calc(variant_on_hand = coalesce(quantity_on_hand, 0))
+                          -> calc(variant_on_hand = coalesce(stock.quantity_on_hand, 0))
                           -> select(line_id, item_on_hand, variant_on_hand)
                           -> rows
                     """.trimEnd(),

@@ -7,7 +7,6 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.string.shouldContain
-import org.tatrman.ttrp.emit.TtrpEmitException
 
 /**
  * A recipe's SQL runs as a statement made from its graph. For the forms here that statement gives the rows that the
@@ -79,23 +78,14 @@ class RecipeSqlRowsSpec :
             }
         }
 
-        /** `COUNT(*)`. Polars has none yet and counts [column], never empty in this data, so the rows are the same. */
-        fun count(
-            engine: String,
-            column: String,
-        ): String = if (engine == "polars") "COUNT($column)" else "COUNT(*)"
-
         val lines = "er.entity.return_request_line"
         val joined = "$lines l JOIN er.entity.return_request r ON r.request_number = l.request_number"
         val joinedTables = "return_request_line JOIN return_request ON rr_request_number = rl_request_number"
 
         test("DISTINCT over two columns of one name is an error, for one of them would be lost") {
-            val plan = RecipePlanted.planSource(sql("SELECT DISTINCT l.state, r.state FROM $joined"), "sql_rows.ttrp")
-            DuckDbRecipeEngine(RecipePlanted.scripts).use {
-                shouldThrow<TtrpEmitException> { RecipeConform().runOn(it, plan, RecipePlanted.AS_OF) }
-                    .message
-                    .orEmpty() shouldContain "have the name 'state'"
-            }
+            shouldThrow<AssertionError> {
+                RecipePlanted.planSource(sql("SELECT DISTINCT l.state, r.state FROM $joined"), "sql_rows.ttrp")
+            }.message.orEmpty() shouldContain "SQL_022"
         }
 
         for (engine in engines) {
@@ -144,7 +134,7 @@ class RecipeSqlRowsSpec :
                     listOf("n"),
                     sql(
                         "WITH states AS (SELECT DISTINCT o.customer, o.state FROM er.entity.order o)\n" +
-                            "SELECT ${count(engine, "customer")} AS n FROM states",
+                            "SELECT ${RecipePlanted.count(engine, "customer")} AS n FROM states",
                     ),
                     "SELECT COUNT(*) FROM (SELECT DISTINCT so_customer_sk, so_state FROM sales_order) AS states",
                 )
@@ -156,9 +146,9 @@ class RecipeSqlRowsSpec :
                 )
             }
 
-            test("$engine: DISTINCT over a GROUP BY, with each key and as TTRP-SQL-021 says to write it") {
+            test("$engine: DISTINCT over a GROUP BY compares what is selected, and no key beside it") {
                 val grouped =
-                    "SELECT o.customer, o.state, ${count(engine, "o.order_number")} AS n\n" +
+                    "SELECT o.customer, o.state, ${RecipePlanted.count(engine, "o.order_number")} AS n\n" +
                         "FROM er.entity.order o GROUP BY o.customer, o.state"
                 same(
                     engine,
@@ -166,12 +156,18 @@ class RecipeSqlRowsSpec :
                     sql(grouped.replace("SELECT", "SELECT DISTINCT")),
                     "SELECT DISTINCT so_customer_sk, so_state, COUNT(*) FROM sales_order GROUP BY 1, 2",
                 )
-                same(
-                    engine,
-                    listOf("n"),
-                    sql("WITH g AS ($grouped)\nSELECT DISTINCT g.n FROM g"),
-                    "SELECT DISTINCT COUNT(*) FROM sales_order GROUP BY so_customer_sk, so_state",
-                )
+                val n = RecipePlanted.count(engine, "o.order_number")
+                for (text in listOf(
+                    "SELECT DISTINCT $n AS n FROM er.entity.order o GROUP BY o.customer, o.state",
+                    "WITH g AS ($grouped)\nSELECT DISTINCT g.n FROM g",
+                )) {
+                    same(
+                        engine,
+                        listOf("n"),
+                        sql(text),
+                        "SELECT DISTINCT COUNT(*) FROM sales_order GROUP BY so_customer_sk, so_state",
+                    )
+                }
             }
 
             test("$engine: `distinct()` gives each row once, with its columns") {

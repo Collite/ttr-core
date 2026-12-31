@@ -47,7 +47,7 @@ class ChecksCommandSpec :
             }
         }
 
-        "a case that failed, a piece without a case, and nothing at all" {
+        "a case that failed, and a piece without a case" {
             val failed = DONE.replace(""""case":"b","passed":true""", """"case":"b\u001b[2J","passed":false""")
             Service(failed).use { s ->
                 val r = s.checks()
@@ -67,10 +67,62 @@ class ChecksCommandSpec :
                 r.output shouldContain "NO CASE recipe:late"
                 r.output shouldContain "NO CASE llm_call:typing"
             }
-            Service("""{"state":"done","bundleId":"b","cases":[],$NONE,"scores":[]}""").use { s ->
+            // What the service names as not looked at can be of a kind that this command does not know.
+            Service(EMPTY.replace(NONE, """"withoutCases":["job:try_block"]""")).use { s ->
                 val r = s.checks()
                 r.ends(1)
+                r.output shouldContain "NO CASE job:try_block"
                 r.output shouldContain "there was no golden case to run"
+                r.output shouldNotContain "nothing to check"
+            }
+        }
+
+        "a piece whose bundle the service cannot read lacks no case, and is not passed" {
+            val both = """"withoutCases":["job:try_block","recipe:late"],"notRead":["job:try_block"]"""
+            Service(DONE.replace(NONE, both)).use { s ->
+                val r = s.checks()
+                r.ends(1)
+                r.output shouldContain "NOT READ job:try_block: the service cannot read its bundle"
+                r.output shouldNotContain "NO CASE job:try_block"
+                r.output shouldContain "NO CASE recipe:late"
+            }
+            // It counts by itself too, beside cases that passed and without any.
+            for (answer in listOf(DONE, EMPTY)) {
+                Service(answer.replace(NONE, """$NONE,"notRead":["recipe:late"]""")).use { s ->
+                    withClue(answer) { s.checks().ends(1) }
+                }
+            }
+            Service(EMPTY.replace(NONE, """$NONE,"notRead":[]""")).use { s -> s.checks().ends(0) }
+        }
+
+        "a branch that changed no piece and no case has nothing to check, and the line says what was compared" {
+            Service(EMPTY).use { s ->
+                val r = s.checks()
+                r.ends(0)
+                r.output shouldContain
+                    "nothing to check: no piece and no case of $BUNDLE differs from main's"
+                r.output shouldNotContain "0 cases"
+                Files.readString(s.out) shouldBe EMPTY
+            }
+            // Somebody meant a piece, so an empty answer does not pass.
+            Service(EMPTY).use { s ->
+                val r = s.checks("--piece", "workflow:release")
+                r.ends(1)
+                r.output shouldContain "NO CASE workflow:release"
+                r.output shouldNotContain "nothing to check"
+            }
+        }
+
+        "main is not compared with itself, for that is always empty; its pieces are checked by name" {
+            Service(EMPTY).use { s ->
+                val r = s.checks("--slot", "main")
+                r.ends(2)
+                r.output shouldContain "`--piece`"
+                s.asked.size shouldBe 0
+            }
+            Service(DONE).use { s ->
+                s.checks("--slot", "main", "--piece", "workflow:release").ends(0)
+                s.asked.first() shouldBe """POST /automation/checks {"slot":"main","pieces":["workflow:release"]}"""
             }
         }
 
@@ -159,6 +211,25 @@ class ChecksCommandSpec :
                 r.ends(2)
                 r.output shouldContain "withoutCases"
             }
+            // Read as empty, each of these would say that there is nothing to check.
+            for ((there, instead) in listOf(
+                ""","scores":[]""" to "",
+                """"scores":[]""" to """"scores":null""",
+                """"scores":[]""" to """"scores":["typing"]""",
+                """"cases":[]""" to """"cases":[null]""",
+                NONE to """"withoutCases":[null]""",
+                NONE to """"withoutCases":[{"piece":"recipe:late"}]""",
+                NONE to """$NONE,"notRead":null""",
+                NONE to """$NONE,"notRead":[7]""",
+                """"bundleId":"$BUNDLE",""" to "",
+                """"bundleId":"$BUNDLE"""" to """"bundleId":""""",
+            )) {
+                val answer = EMPTY.replace(there, instead)
+                withClue(answer) {
+                    (answer == EMPTY) shouldBe false
+                    Service(answer).use { s -> s.checks().ends(2) }
+                }
+            }
             for (answer in listOf("[]", "<html/>", "{}", """{"state":"gone"}""", """{"state":"done"}""")) {
                 Service(answer).use { s -> withClue(answer) { s.checks().ends(2) } }
             }
@@ -226,6 +297,8 @@ private const val DONE =
     """{"state":"done", "bundleId":"b1","cases":[""" +
         """{"piece":"workflow:release","fingerprint":"sha256:1","case":"a","passed":true,"diff":{}},""" +
         """{"piece":"recipe:block","fingerprint":"sha256:2","case":"b","passed":true,"diff":{}}],$NONE,"scores":[]}"""
+private const val BUNDLE = "preview:feat/x@0123456789ab"
+private const val EMPTY = """{"state":"done","bundleId":"$BUNDLE","cases":[],$NONE,"scores":[]}"""
 
 private fun running(times: Int) = List(times) { RUNNING }.joinToString("|")
 
