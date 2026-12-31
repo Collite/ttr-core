@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.sql
 
-import org.tatrman.ttrp.dialect.sql.SqlOperands
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.emit.core.SsaNames
@@ -31,6 +30,8 @@ import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Sort
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.recipe.JoinEntry
+import org.tatrman.ttrp.graph.recipe.JoinOperands
+import org.tatrman.ttrp.graph.recipe.JoinOperands.Companion.variableOf
 
 /**
  * Walks a normalized **relational** container in the graph and produces, per (non-`rejects`)
@@ -473,12 +474,6 @@ class SqlGraphEmitter(
                 r.column.takeIf { keyColumn(l, left) == it }
             }.toSet()
 
-    /** The variable a node's output is bound to (`out_#2` → `out_`), when it has one. */
-    private fun variableOf(n: Node): String? =
-        n.label
-            .substringBefore('#', "")
-            .takeIf { it.isNotEmpty() && !it.startsWith("~") && '~' !in it }
-
     /**
      * The base relation name a guard's input edge [inFrom] reads, when it is a [Load] member (a CSV
      * temp table) or a container IN port (a staged relation) — the cheap `count(*)` source for `in`.
@@ -701,40 +696,17 @@ class SqlGraphEmitter(
                     is EmitInput.Model -> input.columns
                     is EmitInput.Upstream -> input.columns
                 }
-            }.let { if (node is Join && it.size == 2) withOperands(node, container, it) else it }
+            }.let { if (node is Join && it.size == 2) withOperands(node, it) else it }
 
     /** The two input rows of [join], each column with the operand it comes in with; a chain's columns have theirs. */
     private fun withOperands(
         join: Join,
-        container: Container,
         ins: List<List<EmitColumn>>,
     ): List<List<EmitColumn>> {
-        val names = operandsOf(join, container)
+        val names = JoinOperands(graph).of(join)
         val left = if (names.size > 2) ins[0] else ins[0].map { it.copy(operand = names.first()) }
         return listOf(left, ins[1].map { it.copy(operand = names.last()) })
     }
-
-    /**
-     * The operands of the chain of joins that ends in [join], in the order of the text, as the decomposition of a
-     * TTR-SQL text names them ([SqlOperands]): the variable or the IN port that each is read from.
-     */
-    private fun operandsOf(
-        join: Join,
-        container: Container,
-    ): List<String?> {
-        val (left, right) =
-            listOf(PortNames.LEFT, PortNames.RIGHT).map { port ->
-                graph.edges.firstOrNull { it.kind == EdgeKind.DATA && it.to == PortRef(join.id, port) }?.from
-            }
-        val chain = left?.let { graph.nodes[it.nodeId] as? Join }?.takeIf { SqlOperands.isInner(variableOf(it)) }
-        val before = chain?.let { operandsOf(it, container) } ?: listOf(left?.let { operandOf(it, container) })
-        return before + right?.let { operandOf(it, container) }?.let { SqlOperands.next(it, before) }
-    }
-
-    private fun operandOf(
-        from: PortRef,
-        container: Container,
-    ): String? = if (from.nodeId == container.id) from.port else graph.nodes[from.nodeId]?.let { variableOf(it) }
 
     /** [cols] tagged as the [tag] side of a join — whatever side of an earlier join they were forgotten. */
     private fun sided(

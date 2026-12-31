@@ -148,6 +148,23 @@ class JoinedColumnSpec :
             }
         }
 
+        "a grouped column has the type of the table that it names" {
+            for (order in orders) {
+                for ((column, fits, refused) in listOf(
+                    Triple("n.code", "takes_number", "takes_text"),
+                    Triple("t.code", "takes_text", "takes_number"),
+                )) {
+                    withClue("$column of $order") {
+                        val candidates =
+                            sql("t.order_number, $column", order).removeSuffix("\"\"\"") +
+                                "GROUP BY t.order_number, $column\n\"\"\""
+                        said(candidates, "$fits(code: orders.code)").map { it.message }.shouldBeEmpty()
+                        said(candidates, "$refused(code: orders.code)").single().id shouldBe TtrpDiagnosticId.REC_103
+                    }
+                }
+            }
+        }
+
         "a computed value is computed from the column that it names" {
             for (order in orders) {
                 withClue(order) {
@@ -240,6 +257,20 @@ class JoinedColumnSpec :
                             }
                         }
                     }
+                }
+            }
+        }
+
+        "without SQL a chosen column is the one of the side that is named" {
+            for ((right, number) in listOf("numbers" to "right", "texts" to "left")) {
+                val text = if (number == "right") "left" else "right"
+
+                fun by(side: String) =
+                    chain(right, "0").replace("calc(chosen = 0)", "select(left.order_number, $side.code)")
+                withClue("$right on the right") {
+                    said(by(number), "takes_number(code: orders.code)").map { it.message }.shouldBeEmpty()
+                    said(by(text), "takes_text(code: orders.code)").map { it.message }.shouldBeEmpty()
+                    said(by(text), "takes_number(code: orders.code)").single().id shouldBe TtrpDiagnosticId.REC_103
                 }
             }
         }

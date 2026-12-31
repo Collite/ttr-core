@@ -36,6 +36,43 @@ import org.tatrman.ttrp.graph.model.Values
 typealias Row = Map<String, TtrpType?>
 
 /**
+ * What a row says of the column that [ref] reads. After a join that is the column of the table that the reference
+ * names, where the name alone would give the left one's.
+ */
+fun <V> Map<String, V>.columnOf(ref: ColumnRef): V? = if (this is SidedRow<V>) read(ref) else get(ref.column)
+
+/** A row by the names of its columns, [byName], that finds the column of a table as well. */
+private class SidedRow<V>(
+    private val byName: Map<String, V>,
+    private val find: (ColumnRef) -> SidedColumn?,
+    private val value: (SidedColumn) -> V?,
+) : Map<String, V> by byName {
+    fun read(ref: ColumnRef): V? = find(ref)?.let { return value(it) } ?: byName[ref.column]
+
+    override fun equals(other: Any?): Boolean = byName == other
+
+    override fun hashCode(): Int = byName.hashCode()
+
+    override fun toString(): String = byName.toString()
+}
+
+/**
+ * One column of a row as the references to it name it: by the [operand] of the join it came in with ([JoinOperands]),
+ * or by one of its [names] — its entity, a variable or a port it came through, the side of the last join.
+ */
+private data class SidedColumn(
+    val name: String,
+    val type: TtrpType?,
+    val origin: String?,
+    val names: Set<String> = emptySet(),
+    val operand: String? = null,
+) {
+    fun cameWith(name: String): Boolean = operand?.let { it == name } ?: (name in names)
+
+    fun on(side: String): SidedColumn = copy(names = names - PortNames.LEFT - PortNames.RIGHT + side)
+}
+
+/**
  * The row each port of a recipe's graph carries, by name — what the recipe checker needs to know whether the key
  * survives, which columns a wiring can name and what type they have. Inferred from the resolved loads
  * ([loadSchemas], the front-half's) through the op roster; a computed column is typed by [typer] (the recipe's
@@ -55,6 +92,9 @@ class RecipeRows(
 ) {
     private val memo = HashMap<PortRef, Row?>()
     private val visiting = HashSet<PortRef>()
+    private val sidedMemo = HashMap<PortRef, List<SidedColumn>>()
+    private val sidedVisiting = HashSet<PortRef>()
+    private val operands = JoinOperands(graph)
     private val originMemo = HashMap<PortRef, Map<String, String>>()
     private val originVisiting = HashSet<PortRef>()
 
@@ -62,7 +102,7 @@ class RecipeRows(
     fun of(ref: PortRef): Row? {
         if (ref in memo) return memo[ref]
         if (!visiting.add(ref)) return null
-        val row = compute(ref)
+        val row = compute(ref)?.let { SidedRow(it, { r -> read(columns(ref), r) }, SidedColumn::type) }
         visiting.remove(ref)
         memo[ref] = row
         return row
@@ -73,6 +113,21 @@ class RecipeRows(
         nodeId: String,
         port: String = PortNames.IN,
     ): Row? = feed(PortRef(nodeId, port))?.let { of(it) }
+
+    /** The row that the condition of [join] reads: both sides, whatever the join keeps of them. */
+    fun condition(join: Join): Row? {
+        val left = input(join.id, PortNames.LEFT) ?: return null
+        val right = input(join.id, PortNames.RIGHT) ?: return null
+        return SidedRow(right + left, { read(bothSides(join), it) }, SidedColumn::type)
+    }
+
+    /** The provenance of the columns that the condition of [join] reads. */
+    fun conditionOrigin(join: Join): Map<String, String> =
+        SidedRow(
+            inputOrigin(join.id, PortNames.RIGHT) + inputOrigin(join.id, PortNames.LEFT),
+            { read(bothSides(join), it) },
+            SidedColumn::origin,
+        )
 
     /** The out port wired into [to], if any. */
     fun feed(to: PortRef): PortRef? = graph.edges.firstOrNull { it.kind == EdgeKind.DATA && it.to == to }?.from
@@ -120,13 +175,16 @@ class RecipeRows(
 
     private fun select(node: Select): Row? {
         val inRow = input(node.id)
-        return node.columns.associate { c -> (node.renames[c] ?: c) to inRow?.get(c) }
+        return node.columns.indices.associate { i ->
+            val c = node.columns[i]
+            (node.renames[c] ?: c) to inRow?.columnOf(node.sources[i] ?: ColumnRef(null, c, node.location))
+        }
     }
 
     private fun aggregate(node: Aggregate): Row? {
         val inRow = input(node.id)
         if (node.distinctAllColumns) return inRow
-        return node.groupBy.associateWith { inRow?.get(it) } +
+        return node.groupBy.associateWith { inRow?.columnOf(node.source(it)) } +
             node.aggregations.associate { a -> a.name to typer(a.value, inRow) }
     }
 
@@ -136,6 +194,89 @@ class RecipeRows(
         val right = input(node.id, PortNames.RIGHT)
         if (left == null || right == null) return null
         return right + left
+    }
+
+    // ---- the sides of a join ----------------------------------------------------------------------------------
+
+    /**
+     * The column of [cols] that [ref] names, or null where it names none: the last one that came in with the operand
+     * its text means ([TtrpGraph.refOperands]), else the last one with its qualifier — as the statement has it.
+     */
+    private fun read(
+        cols: List<SidedColumn>,
+        ref: ColumnRef,
+    ): SidedColumn? {
+        val named = cols.filter { it.name == ref.column }
+        return graph.refOperands[ref.location]?.let { operand -> named.lastOrNull { it.cameWith(operand) } }
+            ?: ref.port?.let { q -> named.lastOrNull { q in it.names } }
+    }
+
+    /** The columns of the row [ref] carries; after a join those of both sides, also where they share a name. */
+    private fun columns(ref: PortRef): List<SidedColumn> {
+        sidedMemo[ref]?.let { return it }
+        if (!sidedVisiting.add(ref)) return emptyList()
+        val cols = computeColumns(ref)
+        sidedVisiting.remove(ref)
+        sidedMemo[ref] = cols
+        return cols
+    }
+
+    private fun inputColumns(
+        nodeId: String,
+        port: String = PortNames.IN,
+    ): List<SidedColumn> = feed(PortRef(nodeId, port))?.let { columns(it) }.orEmpty()
+
+    private fun computeColumns(ref: PortRef): List<SidedColumn> {
+        val node = graph.nodes[ref.nodeId] ?: return emptyList()
+        if (node is Container) {
+            node.portMapping[ref.port]?.let { return columns(it) }
+            // A port's rows are named by the port, and what they were joined from is forgotten.
+            return plain(ref).map { it.copy(names = setOf(ref.port)) }
+        }
+        val cols =
+            when (node) {
+                is Load -> plain(ref).map { it.copy(names = setOf(node.source.substringAfterLast('.'))) }
+                is Filter, is Sort, is Limit, is Distinct, is Branch, is Switch, is TimeSugar -> inputColumns(node.id)
+                is Join ->
+                    if (node.type == JoinType.SEMI || node.type == JoinType.ANTI) {
+                        inputColumns(node.id, PortNames.LEFT).map { it.on(PortNames.LEFT) }
+                    } else {
+                        bothSides(node)
+                    }
+                is Calc -> {
+                    val made = node.assignments.map { it.name }.toSet()
+                    inputColumns(node.id).filter { it.name !in made } + plain(ref).filter { it.name in made }
+                }
+                is Project -> plain(ref).map { it.copy(names = carriedNames(node, it.name)) }
+                else -> plain(ref)
+            }
+        val variable = JoinOperands.variableOf(node) ?: return cols
+        return cols.map { it.copy(names = it.names + variable) }
+    }
+
+    /** What named the column that [node] passes on as [name], under its own name. */
+    private fun carriedNames(
+        node: Project,
+        name: String,
+    ): Set<String> {
+        val i = node.columns.indices.lastOrNull { node.aliasOf(it) == name }
+        val read = if (i == null) ColumnRef(null, name, node.location) else node.columns[i] as? ColumnRef
+        if (read == null || read.column != name) return emptySet()
+        val cols = inputColumns(node.id)
+        return (read(cols, read) ?: cols.firstOrNull { it.name == name })?.names.orEmpty()
+    }
+
+    private fun plain(ref: PortRef): List<SidedColumn> {
+        val o = origin(ref)
+        return of(ref).orEmpty().map { (name, type) -> SidedColumn(name, type, o[name]) }
+    }
+
+    private fun bothSides(join: Join): List<SidedColumn> {
+        val names = operands.of(join)
+        val left = inputColumns(join.id, PortNames.LEFT)
+        return (if (names.size > 2) left else left.map { it.copy(operand = names.first()) })
+            .map { it.on(PortNames.LEFT) } +
+            inputColumns(join.id, PortNames.RIGHT).map { it.copy(operand = names.last()).on(PortNames.RIGHT) }
     }
 
     // ---- join entry (S2.4e, ⚑R352-A) ---------------------------------------------------------------------------
@@ -246,7 +387,7 @@ class RecipeRows(
     fun origin(ref: PortRef): Map<String, String> {
         originMemo[ref]?.let { return it }
         if (!originVisiting.add(ref)) return emptyMap()
-        val o = computeOrigin(ref)
+        val o = SidedRow(computeOrigin(ref), { r -> read(columns(ref), r) }, SidedColumn::origin)
         originVisiting.remove(ref)
         originMemo[ref] = o
         return o
@@ -281,24 +422,33 @@ class RecipeRows(
                         continue
                     }
                     val name = node.aliasOf(i) ?: continue
-                    val src = (col as? ColumnRef)?.let { inp[it.column] }
+                    val src = (col as? ColumnRef)?.let { inp.columnOf(it) }
                     if (src != null) out[name] = src else out.remove(name)
                 }
                 out
             }
             is Select -> {
                 val inp = inputOrigin(node.id)
-                node.columns.mapNotNull { c -> inp[c]?.let { (node.renames[c] ?: c) to it } }.toMap()
+                node.columns
+                    .mapIndexedNotNull { i, c ->
+                        val source = node.sources[i] ?: ColumnRef(null, c, node.location)
+                        inp.columnOf(source)?.let { (node.renames[c] ?: c) to it }
+                    }.toMap()
             }
             is Calc -> {
-                val inp = inputOrigin(node.id).toMutableMap()
+                val read = inputOrigin(node.id)
+                val inp = read.toMutableMap()
                 for (a in node.assignments) {
-                    val src = (a.value as? ColumnRef)?.let { inp[it.column] }
+                    val src = (a.value as? ColumnRef)?.let { read.columnOf(it) }
                     if (src != null) inp[a.name] = src else inp.remove(a.name)
                 }
                 inp
             }
-            is Aggregate -> inputOrigin(node.id).filterKeys { it in node.groupBy }
+            is Aggregate -> {
+                val inp = inputOrigin(node.id)
+                val keys = if (node.distinctAllColumns) inp.keys else node.groupBy
+                keys.mapNotNull { k -> inp.columnOf(node.source(k))?.let { k to it } }.toMap()
+            }
             is Join -> {
                 val left = inputOrigin(node.id, PortNames.LEFT)
                 if (node.type == JoinType.SEMI || node.type == JoinType.ANTI) return left

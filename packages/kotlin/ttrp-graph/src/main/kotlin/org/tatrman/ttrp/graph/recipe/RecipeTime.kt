@@ -188,12 +188,7 @@ class RecipeTime(
                     semiAdditive(node)
                 }
                 is Join -> {
-                    node.on?.let { on ->
-                        val l = rows.input(node.id, PortNames.LEFT)
-                        val r = rows.input(node.id, PortNames.RIGHT)
-                        val o = rows.inputOrigin(node.id, PortNames.RIGHT) + rows.inputOrigin(node.id, PortNames.LEFT)
-                        type(on, if (l != null && r != null) r + l else null, o)
-                    }
+                    node.on?.let { on -> type(on, rows.condition(node), rows.conditionOrigin(node)) }
                 }
                 else -> RecipeChecker.nodeExpressions(node).forEach { type(it, row, origin) }
             }
@@ -214,7 +209,7 @@ class RecipeTime(
         origin: Map<String, String>?,
     ): RecipeType =
         when (e) {
-            is ColumnRef -> RecipeType.ofColumnType(row?.get(e.column))
+            is ColumnRef -> RecipeType.ofColumnType(row?.columnOf(e))
             is Literal -> RecipeType.Scalar(literalType(e.value))
             is ParamRef -> bindings[e.name] ?: RecipeType.UNKNOWN
             is DurationLiteral -> RecipeType.Duration(e.unit)
@@ -375,7 +370,7 @@ class RecipeTime(
         if (st.kind == TtrpType.Kind.TEMPORAL) return true
         if (st !is TtrpType.Integer) return false
         if (origin == null) return true
-        val attr = (e as? ColumnRef)?.let { origin[it.column] } ?: return false
+        val attr = (e as? ColumnRef)?.let { origin.columnOf(it) } ?: return false
         return skReachesCalendar(attr)
     }
 
