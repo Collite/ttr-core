@@ -31,9 +31,12 @@ object TtrSql {
     val rejectTable: RejectTable = RejectTable.load("/rejects/ttr-sql.rejects.toml")
 
     /**
-     * [compiled]: the text will run as a statement made from its graph (a recipe's) and not as it is written (a
-     * program's). What the graph does not hold is refused then: a `GROUP BY` or `ORDER BY` item that is no column,
-     * `DESC`, `NULLS FIRST` and `OFFSET`.
+     * [compiled]: what runs is made from the graph of this text (a recipe's statement, a Polars script) and not the
+     * text as it is written (a program's on a database). What the graph does not hold is refused then: a `GROUP BY` or
+     * `ORDER BY` item that is no column, `NULLS FIRST` and `OFFSET`.
+     *
+     * [ofProgram]: this [compiled] text is a program's. Its grouped SELECT gives out no key that it does not name, and
+     * a sort keeps the table that its key names. A recipe's rows have such a key too, and its sort goes by the name.
      */
     fun decompose(
         sourceText: String,
@@ -42,6 +45,7 @@ object TtrSql {
         schemas: Map<String, List<String>> = emptyMap(),
         loc: TtrSqlLoc = TtrSqlLoc(interior),
         compiled: Boolean = false,
+        ofProgram: Boolean = false,
     ): FragmentDecomposition {
         val diags = mutableListOf<TtrpDiagnostic>()
 
@@ -107,10 +111,16 @@ object TtrSql {
         }
 
         // 3) Decompose.
-        val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas, compiled).decompose(tree, outPort)
+        val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas, compiled, ofProgram).decompose(tree, outPort)
         diags += orderedLimitCheck(result.statements)
         if (compiled) result.lost.mapTo(diags) { (id, at) -> reject(id, at) }
-        return FragmentDecomposition(result.statements, diags, result.derivedInPorts, refOperands = result.refOperands)
+        return FragmentDecomposition(
+            result.statements,
+            diags,
+            result.derivedInPorts,
+            refOperands = result.refOperands,
+            compiled = compiled,
+        )
     }
 
     private fun reject(

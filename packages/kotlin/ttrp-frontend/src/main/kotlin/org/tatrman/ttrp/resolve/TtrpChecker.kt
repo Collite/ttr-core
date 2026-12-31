@@ -176,7 +176,7 @@ class TtrpChecker(
         synth?.let { diags += it.diagnostics }
         diags += parsed.diagnostics
         // TTR-B action sentences become container OUT ports + program-level display wiring (AG B4).
-        val doc =
+        val written =
             org.tatrman.ttrp.recipe.ContextForms
                 .desugar(
                     org.tatrman.ttrp.dialect.b.FragmentActionWiring
@@ -191,11 +191,11 @@ class TtrpChecker(
 
         // ---- rule sets (RUL): checked with the project's others, reported where they are written ----
         val namesRules =
-            doc.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
+            written.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
                 r.decisions.any { it.rules != null }
             }
         var ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null
-        if (namesRules || doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
+        if (namesRules || written.statements.any { it is org.tatrman.ttrp.ast.RulesDecl }) {
             val others =
                 org.tatrman.ttrp.rules.RuleProject
                     .documents(manifest.manifestDir, fileName)
@@ -204,12 +204,12 @@ class TtrpChecker(
                 org.tatrman.ttrp.rules
                     .RuleSetChecker(modelIndex)
                     .check(
-                        listOf(doc) + others.sources.map { it.document },
+                        listOf(written) + others.sources.map { it.document },
                         if (misread) others.misreadFiles + fileName else others.misreadFiles,
                         others::alsoIn,
                     )
             val missing =
-                doc.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
+                written.statements.filterIsInstance<org.tatrman.ttrp.ast.RecipeDecl>().any { r ->
                     r.decisions.any { d -> d.rules?.let { it.name !in library.written } ?: false }
                 }
             ruleLibrary =
@@ -226,7 +226,7 @@ class TtrpChecker(
         }
 
         // ---- world selection + resolution (WLD) ----
-        val pin = doc.statements.filterIsInstance<UsesWorld>().firstOrNull()
+        val pin = written.statements.filterIsInstance<UsesWorld>().firstOrNull()
         val selection =
             TtrpWorldResolver.resolve(
                 modelIndex?.snapshot,
@@ -237,8 +237,8 @@ class TtrpChecker(
             )
         // A document of rule sets alone runs nowhere by itself, so it selects no world.
         val rulesOnly =
-            doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl } &&
-                doc.statements.all {
+            written.statements.any { it is org.tatrman.ttrp.ast.RulesDecl } &&
+                written.statements.all {
                     it is org.tatrman.ttrp.ast.RulesDecl ||
                         it is org.tatrman.ttrp.ast.SchemaDecl ||
                         it is ImportDecl ||
@@ -248,13 +248,15 @@ class TtrpChecker(
         modelIndex?.let {
             diags +=
                 org.tatrman.ttrp.project.ProjectNames
-                    .check(manifest.manifestDir, it, doc, fileName)
+                    .check(manifest.manifestDir, it, written, fileName)
         }
         diags +=
             org.tatrman.ttrp.yaml.PieceForms
                 // As it is written: what a recipe names is filled in in `doc`, and other files are read without that.
                 .check(manifest.manifestDir, initialParse.document, fileName)
         val world = selection.world
+        // A text is read once more where its engine does not run it as it is written.
+        val doc = EngineReading.of(written, world).also { diags += it.diagnostics }.document
 
         // ---- imports (RES-006) ----
         val imports = mutableListOf<ImportScope>()

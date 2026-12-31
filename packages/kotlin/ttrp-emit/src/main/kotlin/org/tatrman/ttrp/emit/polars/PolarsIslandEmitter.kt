@@ -4,10 +4,12 @@ package org.tatrman.ttrp.emit.polars
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.emit.core.DisplayTypes
+import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.graph.capability.RejectsSupport
 import org.tatrman.ttrp.graph.model.Aggregate
 import org.tatrman.ttrp.graph.model.Calc
@@ -19,6 +21,7 @@ import org.tatrman.ttrp.graph.model.JoinType
 import org.tatrman.ttrp.graph.model.Limit
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Select
 import org.tatrman.ttrp.graph.model.Sort
@@ -45,7 +48,9 @@ sealed interface PolarsSource {
  *
  * [copies] and [bare] keep the side of a column ([PolarsSides]): by the position of a join's input the columns that are
  * read later, each with the name of its copy, and the positions of the inputs whose copies end here. [suffix] is what a
- * join after a join adds to a name that both of its inputs have.
+ * join after a join adds to a name that both of its inputs have. A `union` puts its inputs together by the position of
+ * their columns: [names] has, by the position of an input that names them in another way than the first one, each
+ * column with the name that it has there.
  */
 data class PolarsStep(
     val varName: String,
@@ -56,6 +61,7 @@ data class PolarsStep(
     val copies: Map<Int, Map<String, String>> = emptyMap(),
     val bare: Set<Int> = emptySet(),
     val suffix: String? = null,
+    val names: Map<Int, List<Pair<String, String>>> = emptyMap(),
 )
 
 data class PolarsEmitResult(
@@ -80,15 +86,19 @@ data class PolarsPartition(
  * Emits a Polars island as a straight-line Python script — one statement per node, SSA names
  * carried as variable names, mirroring the canonical text (E-c γ). A generated inline prelude
  * (only the helpers the program needs) is prepended by [PreludeGenerator]; the script is
- * dependency-free beyond `polars` itself (F-c).
+ * dependency-free beyond `polars` itself (F-c). [ofSql] says that the steps are those of an SQL text.
  */
 class PolarsIslandEmitter(
     mdStaging: Map<org.tatrman.ttrp.ast.SourceLocation, org.tatrman.ttrp.graph.model.MdStageRef> = emptyMap(),
     bindings: String? = null,
+    ofSql: Boolean = false,
 ) {
-    private val expr = PolarsExprRenderer(mdStaging, bindings = bindings)
+    private val expr = PolarsExprRenderer(mdStaging, bindings = bindings, ofSql = ofSql)
 
     companion object {
+        /** What Polars calls a value that begins with a constant and has no name. */
+        private const val LITERAL = "literal"
+
         /**
          * Write Arrow IPC at the oldest compat level so string columns are `large_string` (utf8),
          * not Polars' default `string_view` — the latter is a newer Arrow type the conform reader
@@ -104,7 +114,12 @@ class PolarsIslandEmitter(
         rejects: RejectsSupport = RejectsSupport.NONE,
         partitions: List<PolarsPartition> = emptyList(),
     ): PolarsEmitResult {
-        val prelude = PreludeGenerator().forSteps(steps)
+        // A reject-elaborated island carries a guard project (one that computes a `_ttrp_v*` flag);
+        // only then do downstream passthroughs drop those flags. A fail-fast island has none, so its
+        // scripts stay byte-clean of `_ttrp_` (R-P3) — no defensive `exclude` is emitted.
+        val hasGuard = steps.any { (it.node as? Project)?.let(::computesValidityFlag) == true }
+        val statements = steps.map { statement(it, rejects, hasGuard) }
+        val prelude = PreludeGenerator().let { it.forCalls(statements) + it.forSteps(steps) }
         val sb = StringBuilder()
         sb.append("import polars as pl\n")
         if (prelude.isNotEmpty()) {
@@ -112,11 +127,7 @@ class PolarsIslandEmitter(
             prelude.forEach { sb.append(it).append('\n') }
         }
         sb.append("# --- island: ").append(islandName).append(" ---\n")
-        // A reject-elaborated island carries a guard project (one that computes a `_ttrp_v*` flag);
-        // only then do downstream passthroughs drop those flags. A fail-fast island has none, so its
-        // scripts stay byte-clean of `_ttrp_` (R-P3) — no defensive `exclude` is emitted.
-        val hasGuard = steps.any { (it.node as? Project)?.let(::computesValidityFlag) == true }
-        steps.forEach { sb.append(statement(it, rejects, hasGuard)).append('\n') }
+        statements.forEach { sb.append(it).append('\n') }
         if (partitions.isNotEmpty()) sb.append(countsJson(partitions))
         return PolarsEmitResult(sb.toString().trimEnd('\n') + "\n", prelude)
     }
@@ -158,8 +169,16 @@ class PolarsIslandEmitter(
         val v = step.varName
         val ins =
             step.inputVars.mapIndexed { i, input ->
-                if (i in step.bare) "$input.select(pl.all().exclude(\"^${PolarsSides.COPY}.*\$\"))" else input
+                val names = step.names[i]?.joinToString(", ") { (own, first) -> "pl.col(${quote(own)})${named(first)}" }
+                when {
+                    names != null -> "$input.select([$names])"
+                    i in step.bare -> "$input.select(pl.all().exclude(\"^${PolarsSides.COPY}.*\$\"))"
+                    else -> input
+                }
             }
+        if (ins.isEmpty() && step.node is Project) {
+            unsupported(step.node, "a SELECT without a FROM has no rows to read in Polars")
+        }
         return when (val n = step.node) {
             is Load -> "$v = ${loadExpr(step)}"
             is Filter -> "$v = ${ins[0]}.filter(${expr.render(requirePred(n.predicate, n))})"
@@ -232,6 +251,17 @@ class PolarsIslandEmitter(
                 n.aliases.getOrNull(i)?.let { "$body.alias(${quote(it)})" } ?: body
             }
         if (!n.passthrough) {
+            val names = n.columns.mapIndexed { i, c -> n.aliases.getOrNull(i) ?: PolarsSides.nameIn(c) ?: LITERAL }
+            twice(names)?.let { name ->
+                unsupported(
+                    n,
+                    "two columns of a result would have the name `$name` in Polars, where a value without a name has " +
+                        "that of its first column or is called `$LITERAL`",
+                    "give each a name of its own: SELECT order_id, order_id + 1 AS next_id",
+                )
+            }
+            val constant = n.columns.none { c -> NodeExpressions.walk(c).any { it is ColumnRef } }
+            if (constant) return constants(n, input, computed)
             return "$input.select([${computed.joinToString(", ")}])"
         }
         // calc add-semantics: keep the input columns, add/override the computed ones. A guard project
@@ -243,6 +273,27 @@ class PolarsIslandEmitter(
         return if (dropsFlags) "$withColumns.select(pl.all().exclude(\"^_ttrp_v[0-9]+\$\"))" else withColumns
     }
 
+    /** Values that read no column: a `select` of them alone gives one row and not one for each row of the table. */
+    private fun constants(
+        n: Project,
+        input: String,
+        computed: List<String>,
+    ): String {
+        val names = n.columns.indices.map { quote(n.aliases.getOrNull(it) ?: LITERAL) }
+        return "$input.with_columns([${computed.joinToString(", ")}]).select([${names.joinToString(", ")}])"
+    }
+
+    private fun named(name: String) = ".alias(${quote(name)})"
+
+    private fun twice(names: List<String>): String? =
+        names
+            .filter { it != "*" }
+            .groupingBy { it }
+            .eachCount()
+            .entries
+            .firstOrNull { it.value > 1 }
+            ?.key
+
     /** True if [n] computes at least one `_ttrp_v*` validity flag — i.e. it is a reject guard. */
     private fun computesValidityFlag(n: Project): Boolean =
         n.columns.indices.any { RejectGuardPolars.isValidityFlag(n.aliases.getOrNull(it) ?: "") }
@@ -252,6 +303,14 @@ class PolarsIslandEmitter(
         input: String,
     ): String {
         if (n.distinctAllColumns) return "$input.unique(maintain_order=True)"
+        twice(n.groupBy + n.aggregations.map { it.name })?.let { name ->
+            unsupported(
+                n,
+                "two columns of the groups would have the name `$name` in Polars, where a key keeps its name and an " +
+                    "aggregate without one has that of its function",
+                "give each a name of its own: SELECT SUM(amount) AS total",
+            )
+        }
         val keys =
             n.groupBy.joinToString(", ") { key ->
                 val read = n.source(key).column
@@ -307,14 +366,76 @@ class PolarsIslandEmitter(
                 JoinType.ANTI -> "anti"
                 JoinType.CROSS -> "cross"
             }
-        if (n.type == JoinType.CROSS || n.on == null) {
-            return "$first.join($second, how=\"$how\"$suffix)"
+        val on = n.on
+        if (n.type == JoinType.CROSS) {
+            if (on != null) {
+                unsupported(
+                    n,
+                    "a CROSS JOIN has no condition, and TTR-SQL cannot write it without an ON",
+                    "a JOIN with its ON, or every row with every row in the flow form: join(right: …, kind: cross)",
+                )
+            }
+            return "$first.join($second, how=\"cross\"$suffix)"
         }
-        val (left, right) = equiKeys(n, n.on!!)
+        if (on == null) withoutCondition(n)
+        val equal = notIn(n, on)
+        val (left, right) = equiKeys(n, equal ?: on)
         val leftOn = left.joinToString(", ") { quote(it) }
         val rightOn = right.joinToString(", ") { quote(it) }
-        return "$first.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
+        // Without a row on the right side `NOT IN` keeps every row; with an empty value there it keeps none.
+        val kept =
+            if (equal == null) {
+                first
+            } else {
+                "$first.filter(pl.lit($second.height == 0) | " +
+                    "(pl.lit($second[$rightOn].null_count() == 0) & pl.col($leftOn).is_not_null()))"
+            }
+        return "$kept.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
     }
+
+    /**
+     * Of the condition of a `NOT IN (SELECT y …)`, that is `x = y OR x IS NULL OR y IS NULL`, the `x = y`; null for
+     * every other join.
+     */
+    private fun notIn(
+        n: Join,
+        on: Expression,
+    ): Expression? {
+        if (n.type != JoinType.ANTI) return null
+
+        fun parts(e: Expression): List<Expression> =
+            if (e is FunctionCall && e.function.name == "or") e.args.flatMap(::parts) else listOf(e)
+        val parts = parts(on)
+        val equal = parts.firstOrNull() as? FunctionCall ?: return null
+        val sides = equal.args.map { (it as? ColumnRef ?: return null).let { ref -> ref.port to ref.column } }
+        val empty =
+            parts.drop(1).map { part ->
+                val ref = (part as? IsNull)?.takeIf { !it.negated }?.expr as? ColumnRef ?: return null
+                ref.port to ref.column
+            }
+        return equal.takeIf { it.function.name == "eq" && sides.size == 2 && sides == empty }
+    }
+
+    private fun withoutCondition(n: Join): Nothing =
+        if (n.onAllColumns) {
+            unsupported(
+                n,
+                "INTERSECT and EXCEPT have no form in Polars",
+                "join(right: …, kind: semi, on: left.id = right.id), or kind: anti, in the flow form",
+            )
+        } else if (n.type == JoinType.SEMI || n.type == JoinType.ANTI) {
+            unsupported(
+                n,
+                "in Polars an IN (SELECT …) needs one column on each side, and EXISTS has no form",
+                "x IN (SELECT y FROM …), with the values computed and named in a WITH before it",
+            )
+        } else {
+            unsupported(
+                n,
+                "a join needs a condition in Polars",
+                "add it, or for every row with every row: join(right: …, kind: cross) in the flow form",
+            )
+        }
 
     /** Extract equi-join key columns from a conjunction of `left.x = right.y` conditions. */
     private fun equiKeys(
@@ -361,10 +482,18 @@ class PolarsIslandEmitter(
         )
 
     private fun unsupportedJoin(n: Join): Nothing =
+        unsupported(n, "Join '${n.label}' has a non-equi ON condition; only equi-joins emit to Polars in v1")
+
+    private fun unsupported(
+        n: Node,
+        detail: String,
+        instead: String? = null,
+    ): Nothing =
         throw TtrpEmitException(
             EmitDiagnosticId.UNSUPPORTED_NODE,
-            detail = "Join '${n.label}' has a non-equi ON condition; only equi-joins emit to Polars in v1",
+            detail = detail,
             location = n.location,
+            suggestedAlternative = instead,
         )
 
     private fun displayStmt(
@@ -411,12 +540,26 @@ class PolarsIslandEmitter(
     private fun requirePred(
         pred: Expression?,
         n: Node,
-    ): Expression =
-        pred ?: throw TtrpEmitException(
-            EmitDiagnosticId.UNSUPPORTED_NODE,
-            detail = "Filter '${n.label}' has no predicate",
-            location = n.location,
-        )
+    ): Expression {
+        if (pred == null) {
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail = "Filter '${n.label}' has no predicate",
+                location = n.location,
+            )
+        }
+        // The rows that it filters are the groups already, so the script would ask over all of them together.
+        NodeExpressions.walk(pred).firstOrNull { it is AggregateCall }?.let { call ->
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail =
+                    "a condition over groups reads an aggregate; in Polars it reads the aggregate's name: " +
+                        "SELECT customer, COUNT(*) AS n … HAVING n > 1",
+                location = call.location,
+            )
+        }
+        return pred
+    }
 
     /**
      * The `read_csv` dtype of a world-schema field. A decimal carries its declared precision/scale

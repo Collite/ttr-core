@@ -19,6 +19,8 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.dialect.sql.TtrSqlLoc
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
+import org.tatrman.ttrp.expr.Literal
+import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.catalog.FunctionCatalog
 import org.tatrman.ttrp.parser.generated.TTRPandasParser as P
 
@@ -36,6 +38,7 @@ class TtrPandasDecomposer(
     catalog: FunctionCatalog,
     /** The text runs as a statement made from its graph: see [TtrPandas.decompose]. */
     private val compiled: Boolean = false,
+    private val ofProgram: Boolean = false,
 ) {
     private val exprFolder = TtrPandasExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
@@ -79,7 +82,7 @@ class TtrPandasDecomposer(
     private fun decomposeChain(chain: P.ChainContext): Chain {
         val elems = mutableListOf<ChainElem>()
         elems += head(chain.head())
-        for (mc in chain.methodCall()) elems += methodCall(mc)
+        for (mc in chain.methodCall()) call(mc, elems)
         return Chain(elems, loc.of(chain))
     }
 
@@ -100,22 +103,41 @@ class TtrPandasDecomposer(
         if (name !in cteNames && !name.contains(".")) derivedSet += name
     }
 
+    /** Adds [mc] to the chain [before] it. The graph takes a union's tables from its list, so that has both sides. */
+    private fun call(
+        mc: P.MethodCallContext,
+        before: MutableList<ChainElem>,
+    ) {
+        val own = methodCall(mc)
+        if (!ofProgram || own !is OpCall || own.name != "union") {
+            before += own
+            return
+        }
+        val at = loc.of(mc)
+        val name =
+            (before.singleOrNull() as? DottedRef)?.parts?.singleOrNull()
+                ?: synthName().also { pre += Assignment(it, at, Chain(before.toList(), at), at) }
+        before.clear()
+        before += own.copy(args = listOf(arg(null, ColumnRef(null, name, at), at)) + own.args)
+    }
+
     private fun methodCall(mc: P.MethodCallContext): ChainElem {
         val name = methodName(mc)
         val args = mc.argList()?.arg().orEmpty()
         val at = loc.of(mc)
+        noteUnread(name, args)
         return when (name) {
             "select" -> opCall("project", positionalExprs(args).map { arg(null, it, at) }, null, at)
             "calc" -> opCall("calc", emptyList(), ConfigBlock(namedAssignEntries(args), at), at)
-            "filter" -> opCall("filter", listOf(arg(null, firstExpr(args), at)), null, at)
+            "filter" -> opCall("filter", listOf(arg(null, firstExpr(args, at), at)), null, at)
             "join" -> joinCall(args, at)
             "aggregate" -> opCall("aggregate", emptyList(), ConfigBlock(aggregateEntries(args), at), at)
             "sort" -> opCall("sort", sortKeys(args, at), null, at)
             "union" -> opCall("union", unionRefs(args, at), null, at)
-            "limit" -> opCall("limit", listOf(arg(null, firstExpr(args), at)), null, at)
+            "limit" -> opCall("limit", listOf(arg(null, firstExpr(args, at), at)), null, at)
             "load" -> loadArgs(args, at)
-            "store" -> opCall("store", listOf(arg(null, firstExpr(args), at)), null, at)
-            "display" -> opCall("display", listOf(arg(null, firstExpr(args), at)), null, at)
+            "store" -> opCall("store", listOf(arg(null, firstExpr(args, at), at)), null, at)
+            "display" -> opCall("display", listOf(arg(null, firstExpr(args, at), at)), null, at)
             else ->
                 opCall(
                     name,
@@ -128,6 +150,24 @@ class TtrPandasDecomposer(
         }
     }
 
+    /** The arguments that the method [name] does not read; a sort says it of its own ([sortKeys]). */
+    private fun noteUnread(
+        name: String,
+        args: List<P.ArgContext>,
+    ) {
+        val first = args.firstOrNull { it.name == null }
+        val read: (P.ArgContext) -> Boolean =
+            when (name) {
+                "select" -> { a -> a.name == null }
+                "calc", "aggregate" -> { a -> a.name != null }
+                "filter", "limit", "store", "display" -> { a -> a === first }
+                "join" -> { a -> a.name?.text in setOf("right", "on", "type") }
+                "load" -> { a -> a === first || a.name?.text == "schema" }
+                else -> return
+            }
+        args.filterNot(read).forEach { lost += TtrpDiagnosticId.PD_010 to loc.of(it) }
+    }
+
     private fun joinCall(
         args: List<P.ArgContext>,
         at: SourceLocation,
@@ -138,7 +178,13 @@ class TtrPandasDecomposer(
             when (n) {
                 "right" -> out += arg("right", refOrChain(a, at), at)
                 "on" -> out += arg("on", exprFolder.fold(a.expr()), at)
-                "type" -> out += arg("type", exprFolder.fold(a.expr()), at)
+                "type" -> {
+                    val type = exprFolder.fold(a.expr())
+                    // The graph takes a word that it does not know for an inner join.
+                    val word = (type as? ColumnRef)?.column?.lowercase()
+                    if (word !in JOINS) lost += TtrpDiagnosticId.PD_010 to loc.of(a)
+                    out += arg("type", type, at)
+                }
             }
         }
         // left is the chain receiver (prev) — GraphBuilder's join uses prev when no `left:` arg.
@@ -162,6 +208,7 @@ class TtrPandasDecomposer(
 
     private fun loadCall(lc: P.LoadCallContext): ChainElem {
         val args = lc.argList()?.arg().orEmpty()
+        noteUnread("load", args)
         return loadArgs(args, loc.of(lc))
     }
 
@@ -170,7 +217,15 @@ class TtrPandasDecomposer(
     private fun positionalExprs(args: List<P.ArgContext>): List<Expression> =
         args.filter { it.name == null }.map { exprFolder.fold(it.expr()) }
 
-    private fun firstExpr(args: List<P.ArgContext>): Expression = exprFolder.fold(args.first { it.name == null }.expr())
+    /** The value of a method that takes one. A call that has none, or only a named one, is told. */
+    private fun firstExpr(
+        args: List<P.ArgContext>,
+        at: SourceLocation,
+    ): Expression {
+        val given = args.firstOrNull { it.name == null } ?: args.firstOrNull()
+        if (given == null) lost += TtrpDiagnosticId.PD_010 to at
+        return given?.let { exprFolder.fold(it.expr()) } ?: Literal(LiteralValue.Null, at)
+    }
 
     private fun namedAssignEntries(args: List<P.ArgContext>): List<ConfigEntry> =
         args.filter { it.name != null }.map { AssignEntry(it.name.text, exprFolder.fold(it.expr()), loc.of(it)) }
@@ -250,7 +305,7 @@ class TtrPandasDecomposer(
         val elems = mutableListOf<ChainElem>()
         ca.loadCall()?.let { elems += loadCall(it) }
         ca.ref()?.let { elems += dref(it.IDENT().joinToString(".") { p -> p.text }, loc.of(it)) }
-        for (mc in ca.methodCall()) elems += methodCall(mc)
+        for (mc in ca.methodCall()) call(mc, elems)
         return Chain(elems, loc.of(ca))
     }
 
@@ -316,4 +371,8 @@ class TtrPandasDecomposer(
         expr: Expression,
         at: SourceLocation,
     ): Arg = Arg(name, ExprArg(expr, at), at)
+
+    private companion object {
+        val JOINS = setOf("inner", "left", "right", "full", "cross", "semi", "anti")
+    }
 }

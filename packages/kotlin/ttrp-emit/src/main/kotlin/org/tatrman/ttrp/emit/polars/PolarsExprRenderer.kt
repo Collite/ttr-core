@@ -17,6 +17,8 @@ import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.MdPath
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.MdStageRef
+import org.tatrman.ttrp.graph.model.NodeExpressions
+import org.tatrman.ttrp.resolve.ColumnType
 
 /**
  * Renders the TTR-P [Expression] IR to a Polars-expression Python string (`pl.col(...)`,
@@ -35,18 +37,20 @@ class PolarsExprRenderer(
     private val mdStaging: Map<SourceLocation, MdStageRef> = emptyMap(),
     private val column: (ColumnRef) -> String = { it.column },
     private val bindings: String? = null,
+    private val exact: Boolean = false,
+    /** Whether the text is SQL that a database would run as it is: its `CONCAT` leaves an empty value out. */
+    private val ofSql: Boolean = false,
 ) {
+    /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
+    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql = ofSql) }
+
     fun render(e: Expression): String =
         when (e) {
             is ColumnRef -> "pl.col(${quote(column(e))})"
-            is Literal -> "pl.lit(${literal(e.value)})"
+            is Literal -> decimal(e.value) ?: "pl.lit(${literal(e.value)})"
             is IsNull -> "${render(e.expr)}.${if (e.negated) "is_not_null" else "is_null"}()"
-            is InList -> {
-                val items = e.items.joinToString(", ") { literalOrRender(it) }
-                val base = "${render(e.expr)}.is_in([$items])"
-                if (e.negated) "(~$base)" else base
-            }
-            is Cast -> "${render(e.expr)}.cast(${polarsType(e.target)})"
+            is InList -> if (e.negated) "(~${inList(e)})" else inList(e)
+            is Cast -> cast(e)
             is CaseWhen -> caseWhen(e)
             is FunctionCall -> functionCall(e)
             is AggregateCall -> aggregate(e)
@@ -82,10 +86,45 @@ class PolarsExprRenderer(
                 )
         }
 
+    /**
+     * Without its negation. A list of values is asked with `is_in`, which takes a `NULL` in it for a value like any
+     * other. So a list with something else than values is what SQL calls it, one comparison or the next.
+     */
+    private fun inList(e: InList): String {
+        if (e.items.isEmpty()) {
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail =
+                    "a condition has an IN (SELECT …) beside something else, after a join or on a table with its " +
+                        "full name; in Polars it has to be the whole WHERE of a SELECT from one input or one WITH",
+                location = e.location,
+                suggestedAlternative =
+                    "put the table, the join or the rest of the condition into a WITH, and read that WHERE x " +
+                        "${if (e.negated) "NOT IN" else "IN"} (SELECT …); or in the flow form " +
+                        "join(right: …, kind: ${if (e.negated) "anti" else "semi"}, on: left.x = right.y)",
+            )
+        }
+        val target = render(e.expr)
+        val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
+        if (null !in values) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
+        return e.items.joinToString(" | ", "(", ")") { "($target == ${render(it)})" }
+    }
+
     /** Aggregate expression body, e.g. `pl.col("amount").sum().alias("total")` (alias added by caller). */
     fun aggregate(e: AggregateCall): String {
-        val arg = e.args.singleOrNull() ?: error("aggregate expects one arg")
-        val base = render(arg)
+        // `COUNT(*)` counts rows, also those that are empty.
+        if (e.args.isEmpty() && e.function.name == "count") return "pl.len().cast(pl.Int64)"
+        val arg =
+            e.args.singleOrNull() ?: throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail = "aggregate '${e.function.name}' takes one value in Polars",
+                location = e.location,
+            )
+        // A constant is one value in Polars, whatever the rows are; a database has it in each row.
+        val constant = NodeExpressions.walk(arg).none { it is ColumnRef }
+        val values = render(arg).let { if (constant) "pl.repeat($it, pl.len())" else it }
+        // Each different value once; an empty one counts in none of them.
+        val base = if (e.distinct && e.function.name != "count") "$values.unique()" else values
         return when (e.function.name) {
             "sum" -> "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
             "avg" -> "$base.mean()"
@@ -113,13 +152,13 @@ class PolarsExprRenderer(
             "neg" -> "(-${a[0]})"
             "nullif" -> "pl.when(${a[0]} == ${a[1]}).then(None).otherwise(${a[0]})"
             "coalesce" -> "pl.coalesce([${a.joinToString(", ")}])"
-            "concat" -> "pl.concat_str([${a.joinToString(", ")}])"
+            "concat" -> "pl.concat_str([${a.joinToString(", ")}]${if (ofSql) ", ignore_nulls=True" else ""})"
             "ceil" -> "${a[0]}.ceil()"
             "abs" -> "${a[0]}.abs()"
             "lower" -> "${a[0]}.str.to_lowercase()"
             "upper" -> "${a[0]}.str.to_uppercase()"
             "length" -> "${a[0]}.str.len_chars()"
-            "round" -> if (a.size > 1) "${a[0]}.round(${a[1]})" else "${a[0]}.round()"
+            "round" -> "${a[0]}.round(${digits(e)}, mode=\"half_away_from_zero\")"
             else ->
                 throw TtrpEmitException(
                     EmitDiagnosticId.UNSUPPORTED_NODE,
@@ -127,6 +166,17 @@ class PolarsExprRenderer(
                     location = e.location,
                 )
         }
+    }
+
+    /** The digits of a `round`, a number in the text: Polars takes no column there, and no digits before the point. */
+    private fun digits(e: FunctionCall): String {
+        val given = e.args.getOrNull(1) ?: return "0"
+        return ((given as? Literal)?.value as? LiteralValue.Num)?.raw?.takeIf { it.toUIntOrNull() != null }
+            ?: throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail = "round takes its digits in Polars as a number from 0 upwards, written in the text",
+                location = e.location,
+            )
     }
 
     private fun caseWhen(e: CaseWhen): String {
@@ -143,8 +193,6 @@ class PolarsExprRenderer(
         return sb.toString()
     }
 
-    private fun literalOrRender(e: Expression): String = if (e is Literal) literal(e.value) else render(e)
-
     private fun literal(v: LiteralValue): String =
         when (v) {
             is LiteralValue.Str -> quote(v.value)
@@ -153,17 +201,62 @@ class PolarsExprRenderer(
             LiteralValue.Null -> "None"
         }
 
-    private fun polarsType(t: TtrpType): String =
-        when (t) {
+    /**
+     * A cast to a number rounds a half, and each type in its own way; in Polars it cuts off or takes the even number.
+     * Nobody knows the type here, so the script asks for it when it runs ([PreludeGenerator.TO_NUMBER]).
+     */
+    private fun cast(e: Cast): String {
+        val type = polarsType(e)
+        val target = ColumnType.plain(e.target)
+        val digits = if (target is TtrpType.Decimal) target.scale ?: 0 else 0
+        // A recipe runs in Polars only to be compared with its databases, and its cast stays as it is.
+        if (bindings != null || (target !is TtrpType.Decimal && target != TtrpType.Integer)) {
+            return "${render(e.expr)}.cast($type)"
+        }
+        return "${inCast.render(e.expr)}.map_batches(lambda s: ${PreludeGenerator.TO_NUMBER}(s, $type, $digits), " +
+            "return_dtype=$type, is_elementwise=True)"
+    }
+
+    /** `1.5` with its digits inside such a cast; null for every other value, and everywhere else. */
+    private fun decimal(value: LiteralValue): String? {
+        val number = (value as? LiteralValue.Num)?.raw?.takeIf { exact } ?: return null
+        val digits = number.substringAfter('.', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+        return digits?.let { "pl.lit(${quote(number)}).cast(pl.Decimal(38, ${it.length}))" }
+    }
+
+    private fun polarsType(e: Cast): String =
+        // `bigint` or `money` is the plain type whose values it has.
+        when (val t = ColumnType.plain(e.target)) {
             TtrpType.Integer -> "pl.Int64"
             TtrpType.Float, TtrpType.Double, TtrpType.Number -> "pl.Float64"
             TtrpType.Bool -> "pl.Boolean"
             TtrpType.Str -> "pl.String"
             TtrpType.Date -> "pl.Date"
             TtrpType.Timestamp, TtrpType.Datetime -> "pl.Datetime(\"us\", \"UTC\")"
-            is TtrpType.Decimal -> "pl.Decimal(${t.precision ?: 38}, ${t.scale ?: 0})"
-            else -> "pl.String"
+            is TtrpType.Decimal ->
+                if (t.precision != null) {
+                    "pl.Decimal(${t.precision}, ${t.scale ?: 0})"
+                } else {
+                    noCast(e, "a decimal without its digits", "decimal(19, 2)", "pl.Decimal(38, ${t.scale ?: 0})")
+                }
+            else -> noCast(e, "`${t.canonical}`", "int, float, decimal(19, 2), text, bool or a date", "pl.String")
         }
+
+    private fun noCast(
+        e: Cast,
+        type: String,
+        instead: String,
+        ofRecipe: String,
+    ): String {
+        // A recipe runs in Polars only to be compared with its databases, and there this has always been the type.
+        if (bindings != null) return ofRecipe
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail = "a cast to $type has no form in Polars",
+            location = e.location,
+            suggestedAlternative = "cast to $instead",
+        )
+    }
 
     private fun quote(s: String): String = "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 

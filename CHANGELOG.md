@@ -6,6 +6,48 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a program in Polars gives what a database gives for its text, or it is refused (after grammar 0.23.5)
+
+**Look at the programs that run in Polars.** A database runs an SQL text as it is written. For Polars a script is made from it, and that script
+left things out without a word. **The build of a recipe can stop in one case,** the TTR-pandas argument below. No other recipe changes, and
+no program on a database but the two kinds that are named at the end.
+
+- **These gave other rows, or ended in an error, and are right now:** `ORDER BY … DESC` and `dir: desc`, which sorted upwards, `COUNT(*)`, `COUNT(1)` and every other
+  aggregate of a constant, `SUM(DISTINCT x)`, `NOT IN` and `CONCAT` with an empty value, `ROUND` of a half, `DISTINCT` and `UNION` over groups, `GROUP BY` a column that is not selected or has another
+  name in the result, a value beside an aggregate, `UNION` of a `SELECT` with other names, a cast to `bigint`, which gave a text, and
+  `o.union(l)` in TTR-pandas, which gave the rows of `l` alone.
+- **A cast to a number rounds as in a database:** `CAST(120.5 AS int)` is 121 now and was 120, for the digits were cut off, and so is
+  `CAST(120.5 AS decimal(12, 0))`. A half goes away from zero, only a float that is cast to a whole number goes to the even one. The script of
+  such a program has a small function for it in its head.
+  **A recipe's own cast is not changed:** where `ttrp conform` compares a recipe in Polars too, Polars still cuts the digits off, and the
+  comparison shows a difference to the databases. That is no fault of the recipe; the databases round.
+- **A result can have more rows:** a `SELECT` of constants alone, `SELECT 1 AS n FROM o`, gives a row for each row of `o`. It gave one.
+- **A result can have a column less:** `SELECT COUNT(x) AS n FROM o GROUP BY k` gives out `n` alone. It gave `k` too. Whoever reads `k` from it
+  has to select it. A recipe's rows have `k` as before.
+- **What may break: what the script cannot do is refused,** with the place and what to write. The check refuses `GROUP BY` and `ORDER BY` an
+  expression or a position, `ORDER BY` a column that is not selected, `NULLS FIRST`, `OFFSET` and two result columns of one name. The build
+  refuses `IN (SELECT …)` beside another condition, `EXISTS`, `INTERSECT`, `EXCEPT`, a `CROSS JOIN` with an `ON`, a join without a
+  condition, `HAVING` by an aggregate itself, two values without a name that would have the same one, a `SELECT` without a `FROM`, and a cast
+  to a type that Polars has not. For every row with every row write `join(right: …, kind: cross)` in the flow form.
+- **A build that can stop, also of a recipe: an argument that its TTR-pandas method does not read is an error** (`TTRP-PD-010`). It was
+  dropped without a word, so the text said something else than what ran:
+  - `.select(n: a + b)` lost the column `n`. Write `.calc(n: a + b)`, and select it.
+  - `.limit(5, offset: 2)` gave the first five rows. A recipe and a script have no `offset`.
+  - `.join(right: t, type: outer, on: …)` ran as an inner join. The kinds are `inner`, `left`, `right`, `full`, `cross`, `semi` and `anti`.
+
+  A bundle that is built already runs on as it is. The error comes with its next build.
+- **An empty value stands last in a downward sort.** PostgreSQL puts it first where the text does not say `NULLS LAST`.
+- **A TTR-pandas text for a database is refused by the build.** The database got it as it was and ended with a syntax error.
+- **A target that is changed after the check** is refused for an SQL or a TTR-pandas text, if one of the two engines is Polars and the other
+  one is a database. Write the target into the program.
+- **Still open: a sum of 32-bit whole numbers can turn negative in Polars,** where a database adds them up as `bigint`. These are numbers that
+  are written in the text, and an `integer` column that comes from a database. Write `SUM(CAST(n AS bigint))`.
+- **Still open: a union after an arrow loses rows.** `o -> union(l)` in the flow form gives the rows of `l` alone, and those of `o` are
+  gone without a word. Write `union(o, l)`.
+- **The scripts are tried with Polars 1.42.1 and 2.2.0.** Before 1.30 a `ROUND` ends the run with an error, and in 1.30 a cast can
+  give another last digit.
+- The new page [Engines and targets](docs/manual/en/25-engines-and-targets.md) lists the forms.
+
 ### Changed — a recipe does not divide two whole numbers (after grammar 0.23.5)
 
 - **Two whole numbers divided in the text of a recipe are refused,** with `TTRP-EXP-008`: `quantity / 2`, `sum(quantity) / count(*)`,
@@ -247,6 +289,12 @@ What else is right now:
   entity, and the message names both packages. If both packages declare the table, the message says which of them the model keeps:
   it has one table of a name. A target without a package, and a table in a file without one, are read as before.
 - `Model.sharedNames` in `ttr-metadata` is new: the packages that define a table, a view or a query of one name.
+
+### Fixed — `ttrp checks` says why the service refused (after grammar 0.23.5)
+
+- **The code and the sentence of a refusal are in the message,** such as `the service answered 404: it refused (piece_unknown · …)`. The
+  command looked for them in the wrong place of the answer and said only `it refused`. The exit code is 2 as before.
+- **A token that is not taken has its reason,** such as `expired`.
 
 ### Changed — `ttrp checks` ends with 0 when a branch changed nothing that is checked (after grammar 0.23.4)
 

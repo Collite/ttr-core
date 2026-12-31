@@ -26,7 +26,8 @@ import org.tatrman.ttrp.parser.generated.TTRPandasParser
  * → canonical AST + host-mapped diagnostics. A curated reject (T6.2.1) is named before
  * any bare syntax error (C2-g); a clean parse decomposes statement-wise (C2-a-β) and runs
  * the S15 ordered-`.limit()` check (`TTRP-PD-009`). Interior never rewritten (C2-f). A recipe's text is `compiled`: it
- * runs as a statement made from its graph, so what the graph has no place for is an error there.
+ * runs as a statement made from its graph, so what the graph has no place for is an error there. So does the text of
+ * a program on Polars, which is `ofProgram` too: its union has the rows of the table that it is called on.
  */
 object TtrPandas {
     val rejectTable: RejectTable = RejectTable.load("/rejects/ttr-pandas.rejects.toml")
@@ -37,6 +38,7 @@ object TtrPandas {
         outPort: String?,
         loc: TtrSqlLoc = TtrSqlLoc(interior),
         compiled: Boolean = false,
+        ofProgram: Boolean = false,
     ): FragmentDecomposition {
         val lexer = TTRPandasLexer(CharStreams.fromString(sourceText))
         lexer.removeErrorListeners()
@@ -73,16 +75,25 @@ object TtrPandas {
             )
         }
 
-        val result = TtrPandasDecomposer(loc, TtrpParser.catalog, compiled).decompose(tree, outPort)
+        val result = TtrPandasDecomposer(loc, TtrpParser.catalog, compiled, ofProgram).decompose(tree, outPort)
         val diags = orderedLimitCheck(result.statements).toMutableList()
         if (compiled) {
             result.lost.mapTo(diags) { (id, at) ->
                 val e = rejectTable.entry(id.id)
-                TtrpDiagnostic(id, Severity.ERROR, e.message, at, e.suggest)
+                if (id == TtrpDiagnosticId.PD_010) {
+                    TtrpDiagnostic(id, Severity.ERROR, "${e.message}: the method does not read this", at, ARGUMENTS)
+                } else {
+                    TtrpDiagnostic(id, Severity.ERROR, e.message, at, e.suggest)
+                }
             }
         }
-        return FragmentDecomposition(result.statements, diags, result.derivedInPorts)
+        return FragmentDecomposition(result.statements, diags, result.derivedInPorts, compiled = compiled)
     }
+
+    /** What each method reads, for an argument that it does not. */
+    private const val ARGUMENTS =
+        "write .select(a, b), .calc(n: a + b), .filter(a > 1), .join(right: t, type: left, on: a == b), " +
+            ".aggregate(by: a, n: sum(b)), .sort(by: a, dir: desc), .union(t), .limit(5) or load(t, schema: s)"
 
     /** S15 mirror → `TTRP-PD-009`: a `.limit()` with no governing `.sort()` in its chain. */
     private fun orderedLimitCheck(statements: List<Statement>): List<TtrpDiagnostic> {

@@ -42,6 +42,10 @@ class PreludeGenerator {
         ),
     }
 
+    /** The helper for a cast to a number, where the [statements] of the script call it. */
+    fun forCalls(statements: List<String>): List<String> =
+        if (statements.any { "lambda s: $TO_NUMBER(s, " in it }) NUMBER else emptyList()
+
     fun forSteps(steps: List<PolarsStep>): List<String> {
         val needed = sortedSetOf<Helper>(compareBy { it.fnName })
         steps.forEach { step -> expressionsOf(step.node).forEach { scan(it, needed) } }
@@ -87,4 +91,28 @@ class PreludeGenerator {
             is Join -> listOfNotNull(node.on)
             else -> emptyList()
         }
+
+    companion object {
+        const val TO_NUMBER = "_to_number"
+
+        /**
+         * As a database rounds a half: away from zero, and a float to the even number where the number is a whole one.
+         * A text that is no number ends the script with the error of Polars.
+         */
+        private val NUMBER =
+            """
+            def $TO_NUMBER(s, to, digits):
+                away = "half_away_from_zero"
+                if s.dtype == pl.String:
+                    text = s.str.strip_chars()
+                    rounded = text.cast(pl.Decimal(38, max(18, digits)), strict=False).round(digits, mode=away)
+                    found = pl.select(pl.coalesce(rounded.cast(to, strict=False), text.cast(to, strict=False))).to_series()
+                    return found if found.null_count() == s.null_count() else text.cast(to)
+                if s.dtype == pl.Decimal:
+                    s = s.round(digits, mode=away)
+                elif s.dtype.is_float():
+                    s = s.round(digits, mode="half_to_even" if to == pl.Int64 else away)
+                return s.cast(to)
+            """.trimIndent().lines()
+    }
 }
