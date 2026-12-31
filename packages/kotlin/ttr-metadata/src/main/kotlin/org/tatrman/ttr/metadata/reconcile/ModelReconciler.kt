@@ -202,6 +202,9 @@ class ModelReconciler(
                     sorted.flatMap { it.loadedFiles }.associate {
                         it.storageFile.path to (it.declaredPackage ?: it.computedPackage)
                     },
+                sharedNames =
+                    org.tatrman.ttr.metadata.source.FileBasedSource
+                        .sharedNames(sorted.flatMap { it.loadedFiles }),
             )
 
         // v2.2 — post-reconcile validation. Needs the assembled Model so it can

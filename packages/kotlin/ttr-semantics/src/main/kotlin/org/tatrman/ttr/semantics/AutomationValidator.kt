@@ -161,6 +161,9 @@ object AutomationValidator {
         val queries = mutableSetOf<String>()
         val clients = mutableSetOf<String>()
 
+        /** Each `def parameter` with the packages of the files that define it, where a file says its package. */
+        val parameterPackages = mutableMapOf<String, MutableSet<String>>()
+
         init {
             for (r in docs) {
                 val automationFile = r.modelDirective?.modelCode == "automation"
@@ -168,7 +171,13 @@ object AutomationValidator {
                     when (def) {
                         is EntityDef -> entities[def.name] = def
                         is SchemaDef -> schemas.getOrPut(def.name) { mutableSetOf() } += def.columns.map { it.name }
-                        is AutomationDef -> autos.getOrPut(def.kind) { LinkedHashMap() }[def.name] = def
+                        is AutomationDef -> {
+                            autos.getOrPut(def.kind) { LinkedHashMap() }[def.name] = def
+                            val declared = r.packageName
+                            if (def.kind == "parameter" && declared != null) {
+                                parameterPackages.getOrPut(def.name) { sortedSetOf() } += declared
+                            }
+                        }
                         is RoleDef -> if (automationFile || def.entries.isNotEmpty()) roles += def.name
                         is QueryDef -> queries += def.name
                         is WorldDef -> def.clients.mapNotNullTo(clients) { it.name }
@@ -777,7 +786,10 @@ object AutomationValidator {
             }
         }
 
-        /** `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. */
+        /**
+         * `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. It is named
+         * without a package, so one that several packages define is an error.
+         */
         private fun review(
             what: String,
             v: AutoValue,
@@ -791,10 +803,18 @@ object AutomationValidator {
                 val key = "review.${e.key}"
                 val name = (e.value as? AutoValue.Id)?.ref?.path?.removePrefix("parameter.")
                 val parameter = name?.let { ix.autos["parameter"]?.get(it) }
+                val packages = name?.let { ix.parameterPackages[it] }.orEmpty()
                 if (name == null) {
                     shape(what, key, "a parameter name", e.value)
                 } else if (parameter == null) {
                     unknownRef(what, key, "parameter", name, e.value.source)
+                } else if (packages.size > 1) {
+                    report(
+                        "ttr/automation-invalid-value",
+                        "$what: `$key:` names parameter '$name', which several packages define: " +
+                            packages.joinToString(", "),
+                        e.value.source,
+                    )
                 } else {
                     val rate = (parameter.body["value"] as? AutoValue.Num)?.raw
                     if (parameter.body.type?.name != "decimal" || rate == null || rate < 0 || rate > 1) {

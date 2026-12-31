@@ -554,7 +554,8 @@ class SugarLowering(
             diags +=
                 error(
                     TtrpDiagnosticId.RES_005,
-                    "the calendar `${entity.qname.name}` has no er2db binding reachable",
+                    idx.bindingError(entity)
+                        ?: "the calendar `${entity.qname.name}` has no er2db binding reachable",
                     at.location,
                 )
             return null

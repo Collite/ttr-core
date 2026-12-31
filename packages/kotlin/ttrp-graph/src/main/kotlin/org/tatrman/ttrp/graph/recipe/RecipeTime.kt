@@ -135,16 +135,13 @@ class RecipeTime(
     private var sink: MutableList<TtrpDiagnostic>? = diags
     private val model = report.modelIndex
     private val graph = build.graph
-    private val automation = model?.automationInScope(imports).orEmpty()
-    private val parameters: Map<String, AutomationParameter> =
-        automation.filterIsInstance<AutomationParameter>().associateBy { it.qname.name }
     private lateinit var rows: RecipeRows
 
     /** `:name` → its type: `as_of` and the recipe's parameters (D-142 took the event port's columns). */
     private val bindings: Map<String, RecipeType> by lazy {
         val out = LinkedHashMap<String, RecipeType>()
         out[RecipeChecker.AS_OF] = RecipeType.Scalar(TtrpType.Timestamp)
-        for (p in rg.recipe.parameters) parameters[p.text]?.let { out[p.text] = parameterType(it) }
+        for (p in rg.recipe.parameters) parameter(p.text)?.let { out[p.text] = parameterType(it) }
         out
     }
 
@@ -595,7 +592,7 @@ class RecipeTime(
 
     /** `days(:p)` / `working_days(:p)` — the parameter must be a `days`, `working_days` or `int` one. */
     private fun durationParam(e: DurationParam): RecipeType {
-        val p = parameters[e.param]
+        val p = parameter(e.param)
         val type = p?.let { ParameterType.of(it.type) }
         if (type != null && type !in setOf(ParameterType.DAYS, ParameterType.WORKING_DAYS, ParameterType.INT)) {
             err(
@@ -606,6 +603,8 @@ class RecipeTime(
         }
         return RecipeType.Duration(e.unit)
     }
+
+    private fun parameter(name: String): AutomationParameter? = model?.parameterInScope(name, imports)
 
     private fun parameterType(p: AutomationParameter): RecipeType =
         when (val type = ParameterType.of(p.type)) {
