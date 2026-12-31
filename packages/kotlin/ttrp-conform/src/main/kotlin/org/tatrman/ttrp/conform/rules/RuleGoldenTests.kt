@@ -2,6 +2,8 @@
 package org.tatrman.ttrp.conform.rules
 
 import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.cases.CaseFile
+import org.tatrman.ttrp.cases.CaseFileException
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -90,7 +92,13 @@ class RuleGoldenTests(
             for (file in files) {
                 val golden =
                     try {
-                        RuleGoldenFile.parse(PieceFiles.read(file))
+                        val text = PieceFiles.read(file)
+                        if (CaseFile.isCase(text)) {
+                            val shown = only == null && (start == file || !Files.isRegularFile(start))
+                            if (shown) out(byService(file, text))
+                            continue
+                        }
+                        RuleGoldenFile.parse(text)
                     } catch (e: IOException) {
                         out(refused(e))
                         wrong++
@@ -163,6 +171,20 @@ class RuleGoldenTests(
         }
         out("${passed + failed} cases: $passed passed, $failed failed")
         return if (failed + wrong + errors.size == 0) 0 else 1
+    }
+
+    /** Whether such a file is right, the build says; the cases are run where the steps of a piece are. */
+    private fun byService(
+        file: Path,
+        text: String,
+    ): String {
+        val piece =
+            try {
+                CaseFile.parse(text)?.piece
+            } catch (e: CaseFileException) {
+                e.piece
+            }
+        return "$file: the cases of ${piece?.let { "the $it" } ?: "a piece"} are run by the service"
     }
 
     /** The documents under [start] that hold a rule set. */

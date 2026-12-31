@@ -250,6 +250,8 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 - `uses` — every rule set, shared context, LLM call and list the recipe names, each with its own fingerprint. None of
   them is part of the recipe's.
 - `files` — every file of the folder with its `sha256`.
+- `tests` — the recipe's [golden cases](23-projects.md#golden-cases-of-recipes-workflows-and-llm-calls), the golden sets of its LLM calls, and every other YAML file in `tests/` beside
+  the document that is no case of another piece.
 - `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table. A rule set has
   `lists`: for each input that is an item of a closed list, the name of the list.
   Its `table` is what it decides by, as its author would write it: the inputs, the named values, the columns, the mode, each row

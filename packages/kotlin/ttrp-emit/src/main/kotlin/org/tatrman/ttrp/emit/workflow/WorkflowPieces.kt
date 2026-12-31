@@ -97,6 +97,13 @@ class WorkflowPieces(
             }.distinct()
             .sortedWith(compareBy({ it.kind }, { it.name }))
 
+    /** The LLM calls that the steps of [w] ask; those of its recipes and of the workflows it runs are theirs. */
+    fun llmCalls(w: CheckedWorkflow): List<AutomationLlmCall> =
+        w.allSteps
+            .filterIsInstance<CheckedStep.Call>()
+            .mapNotNull { s -> s.operation.llmCall?.let { named<AutomationLlmCall>("llm_call", it, s.operation) } }
+            .distinctBy { it.qname }
+
     private fun print(o: AutomationOperation) = AutomationFingerprints.operation(o, index.snapshot.model)
 
     private fun operation(o: AutomationOperation): List<UsedPiece> {
@@ -121,7 +128,10 @@ class WorkflowPieces(
         near: AutomationObject,
     ): T {
         val found = automation.objects.values.filter { it.kind == kind && it.qname.name == name }
-        return (found.firstOrNull { it.qname.`package` == near.qname.`package` } ?: found.first()) as T
+        val one = found.firstOrNull { it.qname.`package` == near.qname.`package` } ?: found.firstOrNull()
+        return requireNotNull(one) {
+            "the ${near.kind} `${near.qname.name}` names the $kind `$name`, which the model does not have"
+        } as T
     }
 
     private fun steps(

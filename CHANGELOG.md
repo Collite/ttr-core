@@ -6,6 +6,21 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — golden cases of recipes, workflows and LLM calls
+
+- **A file `tests/*.yaml` that begins with `piece:` holds, in YAML or in JSON, the cases of a recipe or a workflow, or the golden set of a
+  `def llm_call`.** `ttrp build` holds each case against the piece and names the file and the line of what does not fit: a step, a
+  column, the outcome of a write (`TTRP-CASE-001` to `-007`). `CaseFile` in `ttrp-emit` reads such a file for other programs too.
+- **A workflow's bundle has its cases now,** unchanged, in `tests/`, with their checksums in the manifest. No fingerprint moves.
+- **`ttrp checks` asks an `automation` service to run the cases of a branch** and keeps its answer. It ends with 0, 1 or 2.
+- **Changed for recipes:** a file with `piece:` goes only into the bundle of its own piece, where every YAML file of `tests/` went
+  before. A file without it still does. `ttrp test` runs the cases of rule sets as before, and says of the others that the
+  service runs them.
+
+### Fixed — a workflow whose LLM call names a list that does not exist
+
+- **It is refused, and the build of the whole project says the file and the line.** Before, `ttrp build` ended with a stack trace.
+
 ### Changed — a verdict's columns hold every value, and a rule set reads whole numbers of every width
 
 **Before you build with this version: a verdict table that stands already has to be widened.** Its columns for whole numbers go from
