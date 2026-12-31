@@ -339,6 +339,8 @@ enum class TtrpDiagnosticId(
         "TTRP-EXP-001",
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
     ),
+    EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
+    EXP_004("TTRP-EXP-004", "name the value: select(short = a - b)"),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",
