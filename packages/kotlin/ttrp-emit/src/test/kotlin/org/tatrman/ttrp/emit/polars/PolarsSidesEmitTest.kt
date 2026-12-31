@@ -44,18 +44,20 @@ class PolarsSidesEmitTest :
             return PolarsIslandEmitter().emit(island.name, steps).text
         }
 
-        val copy = ".with_columns([pl.col(\"amount\").alias(\"_ttrp_of_j.amount\")])"
+        val copy = ".with_columns([pl.col(\"amount\").alias(\"_ttrp_of_j_1.amount\")])"
+
+        val on = "left_on=[\"customer\"], right_on=[\"customer\"]"
 
         test("a column of the right table that is read later gets a copy before the join") {
             val text = script("inner", "j -> select(right.amount)")
-            text shouldContain "j = a.join(sales$copy, left_on=[\"customer\"], right_on=[\"customer\"], how=\"inner\")"
-            text shouldContain ".select([pl.col(\"_ttrp_of_j.amount\").alias(\"amount\")])"
+            text shouldContain "j_1 = a_1.join(sales$copy, $on, how=\"inner\")"
+            text shouldContain ".select([pl.col(\"_ttrp_of_j_1.amount\").alias(\"amount\")])"
         }
 
         test("a right join runs with its inputs exchanged, and the copy is that of the left table") {
             val text = script("right", "j -> select(left.amount)")
-            text shouldContain "j = sales.join(a$copy, left_on=[\"customer\"], right_on=[\"customer\"], how=\"left\")"
-            text shouldContain ".select([pl.col(\"_ttrp_of_j.amount\").alias(\"amount\")])"
+            text shouldContain "j_1 = sales.join(a_1$copy, $on, how=\"left\")"
+            text shouldContain ".select([pl.col(\"_ttrp_of_j_1.amount\").alias(\"amount\")])"
             script("right", "j -> select(right.amount)") shouldNotContain "_ttrp"
         }
 

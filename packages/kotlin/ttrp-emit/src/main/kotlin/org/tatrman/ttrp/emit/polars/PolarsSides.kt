@@ -57,12 +57,21 @@ internal class PolarsSides(
     fun read(): List<PolarsStep> {
         val named = steps.map { it.copy(node = named(it)) }
         val holding = mutableSetOf<String>()
+        val joined = mutableSetOf<String>()
         return named.map { step ->
             val node = step.node
             val made = if (node is Join) copies[step.varName].orEmpty() else emptyMap()
-            val held = step.inputVars.indices.filter { step.inputVars[it] in holding }.toSet()
+            val held = step.inputVars.indices.filterTo(mutableSetOf()) { step.inputVars[it] in holding }
+            val again = step.inputVars.any { it in joined }
             if (made.isNotEmpty() || passesCopies(node, held)) holding += step.varName
-            step.copy(copies = made, bare = if (needsBare(node)) held else emptySet())
+            if (node is Join || again) joined += step.varName
+            // The first join has given `email_right`; a third `email` would have that name too, and Polars refuses it.
+            val third = node is Join && again && !keepsLeftOnly(node) && (made.isNotEmpty() || held.isNotEmpty())
+            step.copy(
+                copies = made,
+                bare = if (needsBare(node)) held else emptySet(),
+                suffix = "_right_${step.varName}".takeIf { third },
+            )
         }
     }
 

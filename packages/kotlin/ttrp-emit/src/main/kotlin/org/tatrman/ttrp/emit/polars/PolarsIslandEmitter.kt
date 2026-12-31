@@ -44,7 +44,8 @@ sealed interface PolarsSource {
  * order, plus [source] (for Loads) / [sinkPath] (for Store/Display sinks).
  *
  * [copies] and [bare] keep the side of a column ([PolarsSides]): the columns of a join's second input that are read
- * later, each with the name of its copy, and the positions of the inputs whose copies end here.
+ * later, each with the name of its copy, and the positions of the inputs whose copies end here. [suffix] is what a join
+ * after a join adds to a name that both of its inputs have.
  */
 data class PolarsStep(
     val varName: String,
@@ -54,6 +55,7 @@ data class PolarsStep(
     val sinkPath: String? = null,
     val copies: Map<String, String> = emptyMap(),
     val bare: Set<Int> = emptySet(),
+    val suffix: String? = null,
 )
 
 data class PolarsEmitResult(
@@ -165,7 +167,7 @@ class PolarsIslandEmitter(
             is Aggregate -> "$v = ${aggregate(n, ins[0])}"
             is Sort -> "$v = ${sort(n, ins[0])}"
             is Union -> "$v = pl.concat([${ins.joinToString(", ")}])"
-            is Join -> "$v = ${join(n, ins, step.copies)}"
+            is Join -> "$v = ${join(n, ins, step)}"
             is Limit -> "$v = ${ins[0]}.head(${n.count ?: error("Limit needs a count")})"
             is Store -> "${ins[0]}.write_ipc(${quote(step.sinkPath ?: "staging/$v.arrow")}$IPC_COMPAT)"
             is Display -> displayStmt(n, ins[0], step.sinkPath)
@@ -287,10 +289,11 @@ class PolarsIslandEmitter(
     private fun join(
         n: Join,
         ins: List<String>,
-        copies: Map<String, String>,
+        step: PolarsStep,
     ): String {
-        val made = copies.entries.joinToString(", ") { (c, name) -> "pl.col(${quote(c)}).alias(${quote(name)})" }
+        val made = step.copies.entries.joinToString(", ") { (c, name) -> "pl.col(${quote(c)}).alias(${quote(name)})" }
         val second = if (made.isEmpty()) ins[1] else "${ins[1]}.with_columns([$made])"
+        val suffix = step.suffix?.let { ", suffix=${quote(it)}" }.orEmpty()
         val how =
             when (n.type) {
                 JoinType.INNER -> "inner"
@@ -302,12 +305,12 @@ class PolarsIslandEmitter(
                 JoinType.CROSS -> "cross"
             }
         if (n.type == JoinType.CROSS || n.on == null) {
-            return "${ins[0]}.join($second, how=\"$how\")"
+            return "${ins[0]}.join($second, how=\"$how\"$suffix)"
         }
         val (left, right) = equiKeys(n, n.on!!)
         val leftOn = left.joinToString(", ") { quote(it) }
         val rightOn = right.joinToString(", ") { quote(it) }
-        return "${ins[0]}.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\")"
+        return "${ins[0]}.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
     }
 
     /** Extract equi-join key columns from a conjunction of `left.x = right.y` conditions. */
