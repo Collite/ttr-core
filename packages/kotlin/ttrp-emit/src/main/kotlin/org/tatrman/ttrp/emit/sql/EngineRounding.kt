@@ -30,10 +30,13 @@ import org.tatrman.ttrp.resolve.ColumnType
  * | a cast to a whole number | rounds a decimal | `ROUND` first where the number is computed | cuts off: `ROUND` first |
  * | `avg` of whole numbers | has digits | has digits | over a decimal |
  *
+ * The step and the cast both read the first 15 digits of a float: 2050.70 * 1.15 is 2358.3049999999994, and a person
+ * reads 2358.305 in it.
+ *
  * SQL Server averages whole numbers to a whole one. PostgreSQL does not, but the server that reads the statement again
  * takes the average, and what is computed of it, for a whole number and leaves a cast to one out; a `ROUND` stays. That
- * server would drop DuckDB's step too, so a float of PostgreSQL takes the one cast to its digits. That reads 15 digits
- * of the number and would change a whole one of 16, so a float becomes a whole number in a way of its own ([nearest]).
+ * server would drop DuckDB's step too, so a float of PostgreSQL takes the one cast to its digits, which reads 15 of the
+ * number. A whole number may have more, so a float becomes one in a way of its own ([nearest]).
  *
  * It goes by the type that the recipe's lowering has written on the number ([Expression.type]). A number without one is
  * left to the engine, and so is everything in a program, where nobody writes any.
@@ -61,7 +64,7 @@ internal class EngineRounding(
         val isFloat = held == Held.Float
         val made =
             when (engine) {
-                SqlDialect.DUCKDB -> if (held.isDoubleInDuckDb) shortest(value) else return null
+                SqlDialect.DUCKDB -> if (held.isDoubleInDuckDb) read(value, places) else return null
                 SqlDialect.POSTGRESQL ->
                     when {
                         !isFloat -> return null
@@ -88,7 +91,7 @@ internal class EngineRounding(
             }
         val made =
             when (engine) {
-                SqlDialect.DUCKDB -> e.expr.takeIf { held.isDoubleInDuckDb }?.let(::shortest)
+                SqlDialect.DUCKDB -> e.expr.takeIf { held.isDoubleInDuckDb }?.let { read(it, digits) }
                 SqlDialect.POSTGRESQL ->
                     when {
                         digits != 0 -> null
@@ -103,9 +106,12 @@ internal class EngineRounding(
     }
 
     /**
-     * The whole number nearest to the float [x] on PostgreSQL. Its cast keeps every digit and takes the even one at a
-     * half, so only a half is written: what lies 0.5 beside the cast, read to the twelve digits of DuckDB's step. A half
-     * that is computed misses by a bit, 0.145 * 100 is 14.499999999999998.
+     * The whole number nearest to the float [x] on PostgreSQL. The cast to a decimal reads 15 digits, as the step for
+     * DuckDB does: 0.145 * 100 is 14.499999999999998 and becomes 15. A larger number keeps all its digits, and twice
+     * the number less the number, each without its digits after the point, is the number with a half rounded up.
+     * Nothing is added to it that a float would swallow, and a decimal comes out rightly too: a server that holds the
+     * column for a float takes the cast to one out. It is cast to a whole number at once, for beside a float the whole
+     * choice would be one, and the cast around it would read 15 digits again.
      */
     private fun nearest(x: Expression): Expression {
         val at = x.location
@@ -114,11 +120,14 @@ internal class EngineRounding(
             id: CatalogId,
             vararg of: Expression,
         ) = FunctionCall(id, of.toList(), at)
-        val half = Literal(LiteralValue.Num("0.5"), at)
-        val whole = Cast(x, BIGINT, at)
-        val beside = call(ABS, Cast(call(CatalogId.SUB, x, whole), TtrpType.Decimal(WIDTH, STEP), at))
-        val away = call(CatalogId.ADD, x, call(CatalogId.MUL, call(SIGN, x), half))
-        return CaseWhen(listOf(call(CatalogId.EQ, beside, half) to Cast(away, BIGINT, at)), whole, at)
+
+        fun number(raw: String) = Literal(LiteralValue.Num(raw), at)
+        val size = call(ABS, x)
+        val rounded =
+            call(CatalogId.SUB, call(FLOOR, call(CatalogId.MUL, number("2"), size)), call(FLOOR, size))
+        val small = call(CatalogId.LT, size, number(RoundingOperators.exactFrom(0)))
+        val large = Cast(call(CatalogId.MUL, call(SIGN, x), rounded), BIGINT, at)
+        return CaseWhen(listOf(small to decimal(x, 0)), large, at)
     }
 
     /** What SQL Server casts to a whole number, rounded; null for a number that has no digits to cut off. */
@@ -169,7 +178,14 @@ internal class EngineRounding(
         digits: Int,
     ) = Cast(value, TtrpType.Decimal(WIDTH, digits.coerceAtMost(WIDTH)), value.location)
 
-    private fun shortest(value: Expression) = FunctionCall(AS_DECIMAL, listOf(value), value.location)
+    /** The step for DuckDB, with the [digits] that [value] is rounded to next. */
+    private fun read(
+        value: Expression,
+        digits: Int,
+    ): Expression {
+        val rounded = Literal(LiteralValue.Num("${digits.coerceAtLeast(0)}"), value.location)
+        return FunctionCall(AS_DECIMAL, listOf(value, rounded), value.location)
+    }
 
     /** How an engine holds a number. */
     private sealed interface Held {
@@ -215,14 +231,12 @@ internal class EngineRounding(
         private val ROUND = CatalogId("fn.round")
         private val ABS = CatalogId("fn.abs")
         private val SIGN = CatalogId("fn.sign")
+        private val FLOOR = CatalogId("fn.floor")
         private val BIGINT = TtrpType.Named("bigint")
         private val AS_DECIMAL = CatalogId("fn.${RoundingOperators.AS_DECIMAL_CODE}")
 
         /** The digits of the widest decimal that a statement carries. */
         private const val WIDTH = 19
-
-        /** The digits after the point that DuckDB's step to a decimal keeps. */
-        private const val STEP = 12
 
         /** The digits to spare where SQL Server makes a decimal of a float. */
         private const val GUARD = 6

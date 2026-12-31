@@ -208,3 +208,12 @@ rules reasons_that_meet(items: set of item, a: int, b: int, low: int, high: int)
         case > high : above
     }
 }
+
+// A computed float is read by its 15 digits before it is rounded: 2050.70 times 1.15 is 2358.305, and the float is
+// 2358.3049999999994. What is made of it in a quotient goes the same way.
+rules computed_floats(price: float, rate: float, parts: int) {
+    amount := round(price * rate, 2)
+    share  := round(price * rate / parts, 2)
+    whole  := round(price * rate)
+    if amount > 0 then positive because "{amount} {share} {whole}" else rest because "{amount} {share} {whole}"
+}

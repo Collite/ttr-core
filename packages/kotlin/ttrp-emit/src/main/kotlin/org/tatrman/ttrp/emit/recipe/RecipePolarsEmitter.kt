@@ -52,9 +52,11 @@ class RecipePolarsEmitter(
         return buildString {
             append("import polars as pl\n")
             append(JOIN_HELPER).append('\n')
-            if (lines.any { "${PreludeGenerator.TO_NUMBER_OF_RECIPE}(" in it }) {
-                PreludeGenerator.NUMBER_OF_RECIPE.forEach { append(it).append('\n') }
+            val casts = lines.any { "${PreludeGenerator.TO_NUMBER_OF_RECIPE}(" in it }
+            if (casts || lines.any { "${PreludeGenerator.AS_DECIMAL}(" in it }) {
+                PreludeGenerator.AS_DECIMAL_OF_RECIPE.forEach { append(it).append('\n') }
             }
+            if (casts) PreludeGenerator.NUMBER_OF_RECIPE.forEach { append(it).append('\n') }
             lines.forEach { append(it).append('\n') }
             outputs.forEach { (name, v) ->
                 append(

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.rules
 
+import org.tatrman.translate.v1.SqlDialect
 import org.tatrman.translator.functions.RoundingOperators
 import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.rules.BecausePart
@@ -72,8 +73,9 @@ private enum class Refusal(
  * Lowers a rule set to one SELECT over its candidates: the key columns, `route`, `because`, the values its rows set,
  * `ttr_refused`, `ttr_refused_names` and `ttr_explain`. One row per candidate; a `mode: all` table gives one per matching row.
  *
- * The text is the same for DuckDB and PostgreSQL, so it keeps to what both read alike: every declared column is cast to
- * its type, a whole number to `BIGINT`, computed decimals to a stated scale, and a quotient to six places. What SQL
+ * The text is for DuckDB, which decides every recipe and every step of a workflow. PostgreSQL reads the same but for
+ * one step, from a float to a decimal, so the text keeps to what both read alike: every declared column is cast to its
+ * type, a whole number to `BIGINT`, computed decimals to a stated scale, and a quotient to six places. What SQL
  * would do with a missing value is spelled out where a rule set is stricter: a sum over a missing member is missing.
  *
  * It is a chain of CTEs. Each adds the columns that need only the ones before it, so an expression never names a column
@@ -82,15 +84,18 @@ private enum class Refusal(
  * are short, so PostgreSQL never cuts one.
  */
 object RuleSetSql {
+    /** The statement of [ruleSet] for [engine]: DuckDB, or PostgreSQL, which our tests ask for a second opinion. */
     fun lower(
         ruleSet: CheckedRuleSet,
         candidates: RuleCandidates,
         inputs: Map<String, RuleInputBinding>,
+        engine: SqlDialect = SqlDialect.DUCKDB,
     ): String {
+        require(engine == SqlDialect.DUCKDB || engine == SqlDialect.POSTGRESQL) { "no rule set is written for $engine" }
         val unbound = ruleSet.inputs.map { it.name } - inputs.keys
         require(unbound.isEmpty()) { "inputs of `${ruleSet.name}` connected to nothing: $unbound" }
         require(candidates.key.isNotEmpty()) { "the candidates of `${ruleSet.name}` have no key" }
-        return Island(ruleSet, candidates, inputs).sql()
+        return Island(ruleSet, candidates, inputs, engine).sql()
     }
 
     /**
@@ -128,7 +133,7 @@ object RuleSetSql {
                             .associateWith { it },
                     )
             }
-        return Island(nothing, RuleCandidates("", emptyList()), sets).scalar(expr, sets)
+        return Island(nothing, RuleCandidates("", emptyList()), sets, SqlDialect.DUCKDB).scalar(expr, sets)
     }
 
     fun sqlType(t: RuleType): String =
@@ -232,6 +237,7 @@ private class Island(
     private val ruleSet: CheckedRuleSet,
     private val candidates: RuleCandidates,
     private val bindings: Map<String, RuleInputBinding>,
+    private val engine: SqlDialect,
 ) {
     private val keys = candidates.key.indices.map { "k$it" }
     private val stages =
@@ -691,7 +697,7 @@ private class Island(
     ): String =
         when (type?.column?.kind) {
             ColumnType.Kind.TEXT -> sql
-            ColumnType.Kind.FLOAT -> "CAST(${toDecimal(sql, "DECIMAL(38,$FLOAT_PLACES)")} AS TEXT)"
+            ColumnType.Kind.FLOAT -> "CAST(${toDecimal(sql, "DECIMAL(38,$FLOAT_PLACES)", FLOAT_PLACES)} AS TEXT)"
             else -> "CAST($sql AS TEXT)"
         }
 
@@ -750,11 +756,32 @@ private class Island(
         sql: String,
     ): String = if (type == null) sql else "CAST($sql AS ${RuleSetSql.sqlType(type)})"
 
-    /** A double as a decimal of the type [type], by the step that a recipe takes on DuckDB. */
+    /**
+     * A float as a number of the type [type] with [digits] after the point. It is read by its first 15 digits, as in a
+     * recipe: 2050.70 * 1.15 is 2358.305 and not 2358.3049999999994. DuckDB has a step of its own for that, and
+     * PostgreSQL's cast reads no more of them.
+     */
     private fun toDecimal(
         sql: String,
         type: String,
-    ) = "CAST(${RoundingOperators.asDecimal(sql)} AS $type)"
+        digits: Int,
+    ): String {
+        val number =
+            if (engine == SqlDialect.DUCKDB) {
+                RoundingOperators.asDecimal(sql, digits)
+            } else {
+                "CASE WHEN ABS($sql) < ${RoundingOperators.exactFrom(digits)} THEN CAST($sql AS DECIMAL(38,12)) " +
+                    "ELSE ${byItsText(sql)} END"
+            }
+        return "CAST($number AS $type)"
+    }
+
+    /**
+     * Every digit of a float. The quotient of two decimals takes them for its six places, and not the 15 of
+     * [toDecimal]: those are for a float, and this is a decimal with an exact value behind it. Both engines give the
+     * same for it by this text.
+     */
+    private fun byItsText(sql: String) = "CAST(CAST($sql AS TEXT) AS DECIMAL(38,12))"
 
     /** A decimal operand in full width: DuckDB computes up to 18 digits in 64 bits, and an overflow ends the statement. */
     private fun wide(
@@ -793,7 +820,7 @@ private class Island(
             // Division is where the two engines part (whole numbers, decimals, zero): one spelling for all of it.
             "/" ->
                 "CAST(${args[0]} AS DOUBLE PRECISION) / NULLIF(CAST(${args[1]} AS DOUBLE PRECISION), 0)".let {
-                    if (e.type == RuleType.FLOAT) "($it)" else toDecimal(it, RuleSetSql.sqlType(e.type))
+                    if (e.type == RuleType.FLOAT) "($it)" else "CAST(${byItsText(it)} AS ${RuleSetSql.sqlType(e.type)})"
                 }
             else -> "(${args[0]} ${e.op} ${args[1]})"
         }
@@ -811,7 +838,7 @@ private class Island(
             "round" -> {
                 val type = requireNotNull(e.type)
                 if (e.args[0].type == RuleType.FLOAT) {
-                    toDecimal(args[0], RuleSetSql.sqlType(type))
+                    toDecimal(args[0], RuleSetSql.sqlType(type), type.column.scale ?: 0)
                 } else {
                     "CAST(${args[0]} AS ${RuleSetSql.sqlType(type)})"
                 }

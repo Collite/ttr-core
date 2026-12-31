@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.polars
 
+import org.tatrman.translator.functions.RoundingOperators
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
@@ -98,17 +99,28 @@ class PreludeGenerator {
         /** The same for a recipe, which has one way to round for all its engines. */
         const val TO_NUMBER_OF_RECIPE = "_ttrp_to_number"
 
-        /**
-         * A float as the decimal that a person reads in it, 1.005 and not 1.00499…, by the step that DuckDB takes. Cast
-         * without its text a large one is off: 98765432109.375 becomes 98765432109.374998839296.
-         */
-        const val AS_DECIMAL = ".cast(pl.String).cast(pl.Decimal(38, 12))"
+        /** A recipe's step from a number to a decimal, with the digits that it is rounded to next. */
+        const val AS_DECIMAL = "_ttrp_as_decimal"
+
+        /** The type that the step gives. */
+        const val DECIMAL = "pl.Decimal(38, 12)"
+
+        /** A float is read by its 15 digits, as in DuckDB ([RoundingOperators]), and any other number by its text. */
+        val AS_DECIMAL_OF_RECIPE =
+            """
+            def $AS_DECIMAL(s, digits):
+                if s.dtype != pl.Float64:
+                    return s.cast(pl.String).cast($DECIMAL)
+                exact = ${RoundingOperators.exactFrom(1)} if digits > 0 else ${RoundingOperators.exactFrom(0)}
+                read = lambda v: "%.15g" % v if abs(v) < exact else "%.6f" % v
+                return s.map_elements(read, return_dtype=pl.String).cast($DECIMAL)
+            """.trimIndent().lines()
 
         /** A database rounds a half away from zero, and a float to the even number where the number is a whole one. */
         private val NUMBER = toNumber(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
 
         /** The helper of a recipe's script. */
-        val NUMBER_OF_RECIPE = toNumber(TO_NUMBER_OF_RECIPE, "s$AS_DECIMAL.round(digits, mode=away)")
+        val NUMBER_OF_RECIPE = toNumber(TO_NUMBER_OF_RECIPE, "$AS_DECIMAL(s, digits).round(digits, mode=away)")
 
         /** The helper [name], which rounds a float by [float]. A text that is no number ends the script with Polars' error. */
         private fun toNumber(

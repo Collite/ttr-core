@@ -95,7 +95,7 @@ class RuleSetEnginesSpec :
             RecipePlanted.pgEngine("ttrp_rule_contexts").use { decidesARecipesCandidates(it) }
         }
 
-        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 65)) {
+        for ((directory, cases) in listOf("recipes/hero/hartland/rules" to 21, "rules/meaning" to 69)) {
             test("the golden cases of $directory pass on Postgres").config(enabled = RecipePlanted.pgEnabled) {
                 val lines = mutableListOf<String>()
                 RecipePlanted.pgEngine("ttrp_rule_golden", emptyList()).use { engine ->
@@ -203,7 +203,10 @@ class RuleSetEnginesSpec :
                     "TIMESTAMP '2026-01-31 08:00:00', 'q\"\\'" +
                     " || chr(10) || chr(9) || chr(13) || chr(1) || chr(31) || 'ž/', true);\n" +
                     "INSERT INTO given VALUES (2, 5, NULL, NULL, 1, NULL, NULL, NULL, NULL);\n"
-            val sql = RuleSetSql.lower(ruleSet(text, "kinds"), RuleCandidates("given", listOf("id")), given)
+
+            fun sql(engine: RecipeEngine) =
+                RuleSetSql.lower(ruleSet(text, "kinds"), RuleCandidates("given", listOf("id")), given, engine.dialect)
+
             val expected =
                 listOf(
                     """
@@ -239,10 +242,10 @@ class RuleSetEnginesSpec :
                     {"row":2,"fired":false,"failed":{"column":"total","test":"[1..9.5)","actual":null}}]}]}
                     """,
                 ).map { json -> json.lines().joinToString("") { it.trim() } }
-            DuckDbRecipeEngine(listOf(script)).use { e -> rows(e, sql).map { it.last() } shouldBe expected }
+            DuckDbRecipeEngine(listOf(script)).use { e -> rows(e, sql(e)).map { it.last() } shouldBe expected }
             if (RecipePlanted.pgEnabled) {
                 RecipePlanted.pgEngine("ttrp_rule_explained", listOf(script)).use { e ->
-                    rows(e, sql).map { it.last() } shouldBe expected
+                    rows(e, sql(e)).map { it.last() } shouldBe expected
                 }
             }
         }

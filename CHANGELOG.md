@@ -241,6 +241,21 @@ Now both pass over every folder `.git`.
 - A walk that ends with an error leaves no folder open. Until now it could leave some open until the process ended.
 - An error anywhere else in the checkout still ends the load. No load has fewer files without a word.
 
+### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
+
+**A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is
+2358.3049999999994 as a `float`, and `round(x, 2)` gave 2358.30 there and 2358.31 on PostgreSQL. It is 2358.31 on both now, in a recipe, in a
+rule set and in an expression of a workflow.
+
+- **Verdicts that are stored keep their values.** From this version on, the same text can give another last digit than before.
+- **Approvals:** a recipe whose own statement rounds a `float`, a quotient or an average on DuckDB, or makes a whole number of a `float` on
+  PostgreSQL, gets another statement and needs its approval again. A rule set keeps its fingerprint. Its cases run on the new statement, so a case
+  that expects the old last digit fails until it is corrected.
+- **Large amounts:** 15 digits have no room for the half of a cent from 10^12 on. DuckDB kept up to 17 digits until now and gives them up. Such amounts
+  belong in a `decimal` ([page 18](docs/manual/en/18-recipes.md#expressions-in-recipes)).
+- **A whole number that is made of a `float` keeps all its digits** from 10^13 on. On DuckDB one of 17 digits could lose its last one until now:
+  94374979251683024 became 94374979251683020.
+
 ### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
 
 **Look at the programs that run in Polars and read `right.x` after a join.** Where both tables have an `x`, the script took the left one's,

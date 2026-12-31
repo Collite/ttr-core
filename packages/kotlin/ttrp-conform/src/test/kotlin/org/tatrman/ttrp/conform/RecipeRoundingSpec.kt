@@ -7,8 +7,10 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import org.tatrman.plan.v1.ParameterBinding
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.plan.v1.SchemaCode
+import org.tatrman.plan.v1.Value
 import org.tatrman.translate.v1.Language
 import org.tatrman.translate.v1.SqlDialect
 import org.tatrman.translator.framework.EntityMapping
@@ -18,8 +20,10 @@ import org.tatrman.translator.framework.ModelColumn
 import org.tatrman.translator.framework.ModelEntity
 import org.tatrman.translator.framework.ModelTable
 import org.tatrman.translator.framework.SurfaceType
-import org.tatrman.translator.orchestrator.TranslateResult
+import org.tatrman.translator.orchestrator.ParseResult
 import org.tatrman.translator.orchestrator.Translator
+import org.tatrman.translator.orchestrator.UnparseResult
+import org.tatrman.translator.params.SqlParam
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
 import org.tatrman.ttrp.emit.sql.SqlTier
 import java.math.BigDecimal
@@ -61,11 +65,15 @@ class RecipeRoundingSpec :
                 9913 to listOf(-3 to "-1.00", -4 to "-1.01"),
                 9914 to listOf(2 to "2.00", 3 to "3.00"),
             )
+        // A price times a rate that ends on half a cent, and as a float a little below it: 2358.3049999999994.
+        val products = listOf("2050.70", "2120.70", "-2155.70", "19546.50", "19847.50", "49220.20", "49430.20")
+        val rates = listOf("1.15", "0.21", "0.075")
         val numbers =
             "INSERT INTO return_request_line " +
                 "(rl_line_id, rl_request_number, rl_line_no, rl_item_sk, rl_quantity, rl_unit_price) VALUES " +
                 (
                     prices.map { (id, price) -> "($id, 990, 1, 101, ${quantities[id]}, $price)" } +
+                        products.mapIndexed { i, price -> "(${8700 + i}, 870, 1, 101, 1, $price)" } +
                         groups.flatMap { (id, rows) ->
                             rows.mapIndexed { i, (n, price) -> "(${id * 10 + i}, $id, 1, 101, $n, $price)" }
                         }
@@ -91,6 +99,7 @@ class RecipeRoundingSpec :
         fun recipe(
             contexts: List<String>,
             decision: String = "decision verdict(in lines) { lines -> switch { go: true because: \"ok\" } }",
+            parameters: String = "",
         ): String =
             """
             uses world "hartland.worlds.demo"
@@ -98,13 +107,17 @@ class RecipeRoundingSpec :
             import hartland.automation.*
             recipe {
                 key: return_request_line.line_id
+                PARAMETERS
                 candidates found(out lines) target erp ${q}sql
                     SELECT l.line_id, l.quantity FROM $line l WHERE l.request_number = 990
                 $q
                 CONTEXTS
                 DECISION
             }
-            """.trimIndent().replace("CONTEXTS", contexts.joinToString("\n")).replace("DECISION", decision)
+            """.trimIndent()
+                .replace("CONTEXTS", contexts.joinToString("\n"))
+                .replace("DECISION", decision)
+                .replace("PARAMETERS", parameters)
 
         fun context(
             i: Int,
@@ -170,28 +183,47 @@ class RecipeRoundingSpec :
                 )
             }
 
-        /** A query server reads each statement again before it goes to the engine, and may take steps out of it. */
+        /**
+         * A query server reads each statement again before it goes to the engine, and may take steps out of it. The one
+         * parameter goes there by its name in braces, a decimal as a float, and comes back as a question mark.
+         */
         fun readAgain(
             statement: String,
             dialect: SqlDialect,
-        ): String =
-            when (
-                val read =
-                    server.translate(
-                        statement,
-                        Language.SQL,
-                        Language.SQL,
-                        targetDialect = dialect,
-                        sourceSchema = SchemaCode.ER,
-                    )
+        ): String {
+            val share = SqlParam("abuse_share", "float", 0.4)
+            val read =
+                server.parseToRelNode(
+                    statement.replace(":${share.name}", "{${share.name}}"),
+                    Language.SQL,
+                    sourceSchema = SchemaCode.ER,
+                    parameters = listOf(share),
+                )
+            val plan =
+                when (read) {
+                    is ParseResult.Success -> read.plan
+                    is ParseResult.Failure -> error("${read.code}: ${read.message}\n$statement")
+                }
+            val value = Value.newBuilder().setFloatValue(0.4)
+            val bound =
+                ParameterBinding
+                    .newBuilder()
+                    .setName(share.name)
+                    .setType(share.type)
+                    .setValue(value)
+            return when (
+                val written =
+                    server.unparseFromRelNode(plan, Language.SQL, dialect, parameters = listOf(bound.build()))
             ) {
-                is TranslateResult.Success -> read.output
-                is TranslateResult.Failure -> error("${read.code}: ${read.message}\n$statement")
+                is UnparseResult.Success -> written.output.replace("?", ":${share.name}")
+                is UnparseResult.Failure -> error("${written.code}: ${written.message}\n$statement")
             }
+        }
 
         fun served(
             engine: RecipeEngine,
             source: String,
+            change: (String) -> String = { it },
         ): RecipeConform.EngineRun {
             val plan = RecipePlanted.planSource(source, "rounding.ttrp")
             val bound = RecipeBindings.of(requireNotNull(plan.recipe), RecipePlanted.AS_OF)
@@ -200,7 +232,8 @@ class RecipeRoundingSpec :
             val failures = linkedMapOf<String, String>()
             for (s in statements) {
                 runCatching {
-                    JdbcStatements.query(engine.connection, readAgain(s.sql, SqlDialect.POSTGRESQL), bound)
+                    val again = readAgain(change(s.sql), SqlDialect.POSTGRESQL)
+                    JdbcStatements.query(engine.connection, again, bound)
                 }.onSuccess { outputs["${s.island}.${s.port}"] = it }
                     .onFailure { failures["${s.island}.${s.port}"] = it.message.orEmpty() }
             }
@@ -406,6 +439,35 @@ class RecipeRoundingSpec :
             }
         }
 
+        for ((way, runOn) in ways) {
+            test("$way: a computed float is read by its 15 digits before it is rounded") {
+                val texts =
+                    rates.flatMap { rate ->
+                        listOf("$float * $rate", "$float * 2 * $rate / 2").flatMap { value ->
+                            listOf("round($value, 2)", "cast($value as decimal(19, 2))")
+                        }
+                    }
+                val wanted =
+                    rates.flatMap { rate ->
+                        val exact = products.map { BigDecimal(it) * BigDecimal(rate) }
+                        List(4) { exact.mapIndexed { i, x -> 8700 + i to rounded(x, 2) }.toMap() }
+                    }
+                val statements = texts.map { ofLines(it).replace("= 990", "= 870") }
+                differences(runOn(sql(statements)), texts, wanted) shouldBe emptyList()
+            }
+
+            test("$way: a decimal parameter is rounded like a decimal column") {
+                val half = "cast(:abuse_share * l.quantity * 1.25 as int)"
+                val source =
+                    recipe(
+                        listOf(context(0, "${q}sql\n${ofLines(half)}\n$q")),
+                        parameters = "parameters: [abuse_share]",
+                    )
+                val wanted = quantities.mapValues { (_, n) -> rounded(BigDecimal(n) * BigDecimal("0.5"), 0) }
+                differences(runOn(source), listOf(half), listOf(wanted)) shouldBe emptyList()
+            }
+        }
+
         // ---- a float that a whole number is made of: a half that is missed by a bit, and more than 15 digits ----
 
         val nearest =
@@ -421,10 +483,24 @@ class RecipeRoundingSpec :
                 "3.4999999999999996" to "4",
                 "14.499999999999998" to "15",
                 "-14.499999999999998" to "-15",
+                "861085.4999999999" to "861086",
+                "-7923.499999999999" to "-7924",
+                "9999999999999.46" to "9999999999999",
+                // From here on 15 digits have no room for a cent, so the number is taken as it is.
                 "12345678901234.46" to "12345678901234",
+                "12345678901234.498" to "12345678901234",
+                "-12345678901234.498" to "-12345678901234",
+                "12345678901234.5" to "12345678901235",
+                "-12345678901234.5" to "-12345678901235",
+                "833365643836144.5" to "833365643836145",
                 "1000000000000000.5" to "1000000000000001",
+                "-1000000000000000.5" to "-1000000000000001",
                 "1234567890123456" to "1234567890123456",
+                "4503599627370495.5" to "4503599627370496",
+                "-4503599627370497" to "-4503599627370497",
                 "9007199254740991" to "9007199254740991",
+                "-9007199254740991" to "-9007199254740991",
+                "94374979251683024" to "94374979251683024",
                 "1000000000000000000" to "1000000000000000000",
                 null to null,
             ).entries.toList()
@@ -458,7 +534,76 @@ class RecipeRoundingSpec :
                 val wanted = nearest.mapIndexed { i, (_, whole) -> 8800 + i to whole }.toMap()
                 differences(runOn(sql(statements)), texts, texts.map { wanted }) shouldBe emptyList()
             }
+
+            // PostgreSQL's cast reads 15 digits of every float. The others keep all of them from 10^15 on.
+            test("$way: a float has 15 digits where some are kept after the point") {
+                val all = "pg" !in way
+                val kept =
+                    mapOf(
+                        "9999999999999.46" to "9999999999999.46",
+                        "12345678901234.46" to "12345678901234.5",
+                        "1234567890123456" to if (all) "1234567890123456" else "1234567890123460",
+                    )
+                val wanted = kept.mapKeys { (x, _) -> 8800 + nearest.indexOfFirst { it.key == x } }
+                val texts = listOf("round($float, 2)", "cast($float as decimal(19, 2))")
+                val lines = "= 880 AND l.line_id IN (${wanted.keys.joinToString(", ")})"
+                val statements = texts.map { ofLines(it).replace("= 990", lines) }
+                differences(runOn(sql(statements)), texts, texts.map { wanted }) shouldBe emptyList()
+            }
         }
+
+        // A column that the model calls only a number can be a decimal, and then each of its digits counts.
+        val exactly =
+            mapOf(
+                "12345678901234.5" to "12345678901235",
+                "-12345678901234.5" to "-12345678901235",
+                "12345678901234.4999" to "12345678901234",
+                "-12345678901234.4999" to "-12345678901234",
+                "9999999999999.4999" to "9999999999999",
+                "9999999999999.5" to "10000000000000",
+                "1000000000000000.5" to "1000000000000001",
+                "9007199254740993" to "9007199254740993",
+                "-9007199254740993.5" to "-9007199254740994",
+                "2.5" to "3",
+                "-2.5" to "-3",
+                "2.4999" to "2",
+                null to null,
+            )
+
+        fun fromADecimalColumn(
+            numbers: Map<String?, String?>,
+            change: (String) -> String,
+        ): List<String> {
+            val column = "ALTER TABLE return_request_line ALTER COLUMN rl_unit_price TYPE decimal(24, 4);"
+            val rows = numbers.keys.mapIndexed { i, x -> "(${8600 + i}, 860, 1, 101, 1, $x)" }
+            val lines =
+                "$column INSERT INTO return_request_line " +
+                    "(rl_line_id, rl_request_number, rl_line_no, rl_item_sk, rl_quantity, rl_unit_price) VALUES " +
+                    rows.joinToString(", ") + ";"
+            val texts = listOf("round($float)", "cast($float as bigint)", "cast(round($float) as bigint)")
+            val statements = texts.map { ofLines(it).replace("= 990", "= 860") }
+            val wanted = numbers.values.mapIndexed { i, whole -> 8600 + i to whole }.toMap()
+            return RecipePlanted.pgEngine("ttrp_rounding_exactly", scripts + lines).use {
+                differences(served(it, sql(statements), change), texts, texts.map { wanted })
+            }
+        }
+        val withoutCast = { sql: String -> sql.replace("CAST(\"unit_price\" AS DOUBLE PRECISION)", "\"unit_price\"") }
+        test("pg, through a query server: 12345678901234.5 of a decimal column becomes 12345678901235")
+            .config(enabled = RecipePlanted.pgEnabled) {
+                val one = exactly.filterKeys { it == "12345678901234.5" }
+                fromADecimalColumn(one, withoutCast) shouldBe emptyList()
+                fromADecimalColumn(one) { it } shouldBe emptyList()
+            }
+        test("pg, through a query server: a decimal column becomes the whole number that is nearest, at any size")
+            .config(enabled = RecipePlanted.pgEnabled) {
+                fromADecimalColumn(exactly, withoutCast) shouldBe emptyList()
+            }
+        test("pg, through a query server: a decimal that the recipe casts to a float is rounded as that float")
+            .config(enabled = RecipePlanted.pgEnabled) {
+                val floats = exactly.mapValues { (x, _) -> x?.let { rounded(BigDecimal(it.toDouble()), 0) } }
+                fromADecimalColumn(floats) { it } shouldBe emptyList()
+                floats["12345678901234.4999"] shouldBe "12345678901235"
+            }
 
         // ---- each language ----
 
@@ -580,6 +725,24 @@ class RecipeRoundingSpec :
                     ofGroups("cast(round(avg(l.quantity)) as bigint)") to "CAST(ROUND($mean) AS BIGINT)",
                 )
             val texts = values(SqlDialect.POSTGRESQL, SqlTier.ER, wanted.keys.toList())
+            val missing = texts.zip(wanted.values).filterNot { (text, value) -> "$value AS \"x\"" in text }
+            missing.map { (text, value) -> "$value is not in $text" } shouldBe emptyList()
+        }
+
+        test("a float is read by its 15 digits on PostgreSQL, and a large one becomes a whole number by all of them") {
+            val column = "\"unit_price\""
+            val price = "CAST($column AS DOUBLE PRECISION)"
+            val size = "ABS($price)"
+            val whole =
+                "CASE WHEN $size < 9999999999999 THEN CAST($column AS DECIMAL(19, 0)) " +
+                    "ELSE CAST(SIGN($price) * (FLOOR(2 * $size) - FLOOR($size)) AS BIGINT) END"
+            val wanted =
+                mapOf(
+                    ofLines("round($float, 2)") to "CAST($column AS DECIMAL(19, 2))",
+                    ofLines("round($float)") to "CAST($whole AS DECIMAL(19, 0))",
+                    ofLines("cast($float as bigint)") to "CAST($whole AS BIGINT)",
+                )
+            val texts = values(SqlDialect.POSTGRESQL, SqlTier.DB, wanted.keys.toList())
             val missing = texts.zip(wanted.values).filterNot { (text, value) -> "$value AS \"x\"" in text }
             missing.map { (text, value) -> "$value is not in $text" } shouldBe emptyList()
         }
