@@ -12,7 +12,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   kind, `"shop.db.dbo.table.CUSTOMER"`. They were lost without a word: the attribute led to no column. `ttr import-pdm` writes every target
   so, and the profile of a YAML dialect may. In canonical YAML it is a plain text after `table:`, `view:`, `query:` or `column:`.
 - **Whoever takes this version of `ttr-metadata` finds these columns too,** so a service that serves such a model can answer more than before.
-  A model without a target in quotes is read as it was.
+  So a rule that closes a column has to name it, as for any other column. A model without a target in quotes is read as it was.
 - **A text that cannot be a name is an error of the load,** `ttr/binding-target-name`, with the line: an empty part, a blank, a hyphen or a
   digit in front. So is a value that is no text.
 - **`ttrp build` refuses a recipe that reads an entity whose binding names no table, view, query or column of the model** (`TTRP-RES-005`).
