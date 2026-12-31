@@ -1529,8 +1529,9 @@ class TtrpChecker(
     ): List<Column> =
         columns.map { c ->
             val spelling = c.type.substringBefore('(')
-            val written = c.type.substringAfter('(', "").substringBefore(')').split(',').map { it.trim().toIntOrNull() }
-            val t = TtrpType.parse(spelling, written.getOrNull(0), written.getOrNull(1))
+            val digits = c.type.substringAfter('(', "").substringBefore(')').split(',')
+            val (length, scale) = List(2) { digits.getOrNull(it)?.trim()?.toIntOrNull() }
+            val t = TtrpType.parse(spelling, length, scale)
             // A closed list's column is text (TTRP 0.8); the rule set checker reads which list it is.
             if (spelling.startsWith("closed_list.")) return@map Column(c.name, TtrpType.Str)
             if (t is TtrpType.Named) {

@@ -63,8 +63,14 @@ class DecimalDigitsSpec :
             """
             def schema amount_two { amount: decimal(12,2) }
             def schema amount_four { amount: decimal(14,4) }
-            rules set_two(rows: set of amount_two) { if sum(rows.amount) > 100 then keep else release }
-            rules set_four(rows: set of amount_four) { if sum(rows.amount) > 100 then keep else release }
+            rules set_two(rows: set of amount_two) {
+                total := sum(rows.amount)
+                if total > 100 then keep else release
+            }
+            rules set_four(rows: set of amount_four) {
+                total := sum(rows.amount)
+                if total > 100 then keep else release
+            }
             rules value_two(amount: decimal(12,2)) { if amount > 100 then keep else release }
             """.trimIndent()
 
