@@ -6,6 +6,30 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
+
+**Look at the programs that run in Polars and read `right.x` after a join.** Where both tables have an `x`, the script took the left one's,
+and no error said so. After `a -> join(right: b, …)`, `select(right.email)` gave the addresses of `a`. A `filter`, a `sort`, a `calc`, an
+`aggregate` and the condition of a later join did the same, also in TTR-SQL (`b.email`) and in TTR-pandas.
+
+- **What may break: a program in Polars that names a column whose table is gone by then is refused,** with `TTRP-EMT-007`, where a column of
+  another table has the name. The script read that one. Examples are `select(left.email, right.order_id) -> filter(right.email = 'x')`, a
+  word after a `union` or a semi join that does not keep its table, `SELECT a.email … ORDER BY b.email`, and `SELECT b.*` after a join. Give
+  the column a name of its own right after the join, `select(…, b_email = right.email)`, and read that name. Where the build cannot know
+  which columns there are, as after a `union` of tables from a database, the name alone is still read.
+- **A join whose condition compares two columns of one side,** `on: left.x = left.y`, is refused in Polars. It compared them across the sides.
+- **After a left join the right key is empty in the rows without a partner.** It was the left one's value.
+- **A right join runs in Polars as a left join with its tables exchanged, and `left.` and `right.` mean those of the text again.** They read
+  the table on the other side, or the same one twice.
+- **Three joined tables may have a column of one name** where the program reads the second or the third one's by its table. The run ended
+  with a `DuplicateError` of Polars, and it still does where nothing of them is read, or of four tables only the last one's.
+- **A result that shows every column of such a join** calls what the last table adds `email_right_` and the name of the join, where it was
+  `email_right`, also if only two of the three tables have an `email`.
+- **Which scripts change:** those of the programs that name the right table's column after a join. Every other script keeps its text.
+- **A name without its table is still taken without an error in Polars,** where both tables have it. It is the left table's column, and
+  after a right join the right one's. That goes for the `left.x` of a later join too, where both tables before it have an `x`. Write the table
+  to it.
+
 ### Changed — a bundle comes to its place whole, whichever command builds it (after grammar 0.23.4)
 
 - **`ttrp build` of one document or of a page writes the bundle aside and moves it to its place when it is complete,** as the build of a
@@ -76,8 +100,8 @@ a mail address, a name or a sum could be another customer's.
 - **How to find them without a run:** build the recipe again and compare `fingerprints.text` in the `manifest.json` of its bundle, or in
   what `ttrp explain` prints. A recipe that is touched has another one and has to be approved anew. Any other recipe keeps it.
 - **Whether its rows were wrong is a question to your data.** Where the two columns always hold the same value, the rows stay the same.
-- **A program's SQL statement made from the graph had the same fault** and is repaired too. A step of a program that runs in Polars is
-  not: give the two columns names of their own there.
+- **A program's SQL statement made from the graph had the same fault** and is repaired too. So is a step that runs in Polars: see the entry
+  about it above.
 
 What else is right now:
 

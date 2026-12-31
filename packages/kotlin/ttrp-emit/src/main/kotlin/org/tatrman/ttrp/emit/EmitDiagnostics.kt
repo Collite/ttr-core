@@ -31,6 +31,9 @@ enum class EmitDiagnosticId(
     /** Internal invariant: a node kind unsupported for this engine reached emit. */
     UNSUPPORTED_NODE("TTRP-EMT-006", "node kind cannot be emitted for this engine"),
 
+    /** A column that the text names by its table, where the script could read only another table's by that name. */
+    OTHER_TABLE("TTRP-EMT-007", "a column is named by its table, and the script would read another table's"),
+
     /** A statement that the service computes compares with a text that has blanks at its end. */
     PADDED_TEXT("TTRP-EXP-007", "a text to compare with has a blank at its end"),
 

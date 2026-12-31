@@ -511,6 +511,7 @@ class GraphBuilder {
                             provenance = prov,
                             descending = descendingArgs(op),
                             sources = sidedArgs(op),
+                            written = writtenArgs(op),
                         )
                     "limit" -> Limit(id, label, loc, count = firstNumberArg(op))
                     "distinct" -> Distinct(id, label, loc)
@@ -719,6 +720,10 @@ class GraphBuilder {
         /** Of [columnArgs], by position: the references that name a side. */
         private fun sidedArgs(op: OpCall): Map<Int, ColumnRef> =
             columnRefs(op).mapIndexedNotNull { i, (ref, _) -> ref.port?.let { i to ref } }.toMap()
+
+        /** Of [columnArgs], by position: the references that a SQL text writes with a table. */
+        private fun writtenArgs(op: OpCall): Map<Int, ColumnRef> =
+            columnRefs(op).mapIndexedNotNull { i, (_, arg) -> arg.written?.let { i to it } }.toMap()
 
         /** Of [columnArgs], the positions of those that sort downwards. */
         private fun descendingArgs(op: OpCall): Set<Int> =

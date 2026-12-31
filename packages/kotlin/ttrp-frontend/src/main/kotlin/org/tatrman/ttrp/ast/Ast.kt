@@ -345,6 +345,11 @@ data class ExprArg(
     override val location: SourceLocation,
     /** A sort key that a fragment writes with `DESC`; the canonical `sort` has no word for it. */
     val descending: Boolean = false,
+    /**
+     * A key that the `ORDER BY` of a program names by its table, where [expr] has its name alone. A statement sorts by
+     * the name, as it always did. A Polars script asks whose column that is.
+     */
+    val written: org.tatrman.ttrp.expr.ColumnRef? = null,
 ) : ArgValue
 
 data class ConfigBlock(
