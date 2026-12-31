@@ -86,7 +86,8 @@ class AggregateNamesSpec :
 
         "with names of their own they are taken" {
             findings("${beside}select(left.customer, other = right.customer) -> rows }").shouldBeEmpty()
-            pandas("calc(other: right.customer).aggregate(by: left.customer, by: other, n: count(left.value))").shouldBeEmpty()
+            pandas("calc(other: right.customer).aggregate(by: left.customer, by: other, n: count(left.value))")
+                .shouldBeEmpty()
             flow("group_by: customer  n = count(order_number)  total = sum(value)").shouldBeEmpty()
             sql("SELECT customer, COUNT(order_number) AS n, COUNT(value) AS m FROM er.entity.order GROUP BY customer")
                 .shouldBeEmpty()
