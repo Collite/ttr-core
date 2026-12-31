@@ -106,6 +106,9 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
   be compared too. Group in a `WITH` instead and take the `DISTINCT` over that. In a program in Polars this is not refused yet, and a row
   may come twice, and so may one from a `UNION` of such groupings.
 - **Still open:**
+  - In a recipe, where two joined tables have a column of one name, a `GROUP BY` or an `ORDER BY` of the second one's column and
+    the `ON` of a later join may read the first one's. Until then, give the column a name of its own in a `WITH`,
+    `r.customer AS buyer`, and group or sort by that name.
   - `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
   - In a recipe, one `WITH` name joined twice (`FROM a p JOIN a s`) gives the columns of both from the first.
   - In a recipe's `SELECT` with a `GROUP BY` or an aggregate, a constant, an expression of a key and a column that is not grouped
