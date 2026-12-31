@@ -379,6 +379,23 @@ object TwoEnginesTexts {
             same("SUM of empty values", "SELECT a.status, SUM(a.amount) AS n FROM o a GROUP BY a.status"),
             same("AVG", "SELECT AVG(a.amount) AS n FROM o a"),
             same("SUM of a CASE", "SELECT SUM(CASE WHEN a.email = 'ann' THEN 1 ELSE 0 END) AS n FROM o a"),
+            // Polars gives a number of the text 32 bits, and a sum of such ones turns negative there.
+            same(
+                "a SUM of a CASE that is too long for 32 bits",
+                "SELECT SUM(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END) AS n FROM o a",
+            ),
+            same("a SUM of a number that is too long for 32 bits", "SELECT SUM(2000000000) AS n FROM o a"),
+            same(
+                "a SUM of a COALESCE that is too long for 32 bits",
+                "SELECT SUM(COALESCE(NULLIF(1, 1), 2000000000)) AS n FROM o a",
+            ),
+            same(
+                "a SUM by a key of a CASE that is too long for 32 bits",
+                "SELECT a.email, SUM(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END) AS n " +
+                    "FROM o a GROUP BY a.email",
+            ),
+            same("LENGTH less a number", "SELECT LENGTH(a.email) - 5 AS n FROM o a"),
+            same("a UNION of a number and a column", "SELECT 1 AS k FROM o a UNION ALL SELECT b.order_id FROM l b"),
             same("two aggregates in one item", "SELECT MAX(a.order_id) - MIN(a.order_id) AS n FROM o a"),
             same("a constant beside an aggregate", "SELECT 'all' AS kind, COUNT(a.order_id) AS n FROM o a"),
             same(

@@ -9,6 +9,10 @@ def _write_ipc(_table, _path):
         with _paipc.new_file(_f, _table.schema) as _w:
             _w.write_table(_table)
 
+def _numbers(_table):
+    _wide = lambda _f: _f.with_type(_pa.int64()) if _pa.types.is_integer(_f.type) else _f
+    return _table.cast(_pa.schema([_wide(_f) for _f in _table.schema]))
+
 _conn = _dbapi.connect(os.environ["TTR_CONN_ERP_PG"])
 try:
     _cur = _conn.cursor()
@@ -25,7 +29,7 @@ WHERE status = 'ACTIVE'
     # output → out/main_result.arrow
     _cur.execute("""
 WITH "checked_guard" AS (
-  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \t\n\r\f\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \t\n\r\f\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
+  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \\t\\n\\r\\f\\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \\t\\n\\r\\f\\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
   FROM "sales_2026"
 ),
 "checked_branch_t" AS (
@@ -56,11 +60,11 @@ SELECT *
 FROM "sums_1"
 WHERE "total" > 100000
 """)
-    _write_ipc(_cur.fetch_arrow_table(), "out/main_result.arrow")
+    _write_ipc(_numbers(_cur.fetch_arrow_table()), "out/main_result.arrow")
     # output → staging/low.arrow
     _cur.execute("""
 WITH "checked_guard" AS (
-  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \t\n\r\f\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \t\n\r\f\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
+  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \\t\\n\\r\\f\\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \\t\\n\\r\\f\\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
   FROM "sales_2026"
 ),
 "checked_branch_t" AS (
@@ -91,7 +95,7 @@ SELECT *
 FROM "sums_1"
 WHERE NOT COALESCE("total" > 100000, FALSE)
 """)
-    _write_ipc(_cur.fetch_arrow_table(), "staging/low.arrow")
+    _write_ipc(_numbers(_cur.fetch_arrow_table()), "staging/low.arrow")
     _conn.commit()
 finally:
     _conn.close()

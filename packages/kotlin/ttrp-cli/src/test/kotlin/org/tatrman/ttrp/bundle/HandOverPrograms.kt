@@ -22,6 +22,11 @@ object HandOverPrograms {
         $Q
         """.trimIndent()
 
+    fun onDatabase(
+        name: String,
+        sql: String,
+    ) = "container $name target erp_pg ${Q}sql\n    $sql\n$Q"
+
     /** A flow form on PostgreSQL: six of the seven sales have an amount above zero. */
     fun sales(name: String) =
         """
@@ -82,6 +87,27 @@ object HandOverPrograms {
             shows("a"),
             shows("b"),
             "active -> a.t\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)",
+        ).joinToString("\n\n")
+
+    /** Whole numbers of 32 bits: each fits into them, their sum and the fourfold of the last do not. */
+    val wholeNumbers =
+        listOf(
+            onDatabase(
+                "numbers",
+                "select cast(account_id as int) as k, cast(account_id as int) * 500000000 as i " +
+                    "from erp.accounts where status = 'ACTIVE'",
+            ),
+            shows("total", "SUM(t.i) AS s, MAX(t.i) AS m, COUNT(t.i) AS n FROM t"),
+            shows("fourfold", "t.k, t.i * 4 AS f FROM t"),
+            "numbers -> total.t\nnumbers -> fourfold.t\n" +
+                "total.found -> display(total)\nfourfold.found -> display(fourfold)",
+        ).joinToString("\n\n")
+
+    /** The fourfold, computed by the database. */
+    val fourfoldOnDatabase =
+        listOf(
+            onDatabase("fourfold", "select cast(account_id as int) * 500000000 * 4 as f from erp.accounts"),
+            "fourfold -> display(fourfold)",
         ).joinToString("\n\n")
 
     /** Two containers store an output of one name; the second has an input that is called like it. */

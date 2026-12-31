@@ -48,7 +48,7 @@ Two suites keep the toolchain honest:
     ```sh
     psql "postgresql://postgres:ttrp@localhost:5432/ttrp" \
       -f packages/kotlin/ttrp-conform/src/test/resources/seed/hero_seed.sql
-    pip install "polars>=1.42" adbc-driver-postgresql pyarrow
+    pip install "polars>=1.42.1" adbc-driver-postgresql pyarrow
     ```
 
 3. Run the suites with the live switches on:

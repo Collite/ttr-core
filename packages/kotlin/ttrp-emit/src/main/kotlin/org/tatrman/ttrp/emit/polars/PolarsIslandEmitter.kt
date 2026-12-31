@@ -247,7 +247,7 @@ class PolarsIslandEmitter(
                         // non-strict cast (no whole-frame crash on a guard-narrower residual, R-P3).
                         hasGuard && c is Cast ->
                             RejectGuardPolars.renderCleanCast(c, expr::render) ?: expr.render(c)
-                        else -> expr.render(c)
+                        else -> expr.value(c)
                     }
                 n.aliases.getOrNull(i)?.let { "$body.alias(${quote(it)})" } ?: body
             }
@@ -319,7 +319,7 @@ class PolarsIslandEmitter(
             }
         val aggs =
             n.aggregations.joinToString(", ") { a ->
-                "${expr.render(a.value)}.alias(${quote(a.name)})"
+                "${expr.value(a.value)}.alias(${quote(a.name)})"
             }
         return if (n.groupBy.isEmpty()) "$input.select([$aggs])" else "$input.group_by([$keys]).agg([$aggs])"
     }
@@ -573,7 +573,7 @@ class PolarsIslandEmitter(
             return "pl.Decimal(${it.precision}, ${it.scale})"
         }
         return when (spelling.substringBefore('(').trim().lowercase()) {
-            "int", "integer", "bigint", "long" -> "pl.Int64"
+            "int", "integer", "bigint", "smallint", "tinyint", "long" -> "pl.Int64"
             "float", "double", "real" -> "pl.Float64"
             "bool", "boolean" -> "pl.Boolean"
             "date" -> "pl.Date"

@@ -79,6 +79,13 @@ class PgAdbcIslandEmitterTest :
             PgAdbcIslandEmitter.pgColumn("a", "string").arrowType shouldBe "_pa.string()"
         }
 
+        test("a backslash of the SQL stays one, and the rows leave the database with whole numbers of 64 bits") {
+            val output = PgAdbcIslandEmitter.Output("SELECT 'a\\nb' AS t", "staging/t.arrow")
+            val script = PgAdbcIslandEmitter().emit("TTR_CONN_ERP_PG", emptyList(), emptyList(), listOf(output))
+            script shouldContain "SELECT 'a\\\\nb' AS t"
+            script shouldContain "_write_ipc(_numbers(_cur.fetch_arrow_table()), \"staging/t.arrow\")"
+        }
+
         test("crunch ADBC script compiles (py_compile)") {
             val python3 = which("python3")
             if (python3 == null) {

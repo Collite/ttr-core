@@ -4,7 +4,10 @@ package org.tatrman.ttrp.bundle
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.conform.BundleInvoker
+import java.nio.file.Files
 
 /**
  * What a container reads is what the container before it made. The programs run on PostgreSQL and Polars, over
@@ -34,6 +37,21 @@ class HandedOverRowsLiveTest :
             }
         }
 
+        /** Runs [program], which ends with an error, and looks for [words] in the log of the script. */
+        fun shouldEnd(
+            program: String,
+            vararg words: String,
+        ) {
+            val conn = System.getenv("TTR_CONN_ERP_PG").takeIf { System.getenv("TTRP_CONFORM_PG") == "1" } ?: return
+            val dir = HandOverPrograms.build(program).dir
+            BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn)).invoke(dir).exitCode shouldNotBe 0
+            val logs =
+                Files.list(dir.resolve("logs")).use { all ->
+                    all.toList().joinToString("\n") { Files.readString(it) }
+                }
+            for (word in words) logs shouldContain word
+        }
+
         fun BundleAssembler.BundleResult.shouldShow(vararg expected: Pair<String, List<String>>) {
             rows(this)?.let { it shouldBe expected.toMap() }
         }
@@ -56,6 +74,17 @@ class HandedOverRowsLiveTest :
                 "both" to listOf("1/120000.0", "2/50000.0"),
                 "numbered" to listOf("6"),
             )
+        }
+
+        test("whole numbers of 32 bits are added up and multiplied as a database does it") {
+            HandOverPrograms.build(HandOverPrograms.wholeNumbers).shouldShow(
+                "total" to listOf("3000000000/1500000000/3"),
+                "fourfold" to listOf("1/2000000000", "2/4000000000", "3/6000000000"),
+            )
+        }
+
+        test("a product past 32 bits is right on Polars, and PostgreSQL ends with an error") {
+            shouldEnd(HandOverPrograms.fourfoldOnDatabase, "integer out of range")
         }
 
         test("one output that feeds two inputs has the same rows in both") {

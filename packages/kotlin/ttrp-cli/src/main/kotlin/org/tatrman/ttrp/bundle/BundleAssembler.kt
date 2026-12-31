@@ -16,6 +16,7 @@ import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.emit.polars.PolarsGraphEmitter
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
 import org.tatrman.ttrp.emit.sql.MdSourceIslandEmitter
+import org.tatrman.ttrp.emit.sql.PgAdbcIslandEmitter
 import org.tatrman.ttrp.emit.sql.SqlIslandEmitter
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.capability.BoundWorld
@@ -356,7 +357,7 @@ class BundleAssembler(
                     )
                 }
                 val file = HandOver.file(HandOver.input(target, input))
-                write(bundleDir, relPath, transferScript(file, sourceEngine, srcSql), files)
+                write(bundleDir, relPath, transferScript(file, sourceEngine, bound, srcSql), files)
                 val targetEngine = exec.islands.firstOrNull { it.id == t.toIsland }?.engine
                 val transferConns =
                     listOfNotNull(sourceEngine, targetEngine)
@@ -730,9 +731,14 @@ class BundleAssembler(
     private fun transferScript(
         file: String,
         sourceEngine: String,
+        bound: BoundWorld,
         sourceSql: String,
     ): String {
         val conn = connEnv(sourceEngine)
+        if (bound.engines[sourceEngine]?.manifest?.type == "postgres") {
+            val output = PgAdbcIslandEmitter.Output(sourceSql, file)
+            return PgAdbcIslandEmitter().emit(conn, emptyList(), emptyList(), listOf(output))
+        }
         val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
         val q = query.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
         return buildString {

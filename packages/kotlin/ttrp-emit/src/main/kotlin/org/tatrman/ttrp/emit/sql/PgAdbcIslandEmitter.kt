@@ -18,7 +18,7 @@ package org.tatrman.ttrp.emit.sql
  *     (`out/…` display, `staging/…` store — the same sinks the Polars variant writes).
  *
  * SQL is embedded in Python triple-quoted strings (the SQL uses `"` for identifiers and `'` for
- * literals — never `\"\"\"`), so no escaping is needed.
+ * literals — never `\"\"\"`), so only its backslashes are escaped.
  */
 class PgAdbcIslandEmitter {
     /** A temp table materialized from a SQL query (`CREATE TEMP TABLE <table> AS <sql>`). */
@@ -44,7 +44,8 @@ class PgAdbcIslandEmitter {
      * One island output: the terminal SQL and the Arrow sink path (`out/…` / `staging/…`). An action display's
      * output carries its [arrowSchema] (`name → pyarrow type`, [org.tatrman.ttrp.emit.core.DisplayTypes.arrow]):
      * the fetched table is cast to it before it is written, so its file has the schema every other source of the
-     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`).
+     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`). Without one
+     * its whole numbers get 64 bits.
      */
     data class Output(
         val sql: String,
@@ -71,6 +72,10 @@ class PgAdbcIslandEmitter {
             appendLine("        with _paipc.new_file(_f, _table.schema) as _w:")
             appendLine("            _w.write_table(_table)")
             appendLine()
+            if (outputs.any { it.arrowSchema == null }) {
+                NUMBERS.forEach(::appendLine)
+                appendLine()
+            }
             appendLine("_conn = _dbapi.connect(os.environ[${pyStr(connEnv)}])")
             appendLine("try:")
             appendLine("    _cur = _conn.cursor()")
@@ -96,7 +101,7 @@ class PgAdbcIslandEmitter {
                     o.arrowSchema?.let { fields ->
                         val schema = fields.joinToString(", ") { (name, type) -> "(${pyStr(name)}, $type)" }
                         "_cur.fetch_arrow_table().cast(_pa.schema([$schema]))"
-                    } ?: "_cur.fetch_arrow_table()"
+                    } ?: "_numbers(_cur.fetch_arrow_table())"
                 appendLine("    _write_ipc($table, ${pyStr(o.sinkPath)})")
             }
             if (counts.isNotEmpty()) appendCounts(counts)
@@ -133,10 +138,18 @@ class PgAdbcIslandEmitter {
 
     private fun pyStr(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
 
-    /** SQL in a Python triple-quoted string (SQL never contains `\"\"\"`). */
-    private fun pySql(sql: String): String = "\"\"\"\n${sql.trimEnd()}\n\"\"\""
+    /** SQL in a Python triple-quoted string (SQL never contains `\"\"\"`), with a `\` of the SQL as it is. */
+    private fun pySql(sql: String): String = "\"\"\"\n${sql.trimEnd().replace("\\", "\\\\")}\n\"\"\""
 
     companion object {
+        /** Polars adds up a whole number of 32 bits without room for the sum, so each one leaves a database with 64. */
+        private val NUMBERS =
+            """
+            def _numbers(_table):
+                _wide = lambda _f: _f.with_type(_pa.int64()) if _pa.types.is_integer(_f.type) else _f
+                return _table.cast(_pa.schema([_wide(_f) for _f in _table.schema]))
+            """.trimIndent().lines()
+
         /**
          * db-schema type spelling → the pyarrow read type for a CSV temp column (PG type inferred). A decimal
          * reads at its declared precision/scale, else the toolchain default `decimal128(19, 2)`

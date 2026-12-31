@@ -105,7 +105,7 @@ class MdBundleTest :
             // The Polars island stages the scalars — no inline MD scan, no unresolved mdPath.
             val polarsText = Files.readString(islands.resolve("q.py"))
             polarsText shouldContain "pl.read_ipc(\"staging/q.in.mdstage.arrow\")"
-            polarsText shouldContain "pl.lit(mdstage.item(0, \"md_0\"))"
+            polarsText shouldContain "pl.lit(mdstage.item(0, \"md_0\"), dtype=mdstage.schema[\"md_0\"])"
             polarsText shouldContain ".alias(\"plan_jun_net\")"
 
             // The transfer stages the db island's result (fragment→transfer path), ordered before Polars.
