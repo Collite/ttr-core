@@ -150,7 +150,7 @@ class PhysicalIndex(
                     entry.name to
                         when (val v = entry.value) {
                             is BindingColumnBareId -> v.id.path
-                            is BindingColumnObject -> id(inlineColumnEntries(v)["column"])
+                            is BindingColumnObject -> targetName(inlineColumnEntries(v)["column"])
                         }
                 }
             for (attr in def.attributes) {
@@ -314,6 +314,6 @@ internal fun targetRef(target: TargetValue?): String? =
                 "view",
                 "query",
                 "column",
-            ).firstNotNullOfOrNull { id(target.obj.entries[it]) }
+            ).firstNotNullOfOrNull { targetName(target.obj.entries[it]) }
         else -> null
     }

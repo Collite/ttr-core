@@ -12,6 +12,9 @@ import io.kotest.matchers.string.shouldEndWith
 import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
+import org.tatrman.ttr.metadata.export.DefinitionGraph
+import org.tatrman.ttr.metadata.export.DefinitionSet
+import org.tatrman.ttr.metadata.export.Edge
 import org.tatrman.ttr.metadata.model.AttributeMappingTarget
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
@@ -25,6 +28,8 @@ import org.tatrman.ttr.metadata.source.YamlFileSource
 import org.tatrman.ttr.yaml.CanonicalYaml
 import java.nio.file.Files
 import java.nio.file.Path
+
+private val PACKAGE = Regex("^package:? \"?([a-z.]+)", RegexOption.MULTILINE)
 
 /**
  * A binding may write its target in quotes, as the source readers and the dialect profiles do. It is the same name as
@@ -109,7 +114,13 @@ class QuotedBindingTargetSpec :
         fun load(files: Map<String, String>): LoadResult {
             val root = Files.createTempDirectory("quoted-binding-target")
             try {
-                files.forEach { (name, text) -> Files.writeString(root.resolve(name), text) }
+                files.forEach { (name, text) ->
+                    // in the folder of its package, or the load refuses it
+                    val folder = PACKAGE.find(text).shouldNotBeNull().groupValues[1].replace('.', '/')
+                    val file = root.resolve(folder).resolve(name)
+                    Files.createDirectories(file.parent)
+                    Files.writeString(file, text)
+                }
                 return load(root, yaml = files.keys.any { it.endsWith(".yaml") })
             } finally {
                 root.toFile().deleteRecursively()
@@ -218,6 +229,58 @@ class QuotedBindingTargetSpec :
             }
         }
 
+        "a list of columns inside the entity takes a name in quotes, with the word `column` and without it" {
+            fun listed(target: String): LoadResult =
+                load(
+                    mapOf(
+                        "db.ttrm" to
+                            "package shop.model\nmodel db schema dbo\n" +
+                            "def table t_sale { columns: [def column o_note { type: text }] }\n",
+                        "er.ttrm" to
+                            "package shop.model\nmodel er\ndef entity sale {\n" +
+                            "    binding: {\n        target: { table: db.dbo.t_sale },\n" +
+                            "        columns: { note: { target: $target } }\n    },\n" +
+                            "    attributes: [def attribute note { type: text }]\n}\n",
+                    ),
+                )
+            for (target in listOf("o_note", "\"o_note\"", "{ column: \"o_note\" }", "\"db.dbo.t_sale.o_note\"")) {
+                withClue(target) {
+                    val loaded = listed(target)
+                    loaded.errors.shouldBeEmpty()
+                    loaded.leads("column") shouldBe "db.dbo.t_sale.o_note"
+                }
+            }
+            listed("\"o note\"").errors.single().let {
+                it.line shouldBe 6
+                it.message shouldContain "o note"
+            }
+        }
+
+        "a table of a package that begins with a schema's name is found, in quotes or not" {
+            for (quote in listOf("", "\"")) {
+                withClue(quote) {
+                    val files =
+                        shop("table: ${quote}db.retail.db.dbo.t_sale$quote").mapValues { (_, text) ->
+                            text.replace("package shop.model", "package db.retail")
+                        }
+                    val loaded = load(files)
+                    loaded.errors.shouldBeEmpty()
+                    loaded.leads("table") shouldBe "db.dbo.t_sale"
+                }
+            }
+        }
+
+        "the export has the same edges for a name in quotes" {
+            fun edges(quote: String): List<Edge> =
+                listOf("table: ${quote}db.dbo.t_sale$quote", "column: ${quote}db.dbo.t_sale.o_note$quote").flatMap {
+                    val loaded = load(shop(it))
+                    val definitions = DefinitionSet.from(loaded.files, loaded.model, "0.23", "test")
+                    DefinitionGraph.build(definitions).edges.filter { edge -> edge.kind == "er2db" }
+                }
+            edges("").map { it.to }.toSet() shouldBe setOf("db.dbo.t_sale", "db.dbo.t_sale.o_note")
+            edges("\"") shouldBe edges("")
+        }
+
         "a name that leads nowhere is held as it is written, and the load says nothing of it, in quotes or not" {
             for ((word, name) in listOf(
                 "table" to "db.dbo.nowhere",
@@ -252,11 +315,12 @@ class QuotedBindingTargetSpec :
 
         for (yaml in listOf(false, true)) {
             "a text that is no name is one error, at its line and with the text, ${form(yaml)}" {
-                for (word in listOf("table", "view", "query", "column")) {
+                val words = listOf("table", "view", "query", "column")
+                for ((word, inside) in words.flatMap { listOf(it to false, it to true) }) {
                     for (text in noNames + "") {
                         val target = "$word: \"$text\""
-                        withClue(target) {
-                            val files = shop(target, yaml = yaml)
+                        withClue("$target, inside: $inside") {
+                            val files = shop(target, inside, yaml)
                             val (name, content) = files.entries.single { target in it.value }
                             val loaded = load(files)
                             loaded.errors.single().let {
