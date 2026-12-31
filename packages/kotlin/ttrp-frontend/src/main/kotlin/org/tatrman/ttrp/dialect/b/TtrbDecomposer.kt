@@ -1072,7 +1072,7 @@ class TtrbDecomposer(
         at: SourceLocation,
     ): Arg = Arg(name, ExprArg(ColumnRef(port = null, column = ref, location = at), at), at)
 
-    private fun synthName(): String = "_b${synth++}"
+    private fun synthName(): String = TtrbNames.of(synth++)
 
     private fun unquote(raw: String): String = raw.substring(1, raw.length - 1)
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.conform
 
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.assertions.withClue
@@ -110,7 +111,77 @@ class RecipeSqlRowsSpec :
             }
         }
 
+        test("a table that a recipe names and does not have is refused, with its name") {
+            val request = "er.entity.return_request"
+            val some = "return_request = load($request) -> filter(request_number < 805)\n"
+            val by = "kind: inner, on: left.request_number = right.request_number"
+            val order = "load($request) -> join(right: NAME, kind: inner, on: left.order_number = right.order_number)"
+            val texts =
+                listOf(
+                    // The variable has the name of the last part and other rows than the table.
+                    "{\n${some}load($lines) -> join(right: $request, $by) -> select(line_id) -> rows\n}" to
+                        "`$request`",
+                    "{\n${some}filter($request, request_number > 0) -> select(request_number) -> rows\n}" to
+                        "`$request`",
+                    "{\nload($lines) -> join(right: $request, $by) -> select(line_id) -> rows\n}" to "`$request`",
+                    "{\nfilter($request, request_number > 0) -> select(request_number) -> rows\n}" to "`$request`",
+                    "{\n$request -> select(request_number) -> rows\n}" to "`$request`",
+                    "{\nnowhere -> select(request_number) -> rows\n}" to "`nowhere`",
+                    // `orders` is a part of the recipe, and no input of this one.
+                    "{\n${order.replace("NAME", "er.entity.orders")} -> select(request_number) -> rows\n}" to
+                        "`er.entity.orders`",
+                    "{\n${order.replace("NAME", "orders")} -> select(request_number) -> rows\n}" to "`orders`",
+                    "${q}ttrb\nLoad $lines.\nJoin that with nowhere on line_id is nowhere.line_id.\n" +
+                        "Send that to output rows.\n$q" to "`nowhere`",
+                    "${q}pandas\nload(return_request_line).join(right: $request, type: inner, " +
+                        "on: left.request_number == right.request_number).select(line_id)\n$q" to "`$request`",
+                    "${q}pandas\nload(other.hartland.order).select(order_number)\n$q" to "`other.hartland.order`",
+                )
+
+            // TTR-pandas names a table by its own name, from an import that has the schema.
+            fun source(body: String): String {
+                val text = recipe(body)
+                return if ("pandas" in body) text.replace("import hartland.*", "import hartland.er.*") else text
+            }
+            // Planned before the checks: inside `assertSoftly` a plan that is refused would not throw.
+            val refusals =
+                texts.map { (body, _) ->
+                    runCatching { RecipePlanted.planSource(source(body), "sql_rows.ttrp") }
+                        .exceptionOrNull()
+                        ?.message
+                        .orEmpty()
+                }
+            assertSoftly {
+                for ((text, refusal) in texts.zip(refusals)) {
+                    withClue(text.first) {
+                        refusal shouldContain text.second
+                        refusal shouldContain "RES_001"
+                    }
+                }
+            }
+        }
+
         for (engine in engines) {
+            test("$engine: a table that is loaded in the brackets is the whole one, beside a variable of its name") {
+                val request = "er.entity.return_request"
+                val some = "return_request = load($request) -> filter(request_number < 805)\n"
+                val by = "kind: inner, on: left.request_number = right.request_number"
+                same(
+                    engine,
+                    listOf("line_id"),
+                    recipe("{\n${some}load($lines) -> join(right: load($request), $by) -> select(line_id) -> rows\n}"),
+                    "SELECT rl_line_id FROM $joinedTables",
+                )
+                same(
+                    engine,
+                    listOf("request_number"),
+                    recipe(
+                        "{\n${some}filter(load($request), request_number > 0) -> select(request_number) -> rows\n}",
+                    ),
+                    "SELECT rr_request_number FROM return_request",
+                )
+            }
+
             test("$engine: DISTINCT gives each row once, with its columns") {
                 same(
                     engine,

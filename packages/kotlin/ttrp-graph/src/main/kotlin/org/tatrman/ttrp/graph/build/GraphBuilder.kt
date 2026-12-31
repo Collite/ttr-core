@@ -554,13 +554,13 @@ class GraphBuilder {
 
             when (node) {
                 is Join -> {
-                    val left = namedArgRef(op, "left", scope) ?: prev
-                    val right = namedArgRef(op, "right", scope)
+                    val left = side(op, "left", scope) ?: prev
+                    val right = side(op, "right", scope)
                     if (left != null) edges += Edge(left, PortRef(id, PortNames.LEFT), EdgeKind.DATA, loc)
                     if (right != null) edges += Edge(right, PortRef(id, PortNames.RIGHT), EdgeKind.DATA, loc)
                 }
                 is Union, is Intersect, is Except -> {
-                    val sources = unnamedArgs(op).mapNotNull { resolveArgRef(it, scope) }.toMutableList()
+                    val sources = unnamedArgs(op).mapNotNull { tableOf(it, scope) }.toMutableList()
                     if (sources.isEmpty() && prev != null) sources += prev
                     sources.forEachIndexed {
                         i,
@@ -571,7 +571,7 @@ class GraphBuilder {
                 }
                 is Load, is Values -> Unit
                 else -> {
-                    val input = prev ?: firstUnnamed(op)?.let { resolveArgRef(it, scope) }
+                    val input = prev ?: firstUnnamed(op)?.let { tableOf(it, scope) }
                     if (input !=
                         null
                     ) {
@@ -623,21 +623,29 @@ class GraphBuilder {
             return (schemaArg.expr as? ColumnRef)?.column
         }
 
-        private fun resolveArgRef(
+        // ---- the tables that a text names ----
+
+        /**
+         * The table that an operation has in its brackets: a variable or an input, or a port of one (`b.true`). A full
+         * name such as `er.entity.order` finds no variable of its last part. The checker refuses a name that is none
+         * ([org.tatrman.ttrp.resolve.TableNames]), but for a text that its database runs as it is written.
+         */
+        private fun tableOf(
             arg: Arg,
             scope: HashMap<String, PortRef>,
         ): PortRef? {
             val ref = (arg.value as? ExprArg)?.expr as? ColumnRef ?: return null
-            val base = scope[ref.column] ?: topScope[ref.column] ?: return null
-            val port = ref.port
-            return if (port != null) PortRef(base.nodeId, port) else base
+            val name = listOfNotNull(ref.port, ref.column).joinToString(".")
+            val base = name.substringBefore('.').let { scope[it] ?: topScope[it] } ?: return null
+            val port = name.substringAfter('.', "")
+            return if (port.isEmpty()) base else PortRef(base.nodeId, port)
         }
 
-        private fun namedArgRef(
+        private fun side(
             op: OpCall,
-            name: String,
+            side: String,
             scope: HashMap<String, PortRef>,
-        ): PortRef? = op.args.firstOrNull { it.name == name }?.let { resolveArgRef(it, scope) }
+        ): PortRef? = op.args.firstOrNull { it.name == side }?.let { tableOf(it, scope) }
 
         private fun predicateOf(
             op: OpCall,
