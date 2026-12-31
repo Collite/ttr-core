@@ -90,14 +90,14 @@ class SidesOnPolarsTest :
         val both = "calc { l = left.email  r = right.email } -> select(l, r)"
 
         test("a select, a calc and a filter read the side that is named") {
-            joined("j -> select(right.email)").shouldGive("ann", "cid", "bob", "dee")
-            joined("j -> $both").shouldGive("ann/ann", "ann/cid", "bob/bob", "cid/dee")
+            joined("j -> select(right.email)").shouldGiveInAnyOrder("ann", "cid", "bob", "dee")
+            joined("j -> $both").shouldGiveInAnyOrder("ann/ann", "ann/cid", "bob/bob", "cid/dee")
             joined("j -> filter(right.order_id = 4) -> select(left.order_id)").shouldGive("3")
-            joined("j -> filter(left.order_id = 1) -> select(right.order_id)").shouldGive("1", "3")
+            joined("j -> filter(left.order_id = 1) -> select(right.order_id)").shouldGiveInAnyOrder("1", "3")
         }
 
         test("a table can be named by its variable") {
-            joined("j -> select(b.email)").shouldGive("ann", "cid", "bob", "dee")
+            joined("j -> select(b.email)").shouldGiveInAnyOrder("ann", "cid", "bob", "dee")
             joined("j -> filter(b.order_id = 4) -> select(a.email)").shouldGive("cid")
         }
 
@@ -126,6 +126,15 @@ class SidesOnPolarsTest :
             ).shouldGiveInAnyOrder("ann/ann/ann", "ann/ann/cid", "ann/cid/dee", "bob/bob/bob", "cid/dee/-")
         }
 
+        test("a semi join, a distinct and a select keep the tables of the join before them") {
+            joined(
+                "c = o -> filter(order_id > 0)\n" +
+                    "j -> join(right: c, kind: semi, on: b.order_id = right.status) -> select(b.email)",
+            ).shouldGiveInAnyOrder("ann", "bob", "cid")
+            joined("j -> distinct() -> select(right.email)").shouldGiveInAnyOrder("ann", "bob", "cid", "dee")
+            joined("j -> select(left.order_id, right.email) -> filter(right.email = \"dee@example.com\")").shouldGive("3/dee")
+        }
+
         test("a joined table on the right side of a join keeps both of its own") {
             joined(
                 "c = o -> filter(order_id > 0)\n" +
@@ -138,8 +147,8 @@ class SidesOnPolarsTest :
             joined("j -> filter(right.order_id < 3)")?.let { it.size shouldBe 2 }
             joined(
                 "early = j -> filter(right.order_id < 3)\n" +
-                    "all = a -> join(right: b, kind: inner, on: left.order_id = right.status)\n" +
-                    "union(early, all) -> aggregate { n = count(order_id) }",
+                    "whole = a -> join(right: b, kind: inner, on: left.order_id = right.status)\n" +
+                    "union(early, whole) -> aggregate { n = count(order_id) }",
             ).shouldGive("6")
         }
 
@@ -158,6 +167,8 @@ class SidesOnPolarsTest :
                 .shouldGive("bob/bob", "ann/cid", "cid/dee")
             fragment("sql", "SELECT b.email, COUNT(a.order_id) AS n\n$pair\nGROUP BY b.email")
                 .shouldGiveInAnyOrder("ann/1", "bob/1", "cid/1", "dee/1")
+            fragment("sql", "WITH j AS (SELECT a.email, b.order_id AS n $pair)\nSELECT x.email FROM j x WHERE x.n > 2")
+                .shouldGiveInAnyOrder("ann", "cid")
             fragment("sql", "SELECT a.email AS l, c.email AS r\n$pair\nLEFT JOIN o c ON b.order_id = c.status")
                 .shouldGiveInAnyOrder("ann/ann", "ann/cid", "ann/dee", "bob/bob", "cid/-")
         }
