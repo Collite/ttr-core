@@ -37,6 +37,7 @@ The check refuses these, in SQL and, where it has the form, in TTR-pandas:
 | a table before the arrow of a `union` and in its brackets, `orders -> union(orders, late)` | `orders -> union(late)`, or `union(orders, late)` |
 | another left table in the brackets of a `join` after an arrow, `orders -> join(left: late, right: lines, …)`; on a database and in a recipe too | `orders -> join(right: lines, …)`, or `join(left: late, right: lines, …)` |
 | a `load` after an arrow, `orders -> load(erp.lines)`; on a database and in a recipe too | begin a chain with the `load` |
+| an argument that a step does not read, `filter(a > 1, b > 2)` or `join(right: lines, how: left, …)`; on a database and in a recipe too | `filter(a > 1 and b > 2)`, `join(right: lines, kind: left, …)` |
 
 On a database and in a recipe the check refuses a `union`, an `intersect` and an `except` of the steps, with `TTRP-CAP-006`. In a program on a
 database write them in SQL.

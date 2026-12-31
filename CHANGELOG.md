@@ -38,6 +38,45 @@ that is built already runs on as it is, with the rows that it gave until now.
 **Still open: a `numeric` column of PostgreSQL reaches Polars as text.** `MAX`, `MIN`, a sort and a join over it can be wrong, and no error says
 so. Compute them in the SQL text on PostgreSQL, or cast the column there: `CAST(amount AS float)`. That costs exact digits.
 
+### Fixed — a step refuses what it does not read: such a text gave wrong rows (after grammar 0.23.5)
+
+**Look at the recipes and programs in TTR-P's own steps that have two conditions in one `filter`.** The second one was not read, and no error
+said so:
+
+```
+orders -> filter(state = "open", value > 100) -> found
+```
+
+This gave every open order. It was so in every version until now, on every engine. SQL, TTR-B and TTR-pandas do not do it. Such a text is
+refused now with `TTRP-PRS-014`, its place and what to write.
+
+**These gave wrong rows:**
+
+- **A second condition,** in a `filter` or a `branch`: write `filter(state = "open" and value > 100)`.
+- **A word that is no step,** as `fliter(…)`. In a recipe on its database every row went on, with one column called `1`; Polars gave no row.
+- **A name that a step does not have.** `join(right: lines, how: left, …)` was an inner join: write `kind: left`. `sort(desc: amount)` sorted
+  upwards: write it in SQL, `ORDER BY amount DESC`. `aggregate(by: customer)` made no groups: write
+  `aggregate { group by customer  n = count(id) }`.
+- **A kind of join that there is not,** as `kind: outer`. It was an inner join. There are `inner`, `left`, `right`, `full`, `cross`, `semi` and
+  `anti`.
+- **A name that is given twice.** Of `on: …, on: …` the first was read: join the two with `and`.
+- **A `join` without `on:`.** A recipe joined each row with each. Write the condition, or `kind: cross` where each with each is meant.
+- **A `limit` without a whole number,** as `limit(n: 5)`. A database gave every row: write `limit(5)`. `limit(orders, 5)`, with its table in the
+  brackets, had no number either and is right now.
+- **A step inside another one.** `orders -> union(filter(late, value > 100))` gave no row of `late`. Give the inner one a line of its own,
+  `big = late -> filter(value > 100)`, and write `union(big)`. A `load(…)` may still stand where a table stands; a second table in it,
+  `load(a, b)`, was not read and is refused.
+- **Braces that a step does not read.** `select(customer) { n = count(id) }` gave no `n`: write `aggregate { group by customer  n = count(id) }`.
+- **A `select()` or a `project()` with nothing in it.** It gave no column of the table: write the columns, or leave the step out.
+
+**Some stop although their rows were right,** for they had something that was not read, or nothing at all:
+
+- `filter(where: a > 1)` and `branch(where: a > 1)`: write the condition without a name.
+- `sort()` and `calc()` with nothing in them: leave them out.
+- `store(t, mode: …)`: write `store(t)`.
+
+**A recipe whose header has `key = …`** is refused too. It was read as a step called `recipe`, and nothing said so: write `key: …`.
+
 ### Fixed — a union keeps the rows of every table: rows were lost until now (after grammar 0.23.5)
 
 **Look at the programs that run in Polars and have a `union`.** Where one table stands before the arrow, only those in the brackets were

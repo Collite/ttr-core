@@ -5,6 +5,7 @@ import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -198,9 +199,10 @@ class TableNamesSpec :
                 for (text in listOf("i -> join(right: $load, $on) -> o", "i -> union($load) -> o")) {
                     withClue(text) { errors(text).shouldBeEmpty() }
                 }
-                for (text in listOf("i -> filter(amount > $load) -> o", "i -> union(load(files.sales_2026)) -> o")) {
-                    withClue(text) { errors(text).size shouldBe 1 }
-                }
+                errors("i -> union(load(files.sales_2026)) -> o").size shouldBe 1
+                // It is no function, and the way out is told with its place.
+                errors("i -> filter(amount > $load) -> o") shouldContainExactlyInAnyOrder
+                    listOf("`load` stands inside `filter`", "unknown function `load`")
             }
         }
     })

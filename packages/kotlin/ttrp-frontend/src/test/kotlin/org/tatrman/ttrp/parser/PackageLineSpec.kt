@@ -115,8 +115,9 @@ class PackageLineSpec :
                 val ids = found("package a.b\n$broken").map { it.split(' ')[1] }
                 withClue(broken) { ids.toSet() shouldBe setOf("PRS-001") }
             }
-            // This one reads as a call of an operation `recipe` with a setting; the checker knows no such operation.
-            found("package a.b\nrecipe {\n    key = order.order_number\n}\n").shouldBeEmpty()
+            // This one reads as a call of an operation `recipe` with a setting.
+            found("package a.b\nrecipe {\n    key = order.order_number\n}\n") shouldBe
+                listOf("3:4 PRS-014 `recipe` does not read this")
         }
 
         "the last word of a block is its result, and what a syntax error leaves over is not told twice" {

@@ -199,7 +199,6 @@
       "ttrp": [
         "load",
         "store",
-        "transfer",
         "display",
         "join",
         "aggregate",
@@ -209,9 +208,6 @@
         "sort",
         "distinct",
         "limit",
-        "sample",
-        "head",
-        "tail",
         "project",
         "select",
         "calc",
