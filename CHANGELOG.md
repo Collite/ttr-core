@@ -88,11 +88,13 @@ of the schema.** `schemaVersion` stays 5.
 - The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
   `RunManifest` of an earlier version, has to update first.
 
-### Fixed — DISTINCT and UNION lost a word on the way to the statement
+### Fixed — DISTINCT, UNION and NOT BETWEEN lost a word on the way to the statement
 
-A recipe's SQL, and every program written in the flow form, runs as a statement made from its graph. A program's own SQL on a database
-runs as it is written, so there both were right.
+These run as a statement or a script made from the graph: a recipe, a program in the flow form, and a program's TTR-SQL or TTR-pandas in
+Polars. A program's own SQL on a database runs as it is written, so there these three were right.
 
+- **`x NOT BETWEEN a AND b` keeps its `NOT`, in TTR-SQL and in TTR-pandas.** It was read as `BETWEEN`: a recipe, or a program
+  in Polars, took exactly the rows that its text leaves out, and left out those that it asks for.
 - **`SELECT DISTINCT` and `distinct()` give each row once, with its columns.** The statement had none of the columns: it gave one row with a
   column `dummy`, and in Polars a table without columns. Where the columns are not known the build stops.
 - **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.

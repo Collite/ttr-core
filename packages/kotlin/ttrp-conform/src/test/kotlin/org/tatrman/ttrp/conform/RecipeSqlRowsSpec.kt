@@ -170,5 +170,45 @@ class RecipeSqlRowsSpec :
                     "SELECT so_state, COUNT(DISTINCT so_customer_sk), COUNT(*) FROM sales_order GROUP BY 1",
                 )
             }
+
+            test("$engine: NOT BETWEEN keeps the rows outside, and no empty value") {
+                same(
+                    engine,
+                    listOf("order_number"),
+                    sql("SELECT o.order_number FROM er.entity.order o WHERE o.order_number NOT BETWEEN 3 AND 8"),
+                    "SELECT so_order_number FROM sales_order WHERE so_order_number NOT BETWEEN 3 AND 8",
+                )
+                same(
+                    engine,
+                    listOf("order_number"),
+                    sql(
+                        "SELECT o.order_number FROM er.entity.order o\n" +
+                            "WHERE NOT (o.order_number NOT BETWEEN 3 AND 8) AND o.customer BETWEEN 10 AND 20",
+                    ),
+                    "SELECT so_order_number FROM sales_order\n" +
+                        "WHERE so_order_number BETWEEN 3 AND 8 AND so_customer_sk BETWEEN 10 AND 20",
+                )
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("SELECT l.line_id FROM $lines l WHERE l.requested_variant NOT BETWEEN 1 AND 2"),
+                    "SELECT rl_line_id FROM return_request_line WHERE rl_requested_variant_sk NOT BETWEEN 1 AND 2",
+                )
+                // An empty bound: a value beyond the other one is outside, and any other is neither inside nor outside.
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("SELECT l.line_id FROM $lines l WHERE l.line_id NOT BETWEEN l.requested_variant AND 905"),
+                    "SELECT rl_line_id FROM return_request_line\n" +
+                        "WHERE rl_line_id NOT BETWEEN rl_requested_variant_sk AND 905",
+                )
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("SELECT l.line_id FROM $lines l WHERE l.quantity NOT BETWEEN 2 AND l.requested_variant"),
+                    "SELECT rl_line_id FROM return_request_line\n" +
+                        "WHERE rl_quantity NOT BETWEEN 2 AND rl_requested_variant_sk",
+                )
+            }
         }
     })
