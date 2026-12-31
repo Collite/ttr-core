@@ -30,6 +30,8 @@ class DecimalDigitsSpec :
                 "numeric_two" to "{ type: numeric, length: 12, precision: 2 }",
                 "numeric_four" to "{ type: numeric, length: 14, precision: 4 }",
                 "numeric_bare" to "numeric",
+                // four digits, whatever the model says
+                "coins" to "money",
                 "whole" to "int",
             )
 
@@ -144,13 +146,14 @@ class DecimalDigitsSpec :
         }
 
         "a column with more digits is refused, with both types and the way to round it" {
-            for (column in listOf("four", "numeric_four")) {
+            val more = mapOf("four" to "decimal(14,4)", "numeric_four" to "decimal(14,4)", "coins" to "money")
+            for ((column, type) in more) {
                 for ((where, context) in everywhere(column)) {
                     withClue("$column of $where") {
                         val refused = said(context).single()
                         refused.id shouldBe TtrpDiagnosticId.REC_103
                         refused.message shouldContain "`amount` of the set `rows` is decimal(12,2)"
-                        refused.message shouldContain "decimal(14,4)"
+                        refused.message shouldContain "it is given $type, "
                         refused.message shouldContain "`round(…, 2)`"
                     }
                 }
@@ -177,7 +180,7 @@ class DecimalDigitsSpec :
             for (column in listOf("two", "numeric_two", "bare", "numeric_bare", "whole")) {
                 withClue(column) { one(column).map { it.message }.shouldBeEmpty() }
             }
-            for (column in listOf("four", "numeric_four")) {
+            for (column in listOf("four", "numeric_four", "coins")) {
                 withClue(column) { one(column).map { it.id } shouldBe listOf(TtrpDiagnosticId.REC_103) }
             }
         }

@@ -59,6 +59,8 @@ What else is right now:
 
 ### Changed — a rule set refuses a decimal that it would have to round (after grammar 0.23.4)
 
+- **An `int` parameter of an LLM call takes no `decimal`, `numeric` or `float` column any more** (`TTRP-REC-107`), also none without
+  digits after the point. It was taken without a word. Write `cast(round(x) as int)` in the recipe.
 - **A decimal with more digits after the point than the input of a rule set has is an error,** `TTRP-REC-103`. It was rounded without a
   word, so 100.004 against a limit of 100 was no longer above it. The message says both types. Write `round(x, 2)` in the recipe, or give
   the input more digits. That goes for a column of a table, an attribute of an entity, a column of a given set and a computed value.
@@ -66,8 +68,8 @@ What else is right now:
   A column for which the model gives no digits, a quotient and an average have none. They are taken at their word, as every decimal was
   before.
 - **`numeric` is `decimal`,** also in `CAST(x AS numeric(12,4))`. It was refused by rule sets and LLM calls, and such a cast lost its
-  digits: its statement cast to the type without them. A `money` key beside a `decimal` one is one key now.
-- **An `int` parameter of an LLM call takes whole numbers alone** (`TTRP-REC-107`). A `decimal` or a `float` column was taken there too.
+  digits: its statement cast to the type without them. A `money` key beside a `numeric` or a `decimal` one is one key now. `money` is
+  `decimal(19,4)` for the compiler, so it has four digits.
 - **A `because:` prints a decimal with the digits that it has,** also a computed one and one from a table. It had four places there, so
   `{share}` can read `0.50` where it read `0.5000`. Where nobody can know the digits it still has four.
 - **A key that the candidates compute from a `bigint` is `bigint`** in the generated catalog and in `recipe.verdictSchema`: `id * 10`,
