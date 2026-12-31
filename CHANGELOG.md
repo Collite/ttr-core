@@ -6,7 +6,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Changed — a recipe that is built alone refuses a parameter that has none of the seven types
+### Changed — a recipe that is built alone refuses a parameter that has none of the seven types (after grammar 0.23.4)
 
 - **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`
   or `bool`,** or that has no type or no value (`TTRP-REC-021`). The build of a whole project and the editor have refused such a
