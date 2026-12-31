@@ -42,6 +42,8 @@ no program on a database but the two kinds that are named at the end.
   one is a database. Write the target into the program.
 - **Still open: a sum of 32-bit whole numbers can turn negative in Polars,** where a database adds them up as `bigint`. These are numbers that
   are written in the text, and an `integer` column that comes from a database. Write `SUM(CAST(n AS bigint))`.
+- **Still open: a union after an arrow loses rows.** `o -> union(l)` in the flow form gives the rows of `l` alone, and those of `o` are
+  gone without a word. Write `union(o, l)`.
 - **The scripts are tried with Polars 1.42.1 and 2.2.0.** Before 1.30 a `ROUND` ends the run with an error, and in 1.30 a cast can
   give another last digit.
 - The new page [Engines and targets](docs/manual/en/25-engines-and-targets.md) lists the forms.
