@@ -79,6 +79,21 @@ jobs:
           assert not missing, "cases that did not run or did not pass:\n" + "\n".join(sorted(missing))
           print(f"PASS: {sum(map(len, passed.values()))} cases, {pairs} of them the same case on PostgreSQL or in Polars; none skipped")
           PYTEST
+      - name: Verify every text of the two-engine comparison ran on DuckDB and in Polars
+        run: |
+          python3 - <<'PYTEST'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = list(pathlib.Path("packages/kotlin/ttrp-cli/build/test-results/test").glob("TEST-*.TwoEnginesSpec.xml"))
+          assert len(files) == 1, f"expected one report, found {len(files)}"
+          cases = list(ET.parse(files[0]).getroot().iter("testcase"))
+          bad = [c.get("name") for c in cases if any(c.find(tag) is not None for tag in ("skipped", "failure", "error"))]
+          assert not bad, "texts that did not run or did not pass:\n" + "\n".join(sorted(bad))
+          for language in ("sql", "pandas", "flow"):
+              assert any(c.get("name").startswith(f"{language}: ") for c in cases), f"no text in {language}"
+          assert len(cases) > 120, f"only {len(cases)} texts"
+          print(f"PASS: {len(cases)} cases of the two-engine comparison; none skipped")
+          PYTEST
       - name: Row-write translator PostgreSQL cases
         run: ./gradlew :packages:kotlin:ttr-translator:test --tests 'org.tatrman.translator.codec.sql.RowWriteUnparserSpec'
         env: *live-postgres

@@ -30,6 +30,26 @@ and no error said so. After `a -> join(right: b, …)`, `select(right.email)` ga
   after a right join the right one's. That goes for the `left.x` of a later join too, where both tables before it have an `x`. Write the table
   to it.
 
+### Fixed — a program in Polars gives what a database gives for its text, or it is refused (after grammar 0.23.4)
+
+**Look at the programs that run in Polars.** A database runs an SQL text as it is written. For Polars a script is made from it, and that script
+left things out without a word. No recipe changes, and no program on a database but the two kinds that are named at the end.
+
+- **These gave other rows, or ended in an error, and are right now:** `ORDER BY … DESC` and `dir: desc`, which sorted upwards, `COUNT(*)`, `SUM(DISTINCT x)`,
+  `NOT IN` with an empty value, `ROUND` of a half, `DISTINCT` and `UNION` over groups, `GROUP BY` a column that is not selected or has another
+  name in the result, a value beside an aggregate, `UNION` of a `SELECT` with other names, and a cast to `bigint`, which gave a text.
+- **What may break: what the script cannot do is refused,** with the place and what to write. The check refuses `GROUP BY` and `ORDER BY` an
+  expression or a position, `ORDER BY` a column that is not selected, `NULLS FIRST`, `OFFSET` and two result columns of one name. The build
+  refuses `IN (SELECT …)` beside another condition, `EXISTS`, `INTERSECT`, `EXCEPT`, a `CROSS JOIN` with an `ON`, a join without a
+  condition, `HAVING` by an aggregate itself, a `SELECT` without a `FROM`, and a cast to a type that Polars has not.
+- **An argument that a TTR-pandas method does not read is an error on Polars and in a recipe,** as `.select(n: a + b)` or `.limit(5, offset: 2)`.
+  It was dropped. So is a kind of join that does not exist, `type: outer`, which was read as an inner join.
+- **An empty value stands last in a downward sort.** PostgreSQL puts it first where the text does not say `NULLS LAST`.
+- **A TTR-pandas text for a database is refused by the build.** The database got it as it was and ended with a syntax error.
+- **A target that is changed after the check** is refused for an SQL or a TTR-pandas text, if one of the two engines is Polars and the other
+  one is a database. Write the target into the program.
+- The new page [Engines and targets](docs/manual/en/25-engines-and-targets.md) lists the forms.
+
 ### Changed — a bundle comes to its place whole, whichever command builds it (after grammar 0.23.4)
 
 - **`ttrp build` of one document or of a page writes the bundle aside and moves it to its place when it is complete,** as the build of a

@@ -10,7 +10,7 @@ import org.tatrman.ttrp.graph.model.FragmentSource
  * The text that a database runs as it is written, or null where the statement is made from the container's steps. Only
  * SQL is such a text: a database would answer another language with a syntax error, and only when the program runs.
  */
-internal fun Container.databaseText(): FragmentSource? {
+internal fun Container.databaseText(ofRecipe: Boolean = false): FragmentSource? {
     val text = verbatimFragment ?: return null
     if (text.tag != "sql") {
         throw TtrpEmitException(
@@ -23,7 +23,8 @@ internal fun Container.databaseText(): FragmentSource? {
             suggestedAlternative = "take a target of the type `polars`, or write the text in SQL or in the flow form",
         )
     }
-    if (text.compiled) readForAnother()
+    // A recipe has one reading for every engine, and nobody changes its target.
+    if (text.compiled && !ofRecipe) readForAnother()
     return text
 }
 

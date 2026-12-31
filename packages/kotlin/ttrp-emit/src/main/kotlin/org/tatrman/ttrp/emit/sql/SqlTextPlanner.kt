@@ -254,7 +254,9 @@ class SqlTextPlanner(
     ): Built =
         memo.getOrPut(container.id to port) {
             if (!fragmentsAsMembers || container.memberIds.isEmpty()) {
-                container.databaseText()?.let { return@getOrPut fragmentSource(container, port, it.sourceText) }
+                container.databaseText(ofRecipe = fragmentsAsMembers)?.let {
+                    return@getOrPut fragmentSource(container, port, it.sourceText)
+                }
             }
             val chain =
                 SqlGraphEmitter(

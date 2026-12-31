@@ -44,7 +44,8 @@ fewer. One with more is an error (`TTRP-REC-103`), because its value could be ro
 the text that reads it, or give the input more digits. `numeric` and `number` are other words for `decimal`.
 
 A computed value has digits too: a sum or a difference as many as the longer of the two, a product those of both together,
-`round(x, 2)` two, and `coalesce`, `CASE`, `greatest`, `least` and a column of a `UNION` as many as the longest of their values.
+`round(x, 2)` two, and `coalesce`, `CASE`, `greatest`, `least` and a column of a `UNION` as many as the longest of their values. In a
+`UNION` a value whose type nobody knows says nothing about the digits.
 **Where nobody can know the digits, the value is taken at its word** and is rounded to the digits of the input: a `decimal` column or
 parameter for which the model gives no `precision`, a quotient, an average, a distance by `geo_distance_m`, and whatever is computed
 from one of these or from a `float`. Round it yourself to say how. A value whose type nobody knows, as of a function that is not
