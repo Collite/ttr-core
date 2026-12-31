@@ -132,7 +132,8 @@ class SidesOnPolarsTest :
                     "j -> join(right: c, kind: semi, on: b.order_id = right.status) -> select(b.email)",
             ).shouldGiveInAnyOrder("ann", "bob", "cid")
             joined("j -> distinct() -> select(right.email)").shouldGiveInAnyOrder("ann", "bob", "cid", "dee")
-            joined("j -> select(left.order_id, right.email) -> filter(right.email = \"dee@example.com\")").shouldGive("3/dee")
+            joined("j -> select(left.order_id, right.email) -> filter(right.email = \"dee@example.com\")")
+                .shouldGive("3/dee")
         }
 
         test("a joined table on the right side of a join keeps both of its own") {
