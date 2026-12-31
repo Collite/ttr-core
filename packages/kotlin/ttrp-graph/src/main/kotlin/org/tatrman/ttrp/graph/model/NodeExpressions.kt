@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.model
 
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
+import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
 import org.tatrman.ttrp.expr.IsNull
+import org.tatrman.ttrp.expr.Literal
+import org.tatrman.ttrp.expr.LiteralValue
+import org.tatrman.ttrp.rules.PaddedText
 
 /**
  * The expressions a node carries, walked and rewritten in one place (AU-core-P2) — the recipe lowerings rewrite them
@@ -28,6 +33,23 @@ object NodeExpressions {
                 is IsNull -> walk(e.expr)
                 else -> emptyList()
             }
+
+    /** The first text with a blank at its end that [e] asks something to be equal to, and where it asks. */
+    fun paddedText(e: Expression): Pair<String, SourceLocation>? =
+        walk(e).firstNotNullOfOrNull { part ->
+            val compared =
+                when {
+                    part is FunctionCall && part.function in EQUALITY -> part.args
+                    part is InList -> part.items + part.expr
+                    else -> emptyList()
+                }
+            compared
+                .mapNotNull { ((it as? Literal)?.value as? LiteralValue.Str)?.value }
+                .firstOrNull(PaddedText::isPadded)
+                ?.let { it to part.location }
+        }
+
+    private val EQUALITY = setOf(CatalogId.EQ, CatalogId.NEQ)
 
     /** [e] with every sub-expression [f] answers for replaced (bottom-up; null keeps it). */
     fun rewrite(

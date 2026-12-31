@@ -69,6 +69,7 @@ import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.PerColumn
 import org.tatrman.ttrp.ast.PortDecl
 import org.tatrman.ttrp.ast.PortKind
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.ProgramHeader
 import org.tatrman.ttrp.ast.Qname
 import org.tatrman.ttrp.ast.RelationArg
@@ -179,6 +180,7 @@ internal class TtrpWalker(
             when {
                 ctx.usesWorld() != null -> usesWorld(ctx.usesWorld())
                 ctx.importDecl() != null -> importDecl(ctx.importDecl())
+                ctx.packageDecl() != null -> packageDecl(ctx.packageDecl())
                 ctx.schemaDecl() != null -> schemaDecl(ctx.schemaDecl())
                 ctx.paramDecl() != null -> paramDecl(ctx.paramDecl())
                 ctx.recipeBlock() != null -> recipeBlock(ctx.recipeBlock())
@@ -200,6 +202,9 @@ internal class TtrpWalker(
 
     private fun importDecl(ctx: TTRPParser.ImportDeclContext): ImportDecl =
         ImportDecl(qname = qname(ctx.qname()), wildcard = ctx.STAR() != null, location = loc(ctx))
+
+    private fun packageDecl(ctx: TTRPParser.PackageDeclContext): PackageDecl =
+        PackageDecl(qname = qname(ctx.qname()), location = loc(ctx))
 
     private fun programHeader(ctx: TTRPParser.ProgramHeaderContext): ProgramHeader =
         ProgramHeader(name = ctx.identifier().text, location = loc(ctx))
@@ -1406,6 +1411,7 @@ internal class TtrpWalker(
         return when (stmt) {
             is UsesWorld -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is ImportDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
+            is PackageDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is org.tatrman.ttrp.ast.SchemaDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is org.tatrman.ttrp.ast.ParamDecl -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)
             is ProgramHeader -> stmt.copy(leadingTrivia = leading, trailingTrivia = trailing)

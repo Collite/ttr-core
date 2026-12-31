@@ -105,8 +105,10 @@ object TtrpParser {
         // Phase 6: lower fragment interiors (`"""sql`/`"""pandas`) to canonical AST (C2-a-β).
         val decomposed = FragmentDecomposer.run(built, parameterAliases, locate)
         val document = decomposed.document
+        val isRead = found.none { it.id == TtrpDiagnosticId.PRS_001 }
         val diagnostics =
-            found + decomposed.diagnostics + TtrpChecks.run(document) + TtrpChecks.refuseConceptForms(conceptForms)
+            found + decomposed.diagnostics + TtrpChecks.run(document, isRead) +
+                TtrpChecks.refuseConceptForms(conceptForms)
         return TtrpParseResult(document = document, diagnostics = diagnostics, source = source)
     }
 

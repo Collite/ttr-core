@@ -9,6 +9,10 @@
       "description": "The file: what the piece uses, then the piece. A file holds one of rules, recipe and workflow.",
       "type": "object",
       "properties": {
+        "package": {
+          "description": "The package of a recipe; a rule set and a workflow have none.",
+          "$ref": "#/$defs/name"
+        },
         "uses world": {
           "$ref": "#/$defs/name"
         },

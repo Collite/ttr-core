@@ -10,16 +10,23 @@ import org.tatrman.ttrp.ast.ControlBlock
 import org.tatrman.ttrp.ast.ControlDep
 import org.tatrman.ttrp.ast.ControlKind
 import org.tatrman.ttrp.ast.DecisionDecl
+import org.tatrman.ttrp.ast.DottedRef
 import org.tatrman.ttrp.ast.FlowBody
 import org.tatrman.ttrp.ast.FragmentBody
+import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.OpCall
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.ParamDecl
 import org.tatrman.ttrp.ast.ParamDefault
 import org.tatrman.ttrp.ast.ProgramHeader
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
+import org.tatrman.ttrp.ast.RulesDecl
+import org.tatrman.ttrp.ast.SchemaDecl
 import org.tatrman.ttrp.ast.Statement
 import org.tatrman.ttrp.ast.TtrpDocument
+import org.tatrman.ttrp.ast.UsesWorld
+import org.tatrman.ttrp.ast.WorkflowDecl
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -87,14 +94,100 @@ internal object TtrpChecks {
             is TemporalPredicate -> "`${e.op.spelling}`"
         }
 
-    fun run(doc: TtrpDocument): List<TtrpDiagnostic> {
+    /** [isRead]: the text has no syntax error, so what [doc] does not have was not written. */
+    fun run(
+        doc: TtrpDocument,
+        isRead: Boolean,
+    ): List<TtrpDiagnostic> {
         val out = mutableListOf<TtrpDiagnostic>()
         checkStatements(doc.statements, enclosingPorts = emptySet(), out, topLevel = true)
         checkParams(doc.statements.filterIsInstance<ParamDecl>(), out)
         checkOnFailure(doc.statements.filterIsInstance<ContainerDecl>(), out)
         checkRecipeDocument(doc, out)
+        checkPackage(doc, isRead, out)
+        if (isRead) checkBareWords(doc, out)
         return out
     }
+
+    /**
+     * The words at the top of a document that say nothing: a reference alone has nothing that goes in or comes out.
+     * What stands beside each other on a line is one mistake, as `imports hartland.model` is. Not for a document with a
+     * syntax error, where such a word is what is left of a statement.
+     */
+    private fun checkBareWords(
+        doc: TtrpDocument,
+        out: MutableList<TtrpDiagnostic>,
+    ) {
+        val found = mutableListOf<MutableList<DottedRef>>()
+        var last: DottedRef? = null
+        for (stmt in doc.statements) {
+            val ref = ((stmt as? ChainStmt)?.chain?.elements?.singleOrNull() as? DottedRef)
+            if (ref != null) {
+                if (last?.location?.endLine == ref.location.line) found.last() += ref else found += mutableListOf(ref)
+            }
+            last = ref
+        }
+        for (words in found) {
+            val written = words.joinToString(" ") { it.parts.joinToString(".") }
+            val at = words.first().location
+            out +=
+                if (written == "package") {
+                    diag(TtrpDiagnosticId.PRS_012, "`package` has no name behind it", at)
+                } else {
+                    diag(TtrpDiagnosticId.PRS_013, "`$written` stands alone and does nothing", at)
+                }
+        }
+    }
+
+    /**
+     * `package <name>`: once, and before everything else. A document of nothing but such lines is the preamble of a
+     * Markdown page, whose recipe stands in another block. A syntax error can cost the whole recipe, so only a document
+     * without one is told that it is something else.
+     */
+    private fun checkPackage(
+        doc: TtrpDocument,
+        isRead: Boolean,
+        out: MutableList<TtrpDiagnostic>,
+    ) {
+        val lines = doc.statements.filterIsInstance<PackageDecl>()
+        val first = lines.firstOrNull() ?: return
+        val piece = doc.statements.filterNot { it.isHead() }
+        if (isRead && piece.isNotEmpty() && piece.none { it is RecipeDecl || it.isRecipeCall() }) {
+            val what =
+                when {
+                    piece.any { it is WorkflowDecl } -> "a workflow"
+                    piece.any { it is RulesDecl } -> "a rule set"
+                    else -> "a program"
+                }
+            out +=
+                lines.map {
+                    diag(
+                        TtrpDiagnosticId.PRS_012,
+                        "the line `package ${it.qname.text}` belongs to a recipe, and $what has no package",
+                        it.location,
+                    )
+                }
+            return
+        }
+        if (doc.statements.first() !== first) {
+            out +=
+                diag(
+                    TtrpDiagnosticId.PRS_012,
+                    "the line `package ${first.qname.text}` stands after another line",
+                    first.location,
+                )
+        }
+        lines.drop(1).forEach {
+            out += diag(TtrpDiagnosticId.PRS_012, "a second line `package ${it.qname.text}`", it.location)
+        }
+    }
+
+    /** `recipe { key = order.order_number }`: with a wrong sign behind the first word it reads as a call with settings. */
+    private fun Statement.isRecipeCall() =
+        ((this as? ChainStmt)?.chain?.elements?.firstOrNull() as? OpCall)?.name == "recipe"
+
+    private fun Statement.isHead() =
+        this is PackageDecl || this is UsesWorld || this is ImportDecl || this is SchemaDecl || this is ParamDecl
 
     /**
      * AU-core-P1 (REC-000, document level): one recipe per file, and no `program` header beside it. Checked here,
@@ -218,6 +311,16 @@ internal object TtrpChecks {
 
                 is ProgramHeader ->
                     out += diag(TtrpDiagnosticId.PRS_002, "`program` header is not part of TTR-P", stmt.location)
+
+                is PackageDecl ->
+                    if (!topLevel) {
+                        out +=
+                            diag(
+                                TtrpDiagnosticId.PRS_012,
+                                "the line `package ${stmt.qname.text}` stands inside a block",
+                                stmt.location,
+                            )
+                    }
 
                 is ControlDep -> checkControlDep(stmt, out)
 

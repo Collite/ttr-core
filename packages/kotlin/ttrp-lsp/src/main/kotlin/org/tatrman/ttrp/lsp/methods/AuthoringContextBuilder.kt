@@ -584,11 +584,12 @@ object AuthoringContextBuilder {
         JsonObject().apply {
             addProperty(
                 "statementSummary",
-                "one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity attribute, or a " +
-                    "list for a composite key), `as of: now`, `parameters: [ … ]` (each a `def parameter` of the " +
-                    "imports), `document:`, `protocol: always | on_route`; then one `candidates` island, any " +
-                    "`context` islands (`target <engine>` + a body, or `builtin` / `foreign`, " +
-                    "an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in " +
+                "optionally `package <name>` first, the package of what is generated for the recipe, then the " +
+                    "imports; one `recipe { … }` per document, no `program` beside it: headers `key:` (an entity " +
+                    "attribute, or a list for a composite key), `as of: now`, `parameters: [ … ]` (each a " +
+                    "`def parameter` of the imports), `document:`, `protocol: always | on_route`; then one " +
+                    "`candidates` island, any `context` islands (`target <engine>` + a body, or `builtin` / " +
+                    "`foreign`, an optional `window { by: …, over: … }`), one `decision <name>(in …)` ending in " +
                     "`<row> -> switch { mode: exclusive | overlapping, <route>: <condition> because: \"…{column}…\" " +
                     "detail: <context>, …, else: <route> | none }`, or being `rules <rule set>(<input>: <port>, " +
                     "<input>: <port>.<column>, <input>: :<parameter>)` — a set input takes a port, a value input a " +

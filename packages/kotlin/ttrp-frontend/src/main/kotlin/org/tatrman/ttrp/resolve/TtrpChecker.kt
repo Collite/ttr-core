@@ -239,7 +239,10 @@ class TtrpChecker(
         val rulesOnly =
             doc.statements.any { it is org.tatrman.ttrp.ast.RulesDecl } &&
                 doc.statements.all {
-                    it is org.tatrman.ttrp.ast.RulesDecl || it is org.tatrman.ttrp.ast.SchemaDecl || it is ImportDecl
+                    it is org.tatrman.ttrp.ast.RulesDecl ||
+                        it is org.tatrman.ttrp.ast.SchemaDecl ||
+                        it is ImportDecl ||
+                        it is org.tatrman.ttrp.ast.PackageDecl
                 }
         if (!rulesOnly) diags += selection.diagnostics
         modelIndex?.let {

@@ -29,6 +29,7 @@ import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.rules.CheckedBinding
 import org.tatrman.ttrp.rules.CheckedInput
+import org.tatrman.ttrp.rules.PaddedText
 import org.tatrman.ttrp.rules.RuleExpr
 import org.tatrman.ttrp.rules.RuleMode
 import org.tatrman.ttrp.rules.RuleNames
@@ -590,6 +591,10 @@ class WorkflowChecker(
                             "$written is ${value.type}, and the `switch` is ${on.expr.type}",
                             at,
                         )
+                        null
+                    }
+                    value.type == RuleType.TEXT && PaddedText.isPadded(text) -> {
+                        fail(TtrpDiagnosticId.EXP_007, PaddedText.said(text), at)
                         null
                     }
                     !seen.add(value.value) -> {

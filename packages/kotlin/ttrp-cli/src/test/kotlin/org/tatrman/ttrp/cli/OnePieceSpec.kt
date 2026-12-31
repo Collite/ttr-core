@@ -235,6 +235,13 @@ class OnePieceSpec :
                     "import hartland.model.*\nimport hartland.typing.*",
                 ),
                 Other(
+                    "the line of the package",
+                    false,
+                    still,
+                    "uses world \"hartland.worlds.hero\"",
+                    "package hartland.orders\nuses world \"hartland.worlds.hero\"",
+                ),
+                Other(
                     "a condition in the SQL",
                     false,
                     still,
@@ -315,6 +322,16 @@ class OnePieceSpec :
                         ).answers("check of the workflow")
                     }
                 }
+            }
+        }
+
+        "texts that differ in the package alone: the message says so" {
+            languages { text ->
+                write("text/blocked.md", markdown("package hartland.orders\n$text", "Still blocked"))
+                write("text/blocked.cs.md", markdown("package hartland.billing\n$text", "Stale blokovano"))
+                val r = run("build", "$root/text/blocked.md")
+                r.ends(1)
+                r.output shouldContain "they differ only in the package"
             }
         }
 

@@ -50,6 +50,8 @@ object KeywordTable {
     val recipeKeywords =
         setOf(
             "recipe",
+            // 0.12 — the first line of a recipe's document
+            "package",
             "key",
             "parameters",
             "document",

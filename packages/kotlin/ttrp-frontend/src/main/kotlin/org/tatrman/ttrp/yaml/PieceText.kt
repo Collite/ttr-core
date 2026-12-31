@@ -12,6 +12,7 @@ import org.tatrman.ttrp.ast.FragmentBody
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.Name
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.ParamDecl
 import org.tatrman.ttrp.ast.ParamDefault
 import org.tatrman.ttrp.ast.PerColumn
@@ -45,10 +46,11 @@ internal object PieceText {
         return out.toString()
     }
 
-    private fun isHead(s: Statement) = s is UsesWorld || s is ImportDecl || s is ParamDecl
+    private fun isHead(s: Statement) = s is PackageDecl || s is UsesWorld || s is ImportDecl || s is ParamDecl
 
     private fun statement(s: Statement): String =
         when (s) {
+            is PackageDecl -> "package ${s.qname.text}"
             is UsesWorld -> "uses world ${quoted(s.world)}"
             is ImportDecl -> "import ${s.qname.text}${if (s.wildcard) ".*" else ""}"
             is SchemaDecl ->

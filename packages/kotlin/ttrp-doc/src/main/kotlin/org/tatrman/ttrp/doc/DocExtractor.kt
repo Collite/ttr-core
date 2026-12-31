@@ -8,9 +8,12 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import org.tatrman.ttrp.ast.DecisionDecl
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
 import org.tatrman.ttrp.diagnostics.Severity
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.parser.TtrpParseResult
 import org.tatrman.ttrp.parser.TtrpParser
 import java.nio.file.Files
 import java.nio.file.Path
@@ -137,6 +140,7 @@ object DocExtractor {
         val diagnostics = mutableListOf<DocDiagnostic>()
         val skeletons = mutableListOf<Skeleton>()
         var preamble: String? = null
+        var packageOfPage: String? = null
 
         fun refuse(
             id: Int,
@@ -166,6 +170,26 @@ object DocExtractor {
                 diagnostics += DocDiagnostic(d.id.id, d.message, listOf(start, end), d.suggestedAlternative)
             }
             return errors.isNotEmpty()
+        }
+
+        /** The page's first head is that of all its recipes: a package that only a later one names would be lost. */
+        fun checkPackage(
+            head: TtrpParseResult,
+            isFirst: Boolean,
+            sourceOffset: (Int) -> Int,
+        ) {
+            val line = head.document.statements.firstNotNullOfOrNull { it as? PackageDecl }
+            if (isFirst) packageOfPage = line?.qname?.text
+            if (line == null || line.qname.text == packageOfPage) return
+            val named = packageOfPage?.let { "the page's first lines name `$it`" } ?: "the page's first lines name none"
+            diagnostics +=
+                DocDiagnostic(
+                    TtrpDiagnosticId.PRS_012.id,
+                    "all recipes of a page have one package, and $named",
+                    listOf(line.location.offsetStart, line.location.offsetEnd)
+                        .map { sourceOffset(utf16Offset(head.source, it)) },
+                    "write `package ${line.qname.text}` first on the page, or put the recipe on a page of its own",
+                )
         }
 
         fun member(
@@ -209,7 +233,9 @@ object DocExtractor {
                 continue
             }
             if (block.tag == "ttrp" && block.info == "preamble") {
-                if (forwardErrors(TtrpParser.parseString(block.body, document)) { block.bodySpan[0] + it }) continue
+                val head = TtrpParser.parseString(block.body, document)
+                if (forwardErrors(head) { block.bodySpan[0] + it }) continue
+                checkPackage(head, isFirst = preamble == null) { block.bodySpan[0] + it }
                 if (preamble == null) preamble = block.body.trimEnd()
                 continue
             }
@@ -242,9 +268,9 @@ object DocExtractor {
                     refuse(2, block, "duplicate skeleton '$name'")
                     continue
                 }
-                if (preamble == null &&
-                    skeletons.isEmpty()
-                ) {
+                val isFirst = preamble == null && skeletons.isEmpty()
+                checkPackage(parsed, isFirst) { bodyStart + it }
+                if (isFirst) {
                     preamble = body.substring(0, utf16Offset(body, recipe.location.offsetStart)).trimEnd()
                 }
                 val start = body.indexOf('{', utf16Offset(body, recipe.location.offsetStart)) + 1

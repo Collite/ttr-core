@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.workflow
 
 import org.tatrman.ttrp.ast.ImportDecl
 import org.tatrman.ttrp.ast.RecipeDecl
+import org.tatrman.ttrp.ast.PackageDecl
 import org.tatrman.ttrp.ast.SchemaDecl
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.ast.UsesWorld
@@ -96,8 +97,10 @@ class WorkflowProject(
     /** A document of workflows holds nothing that runs by itself. */
     private fun foreign(doc: TtrpDocument): List<TtrpDiagnostic> =
         doc.statements
-            .filterNot { it is WorkflowDecl || it is SchemaDecl || it is ImportDecl || it is UsesWorld }
-            .map {
+            // The parser has refused a `package` line.
+            .filterNot {
+                it is WorkflowDecl || it is SchemaDecl || it is ImportDecl || it is UsesWorld || it is PackageDecl
+            }.map {
                 TtrpDiagnostic(
                     TtrpDiagnosticId.WF_001,
                     Severity.ERROR,

@@ -517,6 +517,11 @@ class RuleSetChecker(
                 )
                 return null
             }
+            // The used rule set compares with it under the input's name, where nobody sees the text any more.
+            typer.padded(value)?.let {
+                fail(TtrpDiagnosticId.EXP_007, PaddedText.said(it), arg.location)
+                return null
+            }
             return value
         }
 

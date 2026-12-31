@@ -31,6 +31,7 @@ import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.resolve.DisplaySchema
+import org.tatrman.ttrp.rules.PaddedText
 
 /**
  * One `sql-text` island output (AG-P0): a single self-contained SELECT in the engine's dialect.
@@ -510,6 +511,11 @@ class SqlTextPlanner(
         label: String,
     ): Built {
         if (source.storages.size <= 1) return source
+        // This node is computed by the service, over texts that have lost the blanks at their end.
+        val computed = source.node?.let(NodeExpressions::of).orEmpty()
+        computed.firstNotNullOfOrNull(NodeExpressions::paddedText)?.let { (text, at) ->
+            throw TtrpEmitException(EmitDiagnosticId.PADDED_TEXT, PaddedText.said(text), island = label, location = at)
+        }
         val inputs =
             source.inputs.map { input ->
                 when {

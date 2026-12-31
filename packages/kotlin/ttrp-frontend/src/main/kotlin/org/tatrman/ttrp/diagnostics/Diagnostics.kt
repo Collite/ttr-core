@@ -209,6 +209,14 @@ enum class TtrpDiagnosticId(
         "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values " +
             "alone: `select(customer) -> distinct()`",
     ),
+    PRS_012(
+        "TTRP-PRS-012",
+        "write `package <name>` once, before everything else in a recipe's document",
+    ),
+    PRS_013(
+        "TTRP-PRS-013",
+        "a line that starts with a name continues with `=` or `->`; an import is `import <package>`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----
@@ -349,6 +357,10 @@ enum class TtrpDiagnosticId(
     EXP_006(
         "TTRP-EXP-006",
         "two columns need two names: n = count(line_id), select(left.customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n",
+    ),
+    EXP_007(
+        "TTRP-EXP-007",
+        "write the text without the blanks at its end; no value that is read has them, so none would be equal to it",
     ),
     TYP_001(
         "TTRP-TYP-001",

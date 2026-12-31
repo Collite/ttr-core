@@ -33,7 +33,7 @@ class PieceTwinSpec :
         fun words(d: TtrpDocument) = TreeShape.of(d)
 
         "there is a pair for each construct" {
-            names.size shouldBe 38
+            names.size shouldBe 39
             Files.list(dir).use { it.count() } shouldBe names.size * 2L
         }
 

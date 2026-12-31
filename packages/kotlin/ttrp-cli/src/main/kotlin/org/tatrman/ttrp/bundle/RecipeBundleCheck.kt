@@ -4,6 +4,7 @@ package org.tatrman.ttrp.bundle
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.emit.recipe.ForeignRecipeCompiler
@@ -110,6 +111,11 @@ object RecipeBundleCheck {
             seen: Set<String> = emptySet(),
         ): Boolean = reads[island].orEmpty().any { it !in seen && (it in broken || upstreamBroken(it, seen + island)) }
         for ((island, e) in failures.filterKeys { !upstreamBroken(it) }) {
+            if (e.id == EmitDiagnosticId.PADDED_TEXT) {
+                val at = e.location ?: located(island) ?: continue
+                out += TtrpDiagnostic(TtrpDiagnosticId.EXP_007, Severity.ERROR, "in `$island`: ${e.detail}", at)
+                continue
+            }
             out +=
                 TtrpDiagnostic(
                     TtrpDiagnosticId.REC_080,

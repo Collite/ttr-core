@@ -31,6 +31,9 @@ enum class EmitDiagnosticId(
     /** Internal invariant: a node kind unsupported for this engine reached emit. */
     UNSUPPORTED_NODE("TTRP-EMT-006", "node kind cannot be emitted for this engine"),
 
+    /** A statement that the service computes compares with a text that has blanks at its end. */
+    PADDED_TEXT("TTRP-EXP-007", "a text to compare with has a blank at its end"),
+
     /** DialectRegistry: unknown engine type / version. */
     UNKNOWN_ENGINE("TTRP-WLD-002", "unknown engine type or version"),
 
