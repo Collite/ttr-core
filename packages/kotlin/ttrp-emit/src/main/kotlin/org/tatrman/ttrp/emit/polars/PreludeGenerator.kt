@@ -42,9 +42,9 @@ class PreludeGenerator {
         ),
     }
 
-    /** The helper for a cast to a whole number, where the [statements] of the script call it. */
+    /** The helper for a cast to a number, where the [statements] of the script call it. */
     fun forCalls(statements: List<String>): List<String> =
-        if (statements.any { "($TO_INT, " in it }) WHOLE_NUMBER else emptyList()
+        if (statements.any { "lambda s: $TO_NUMBER(s, " in it }) NUMBER else emptyList()
 
     fun forSteps(steps: List<PolarsStep>): List<String> {
         val needed = sortedSetOf<Helper>(compareBy { it.fnName })
@@ -93,26 +93,26 @@ class PreludeGenerator {
         }
 
     companion object {
-        const val TO_INT = "_to_int"
+        const val TO_NUMBER = "_to_number"
 
         /**
-         * A decimal and a text round a half away from zero, a float rounds it to the even number. A text that is no
-         * number ends the script with the error of Polars.
+         * As a database rounds a half: away from zero, and a float to the even number where the number is a whole one.
+         * A text that is no number ends the script with the error of Polars.
          */
-        private val WHOLE_NUMBER =
+        private val NUMBER =
             """
-            def $TO_INT(s):
+            def $TO_NUMBER(s, to, digits):
+                away = "half_away_from_zero"
                 if s.dtype == pl.String:
                     text = s.str.strip_chars()
-                    whole = text.cast(pl.Int64, strict=False)
-                    rest = text.cast(pl.Decimal(38, 18), strict=False).round(0, mode="half_away_from_zero")
-                    found = pl.select(pl.coalesce(whole, rest.cast(pl.Int64, strict=False))).to_series()
-                    return found if found.null_count() == s.null_count() else text.cast(pl.Int64)
+                    rounded = text.cast(pl.Decimal(38, 18), strict=False).round(digits, mode=away)
+                    found = pl.select(pl.coalesce(rounded.cast(to, strict=False), text.cast(to, strict=False))).to_series()
+                    return found if found.null_count() == s.null_count() else text.cast(to)
                 if s.dtype == pl.Decimal:
-                    s = s.round(0, mode="half_away_from_zero")
+                    s = s.round(digits, mode=away)
                 elif s.dtype.is_float():
-                    s = s.round(0, mode="half_to_even")
-                return s.cast(pl.Int64)
+                    s = s.round(digits, mode="half_to_even" if to == pl.Int64 else away)
+                return s.cast(to)
             """.trimIndent().lines()
     }
 }

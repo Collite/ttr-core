@@ -37,10 +37,10 @@ class PreludeGeneratorTest :
             p.none { it.contains("_ttrp_decimal") } shouldBe true
         }
 
-        test("a call of the cast to a whole number → its helper, and none without a call") {
-            val calls = listOf("a = b.select([pl.col(\"x\").map_batches(_to_int, return_dtype=pl.Int64)])")
-            PreludeGenerator().forCalls(calls).first() shouldBe "def _to_int(s):"
-            PreludeGenerator().forCalls(listOf("a = b.select([pl.col(\"_to_int\")])")) shouldBe emptyList()
+        test("a call of the cast to a number → its helper, and none without a call") {
+            val calls = listOf("a = b.select([pl.col(\"x\").map_batches(lambda s: _to_number(s, pl.Int64, 0))])")
+            PreludeGenerator().forCalls(calls).first() shouldBe "def _to_number(s, to, digits):"
+            PreludeGenerator().forCalls(listOf("a = b.select([pl.col(\"_to_number\")])")) shouldBe emptyList()
         }
 
         test("both types → both helpers, sorted by name (decimal before dt_utc)") {

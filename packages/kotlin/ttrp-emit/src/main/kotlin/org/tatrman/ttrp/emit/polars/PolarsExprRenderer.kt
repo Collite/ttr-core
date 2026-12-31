@@ -195,18 +195,19 @@ class PolarsExprRenderer(
         }
 
     /**
-     * A cast to a whole number cuts off in Polars and rounds in a database, each type in its own way. Nobody knows the
-     * type here, so the script asks for it when it runs ([PreludeGenerator.TO_INT]).
+     * A cast to a number rounds a half, and each type in its own way; in Polars it cuts off or takes the even number.
+     * Nobody knows the type here, so the script asks for it when it runs ([PreludeGenerator.TO_NUMBER]).
      */
     private fun cast(e: Cast): String {
         val type = polarsType(e)
+        val target = ColumnType.plain(e.target)
+        val digits = if (target is TtrpType.Decimal) target.scale ?: 0 else 0
         // A recipe runs in Polars only to be compared with its databases, and its cast stays as it is.
-        if (bindings != null) return "${render(e.expr)}.cast($type)"
-        if (type == INT) {
-            val value = inCast.render(e.expr)
-            return "$value.map_batches(${PreludeGenerator.TO_INT}, return_dtype=$INT, is_elementwise=True)"
+        if (bindings != null || (target !is TtrpType.Decimal && target != TtrpType.Integer)) {
+            return "${render(e.expr)}.cast($type)"
         }
-        return (if (type.startsWith("pl.Decimal")) inCast else this).render(e.expr) + ".cast($type)"
+        return "${inCast.render(e.expr)}.map_batches(lambda s: ${PreludeGenerator.TO_NUMBER}(s, $type, $digits), " +
+            "return_dtype=$type, is_elementwise=True)"
     }
 
     /** `1.5` with its digits inside such a cast; null for every other value, and everywhere else. */
@@ -219,7 +220,7 @@ class PolarsExprRenderer(
     private fun polarsType(e: Cast): String =
         // `bigint` or `money` is the plain type whose values it has.
         when (val t = ColumnType.plain(e.target)) {
-            TtrpType.Integer -> INT
+            TtrpType.Integer -> "pl.Int64"
             TtrpType.Float, TtrpType.Double, TtrpType.Number -> "pl.Float64"
             TtrpType.Bool -> "pl.Boolean"
             TtrpType.Str -> "pl.String"
@@ -256,8 +257,6 @@ class PolarsExprRenderer(
     fun needsThreeValued(): Set<String> = emptySet()
 
     companion object {
-        private const val INT = "pl.Int64"
-
         private val BINARY =
             mapOf(
                 "and" to "&",

@@ -36,6 +36,11 @@ object TwoEnginesTexts {
         why: String,
     ) = TwoEnginesText(name, text, refused = why)
 
+    private fun fails(
+        name: String,
+        text: String,
+    ) = TwoEnginesText(name, text, fails = true)
+
     private fun flow(
         name: String,
         text: String,
@@ -109,8 +114,34 @@ object TwoEnginesTexts {
                 "SELECT a.email, CAST(SUM(a.amount) AS int) AS k, SUM(CAST(a.amount AS int)) AS m " +
                     "FROM o a GROUP BY a.email",
             ),
+            same(
+                "CAST of a number in the text beside a column",
+                "SELECT a.order_id, CAST(120.5 AS int) AS k FROM o a",
+            ),
+            same("SELECT of constants", "SELECT 1 AS n, 'x' AS m FROM o a"),
+            same(
+                "CAST of a text to a decimal",
+                "SELECT CAST(CAST(a.amount AS varchar) AS decimal(12, 1)) AS k, " +
+                    "CAST(CAST(0 - a.amount AS varchar) AS decimal(12, 0)) AS m FROM o a",
+            ),
+            same(
+                "CAST of a float that has no exact half",
+                "SELECT CAST(a.order_id * 2675 / 1000 AS decimal(12, 2)) AS k, " +
+                    "CAST(0 - a.order_id * 1005 / 1000 AS decimal(12, 2)) AS m FROM o a",
+            ),
+            same(
+                "ROUND of a float that has no exact half",
+                "SELECT ROUND(a.order_id * 2675 / 1000, 2) AS k, ROUND(0 - a.order_id * 1005 / 1000, 2) AS m FROM o a",
+            ),
+            fails("CAST of a decimal that is too long", "SELECT CAST(a.amount AS decimal(5, 2)) AS k FROM o a"),
+            fails("CAST of a float that is too long", "SELECT CAST(a.order_id / 2 * 1000 AS decimal(5, 2)) AS k FROM o a"),
+            fails(
+                "CAST of a text that is too long",
+                "SELECT CAST(CAST(a.amount AS varchar) AS decimal(5, 2)) AS k FROM o a",
+            ),
+            fails("CAST of a word to a decimal", "SELECT CAST(a.email AS decimal(12, 2)) AS k FROM o a"),
             same("CAST in a condition", "SELECT a.order_id FROM o a WHERE CAST(a.amount AS int) = 121"),
-            TwoEnginesText("CAST of a word to a number", "SELECT CAST(a.email AS int) AS k FROM o a", fails = true),
+            fails("CAST of a word to a whole number", "SELECT CAST(a.email AS int) AS k FROM o a"),
             same("ROUND to a digit", "SELECT ROUND(a.amount / 3, 1) AS k FROM o a"),
             same("ROUND of a half, a decimal", "SELECT ROUND(a.amount) AS k, ROUND(a.amount + 1) AS m FROM o a"),
             same(
