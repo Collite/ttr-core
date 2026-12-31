@@ -5,6 +5,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import org.tatrman.ttrp.graph.TtrpPipeline
 
 /**
  * Joined tables that have a column of one name with different values: a statement groups, sorts and joins by the column
@@ -13,9 +14,10 @@ import io.kotest.matchers.shouldBe
 class JoinedNamesSpec :
     FunSpec({
         // The customer of a return line, of its request and of its order: one and the same in the sample, three here.
+        val ofLines = "UPDATE return_request_line SET rl_customer_sk = CASE WHEN rl_line_id >= 905 THEN 20 ELSE 50 END;"
         val apart =
             """
-            UPDATE return_request_line SET rl_customer_sk = CASE WHEN rl_line_id >= 905 THEN 20 ELSE 50 END;
+            $ofLines
             UPDATE sales_order SET so_customer_sk =
                 CASE so_order_number WHEN 11 THEN 50 WHEN 12 THEN 20 WHEN 14 THEN 10 ELSE so_customer_sk END;
             """.trimIndent()
@@ -69,28 +71,37 @@ class JoinedNamesSpec :
                 if (RecipePlanted.pgEnabled) add("pg")
             }
 
+        fun database(
+            engine: String,
+            scripts: List<String>,
+        ): RecipeEngine =
+            if (engine == "pg") {
+                RecipePlanted.pgEngine("ttrp_joined_names", scripts)
+            } else {
+                DuckDbRecipeEngine(scripts)
+            }
+
+        fun rows(
+            engine: String,
+            database: RecipeEngine,
+            plan: TtrpPipeline.PlanResult,
+        ): Map<String, List<Map<String, Any?>>> =
+            RecipePlanted.rows(
+                if (engine == "polars") {
+                    RecipePolars.run(database.connection, plan, RecipePlanted.AS_OF)
+                } else {
+                    RecipeConform().runOn(database, plan, RecipePlanted.AS_OF)
+                },
+            )
+
         /** [check] with the rows that a recipe's context gives on [engine], over the customers that are apart. */
         fun on(
             engine: String,
             check: (rowsOf: (String) -> List<Map<String, Any?>>) -> Unit,
         ) {
-            val scripts = RecipePlanted.scripts + apart
-            val database =
-                if (engine == "pg") {
-                    RecipePlanted.pgEngine("ttrp_joined_names", scripts)
-                } else {
-                    DuckDbRecipeEngine(scripts)
-                }
-            database.use {
+            database(engine, RecipePlanted.scripts + apart).use {
                 check { source ->
-                    val plan = RecipePlanted.planSource(source, "joined_names.ttrp")
-                    val run =
-                        if (engine == "polars") {
-                            RecipePolars.run(it.connection, plan, RecipePlanted.AS_OF)
-                        } else {
-                            RecipeConform().runOn(it, plan, RecipePlanted.AS_OF)
-                        }
-                    RecipePlanted.rows(run).getValue("found.rows")
+                    rows(engine, it, RecipePlanted.planSource(source, "joined_names.ttrp")).getValue("found.rows")
                 }
             }
         }
@@ -125,6 +136,19 @@ class JoinedNamesSpec :
                                 rows.map { it.int("customer") to it.int("n") } shouldContainExactlyInAnyOrder
                                     counts(of.values)
                             }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: a return is decided and answered by its request's customer, whoever its line has") {
+                val written = mapOf("decide_return" to "received.lines", "monitor_inbound" to "awaiting.lines")
+                database(engine, RecipePlanted.scripts + ofLines).use {
+                    for ((recipe, found) in written) {
+                        val rows = rows(engine, it, RecipePlanted.plan("$recipe.ttrp"))
+                        RecipePlanted.check("$recipe.ttrp", rows)
+                        for (row in rows.getValue(found)) {
+                            withClue(row) { row["customer_email"] shouldBe mail(row.int("customer")) }
                         }
                     }
                 }
