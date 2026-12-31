@@ -118,6 +118,7 @@ class BundleAssembler(
         // Connected-mode member catalog (S6-B): null ⇒ disconnected (R13). Threaded to the pipeline,
         // which snapshots it once per pass and records the fingerprint in the run manifest's `md` block.
         memberCatalog: org.tatrman.ttr.md.resolve.MemberCatalog? = null,
+        /** The directory of the document of a recipe or a workflow: its golden cases stand in `tests/` there. */
         recipeDir: Path? = null,
         documentTitle: String? = null,
         language: String = "en",
@@ -138,7 +139,7 @@ class BundleAssembler(
             if (differing.isNotEmpty()) throw BundleRefused(plan.diagnostics + differing)
         }
         if (plan.ok && plan.workflows.isNotEmpty()) {
-            return WorkflowBundleAssembler(toolchainVersion, writeArtifacts).assemble(plan, outDir)
+            return WorkflowBundleAssembler(toolchainVersion, writeArtifacts).assemble(plan, outDir, recipeDir)
         }
         if (!(plan.ok && plan.graph != null && plan.exec != null && plan.bound != null)) {
             throw BundleRefused(plan.diagnostics)
