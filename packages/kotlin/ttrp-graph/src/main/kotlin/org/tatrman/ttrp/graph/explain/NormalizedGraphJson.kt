@@ -106,7 +106,7 @@ object NormalizedGraphJson {
                     ",",
                 ) { "${it.name}=${expr(it.value)}" }}, " +
                     "having=${expr(node.having)}, distinctAll=${node.distinctAllColumns})"
-            is Sort -> "Sort(${node.keys})"
+            is Sort -> "Sort(${node.keys.mapIndexed { i, k -> if (i in node.descending) "$k DESC" else k }})"
             is Limit -> "Limit(${node.count})"
             is Union -> "Union(arity=${node.arity})"
             is Load -> "Load(source=${node.source}, schemaRef=${node.schemaRef})"

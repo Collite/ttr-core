@@ -88,6 +88,8 @@ data class Select(
     val columns: List<String> = emptyList(),
     val renames: Map<String, String> = emptyMap(),
     override val provenance: Provenance? = null,
+    /** The reference of a column that the text writes with its side (`select(right.customer)`), by its position. */
+    val sources: Map<Int, ColumnRef> = emptyMap(),
 ) : SugarNode {
     override fun ports() = unaryDataPorts()
 }
@@ -188,8 +190,16 @@ data class Aggregate(
      */
     val distinctAllColumns: Boolean = false,
     override val provenance: Provenance? = null,
+    /**
+     * The column a key of [groupBy] is read from, where the text named its table ([GroupByEntry.sources]); a key
+     * without an entry is the column of its name. The explain text does not print it: the statement tells two apart.
+     */
+    val sources: Map<String, ColumnRef> = emptyMap(),
 ) : Node {
     override fun ports() = unaryDataPorts()
+
+    /** The reference that the key [name] is read by. */
+    fun source(name: String): ColumnRef = sources[name] ?: ColumnRef(null, name, location)
 }
 
 data class Sort(
@@ -198,6 +208,10 @@ data class Sort(
     override val location: SourceLocation,
     val keys: List<String> = emptyList(),
     override val provenance: Provenance? = null,
+    /** The positions in [keys] of those that sort downwards (`ORDER BY n DESC` in a recipe). */
+    val descending: Set<Int> = emptySet(),
+    /** The reference of a key that the text writes with its side (`sort(right.customer)`), by its position. */
+    val sources: Map<Int, ColumnRef> = emptyMap(),
 ) : Node {
     override fun ports() = unaryDataPorts()
 }

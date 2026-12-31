@@ -28,6 +28,7 @@ import org.tatrman.ttrp.graph.model.Join
 import org.tatrman.ttrp.graph.model.Node
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Switch
+import org.tatrman.ttrp.graph.recipe.NamedColumn
 
 /** One column of an island node's row type: name + a db-schema type spelling. */
 data class EmitColumn(
@@ -37,15 +38,25 @@ data class EmitColumn(
      * AU-core-P2: the names that qualify this column in an expression — its entity, and the variable or IN port it
      * came from (`out_.warehouse`, `customer.center`). A qualified reference resolves through them.
      */
-    val qualifiers: Set<String> = emptySet(),
+    override val qualifiers: Set<String> = emptySet(),
     /** The column's name as written, before a join made it unique (`quantity_on_hand0` → `quantity_on_hand`). */
-    val base: String = name,
+    override val base: String = name,
     /**
      * S2.4e (⚑R352-A): the join where the column entered the chain ([org.tatrman.ttrp.graph.recipe.JoinEntry]); null
      * until it passes one. A `latest`'s bare date reads the column of its base that entered at the join the checker named.
      */
     val entry: String? = null,
-)
+    /**
+     * The operand of a join in SQL that the column came in with ([org.tatrman.ttrp.graph.model.TtrpGraph.refOperands]);
+     * null until it passes a join. One name, where [qualifiers] keeps each that the column ever had: in `v JOIN late`,
+     * with `late` made from `v`, the columns of both answer to `v`, and `v.customer` means the first one's.
+     */
+    override val operand: String? = null,
+    /** The join that gave the column its [operand]. */
+    override val joined: String? = null,
+) : NamedColumn {
+    override val plain: Boolean get() = name == base
+}
 
 /** Where a node's input comes from: a real base table, or an upstream node's CTE. */
 sealed interface EmitInput {

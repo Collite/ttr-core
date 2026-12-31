@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
@@ -102,10 +103,13 @@ class PackagedBindingContextSpec :
                 return RecipeFixtures.findings(plan).map { "${it.id.id} ${it.message}" }.distinct()
             }
             said("table: hartland.db.dbo.date_dim").shouldBeEmpty()
-            said("table: bank.db.dbo.date_dim").single().let {
-                it shouldContain "TTRP-RES-005"
-                it shouldContain "'bank.db.dbo.date_dim'"
-                it shouldContain "from the package 'hartland'"
+            val refused = said("table: bank.db.dbo.date_dim")
+            withClue(refused.joinToString("\n")) {
+                // `age` stays where it is without a calendar, which is a message of its own.
+                refused.single { "TTRP-RES-005" in it }.let {
+                    it shouldContain "'bank.db.dbo.date_dim'"
+                    it shouldContain "from the package 'hartland'"
+                }
             }
         }
     })

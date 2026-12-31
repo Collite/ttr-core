@@ -4,7 +4,7 @@ FROM (SELECT "t0"."line_id", "t0"."request_number", "t0"."item", "t0"."quantity"
                 FROM (SELECT "return_request_line"."line_id", "return_request_line"."request_number", "return_request_line"."line_no", "return_request_line"."item", "return_request_line"."quantity", "return_request_line"."unit_price", "return_request_line"."reason", "return_request_line"."requested_resolution", "return_request_line"."requested_variant", "return_request_line"."state", "return_request_line"."way", "return_request_line"."customer", "return_request"."customer" AS "customer0", "return_request"."order_number", "return_request"."channel", "return_request"."requested_date", "return_request"."state" AS "state0"
                         FROM "return_request_line"
                             INNER JOIN "return_request" ON "return_request_line"."request_number" = "return_request"."request_number") AS "t"
-                    LEFT JOIN "customer" ON "t"."customer" = "customer"."sk") AS "t0"
+                    LEFT JOIN "customer" ON "t"."customer0" = "customer"."sk") AS "t0"
             INNER JOIN "obligation" ON "obligation"."entity" = 'return_request_line' AND "obligation"."key" = CAST("t0"."line_id" AS VARCHAR) AND "obligation"."kind" = 'inbound' AND "obligation"."state" IN ('open', 'overdue', 'reopened')
         WHERE "t0"."state" = 'awaiting_goods') AS "t2"
     LEFT JOIN "return_receipt" ON "t2"."line_id" = "return_receipt"."line_id"

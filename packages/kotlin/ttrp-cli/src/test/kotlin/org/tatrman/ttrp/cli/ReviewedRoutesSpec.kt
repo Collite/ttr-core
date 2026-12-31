@@ -55,8 +55,7 @@ class ReviewedRoutesSpec :
             ModelRepository.inDirectory { ModelRepository.open(root, "ttrp check").compile(it) }.errors
 
         /** The routes that an error offers: whatever it has in backticks, but the entry that it is about. */
-        fun Finding.offers(): List<String> =
-            Regex("`([a-z_]+)`").findAll(message).map { it.groupValues[1] }.toList()
+        fun Finding.offers(): List<String> = Regex("`([a-z_]+)`").findAll(message).map { it.groupValues[1] }.toList()
 
         /** The one error of the project: [route] in the review of [deployment], where only [routes] can be taken. */
         fun ModelProject.refuses(
@@ -68,7 +67,7 @@ class ReviewedRoutesSpec :
             withClue(found.joinToString("\n") { it.render() }) {
                 val error = found.single()
                 error.id shouldBe "ttr/automation-unknown-reference"
-                error.file shouldBe "${root.resolve(ModelProject.WORLD)}"
+                error.file shouldBe "${root.toRealPath().resolve(ModelProject.WORLD)}"
                 linesOf(route) shouldContainExactly listOf(error.line)
                 error.message shouldContain "deployment '$deployment'"
                 error.message shouldContain "`review.$route:`"
@@ -113,7 +112,8 @@ class ReviewedRoutesSpec :
                 val decided =
                     listOf("comment", "payment", "stock").flatMap { type ->
                         val manifest = Files.readString(bundles.resolve("release_${type}_block.bundle/manifest.json"))
-                        val recipe = Json.parseToJsonElement(manifest).jsonObject.getValue("recipe").jsonObject
+                        val whole = Json.parseToJsonElement(manifest).jsonObject
+                        val recipe = whole.getValue("recipe").jsonObject
                         val roles = recipe.getValue("roles").jsonObject
                         roles.getValue("routes").jsonArray.map {
                             it.jsonObject
@@ -334,7 +334,7 @@ class ReviewedRoutesSpec :
                         .replace("release: released_sample", "released: released_sample")
                 write("hartland/worlds/trial.ttrm", trial)
                 val error = errors().single()
-                error.file shouldBe "${root.resolve("hartland/worlds/trial.ttrm")}"
+                error.file shouldBe "${root.toRealPath().resolve("hartland/worlds/trial.ttrm")}"
                 error.offers() shouldContainExactly ofTheHero
             }
         }

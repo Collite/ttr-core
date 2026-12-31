@@ -8,6 +8,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import org.tatrman.ttr.metadata.LoadIssue
 import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.model.AttributeMappingTarget
@@ -32,7 +33,7 @@ class BindingTargetPackageSpec :
 
         /** The entity `sale` of the package `shop`, bound to [target] and [column]; the [relations] of each package. */
         fun shop(
-            relations: Map<String?, String>,
+            relations: Map<out String?, String>,
             target: String,
             column: String,
         ): LoadResult {
@@ -67,13 +68,14 @@ class BindingTargetPackageSpec :
         fun LoadResult.led(): Pair<String, String> {
             val model = model.shouldNotBeNull()
             val names = EntityBindings(model)
+            val mappings = model.mappings
             val entity =
-                when (val t = model.mappings.filterIsInstance<Er2DbEntityMapping>().single().target) {
+                when (val t = mappings.filterIsInstance<Er2DbEntityMapping>().single().target) {
                     is MappingTarget.Table -> t.qname
                     is MappingTarget.View -> t.qname
                     is MappingTarget.SqlQuery -> t.qname
                 }
-            val attribute = model.mappings.filterIsInstance<Er2DbAttributeMapping>().single().target
+            val attribute = mappings.filterIsInstance<Er2DbAttributeMapping>().single().target
             return names.target(entity).whole() to
                 names.target((attribute as AttributeMappingTarget.Column).qname).whole()
         }
@@ -98,7 +100,9 @@ class BindingTargetPackageSpec :
                     val written = "${pkg}db.dbo.${front.removePrefix(pkg)}$name"
                     withClue(written) {
                         val loaded = shop(mapOf("stock" to body), "$kind: $written", "$written.o_note")
-                        if (pkg.isNotEmpty()) loaded.errors.shouldBeEmpty()
+                        // All files of the case lie in one folder, whatever their package.
+                        val errors = loaded.errors.filter { it.category != LoadIssue.Category.PACKAGE_MISMATCH }
+                        if (pkg.isNotEmpty()) errors.shouldBeEmpty()
                         loaded.led() shouldBe ("db.dbo.$name" to "db.dbo.$name.o_note")
                         loaded.check()
                     }

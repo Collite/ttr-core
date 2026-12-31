@@ -25,7 +25,8 @@ import org.tatrman.ttrp.parser.generated.TTRPandasParser
  * The TTR-pandas fragment front door (T6.2.7). Peeled `"""pandas` interior + host offset
  * → canonical AST + host-mapped diagnostics. A curated reject (T6.2.1) is named before
  * any bare syntax error (C2-g); a clean parse decomposes statement-wise (C2-a-β) and runs
- * the S15 ordered-`.limit()` check (`TTRP-PD-009`). Interior never rewritten (C2-f).
+ * the S15 ordered-`.limit()` check (`TTRP-PD-009`). Interior never rewritten (C2-f). A recipe's text is `compiled`: it
+ * runs as a statement made from its graph, so what the graph has no place for is an error there.
  */
 object TtrPandas {
     val rejectTable: RejectTable = RejectTable.load("/rejects/ttr-pandas.rejects.toml")
@@ -35,6 +36,7 @@ object TtrPandas {
         interior: SourceLocation,
         outPort: String?,
         loc: TtrSqlLoc = TtrSqlLoc(interior),
+        compiled: Boolean = false,
     ): FragmentDecomposition {
         val lexer = TTRPandasLexer(CharStreams.fromString(sourceText))
         lexer.removeErrorListeners()
@@ -71,8 +73,14 @@ object TtrPandas {
             )
         }
 
-        val result = TtrPandasDecomposer(loc, TtrpParser.catalog).decompose(tree, outPort)
-        val diags = orderedLimitCheck(result.statements)
+        val result = TtrPandasDecomposer(loc, TtrpParser.catalog, compiled).decompose(tree, outPort)
+        val diags = orderedLimitCheck(result.statements).toMutableList()
+        if (compiled) {
+            result.lost.mapTo(diags) { (id, at) ->
+                val e = rejectTable.entry(id.id)
+                TtrpDiagnostic(id, Severity.ERROR, e.message, at, e.suggest)
+            }
+        }
         return FragmentDecomposition(result.statements, diags, result.derivedInPorts)
     }
 

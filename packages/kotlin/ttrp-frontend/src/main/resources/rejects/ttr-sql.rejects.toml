@@ -3,7 +3,7 @@
 #
 # id 014 is FIXED by S15 (LIMIT/OFFSET on unordered input). Do not renumber it.
 # 015 is the generic TTR-SQL syntax reject (anything outside the C2-b cut with no curated form).
-# 016 to 021 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
+# 016 to 024 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
 
 [[reject]]
 id       = "TTRP-SQL-001"
@@ -142,14 +142,6 @@ suggest  = "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; 
 decision = "C2-b"
 
 [[reject]]
-id       = "TTRP-SQL-018"
-form     = "ORDER BY … DESC, in a recipe"
-example  = "ORDER BY n DESC"
-message  = "a recipe sorts upwards only, not with DESC"
-suggest  = "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
-decision = "C2-b"
-
-[[reject]]
 id       = "TTRP-SQL-019"
 form     = "ORDER BY … NULLS FIRST, in a recipe"
 example  = "ORDER BY n NULLS FIRST"
@@ -166,9 +158,25 @@ suggest  = "in a recipe: write LIMIT alone, after an ORDER BY that puts the want
 decision = "C2-b"
 
 [[reject]]
-id       = "TTRP-SQL-021"
-form     = "SELECT DISTINCT over a GROUP BY by a column that is not selected, in a recipe"
-example  = "SELECT DISTINCT COUNT(*) AS n FROM t GROUP BY a"
-message  = "a recipe takes a DISTINCT over a GROUP BY only where every grouped column is selected"
-suggest  = "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g"
+id       = "TTRP-SQL-022"
+form     = "two columns with one name in a SELECT or a GROUP BY, or that name alone in HAVING, in a recipe"
+example  = "GROUP BY a.customer, b.customer"
+message  = "a recipe's rows hold a name once, so of two columns with one name each needs a name of its own"
+suggest  = "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-023"
+form     = "a grouped SELECT that reads a column outside GROUP BY and outside an aggregate, in a recipe"
+example  = "SELECT channel, COUNT(*) AS n … GROUP BY customer"
+message  = "a grouped SELECT of a recipe reads a column only through GROUP BY or in an aggregate"
+suggest  = "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-024"
+form     = "ORDER BY of a column that the SELECT does not give out, in a recipe"
+example  = "SELECT order_number … ORDER BY quantity"
+message  = "a recipe sorts its result, so it sorts only by a column that the SELECT gives out"
+suggest  = "in a recipe: add the column to the SELECT"
 decision = "C2-b"
