@@ -164,10 +164,12 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   in SQL, elsewhere `left.customer` or `right.customer` of the last join, or `requests.customer` by the variable. The name alone is refused
   with `TTRP-EXP-003`, unless an inner or a left join makes the two equal (`ON r.order_number = l.order_number`), and so is a word that fits
   two of them, as `left.` does after a second join. A table that has no such column is refused with `TTRP-EXP-005` where another one has it.
+  A join by a relation is refused in the same way where two joined tables have its column: write its condition out. An action is the one
+  place that takes such a name, for the left table's; give the other one a name of its own in a `select` before.
   Only `latest(by: day)` takes the name alone: the `day` that the last join brought; its `per:` says whose it is.
 - **A variable that is joined twice means the last one.** Give a column of the first one a name of its own before the second join:
   `-> join(right: who, …) -> calc(of_line = who.email) -> join(right: who, …) -> calc(of_request = who.email)`.
-  `group by` outside SQL takes no table: give the column a name of its own in a `calc` first.
+  `group_by:` in the flow form takes no table: give the column a name of its own in a `calc` first. TTR-pandas does: `by: right.customer`.
 - **Two selected or grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer,
   r.customer`. Without the names it is refused with `TTRP-SQL-022`, and so is `HAVING customer > 10` over the two. `HAVING` reads the grouped
   columns and the aggregates; a column of a table that is not grouped is refused with `TTRP-SQL-023`.
@@ -262,6 +264,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
 | `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
 | `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
+| `TTRP-PD-011`, `-012` | in a TTR-pandas island, a `by:` that is something else than a column; an order that a recipe has not (`nulls: first`) |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle

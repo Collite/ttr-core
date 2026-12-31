@@ -277,12 +277,13 @@ class KeyLineage(
     private fun latest(node: TimeSugar): Lineage {
         val inp = input(node.id)
         if (!inp.keyed) return inp
-        val per = node.columnsOf("per").toSet()
-        val cols = inp.keyColumns.map { comp -> bare(comp).intersect(per) }
-        return if (cols.any { it.isEmpty() }) {
-            lose(inp, "`latest` keeps one row per `per: ${per.joinToString(", ")}` — not per candidate", node)
+        // The row itself stays as it is, so the key keeps every name that it has.
+        val per = node.refsOf("per").map { rows.bySide(it, node) }
+        return if (inp.keyColumns.any { comp -> per.none { carries(comp, it) } }) {
+            val named = node.columnsOf("per").distinct().joinToString(", ")
+            lose(inp, "`latest` keeps one row per `per: $named` — not per candidate", node)
         } else {
-            inp.copy(keyColumns = cols)
+            inp
         }
     }
 

@@ -260,11 +260,12 @@ class RecipeRows(
                 is Filter, is Sort, is Limit, is Distinct, is Branch, is Switch, is TimeSugar -> inputColumns(node.id)
                 is Join ->
                     if (node.type == JoinType.SEMI || node.type == JoinType.ANTI) {
-                        inputColumns(node.id, PortNames.LEFT).map { it.on(PortNames.LEFT) }
+                        leftSide(node, operands.of(node))
                     } else {
                         bothSides(node)
                     }
                 is Calc -> beside(ref, inputColumns(node.id), node.assignments.map { it.name }.toSet())
+                is Aggregate -> grouped(ref, node)
                 is Project -> projected(ref, node)
                 is Select ->
                     node.columns.mapIndexed { i, c ->
@@ -304,6 +305,17 @@ class RecipeRows(
         }
     }
 
+    /** The keys, each with its table under its own name, and what is computed of the group. */
+    private fun grouped(
+        ref: PortRef,
+        node: Aggregate,
+    ): List<SidedColumn> =
+        if (node.distinctAllColumns) {
+            inputColumns(node.id)
+        } else {
+            node.groupBy.map { passed(ref, it, node.source(it), node) } + plain(ref).filter { it.base !in node.groupBy }
+        }
+
     /** The column [name] of the row [ref], which [node] reads as [read]: under its own name it keeps its table. */
     private fun passed(
         ref: PortRef,
@@ -326,8 +338,7 @@ class RecipeRows(
 
     private fun bothSides(join: Join): List<SidedColumn> {
         val names = operands.of(join)
-        val first = if (names.size > 2) null else names.first()
-        val left = inputColumns(join.id, PortNames.LEFT).map { it.of(first, join).on(PortNames.LEFT) }
+        val left = leftSide(join, names)
         val right = inputColumns(join.id, PortNames.RIGHT).map { it.of(names.last(), join).on(PortNames.RIGHT) }
         val equated = equated(join, left, right)
         val inLeft = left.map { it.base }.toSet()
@@ -335,6 +346,15 @@ class RecipeRows(
             right.map {
                 if (it.base !in inLeft) it else it.copy(plain = false, equal = it.base in equated && it.alone())
             }
+    }
+
+    /** The columns of the left side of [join], whose operands have these [names]; those of a chain have their own. */
+    private fun leftSide(
+        join: Join,
+        names: List<String?>,
+    ): List<SidedColumn> {
+        val first = names.first().takeIf { names.size == 2 }
+        return inputColumns(join.id, PortNames.LEFT).map { it.of(first, join).on(PortNames.LEFT) }
     }
 
     /** The name alone says enough: it means this column, or one that a join made equal to it. */
@@ -370,7 +390,7 @@ class RecipeRows(
     /**
      * Why [ref] has no one column to read at [node], or null where it has one: its name, or its name with its table,
      * fits two columns that no join makes equal; or its table has no such column while another one has, which the name
-     * alone would then read. A name that nothing has is no question of this rule.
+     * alone would then read. A name that nothing has is no question of this rule, and nor is a row that is not known.
      */
     fun undecided(
         ref: ColumnRef,
@@ -378,6 +398,7 @@ class RecipeRows(
     ): Undecided? {
         // After a grouping a key has no table any more, and the decomposition writes it so.
         if (ref.port == null && ref.location in graph.refOperands) return null
+        if ((if (node is Join) condition(node) else input(node.id)) == null) return null
         val row = if (node is Join) bothSides(node) else inputColumns(node.id)
         val alone = row.filter { it.base == ref.column }
         val fits =
@@ -388,13 +409,13 @@ class RecipeRows(
                     graph.columnsOfTable(ref, row.filter { ref.port in it.qualifiers })
                 else -> graph.columnsOfTable(ref, row)
             }
-        if (fits.isEmpty()) return alone.firstOrNull { it.plain }?.let { astray(ref, it, row) }
+        if (fits.isEmpty()) return alone.firstOrNull { it.plain }?.let { astray(ref, node, it, row) }
         if (fits.size == 1) return null
         val one = fits.firstOrNull { it.plain }
         val first = one ?: fits.first()
         val other = fits.firstOrNull { it !== first && (one == null || !(it.equal || it.aside)) } ?: return null
         val tables = listOfNotNull(first.tableBeside(other), other.tableBeside(first)).distinct()
-        return Undecided(written(ref, row), tables, missing = false)
+        return Undecided(written(ref, node, row), tables.takeIf { it.size > 1 }.orEmpty(), missing = false)
     }
 
     /** What an error calls the table of this column so that it is not taken for the one of [other]. */
@@ -406,30 +427,43 @@ class RecipeRows(
         ref: ColumnRef,
         node: Node,
     ): Boolean =
-        node !is Join && SidedColumn.isSide(ref.port!!) && ref.location !in graph.refOperands &&
-            graph.containerOf(node.id)?.fragment?.tag == "sql"
+        node !is Join && SidedColumn.isSide(ref.port!!) && ref.location !in graph.refOperands && inSql(node)
 
-    /** [ref] names a table that has no such column, and the name alone reads [other], which is another table's. */
+    private fun inSql(node: Node): Boolean = graph.containerOf(node.id)?.fragment?.tag == "sql"
+
+    /**
+     * [ref] names a table that has no such column, and the name alone reads [other], which is another table's. Where no
+     * column of the [row] came through a join there is no other table, and the name says enough.
+     */
     private fun astray(
         ref: ColumnRef,
+        node: Node,
         other: SidedColumn,
         row: List<SidedColumn>,
     ): Undecided? {
         val port = ref.port ?: return null
+        if (row.none { c -> c.joined != null || c.qualifiers.any { SidedColumn.isSide(it) } }) return null
         val tables = other.tables()
         val otherSide = SidedColumn.isSide(port) && other.qualifiers.any { SidedColumn.isSide(it) && it != port }
         if (tables.isEmpty() && !otherSide) return null
-        return Undecided(written(ref, row), tables.take(1), missing = true)
+        return Undecided(written(ref, node, row), tables.take(1), missing = true)
     }
 
-    /** What the text calls the table of [ref]; for an alias of a TTR-SQL text the name of its table. */
+    /**
+     * What the text calls the table of [ref]; for an alias of a TTR-SQL text the name of its table, or null where it
+     * has none. Such a text has no sides: `left` and `right` are how its first condition and a single table are kept.
+     */
     private fun written(
         ref: ColumnRef,
+        node: Node,
         row: List<SidedColumn>,
-    ): String? =
-        graph.refOperands[ref.location]?.let { operand ->
-            row.firstOrNull { it.cameWith(operand) }?.tables()?.firstOrNull() ?: return null
-        } ?: ref.port
+    ): String? {
+        val operand = graph.refOperands[ref.location]
+        if (operand != null) return row.firstOrNull { it.cameWith(operand) }?.tables()?.firstOrNull()
+        val port = ref.port ?: return null
+        if (!SidedColumn.isSide(port) || !inSql(node)) return port
+        return if (node is Join) row.firstOrNull { port in it.qualifiers }?.tables()?.firstOrNull() else null
+    }
 
     /** [ref] by the side of the join before [node], where it names its column by a variable or an entity. */
     fun bySide(

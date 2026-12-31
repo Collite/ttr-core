@@ -7,6 +7,7 @@ import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.graph.TtrpPipeline
@@ -336,6 +337,14 @@ class JoinedColumnSpec :
             inSql.id shouldBe TtrpDiagnosticId.EXP_005
             inSql.message shouldContain "`named_text`"
             inSql.message shouldContain "`order`"
+            // The text has no `left`, although the first condition of a join is kept so.
+            val inCondition =
+                said(
+                    sql("t.order_number", "to").replace("ON", "ON t.customer > 3 AND"),
+                    "takes_number(code: orders.order_number)",
+                ).single()
+            inCondition.message shouldContain "`named_text.customer`"
+            inCondition.message shouldNotContain "left"
             ids(sql("t.order_number, o.customer", "to")).shouldBeEmpty()
             ids(sql("t.order_number", "to").replace("ON", "ON t.customer > 3 AND")) shouldBe
                 listOf(TtrpDiagnosticId.EXP_005)
@@ -344,6 +353,54 @@ class JoinedColumnSpec :
             ids(sql("t.order_number", "to").removeSuffix("\"\"\"") + "WHERE t.customer > 3\n\"\"\"") shouldBe
                 listOf(TtrpDiagnosticId.EXP_005)
             ids(chain("numbers", "txets.code")) shouldBe listOf(TtrpDiagnosticId.EXP_005)
+        }
+
+        "without a join a word is no question, and after a grouping a key still has its table" {
+            fun grouped(word: String) =
+                "{\n all = load(er.entity.named_number)\n" +
+                    " g = all -> aggregate { group_by: order_number, code  n = count(day) }\n" +
+                    " g -> filter($word.code > 5) -> calc(chosen = $word.n) -> orders\n}"
+            for (word in listOf("all", "named_number", "g")) {
+                withClue(word) { ids(grouped(word)).shouldBeEmpty() }
+            }
+            val between =
+                "-> select(order_number, left.code) " +
+                    "-> aggregate { group_by: order_number, code  n = count(order_number) } "
+            for (word in listOf("texts", "named_text", "left")) {
+                withClue(word) {
+                    chosen(chain("numbers", "$word.code", between), "text").map { it.message }.shouldBeEmpty()
+                }
+            }
+            for (word in listOf("numbers", "right")) {
+                withClue(word) {
+                    ids(chain("numbers", "$word.code", between)) shouldBe listOf(TtrpDiagnosticId.EXP_005)
+                }
+            }
+        }
+
+        "a semi join gives its left side the name that it was joined by" {
+            fun semi(both: String) =
+                "{\n numbers = load(er.entity.named_number)\n few = numbers -> filter(day > 3)\n" +
+                    " $both -> join(right: numbers, kind: inner, on: left.order_number = right.order_number)" +
+                    "NEXT -> join(right: load(er.entity.named_text), kind: semi, " +
+                    "on: left.order_number = right.order_number) -> calc(chosen = numbers.code) -> orders\n}"
+            // By itself the chain keeps `few` and `numbers` apart; a variable of its own makes the two one.
+            ids(semi("few").replace("NEXT", "")).shouldBeEmpty()
+            ids(semi("both = few").replace("NEXT", "\n both")) shouldBe listOf(TtrpDiagnosticId.EXP_003)
+        }
+
+        "two columns of one name that an input brings are refused in the words of the text" {
+            val both =
+                "{\n numbers = load(er.entity.named_number)\n texts = load(er.entity.named_text)\n numbers " +
+                    "-> join(right: texts, kind: inner, on: left.order_number = right.order_number) -> orders\n}"
+            val context =
+                "context owed(in orders, out rows) target erp \"\"\"sql\n" +
+                    "SELECT o.order_number, o.code AS owed FROM orders o\n\"\"\""
+            val refused =
+                said(both, "takes_number(code: orders.order_number)", context = context)
+                    .filter { it.id == TtrpDiagnosticId.EXP_003 }
+            refused.size shouldBe 1
+            refused.single().message shouldNotContain "left"
         }
 
         "a WITH over a join is read by its alias, and a computed value by the word of its row" {
@@ -365,6 +422,16 @@ class JoinedColumnSpec :
             ids(latest("code")) shouldBe listOf(TtrpDiagnosticId.EXP_003)
             for (per in listOf("order_number", "right.code", "left.code", "texts.code")) {
                 withClue(per) { ids(latest(per)).shouldBeEmpty() }
+            }
+        }
+
+        "the date of a `within` and the `by:` of a `latest` are those of the side that is named" {
+            for (sugar in listOf("within(DATE, last: days(3))", "latest(by: DATE, per: order_number)")) {
+                withClue(sugar) {
+                    fun of(date: String) = ids(chain("numbers", "0", "-> ${sugar.replace("DATE", date)} "))
+                    for (date in listOf("right.day", "numbers.day")) of(date).shouldBeEmpty()
+                    for (date in listOf("left.day", "texts.day")) of(date) shouldBe listOf(TtrpDiagnosticId.TYP_001)
+                }
             }
         }
 

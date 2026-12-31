@@ -49,6 +49,16 @@ class KeyLineageSpec :
             c.lostKeyAt!! shouldContain "`limit(10)` keeps the first rows of all the candidates taken together"
         }
 
+        "a `latest` per the key keeps it, where the joined table has a column of that name too" {
+            fun latest(per: String) =
+                classOf(
+                    "orders -> join(right: load(er.entity.invoice), kind: left, on: left.customer = right.customer) " +
+                        "-> latest(by: issued, per: $per) -> select(left.order_number, issued) -> rows",
+                ).contextClass
+            latest("left.order_number") shouldBe keyed
+            latest("right.order_number") shouldBe set
+        }
+
         "a group by another column loses the key, whatever name the SELECT gives it" {
             fun grouped(
                 select: String,

@@ -491,5 +491,67 @@ class JoinedNamesSpec :
                     }
                 }
             }
+
+            // The day of a snapshot is a key of the calendar, and a side is one of the two snapshots of a pair.
+            test("$engine: a side is kept by a `within` after the join, whichever snapshot has the day") {
+                val before = mapOf((101 to 1) to 50, (102 to 1) to 10)
+                val today = mapOf((101 to 1) to 40, (102 to 1) to 3, (103 to 2) to 100, (103 to 1) to 0)
+                val pairs = today.flatMap { (place, count) -> listOfNotNull(before[place], count).map { it to count } }
+                on(engine) { rowsOf ->
+                    for ((day, side) in listOf(
+                        "day" to "right",
+                        "right.day" to "right",
+                        "as_of_date" to "left",
+                        "left.as_of_date" to "left",
+                    )) {
+                        withClue(day) {
+                            rowsOf(
+                                recipe(
+                                    "{\n stock = load(er.entity.inventory)\n other = load(er.entity.inventory) " +
+                                        "-> select(item, warehouse, quantity_on_hand, day = as_of_date)\n" +
+                                        " stock -> join(right: other, kind: inner, " +
+                                        "on: left.item = right.item and left.warehouse = right.warehouse)\n" +
+                                        "  -> within($day, last: days(3))\n" +
+                                        "  -> calc(l = left.quantity_on_hand, r = right.quantity_on_hand) " +
+                                        "-> select(item, l, r) -> rows\n}",
+                                ),
+                            ).map { it.int("l") to it.int("r") } shouldContainExactlyInAnyOrder
+                                if (side == "right") pairs else pairs.map { (l, r) -> r to l }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: a grouped key keeps its table, also on the right side of a later join") {
+                on(engine) { rowsOf ->
+                    rowsOf(
+                        recipe(
+                            "{\n lines = load(er.entity.return_request_line) -> filter(state = \"received\")\n" +
+                                " counted = lines -> aggregate { group_by: request_number, customer  " +
+                                "n = count(line_id) }\n" +
+                                " load(er.entity.return_request) -> join(right: counted, kind: inner, " +
+                                "on: left.request_number = right.request_number)\n" +
+                                "  -> calc(chosen = lines.customer) -> select(request_number, chosen) -> rows\n}",
+                        ),
+                    ).map { it.int("request_number") to it.int("chosen") } shouldContainExactlyInAnyOrder
+                        // The request of line 901 is 801, and so on.
+                        customers.getValue('l').map { (line, customer) -> line - 100 to customer }
+                }
+            }
+
+            test("$engine: TTR-pandas groups by the side that is named and sorts downwards") {
+                on(engine) { rowsOf ->
+                    rowsOf(
+                        recipe(
+                            "\"\"\"pandas\nlines = load(er.entity.return_request_line).filter(line_id <= 907)\n" +
+                                "requests = load(er.entity.return_request)\n" +
+                                "both = lines.join(right: requests, type: inner, " +
+                                "on: left.request_number == right.request_number)\n" +
+                                "both.aggregate(by: right.customer, n: count(line_id))" +
+                                ".sort(by: n, dir: desc).limit(1)\n\"\"\"",
+                        ),
+                    ).map { it.int("customer") to it.int("n") } shouldBe listOf(10 to 6)
+                }
+            }
         }
     })
