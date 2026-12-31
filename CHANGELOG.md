@@ -104,7 +104,7 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
 - **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.
 - **A recipe's `SELECT DISTINCT` over a `GROUP BY` has to select every grouped column** (`TTRP-SQL-021`), for one that is not selected would
   be compared too. Group in a `WITH` instead and take the `DISTINCT` over that. In a program in Polars this is not refused yet, and a row
-  may come twice.
+  may come twice, and so may one from a `UNION` of such groupings.
 - **Still open:** `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
 - A text without these words keeps its statement and its fingerprints. A recipe with a `DISTINCT` or a `NOT BETWEEN` has another statement,
   so it has to be approved anew.
@@ -135,9 +135,10 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
   column behind an indexed attribute is no member vocabulary of its own any more. `MetadataQuery.erToDb` gives the name of the
   table, `orders`, and no longer `table.orders`.
 - **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
-  refused: it read a table of the entity's own name in place of the one the entity is bound to. If the package has several parts,
-  such as `shop.model.db.dbo.orders`, also build and approve again a workflow with an operation whose query reads such an entity:
-  the operation has another fingerprint.
+  refused: it read a table of the entity's own name in place of the one the entity is bound to.
+- **If the target of a binding has a package of several parts, such as `shop.model.db.dbo.orders`, build and approve again each
+  workflow with an operation whose query reads that entity,** whether it is `writable` or not: the operation has another
+  fingerprint.
 - **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
   binding that means the entity or attribute and does not lead to it. One table with two different `whereFilter`s is two targets.
   Until now a program took the last of two. The error names both bindings, in a recipe as well.
