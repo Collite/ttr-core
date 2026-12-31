@@ -15,6 +15,7 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.ExprText
 import org.tatrman.ttrp.expr.TtrpType
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.rules.RuleType
 
 /** A context that asks an LLM: one call per row of [source], or of the candidates when it is null. */
@@ -162,7 +163,8 @@ internal class LlmCalls(
                     )
                 !fits(row[value.column], wanted) ->
                     fail(
-                        "`$name` is `$type`, and `$port.${value.column}` is ${row[value.column] ?: "of no known type"}",
+                        "`$name` is `$type`, and `$port.${value.column}` is " +
+                            (row[value.column]?.let { ColumnType.spelled(it) } ?: "of no known type"),
                         arg.location,
                     )
                 else -> out[name] = value.column
@@ -171,13 +173,15 @@ internal class LlmCalls(
         return out
     }
 
+    /** A parameter has one of six plain types. A column whose type only a model writes is an `int` if it is whole. */
     private fun fits(
         given: TtrpType?,
-        wanted: TtrpType?,
-    ): Boolean =
-        given != null &&
-            wanted != null &&
-            (given.kind == wanted.kind || given == TtrpType.Integer && wanted is TtrpType.Decimal)
+        wanted: TtrpType,
+    ): Boolean {
+        val from = ColumnType.plain(given ?: return false)
+        val cut = given is TtrpType.Named && wanted == TtrpType.Integer && from != TtrpType.Integer
+        return from.kind == wanted.kind && !cut
+    }
 
     /** What [rules] reads of the answers of [contexts]. */
     fun decided(

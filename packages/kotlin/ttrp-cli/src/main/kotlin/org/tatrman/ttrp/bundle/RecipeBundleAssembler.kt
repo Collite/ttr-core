@@ -18,6 +18,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.graph.recipe.ContextClass
 import org.tatrman.ttrp.graph.recipe.RecipeModel
@@ -221,27 +222,22 @@ class RecipeBundleAssembler(
         val fingerprints = foreign?.fingerprints ?: RecipeFingerprints.of(plan, model, model.protocol, model.asOf)
         val pieces = RecipePieces.of(plan, model)
         val ruleValues =
-            statements
-                .filter { model.rules != null && it.island == model.decision }
-                .flatMap { it.columns }
-                .filter { it.name in model.rules!!.ruleSet.values }
-                .map { OutputColumn(it.name, catalogType(it.type)) }
-        val keyColumns = model.keyColumns.zip(keyTypes(model, statements)).map { (k, t) -> OutputColumn(k, t) }
+            model.rules
+                ?.ruleSet
+                ?.values
+                .orEmpty()
+                .map { (name, type) -> OutputColumn(name, verdictType(name, type.column, program)) }
+        val candidates = statements.firstOrNull { it.island == model.candidates }
+        val keyColumns =
+            model.keyColumns.map { k ->
+                val type = candidates?.columns?.firstOrNull { it.name == k }?.type
+                OutputColumn(k, verdictType(k, type?.let { ColumnType.parse(it) }, program))
+            }
         val verdictColumns = VERDICT_START + keyColumns + VERDICT_ROW + ruleValues + VERDICT_END
         val verdictOptional = VERDICT_OPTIONAL + ruleValues.map { it.name }
         val owned = (VERDICT_START + VERDICT_ROW + VERDICT_END).map { it.name }.toSet()
 
-        fun refuseOwnedColumn(message: String): Nothing =
-            throw BundleAssembler.BundleRefused(
-                listOf(
-                    TtrpDiagnostic(
-                        TtrpDiagnosticId.REC_000,
-                        Severity.ERROR,
-                        message,
-                        SourceLocation.UNKNOWN.copy(file = program),
-                    ),
-                ),
-            )
+        fun refuseOwnedColumn(message: String): Nothing = refuse(message, program)
 
         /** The name the build writes beside the key that [column] has: it would hide the key, or stand there twice. */
         fun writtenBesideKey(column: String): String? {
@@ -449,25 +445,40 @@ class RecipeBundleAssembler(
         return carries && (context == null || context.contextClass == ContextClass.PER_CANDIDATE)
     }
 
-    /** The key columns' types, from the candidates' statement (the key attribute's type), else text. */
-    private fun keyTypes(
-        model: RecipeModel,
-        statements: List<RecipeStatement>,
-    ): List<String> {
-        val candidates = statements.firstOrNull { it.island == model.candidates }
-        return model.keyColumns.map { k -> catalogType(candidates?.columns?.firstOrNull { it.name == k }?.type) }
-    }
+    private fun refuse(
+        message: String,
+        program: String,
+    ): Nothing =
+        throw BundleAssembler.BundleRefused(
+            listOf(
+                TtrpDiagnostic(
+                    TtrpDiagnosticId.REC_000,
+                    Severity.ERROR,
+                    message,
+                    SourceLocation.UNKNOWN.copy(file = program),
+                ),
+            ),
+        )
 
-    /** An emitted column type as a TTR-M attribute type. */
-    private fun catalogType(t: String?): String =
-        when (t?.substringBefore('(')?.lowercase()) {
-            null, "text", "varchar", "char", "string" -> "text"
-            "int", "integer", "bigint", "smallint" -> "int"
-            "decimal", "numeric", "float", "double" -> "decimal"
-            "date" -> "date"
-            "timestamp", "datetime" -> "timestamp"
-            "bool", "boolean" -> "bool"
-            else -> "text"
+    /**
+     * The type of a verdict's [column], for which the service makes a table: one that holds every value of [type]. A
+     * whole number of 64 bits is a `bigint`, any other an `int`. A `decimal` says no digits: it rounds nothing.
+     */
+    private fun verdictType(
+        column: String,
+        type: ColumnType?,
+        program: String,
+    ): String =
+        when (type?.kind) {
+            ColumnType.Kind.BIGINT -> "bigint"
+            ColumnType.Kind.INT, ColumnType.Kind.SMALLINT, ColumnType.Kind.TINYINT -> "int"
+            ColumnType.Kind.DECIMAL, ColumnType.Kind.FLOAT, ColumnType.Kind.REAL -> "decimal"
+            ColumnType.Kind.TEXT -> "text"
+            ColumnType.Kind.BOOL -> "bool"
+            ColumnType.Kind.DATE -> "date"
+            ColumnType.Kind.DATETIME, ColumnType.Kind.TIMESTAMP -> "timestamp"
+            ColumnType.Kind.TIME, null ->
+                refuse("the column `$column` of the verdict has no type that a table can be made with", program)
         }
 
     /**
