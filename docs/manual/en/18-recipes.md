@@ -195,6 +195,14 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **Two selected or grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer,
   r.customer`. Without the names it is refused with `TTRP-SQL-022`, and so is `HAVING customer > 10` over the two. `HAVING` reads the grouped
   columns and the aggregates; a column of a table that is not grouped is refused with `TTRP-SQL-023`.
+- **Two whole numbers are not divided.** `7 / 2` is 3 on PostgreSQL and SQL Server and 3.5 on DuckDB, and a recipe may run on either. So
+  `quantity / 2` is refused with `TTRP-EXP-008`, in a result, a condition, a key and an aggregate, in every language. Make one side a
+  decimal first: `cast(quantity as decimal(19, 2)) / 2`. A cast or a `round` around the quotient comes too late. Who wants a whole number
+  rounds and casts that quotient: `cast(round(cast(quantity as decimal(19, 2)) / 2) as int)`. Rounded to digits after the point, such a
+  quotient can still differ in the last one: `round(cast(201 as decimal(19, 2)) / 200, 2)` is 1.01 on PostgreSQL and 1.0 on DuckDB.
+  Rounded to a whole number it does not. A count, a sum of whole numbers, the days
+  of `age(since: …)` and the `1` and `0` of a `CASE` are whole numbers too: a share is
+  `cast(sum(CASE WHEN late THEN 1 ELSE 0 END) as decimal(19, 2)) / count(*)`. Where the type of a side is not known, nothing is said.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -292,6 +300,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
 | `TTRP-EXP-006` | two columns of one name in a `select`, a `calc` or a grouping, or an aggregate that is called like another column of it |
 | `TTRP-EXP-007` | a text with a blank at its end that the service compares with, in a statement that joins two databases or in a [rule set](21-rule-sets.md): it reads every text without such blanks, so nothing would be equal |
+| `TTRP-EXP-008` | two whole numbers divided |
 | `TTRP-PD-011`, `-012` | in a TTR-pandas island, a `by:` that is something else than a column; an order that a recipe has not (`nulls: first`) |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
