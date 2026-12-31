@@ -10,6 +10,7 @@ import org.tatrman.ttr.metadata.model.AutomationSchema
 import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttr.metadata.model.Model
 import org.tatrman.ttr.metadata.model.QualifiedName
+import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttr.metadata.model.RunAsRef
 import org.tatrman.ttr.metadata.model.WorldDeployment
 import org.tatrman.ttr.parser.model.AutoEntry
@@ -74,22 +75,14 @@ object AutomationFingerprints {
         model: Model,
         askedBy: List<AutomationOperation>,
     ): String {
-        val what = "operation '${o.qname.name}'"
+        val what = named(o)
         require(askedBy.none { it.qname == o.qname }) { "$what asks itself for its status" }
         val schemas =
             listOf("request" to o.request, "response" to o.response, "body" to o.http?.body).mapNotNull { (key, name) ->
                 name?.let { "$key ${schema(it, what, o.qname.`package`, model)}" }
             }
-        val query = o.query?.let { query(it, what, model) }
-        val status =
-            o.async?.status?.let { name ->
-                val all =
-                    model.schemas.values
-                        .filterIsInstance<AutomationSchema>()
-                        .flatMap { it.operations }
-                val asked = one(all, name, what, "operation", o.qname.`package`) { it.qname }
-                "status ${operation(asked, model, askedBy + o)}"
-            }
+        val query = query(o, model)?.let { content(it, model) }
+        val status = status(o, model)?.let { "status ${operation(it, model, askedBy + o)}" }
         return (listOf(properties(o)) + schemas + listOfNotNull(query, status)).joinToString("\n")
     }
 
@@ -112,15 +105,42 @@ object AutomationFingerprints {
         return "schema ${s.name} { $columns }"
     }
 
-    private fun query(
-        name: String,
-        what: String,
+    /** The saved queries that whoever calls [o] runs: its own, and that of the operation it asks for its status. */
+    fun queries(
+        o: AutomationOperation,
         model: Model,
-    ): String {
-        val q = one(model.queries.values, name, what, "query", near = null) { it.qname }
-        // Whoever runs it reads its text over the entities.
-        return listOf(ModelReads.content(q), ModelReads(model).of(q, overEntities = true)).joinToString("\n")
+    ): List<Query> {
+        val seen = mutableSetOf<QualifiedName>()
+        return generateSequence(o) { status(it, model) }
+            .takeWhile { seen.add(it.qname) }
+            .mapNotNull { query(it, model) }
+            .toList()
     }
+
+    private fun query(
+        o: AutomationOperation,
+        model: Model,
+    ): Query? = o.query?.let { name -> one(model.queries.values, name, named(o), "query", near = null) { it.qname } }
+
+    private fun status(
+        o: AutomationOperation,
+        model: Model,
+    ): AutomationOperation? =
+        o.async?.status?.let { name ->
+            val all =
+                model.schemas.values
+                    .filterIsInstance<AutomationSchema>()
+                    .flatMap { it.operations }
+            one(all, name, named(o), "operation", o.qname.`package`) { it.qname }
+        }
+
+    private fun named(o: AutomationOperation) = "operation '${o.qname.name}'"
+
+    /** Whoever runs [q] reads its text over the entities. */
+    private fun content(
+        q: Query,
+        model: Model,
+    ): String = listOf(ModelReads.content(q), ModelReads(model).of(q, overEntities = true)).joinToString("\n")
 
     /** The one of [all] that is written [name]: with its package, else in the package [near], else the only one of the name. */
     private fun <T> one(

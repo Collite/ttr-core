@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttr.metadata.export
 
+import org.tatrman.ttr.metadata.source.targetRef as boundTo
 import org.tatrman.ttr.parser.model.*
 import org.tatrman.ttr.semantics.cn.conceptSugarOf
 import org.tatrman.ttr.semantics.cn.sugarStereotypeKey
@@ -537,7 +538,7 @@ private fun refs(value: PropertyValue?): List<String> =
 private fun targetRef(target: TargetValue?): String? =
     when (target) {
         is TargetReferenceValue -> target.ref.path
-        is TargetObjectValue -> refs(target.obj).firstOrNull()
+        is TargetObjectValue -> boundTo(target) ?: refs(target.obj).firstOrNull()
         else -> null
     }
 

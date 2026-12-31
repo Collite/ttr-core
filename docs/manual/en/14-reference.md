@@ -117,6 +117,7 @@ Cardinality multiplicities: `1`, `0..1`, `1..*`, `0..*`, `*`, `1..n`, `n`.
 | `ttr/package-prefix-divergence` | Warning¹ | A non-leaf segment of the declaration diverges from the folder — orphans the file from path resolution. |
 | `ttr/invalid-package-segment` | Warning¹ | A folder segment is not a valid identifier (hyphen, space, leading digit, …) and no `package` declaration overrides it. Rename the folder (use underscores) or add an explicit declaration — no `-`→`_` rewriting happens. |
 | `ttr/package-schema-word` | Error | A later part of the declared `package` is a schema's name (`db`, `er`, `cnc`, `ws`, `obj`, `world`), as in `shop.db`, so a path with the package in front is read as another name. Give that part another name; the first part may be such a word. Files in folders such as `model/er/` carry no declaration, or one with a name of its own; the fixes, the completion and the edit operations write none there. |
+| `ttr/binding-target-name` | Error | The target of a binding, after `table:`, `view:`, `query:` or `column:`, is no name: a text in quotes with an empty part, a blank, a hyphen or a digit in front, or a value that is no text. The metadata loader reports it. Write the name, in quotes or without. |
 | `ttr/wrong-file-kind` | Error | A `def`/`graph` in the wrong file kind (see [File kinds](#file-kinds)). Move it. |
 | `ttr/unused-import` | Warning | Import nothing uses. Delete it. |
 | `ttr/duplicate-import` | Warning | Same import twice. Remove the duplicate. |

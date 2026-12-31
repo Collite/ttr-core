@@ -209,7 +209,8 @@ class YamlIngestionSpec :
                     "Bare" to MappingTarget.Table(table),
                     "Wrapped" to MappingTarget.Table(table),
                     "Quoted" to MappingTarget.Table(table),
-                    "Missing" to MappingTarget.Table(QualifiedName(SchemaCode.DB, "dbo", "<unresolved>")),
+                    // as it is written, for it is a name; whoever reads the entity is told that nothing has it
+                    "Missing" to MappingTarget.Table(table.copy(`package` = "other")),
                 )
         }
 

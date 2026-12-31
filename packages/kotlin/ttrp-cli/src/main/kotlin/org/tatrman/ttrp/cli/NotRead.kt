@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.cli
 
+import org.tatrman.ttrp.bundle.NotPlaced
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.yaml.PieceFiles
@@ -158,6 +159,7 @@ internal class NotRead private constructor(
 
 /** What the disk refused, in words. */
 internal fun refusal(e: IOException): String {
+    if (e is NotPlaced) return "${e.message}"
     val file = (e as? FileSystemException)?.file ?: return "cannot read or write: ${e.message}"
     val why =
         when (e) {

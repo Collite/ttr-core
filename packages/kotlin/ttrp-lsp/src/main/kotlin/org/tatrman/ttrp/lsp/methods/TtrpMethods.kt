@@ -6,6 +6,9 @@ import com.google.gson.JsonObject
 import org.eclipse.lsp4j.jsonrpc.ResponseErrorException
 import org.eclipse.lsp4j.jsonrpc.messages.ResponseError
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.BundlePlaces
+import org.tatrman.ttrp.bundle.NotPlaced
+import org.tatrman.ttrp.bundle.PlaceTaken
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.ast.ActionsBlock
 import org.tatrman.ttrp.ast.DecisionDecl
@@ -68,7 +71,12 @@ class TtrpMethods(
         org.tatrman.ttrp.lsp.analysis.AnalysisEngine(
             projects,
         ),
+    /** Starts the script of a bundle, with both of its outputs into a file. */
+    private val start: (bundle: Path, log: Path) -> Process = Companion::runScript,
 ) {
+    /** The bundles that a run of this server works in. Whoever builds holds it, so that no run begins in between. */
+    private val running = mutableSetOf<Path>()
+
     private val gson = Gson()
     private val layoutService = LayoutService()
 
@@ -196,17 +204,13 @@ class TtrpMethods(
     fun run(params: RunParams): CompletableFuture<RunResult> =
         CompletableFuture.supplyAsync {
             val doc = requireVersion(params.uri, params.version)
-            val bundle = buildBundle(doc).dir
-            // Redirect stdout+stderr to a file, never a pipe: an undrained pipe deadlocks `waitFor()`
-            // once the child writes past the OS buffer (~64 KB). The merged log stays in the bundle.
-            val logFile = bundle.resolve("run.log").toFile()
-            val proc =
-                ProcessBuilder("bash", "run.sh")
-                    .directory(bundle.toFile())
-                    .redirectErrorStream(true)
-                    .redirectOutput(ProcessBuilder.Redirect.to(logFile))
-                    .start()
-            val exit = proc.waitFor()
+            val bundle = buildBundle(doc, toRun = true).dir
+            val exit =
+                try {
+                    start(bundle, bundle.resolve("run.log")).waitFor()
+                } finally {
+                    synchronized(running) { running.remove(bundle) }
+                }
             val outDir = bundle.resolve("out")
             val outputs =
                 if (Files.isDirectory(outDir)) {
@@ -309,15 +313,45 @@ class TtrpMethods(
 
     // ---- helpers ----
 
-    private fun buildBundle(doc: OpenDocument): BundleAssembler.BundleResult {
+    /** Builds the bundle of [doc] beside it. One in which a run is at work is refused: it would lose its directory. */
+    private fun buildBundle(
+        doc: OpenDocument,
+        toRun: Boolean = false,
+    ): BundleAssembler.BundleResult {
         val ctx = projects.resolve(doc.uri)
         val filePath = runCatching { Path.of(URI(doc.uri)) }.getOrNull()
         val outDir =
             filePath?.parent?.takeIf { Files.isWritable(it) }
                 ?: Files.createTempDirectory("ttrp-bundle")
-        return BundleAssembler(org.tatrman.ttrp.cli.ToolchainVersion.current)
-            .build(doc.text, fileNameOf(doc.uri), ctx.manifest, ctx.modelsRoot, outDir, recipeDir = filePath?.parent)
+        val assembler = BundleAssembler(org.tatrman.ttrp.cli.ToolchainVersion.current)
+        return synchronized(running) {
+            try {
+                BundlePlaces
+                    .one(outDir) { work ->
+                        assembler
+                            .build(
+                                doc.text,
+                                fileNameOf(doc.uri),
+                                ctx.manifest,
+                                ctx.modelsRoot,
+                                work,
+                                recipeDir = filePath?.parent,
+                            ).also { free(outDir.resolve(work.relativize(it.dir))) }
+                    }.also { if (toRun) running.add(it.dir) }
+            } catch (e: PlaceTaken) {
+                throw refused("${e.message}")
+            } catch (e: NotPlaced) {
+                throw refused("${e.message}")
+            }
+        }
     }
+
+    private fun free(place: Path) {
+        if (place in running) throw refused("a run is at work in $place; build it again when the run has ended")
+    }
+
+    private fun refused(message: String) =
+        responseError(org.eclipse.lsp4j.jsonrpc.messages.ResponseErrorCode.RequestFailed, message)
 
     private fun requireVersion(
         uri: String,
@@ -384,4 +418,20 @@ class TtrpMethods(
         )
 
     private fun fileNameOf(uri: String): String = runCatching { Path.of(URI(uri)).toString() }.getOrNull() ?: uri
+
+    private companion object {
+        /**
+         * Into a file and never a pipe: nobody drains the pipe, and the script would wait for ever once it has written
+         * more than the buffer of the system (about 64 KB). The log stays in the bundle.
+         */
+        fun runScript(
+            bundle: Path,
+            log: Path,
+        ): Process =
+            ProcessBuilder("bash", "run.sh")
+                .directory(bundle.toFile())
+                .redirectErrorStream(true)
+                .redirectOutput(ProcessBuilder.Redirect.to(log.toFile()))
+                .start()
+    }
 }

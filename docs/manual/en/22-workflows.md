@@ -207,6 +207,7 @@ Every finding is an error, except the warnings `TTRP-WF-026`, `TTRP-WF-030` and 
 | `TTRP-WF-003` | a name is written twice, or is one the compiler makes |
 | `TTRP-WF-004` | the name is taken, holds `__` or a sign that no id in XML holds, or has more than 64 characters |
 | `TTRP-WF-005` | there is no such operation, or what it names is missing or cannot be read |
+| `TTRP-RES-005` | an entity in the saved query of an operation, after `from` or `join`, that nobody has bound, or whose [binding](08-mapping.md) names no table, view, query or column of the model |
 | `TTRP-WF-006` | there is no such recipe, it is written twice, or it does not pass its own checks |
 | `TTRP-WF-007` | there is no such workflow, it does not pass its own checks, its document has an error, or two documents write it. An error inside another workflow of that document does not count |
 | `TTRP-WF-008` | an argument is missing, unknown, written twice or the service's own |

@@ -662,16 +662,32 @@ class HeroRecipeBundleSpec :
                 return (before.o("fingerprints").s("text") != after.o("fingerprints").s("text")) to
                     pieces.map { it.jsonObject.s("kind") + " " + it.jsonObject.s("name") }
             }
+            // what a binding is changed to is in the model, or the build refuses it
+            val tables = "hartland/model/db.ttrm"
+
+            fun second(
+                column: String,
+                type: String = "varchar",
+            ): Triple<String, String, String> {
+                val first = "def column $column { type: $type }"
+                return Triple(tables, first, "$first, def column ${column}_2 { type: $type }")
+            }
             val state = Triple(binding, "order_block.ob_state", "order_block.ob_state_2")
-            moved("release_stock_block", state) shouldBe (true to emptyList())
-            moved("still_blocked", state) shouldBe (true to emptyList())
+            moved("release_stock_block", second("ob_state"), state) shouldBe (true to emptyList())
+            moved("still_blocked", second("ob_state"), state) shouldBe (true to emptyList())
+            val columns = "def column st_item { type: int, isKey: true }, def column st_quantity { type: int }"
             moved(
                 "release_stock_block",
-                Triple(binding, "table: db.dbo.stock }", "table: db.dbo.order_line }"),
+                Triple(tables, "def table stock {", "def table stock_2 { columns: [$columns] }\n\ndef table stock {"),
+                Triple(binding, "table: db.dbo.stock }", "table: db.dbo.stock_2 }"),
             ) shouldBe
                 (true to emptyList())
             // only the shared query reads the invoices
-            moved("release_payment_block", Triple(binding, "invoice.iv_paid", "invoice.iv_paid_2")) shouldBe
+            moved(
+                "release_payment_block",
+                second("iv_paid", "{ type: decimal, length: 12, precision: 2 }"),
+                Triple(binding, "invoice.iv_paid", "invoice.iv_paid_2"),
+            ) shouldBe
                 (false to listOf("context open_invoices"))
             moved(
                 "release_payment_block",
@@ -679,7 +695,11 @@ class HeroRecipeBundleSpec :
             ) shouldBe
                 (false to listOf("context open_invoices"))
             // an attribute that no statement names
-            moved("still_blocked", Triple(binding, "order_block.ob_block_type", "order_block.ob_block_type_2")) shouldBe
+            moved(
+                "still_blocked",
+                second("ob_block_type"),
+                Triple(binding, "order_block.ob_block_type", "order_block.ob_block_type_2"),
+            ) shouldBe
                 (false to emptyList())
             val more = "def attribute state { type: text }"
             moved("still_blocked", Triple(entities, more, "$more, def attribute more { type: int }")) shouldBe
