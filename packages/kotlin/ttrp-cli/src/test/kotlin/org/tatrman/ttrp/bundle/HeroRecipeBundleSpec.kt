@@ -14,6 +14,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldMatch
+import io.kotest.matchers.string.shouldNotContain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -364,6 +365,29 @@ class HeroRecipeBundleSpec :
                 it shouldContain "TTRP-REC-105"
                 it shouldContain
                     "the entity 'order_block' is bound twice, by 'again' and 'order_block_map'; keep one binding"
+            }
+        }
+
+        // The binding is there, so "no er2db binding" would be untrue; a shared context finds its entity by the query.
+        for ((name, file, target) in listOf(
+            Triple("release_stock_block", "hartland/model/er2db.ttrm", "table: db.dbo.order_block }"),
+            Triple("release_payment_block", "hartland/model/er.ttrm", "query: er.query.open_invoices }"),
+        )) {
+            "$name: a target of another package is refused with both packages, and with its own it is read" {
+                fun of(pkg: String) = build(name, Triple(file, target, target.replace(": ", ": $pkg.")))
+                val written = target.substringAfter(": ").removeSuffix(" }")
+                // a package that the model does not have, and one that it has
+                for (pkg in listOf("bank", "hartland.automation")) {
+                    withClue(pkg) {
+                        shouldThrow<IllegalStateException> { of(pkg) }.message!!.let {
+                            it shouldContain "'$pkg.$written'"
+                            it shouldContain "from the package 'hartland.model'"
+                            it shouldNotContain "no er2db binding"
+                            it shouldNotContain "no entity bound"
+                        }
+                    }
+                }
+                json(of("hartland.model")).reads() shouldBe json(build(name)).reads()
             }
         }
 

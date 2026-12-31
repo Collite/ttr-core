@@ -234,6 +234,7 @@ class ModelRepository private constructor(
             val whole = sources.filterNot { it.path in twins }
             findings += ProjectCases(root, whole, index, asked.toSet().takeIf { known }).findings(findings.toList())
         }
+        findings += ReviewedRoutes(pieces).check(model.result.files)
         return Compiled(
             pieces.sortedBy { it.folder },
             // The model's checks have the names of the workflows and the recipes, so an unknown one is found there.

@@ -947,26 +947,6 @@ class FileBasedSource(
             else -> ""
         }
 
-    /**
-     * Directive-less schema+namespace for a definition, keyed on its kind — the
-     * loader-side counterpart of the published `defaultSchemaForKind` (item 2).
-     * Reproduces the per-bucket conventions the directive-ful files used, so a
-     * directive-less file reloads to the same model qnames: db objects under
-     * `db.dbo`, entities under `er.entity`, relations under `er.relation`, roles
-     * under `cnc.role`. A `query` is a db-schema object — its inner table refs
-     * resolve within a database+schema — so it lives under `db.dbo` alongside
-     * table/view/procedure/foreign_key. Only the mapping kinds are schema-pinned
-     * inside [ingestDefinition] (always `map`), so their pair is unused.
-     */
-    private fun schemaNamespaceForKind(def: Definition): Pair<String, String> =
-        when (definitionKind(def)) {
-            "table", "view", "procedure", "foreign_key", "query" -> "db" to "dbo"
-            "entity" -> "er" to "entity"
-            "relation" -> "er" to "relation"
-            "role" -> "cnc" to "role"
-            else -> "" to "" // mappings / drill_maps: ingest hardcodes their schema
-        }
-
     private fun ingestDefinition(
         def: Definition,
         schemaCode: String,
@@ -1977,6 +1957,50 @@ class FileBasedSource(
          * reconciler adds the stdlib once per project that declares `model automation` and has no such package.
          */
         const val AUTOMATION_STDLIB_PACKAGE = "automation"
+
+        /**
+         * Directive-less schema+namespace for a definition, keyed on its kind — the
+         * loader-side counterpart of the published `defaultSchemaForKind` (item 2).
+         * Reproduces the per-bucket conventions the directive-ful files used, so a
+         * directive-less file reloads to the same model qnames: db objects under
+         * `db.dbo`, entities under `er.entity`, relations under `er.relation`, roles
+         * under `cnc.role`. A `query` is a db-schema object — its inner table refs
+         * resolve within a database+schema — so it lives under `db.dbo` alongside
+         * table/view/procedure/foreign_key. Only the mapping kinds are schema-pinned
+         * inside [ingestDefinition] (always `map`), so their pair is unused.
+         */
+        private fun schemaNamespaceForKind(def: Definition): Pair<String, String> =
+            when (definitionKind(def)) {
+                "table", "view", "procedure", "foreign_key", "query" -> "db" to "dbo"
+                "entity" -> "er" to "entity"
+                "relation" -> "er" to "relation"
+                "role" -> "cnc" to "role"
+                else -> "" to "" // mappings / drill_maps: ingest hardcodes their schema
+            }
+
+        /** [ModelObject.qname] of a table, a view or a query that [file] defines. */
+        private fun nameOf(
+            def: Definition,
+            file: LoadedFile,
+        ): QualifiedName {
+            val (schema, namespace) =
+                if (file.schemaCode.isEmpty()) schemaNamespaceForKind(def) else file.schemaCode to file.namespace
+            val logical = def is QueryDef && schema.equals("er", ignoreCase = true)
+            return if (logical) qname("er", "query", def.name) else qname(schema, namespace, def.name)
+        }
+
+        /** [Model.sharedNames] of [files]. */
+        fun sharedNames(files: List<LoadedFile>): Map<QualifiedName, List<String>> {
+            val packages = mutableMapOf<QualifiedName, MutableSet<String>>()
+            for (file in files) {
+                for (def in file.definitions) {
+                    if (def !is TableDef && def !is ViewDef && def !is QueryDef) continue
+                    packages.getOrPut(nameOf(def, file)) { sortedSetOf() } +=
+                        file.declaredPackage ?: file.computedPackage
+                }
+            }
+            return packages.filterValues { it.size > 1 }.mapValues { it.value.toList() }
+        }
 
         // M1 de-proto: was `QualifiedName.newBuilder()…build()` (proto). Behaviour
         // preserved — unknown schema-code token folds to UNSPECIFIED.

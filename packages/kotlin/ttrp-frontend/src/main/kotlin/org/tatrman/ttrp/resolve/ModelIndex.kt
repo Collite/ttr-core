@@ -55,16 +55,20 @@ class ModelIndex(
     /** Loader-owned package identity, never inferred from the checkout's absolute path. */
     fun packageOf(obj: ModelObject): String = packageOf.invoke(obj)
 
-    /** Query bindings use db.query while query objects use their schema code. */
+    private val bindings = EntityBindings(snapshot.model)
+
+    /**
+     * Query bindings use db.query while query objects use their schema code. A target that is written with a package is
+     * the object of that package.
+     */
     fun bindingTarget(obj: ModelObject): ModelObject? {
         val target = erToDb(obj.qname).dbQname ?: return null
         return objectsByQname[target] ?: objects.firstOrNull {
             (it is org.tatrman.ttr.metadata.model.Query || it is org.tatrman.ttr.metadata.model.DbView) &&
-                it.qname.name == target.name
+                it.qname.name == target.name &&
+                bindings.inPackage(target, it)
         }
     }
-
-    private val bindings = EntityBindings(snapshot.model)
 
     /** What is wrong with the bindings that mean [entity], or null: one leads to nothing, or two lead to two things. */
     fun bindingError(entity: Entity): String? =
@@ -81,6 +85,13 @@ class ModelIndex(
     /** Every entity of the model that is bound to [query]. */
     fun entitiesOver(query: org.tatrman.ttr.metadata.model.Query): List<Entity> =
         objects.filterIsInstance<Entity>().filter { bindingTarget(it) === query }
+
+    /** What is wrong with the binding of an entity that names [query] and leads nowhere, or null if there is none. */
+    fun bindingErrorOver(query: org.tatrman.ttr.metadata.model.Query): String? =
+        objects
+            .filterIsInstance<Entity>()
+            .filter { erToDb(it.qname).dbQname?.name == query.qname.name && bindingTarget(it) == null }
+            .firstNotNullOfOrNull(::bindingError)
 
     /** A package import reaches that package and its descendants, on segment boundaries. */
     fun packageExists(pkg: String): Boolean =
@@ -200,6 +211,22 @@ class ModelIndex(
         objects
             .filterIsInstance<org.tatrman.ttr.metadata.model.AutomationObject>()
             .filter { o -> imports.any { imp -> inPackage(o, imp.pkg) } }
+
+    /**
+     * The parameters [name] that the imports bring into scope. A recipe takes a parameter by this name alone, so those
+     * of two packages are an error where it lists the name. Who needs the type or the value asks [parameterInScope].
+     */
+    fun parametersInScope(
+        name: String,
+        imports: List<ImportScope>,
+    ): List<AutomationParameter> =
+        automationInScope(imports).filterIsInstance<AutomationParameter>().filter { it.qname.name == name }
+
+    /** The one parameter [name] of the imports; null when they have none, or several. */
+    fun parameterInScope(
+        name: String,
+        imports: List<ImportScope>,
+    ): AutomationParameter? = parametersInScope(name, imports).singleOrNull()
 
     /**
      * Why nobody can be asked for an answer of [call]: a template it may answer with has a parameter of a type that no

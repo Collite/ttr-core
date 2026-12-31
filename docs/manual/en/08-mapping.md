@@ -95,7 +95,10 @@ A name in a binding may have its package in front, `shop.er.entity.customer` or 
 When a program or a recipe reads an entity, its bindings must be clear. It is an error if
 
 - a binding means the entity or one of its attributes and does not lead to it, such as `bank.er.entity.customer` in a project without a package `bank`;
-- two bindings give the entity, or one of its attributes, two different targets. One table with two different `whereFilter`s is two targets.
+- two bindings give the entity, or one of its attributes, two different targets. One table with two different `whereFilter`s is two targets;
+- a target is written with a package, and the table, the view or the query of that name is another package's, such as `bank.db.dbo.CUSTOMER` for the `CUSTOMER` of the package `shop`. The message names both packages.
+
+The model has one table of a name. If two packages declare `db.dbo.CUSTOMER`, it keeps the one that is read last, and a binding that writes the package of the other is an error that says so. Give one of the two another name.
 
 An attribute of an entity on a query needs no binding: it then reads the query's column of its own name.
 

@@ -247,7 +247,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-011` | a batch program's schedule does not cover whole windows |
 | `TTRP-REC-012` | a program with `port: key` runs a set-level recipe |
 | `TTRP-REC-020` | a `:name` that is neither a parameter nor a value the run binds |
-| `TTRP-REC-021` | `parameters:` names a `def parameter` the imports lack, one without a value or without one of the [seven types](19-automation.md#parameters), or one no island uses (a warning) |
+| `TTRP-REC-021` | `parameters:` names a `def parameter` the imports lack, one that several packages of the imports define, one without a value or without one of the [seven types](19-automation.md#parameters), or one no island uses (a warning) |
 | `TTRP-REC-050` | a snapshot measure summed across its snapshot dates without `latest` (a warning) |
 | `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |

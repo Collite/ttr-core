@@ -164,14 +164,20 @@ class OnePieceSpec :
             }
         }
 
-        /** The hero's LLM call and parameters once more, in a package of their own: the names mean something else there. */
-        fun ModelProject.elsewhere() {
+        /**
+         * The hero's LLM call once more, in a package of its own: the name means something else there. With [tolerance]
+         * its parameter too, which is for recipes that import one of the two packages alone.
+         */
+        fun ModelProject.elsewhere(tolerance: Boolean) {
             val automation = Files.readString(root.resolve("hartland/automation/operations.ttrm"))
             val head = "def llm_call order_remark_type {"
             val again =
                 (head + automation.substringAfter(head))
                     .replace("wrote this remark", "left this note")
                     .replace("value: 50.00", "value: 60.00")
+                    .lines()
+                    .filter { "def parameter" !in it || (tolerance && "invoice_tolerance" in it) }
+                    .joinToString("\n")
             write("hartland/typing/typing.ttrm", "package hartland.typing\nmodel automation\n\n$again")
         }
 
@@ -264,7 +270,7 @@ class OnePieceSpec :
                         val file = "hartland/recipes/${o.recipe}.ttrp"
                         val text = o.base(Files.readString(root.resolve(file)))
                         Files.delete(root.resolve(file))
-                        elsewhere()
+                        elsewhere(tolerance = "parameter" in o.what)
                         val model = Files.readString(root.resolve(ModelProject.MODEL))
                         val shared = model.substring(model.indexOf("def query open_invoices"))
                         write(
