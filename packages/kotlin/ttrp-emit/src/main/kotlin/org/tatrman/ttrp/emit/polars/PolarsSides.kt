@@ -392,11 +392,11 @@ internal class PolarsSides(
         column: String,
     ): Place? {
         val there = places.filter { it.second != null }
-        val alone = there.map { (input, place) -> if (place is Own) place else alone(column, input) }
+        val meant = there.map { (input, place) -> if (place is Own) place else alone(column, input) }
         return when {
             there.any { it.second == Other } -> Other
-            there.isEmpty() || null in alone -> null
-            there.map { it.second } == alone -> Own(column)
+            there.isEmpty() || null in meant -> null
+            there.map { it.second } == meant -> Own(column)
             else -> Other
         }
     }
