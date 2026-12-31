@@ -103,6 +103,13 @@ class DecimalDigitsEnginesSpec :
             shouldThrow<SQLException> { decided(engine, "decimal(6,2)", "10000.00") }
         }
 
+        // `money` is decimal(19,4), so an amount of it stands beside a `numeric` with two digits.
+        both("two decimals are the same key where they are the same number, whatever their digits") { engine ->
+            sameKey(engine, "CAST(12.50 AS DECIMAL(19,4))", "CAST(12.5 AS NUMERIC(12,2))") shouldBe true
+            sameKey(engine, "CAST(12.50 AS NUMERIC(12,2))", "CAST(12.5 AS DECIMAL(19,4))") shouldBe true
+            sameKey(engine, "CAST(12.5001 AS DECIMAL(19,4))", "CAST(12.5 AS NUMERIC(12,2))") shouldBe false
+        }
+
         both("a whole number and a decimal are the same key where the decimal is whole") { engine ->
             sameKey(engine, "CAST(12 AS INTEGER)", "CAST(12.00 AS DECIMAL(12,2))") shouldBe true
             sameKey(engine, "CAST(12 AS INTEGER)", "CAST(12.50 AS DECIMAL(12,2))") shouldBe false
