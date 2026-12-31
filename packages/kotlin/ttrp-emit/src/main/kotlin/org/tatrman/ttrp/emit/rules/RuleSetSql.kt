@@ -777,8 +777,9 @@ private class Island(
     }
 
     /**
-     * Every digit of a float. A quotient takes them for its six places: from a million upwards 15 digits have no room
-     * for the digit after those six, and would be off more often.
+     * Every digit of a float. The quotient of two decimals takes them for its six places, and not the 15 of
+     * [toDecimal]: those are for a float, and this is a decimal with an exact value behind it. Both engines give the
+     * same for it by this text.
      */
     private fun byItsText(sql: String) = "CAST(CAST($sql AS TEXT) AS DECIMAL(38,12))"
 
