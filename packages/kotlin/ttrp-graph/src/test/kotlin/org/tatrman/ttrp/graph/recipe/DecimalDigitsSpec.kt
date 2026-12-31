@@ -312,7 +312,8 @@ class DecimalDigitsSpec :
                     }
                 }
                 withClue("$value with a cast") {
-                    said(sql("CAST($value AS decimal(12,2))")).map { it.message }.shouldBeEmpty()
+                    // What is left is the note that the engine's list does not have the function.
+                    said(sql("CAST($value AS decimal(12,2))")).map { it.id } shouldBe listOf(TtrpDiagnosticId.CAP_002)
                 }
             }
             for (value in listOf("nullif(m.whole, 0)", "coalesce(m.whole, NULL)", "coalesce(NULL, m.wide, 0)")) {
