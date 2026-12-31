@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.conform
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+
+/**
+ * Joined tables that have a column of one name with different values: a statement groups, sorts and joins by the column
+ * of the table that its text names. Compared by the rows, not by the text of the statement.
+ */
+class JoinedNamesSpec :
+    FunSpec({
+        // The customer of a return line, of its request and of its order: one and the same in the sample, three here.
+        val apart =
+            """
+            UPDATE return_request_line SET rl_customer_sk = CASE WHEN rl_line_id >= 905 THEN 20 ELSE 50 END;
+            UPDATE sales_order SET so_customer_sk =
+                CASE so_order_number WHEN 11 THEN 50 WHEN 12 THEN 20 WHEN 14 THEN 10 ELSE so_customer_sk END;
+            """.trimIndent()
+        val lines = 901..907
+        val customers: Map<Char, Map<Int, Int?>> =
+            mapOf(
+                'l' to lines.zip(listOf(50, 50, 50, 50, 20, 20, 20)).toMap(),
+                'r' to lines.zip(listOf(10, 10, 10, 10, 10, 20, 10)).toMap(),
+                // the order of line 903's request does not exist
+                'o' to lines.zip(listOf(50, 20, null, 50, 50, 10, 50)).toMap(),
+            )
+
+        val order = "LEFT JOIN er.entity.order o ON o.order_number = r.order_number"
+        val froms =
+            listOf(
+                "er.entity.return_request_line l JOIN er.entity.return_request r " +
+                    "ON r.request_number = l.request_number $order",
+                "er.entity.return_request r JOIN er.entity.return_request_line l " +
+                    "ON l.request_number = r.request_number $order",
+            )
+
+        fun recipe(body: String): String =
+            """
+            uses world "hartland.worlds.demo"
+            import hartland.*
+            import hartland.automation.*
+            recipe {
+                key: order.order_number
+                candidates orders(out rows) target erp ${"\"\"\""}sql
+                    SELECT o.order_number FROM er.entity.order o
+                ${"\"\"\""}
+                context found(out rows) target erp BODY
+                decision verdict(in orders) { orders -> switch { release: true } }
+            }
+            """.trimIndent().replace("BODY", body)
+
+        fun sql(text: String) = recipe("\"\"\"sql\n$text\n\"\"\"")
+
+        val engines =
+            buildList {
+                add("duckdb")
+                if (RecipePolars.enabled) add("polars")
+                if (RecipePlanted.pgEnabled) add("pg")
+            }
+
+        /** [check] with the rows that a recipe's context gives on [engine], over the customers that are apart. */
+        fun on(
+            engine: String,
+            check: (rowsOf: (String) -> List<Map<String, Any?>>) -> Unit,
+        ) {
+            val scripts = RecipePlanted.scripts + apart
+            val database =
+                if (engine == "pg") {
+                    RecipePlanted.pgEngine("ttrp_joined_names", scripts)
+                } else {
+                    DuckDbRecipeEngine(scripts)
+                }
+            database.use {
+                check { source ->
+                    val plan = RecipePlanted.planSource(source, "joined_names.ttrp")
+                    val run =
+                        if (engine == "polars") {
+                            RecipePolars.run(it.connection, plan, RecipePlanted.AS_OF)
+                        } else {
+                            RecipeConform().runOn(it, plan, RecipePlanted.AS_OF)
+                        }
+                    RecipePlanted.rows(run).getValue("found.rows")
+                }
+            }
+        }
+
+        fun Map<String, Any?>.int(column: String): Int? = (getValue(column) as Number?)?.toInt()
+
+        fun mail(customer: Int?) = customer?.let { "customer-$it@customers.hartland.example" }
+
+        fun customer(
+            table: Char,
+            line: Int,
+        ) = customers.getValue(table)[line]
+
+        /** Each of the [values] with how often it is there. */
+        fun <T> counts(values: Collection<T>): List<Pair<T, Int>> = values.groupingBy { it }.eachCount().toList()
+
+        for (engine in engines) {
+            test("$engine: rows are grouped by the column that is named") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        for ((table, of) in customers) {
+                            withClue("$table.customer from $from") {
+                                val rows =
+                                    rowsOf(
+                                        sql(
+                                            "SELECT $table.customer, COUNT(*) AS n\nFROM $from\n" +
+                                                "WHERE l.state = 'received'\nGROUP BY $table.customer",
+                                        ),
+                                    )
+                                rows.map { it.int("customer") to it.int("n") } shouldContainExactlyInAnyOrder
+                                    counts(of.values)
+                            }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: two grouped columns of one name have the names that the text gives them") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        withClue(from) {
+                            val rows =
+                                rowsOf(
+                                    sql(
+                                        "SELECT l.customer AS of_line, r.customer AS of_request, COUNT(*) AS n\n" +
+                                            "FROM $from\nWHERE l.state = 'received'\nGROUP BY l.customer, r.customer",
+                                    ),
+                                )
+                            val counted = rows.map { listOf(it.int("of_line"), it.int("of_request"), it.int("n")) }
+                            counted shouldContainExactlyInAnyOrder
+                                listOf(listOf(50, 10, 4), listOf(20, 10, 2), listOf(20, 20, 1))
+                        }
+                    }
+                }
+            }
+
+            // Each limit ends where the next customer begins, so the first rows are the same in every engine.
+            test("$engine: rows are sorted by the column that is named, whichever one is selected") {
+                val first =
+                    mapOf(
+                        'l' to listOf(905, 906, 907),
+                        'r' to listOf(901, 902, 903, 904, 905, 907),
+                        'o' to listOf(906, 902),
+                    )
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        for ((by, expected) in first) {
+                            for (selected in customers.keys) {
+                                withClue("$selected.customer by $by.customer from $from") {
+                                    val rows =
+                                        rowsOf(
+                                            sql(
+                                                "SELECT l.line_id, $selected.customer\nFROM $from\n" +
+                                                    "WHERE l.state = 'received'\n" +
+                                                    "ORDER BY $by.customer LIMIT ${expected.size}",
+                                            ),
+                                        )
+                                    rows.map { it.int("line_id") to it.int("customer") } shouldContainExactlyInAnyOrder
+                                        expected.map { it to customer(selected, it) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: a later join reads the column that is named, on either side of the equals sign") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        for ((table, of) in customers) {
+                            for (condition in listOf("c.sk = $table.customer", "$table.customer = c.sk")) {
+                                withClue("$condition from $from") {
+                                    val rows =
+                                        rowsOf(
+                                            sql(
+                                                "SELECT l.line_id, c.email\nFROM $from\n" +
+                                                    "LEFT JOIN er.entity.customer c ON $condition\n" +
+                                                    "WHERE l.state = 'received'",
+                                            ),
+                                        )
+                                    rows.map { it.int("line_id") to it["email"] } shouldContainExactlyInAnyOrder
+                                        of.map { it.key to mail(it.value) }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: one table that is joined twice is two tables") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        val twice =
+                            "$from\nLEFT JOIN er.entity.customer a ON a.sk = l.customer\n" +
+                                "LEFT JOIN er.entity.customer b ON b.sk = r.customer\nWHERE l.state = 'received'"
+                        withClue(twice) {
+                            val both = rowsOf(sql("SELECT l.line_id, a.email AS x, b.email AS y\nFROM $twice"))
+                            both.map { listOf(it.int("line_id"), it["x"], it["y"]) } shouldContainExactlyInAnyOrder
+                                lines.map { listOf(it, mail(customer('l', it)), mail(customer('r', it))) }
+                            for ((alias, table) in mapOf("a" to 'l', "b" to 'r')) {
+                                val rows =
+                                    rowsOf(
+                                        sql("SELECT $alias.email, COUNT(*) AS n\nFROM $twice\nGROUP BY $alias.email"),
+                                    )
+                                rows.map { it["email"] to it.int("n") } shouldContainExactlyInAnyOrder
+                                    counts(customers.getValue(table).values.map { mail(it) })
+                            }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: without SQL a side is kept by `sort` and by `select`, and a bare name is the left one's") {
+                on(engine) { rowsOf ->
+                    fun joined(then: String) =
+                        rowsOf(
+                            recipe(
+                                "{\n lines = load(er.entity.return_request_line) -> filter(state = \"received\")\n" +
+                                    " lines -> join(right: load(er.entity.return_request), kind: inner, " +
+                                    "on: left.request_number = right.request_number) -> $then -> rows\n}",
+                            ),
+                        )
+
+                    fun sorted(
+                        by: String,
+                        limit: Int,
+                    ) = joined("sort($by) -> limit($limit) -> select(line_id)").map { it.int("line_id") }
+
+                    sorted("right.customer", 6) shouldContainExactlyInAnyOrder listOf(901, 902, 903, 904, 905, 907)
+                    sorted("left.customer", 3) shouldContainExactlyInAnyOrder listOf(905, 906, 907)
+                    sorted("customer", 3) shouldContainExactlyInAnyOrder listOf(905, 906, 907)
+
+                    for ((column, table) in mapOf("right.customer" to 'r', "left.customer" to 'l', "customer" to 'l')) {
+                        withClue("select($column)") {
+                            val rows = joined("select(line_id, $column)")
+                            rows.map { it.int("line_id") to it.int("customer") } shouldContainExactlyInAnyOrder
+                                customers.getValue(table).toList()
+                        }
+                    }
+                    val grouped = joined("aggregate { group_by: customer  n = count(line_id) }")
+                    grouped.map { it.int("customer") to it.int("n") } shouldContainExactlyInAnyOrder
+                        counts(customers.getValue('l').values)
+                }
+            }
+        }
+    })
