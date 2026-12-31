@@ -97,7 +97,7 @@ What else is right now:
 
 - **A strict load names each table, view, procedure, foreign key, entity, relation, query, role, drill map and area that two packages
   define** (`duplicate-qname`, a warning), as `ttr-metadata load`, `ttrp check` and `ttrp build` of a project do. The model keeps no
-  package in such a name and has the one that is read last. No command said so.
+  package in such a name and has one of the two. No command said so.
 - The message names both packages and both files: "the package `east` and the package `west` each define the entity `item` …". Give one
   of them another name. What refers to it, a binding or a graph, takes the new name too.
 - A query of a project in two packages stays the error `duplicate-query`, and what is an error between two sources stays one.
