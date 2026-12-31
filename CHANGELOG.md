@@ -105,7 +105,12 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
 - **A recipe's `SELECT DISTINCT` over a `GROUP BY` has to select every grouped column** (`TTRP-SQL-021`), for one that is not selected would
   be compared too. Group in a `WITH` instead and take the `DISTINCT` over that. In a program in Polars this is not refused yet, and a row
   may come twice, and so may one from a `UNION` of such groupings.
-- **Still open:** `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
+- **Still open:**
+  - `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
+  - In a recipe, one `WITH` name joined twice (`FROM a p JOIN a s`) gives the columns of both from the first.
+  - In a recipe's `SELECT` with a `GROUP BY` or an aggregate, a constant, an expression of a key and a column that is not grouped
+    are missing in the result, and a grouped column comes out under its own name, not under its `AS`.
+  - In the flow form, `select(…)` drops an expression without a name. Alone, it gives a column `1`.
 - A text without these words keeps its statement and its fingerprints. A recipe with a `DISTINCT` or a `NOT BETWEEN` has another statement,
   so it has to be approved anew.
 
@@ -136,9 +141,9 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
   table, `orders`, and no longer `table.orders`.
 - **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
   refused: it read a table of the entity's own name in place of the one the entity is bound to.
-- **If the target of a binding has a package of several parts, such as `shop.model.db.dbo.orders`, build and approve again each
-  workflow with an operation whose query reads that entity,** whether it is `writable` or not: the operation has another
-  fingerprint.
+- **If a binding, a relation or a foreign key of your model names something with a package of several parts, such as
+  `shop.model.db.dbo.orders`, build again what reads it and approve it again:** a recipe, a shared query, and a workflow with an
+  operation whose query reads it. It has another fingerprint, whether the entity is `writable` or not.
 - **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
   binding that means the entity or attribute and does not lead to it. One table with two different `whereFilter`s is two targets.
   Until now a program took the last of two. The error names both bindings, in a recipe as well.
