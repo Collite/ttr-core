@@ -117,8 +117,11 @@ private class TwoEnginesRun(
             }
         }
 
-    private fun island(text: TwoEnginesText): Pair<Path, String> =
-        built.getValue(text).getOrThrow().let { b -> b.dir to b.manifest.islands.single { it.name == "review" }.file }
+    private fun island(text: TwoEnginesText): Pair<Path, String> {
+        val bundle = built.getValue(text).getOrThrow()
+        val island = bundle.manifest.islands.single { it.name == "review" }
+        return bundle.dir to island.file
+    }
 
     /** All scripts in one process: it is Polars that takes long to start. */
     private fun inPolars(): Map<TwoEnginesText, Rows> {
