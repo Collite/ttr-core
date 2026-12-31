@@ -58,6 +58,7 @@ import org.tatrman.ttr.parser.model.TableDef
 import org.tatrman.ttr.parser.model.TaggedBlockValue
 import org.tatrman.ttr.parser.model.TargetObjectValue
 import org.tatrman.ttr.parser.model.TargetReferenceValue
+import org.tatrman.ttr.parser.model.TargetValue
 import org.tatrman.ttr.parser.model.SemanticsBlock
 import org.tatrman.ttr.parser.model.SourceLocation
 import org.tatrman.ttr.parser.model.ViewDef
@@ -649,7 +650,9 @@ class FileBasedSource(
                     shortQueryTargets,
                     explicitBindingRefs,
                     unanchoredColumns,
-                )
+                ) { at, message ->
+                    errors += LoadWarning(sourceId, at.file, at.line, oneBased(at.column), message)
+                }
             }
             loadedFiles.add(
                 LoadedFile(
@@ -966,6 +969,7 @@ class FileBasedSource(
         shortQueryTargets: MutableSet<String>,
         explicitBindingRefs: MutableMap<Int, ExplicitBindingRefs>,
         unanchoredColumns: MutableMap<String, QualifiedName>,
+        refuse: (SourceLocation, String) -> Unit,
     ) {
         when (def) {
             is TableDef -> {
@@ -1133,8 +1137,16 @@ class FileBasedSource(
                 // explicit `def er2db_*` declarations; the duplicate-mapping validator
                 // catches collisions where the inline and explicit forms target the
                 // same qname.
-                synthesiseInlineEntityMappings(def, qn, sourceFile, mappings, shortQueryTargets, unanchoredColumns)
-                synthesiseInlineAttributeMappings(def, qn, sourceFile, mappings, unanchoredColumns)
+                synthesiseInlineEntityMappings(
+                    def,
+                    qn,
+                    sourceFile,
+                    mappings,
+                    shortQueryTargets,
+                    unanchoredColumns,
+                    refuse,
+                )
+                synthesiseInlineAttributeMappings(def, qn, sourceFile, mappings, unanchoredColumns, refuse)
             }
             is RelationDef -> {
                 val qn = qname(schemaCode, namespace, def.name)
@@ -1247,32 +1259,12 @@ class FileBasedSource(
                 val qn = qname("binding", "er2db_entity", def.name)
                 val entityRef = def.entity ?: return
                 val entity = refToQname(entityRef, "er", "entity")
-                var quotedTable: String? = null
                 val target =
-                    when (val t = def.target) {
-                        is TargetObjectValue -> {
-                            val entries = t.obj.entries
-                            when {
-                                entries.containsKey("table") -> {
-                                    val value = entries["table"]
-                                    quotedTable = (value as? PropertyValue.StringValue)?.raw
-                                    MappingTarget.Table(refToQname(value, "db", "dbo"))
-                                }
-                                entries.containsKey("view") ->
-                                    MappingTarget.View(refToQname(entries["view"], "db", "dbo"))
-                                entries.containsKey("query") ->
-                                    queryTarget(entries["query"], idFor("map.er2db_entity", qn), shortQueryTargets)
-                                else -> null
-                            }
-                        }
-                        // v2.1: bare-ref form `target: db.dbo.T` ⇒ implicit table mapping.
-                        is TargetReferenceValue ->
-                            MappingTarget.Table(refToQname(t.ref, "db", "dbo"))
-                        null -> null
-                    } ?: return
+                    entityTarget(def.target, idFor("map.er2db_entity", qn), shortQueryTargets, refuse) ?: return
                 val yamlEntity = entityRef.path.takeIf { reader is YamlTreeReader }
-                if (yamlEntity != null || quotedTable != null) {
-                    explicitBindingRefs[mappings.size] = ExplicitBindingRefs(yamlEntity, quotedTable)
+                val table = targetRef(def.target).takeIf { target is MappingTarget.Table }
+                if (yamlEntity != null || table != null) {
+                    explicitBindingRefs[mappings.size] = ExplicitBindingRefs(yamlEntity, table)
                 }
                 mappings +=
                     Er2DbEntityMapping(
@@ -1289,25 +1281,7 @@ class FileBasedSource(
             }
             is Er2DbAttributeDef -> {
                 val qn = qname("binding", "er2db_attribute", def.name)
-                val target =
-                    when (val t = def.target) {
-                        is TargetObjectValue -> {
-                            val entries = t.obj.entries
-                            when {
-                                entries.containsKey("column") ->
-                                    AttributeMappingTarget.Column(refToQname(entries["column"], "db", "dbo"))
-                                entries.containsKey("expression") ->
-                                    AttributeMappingTarget.Expression(
-                                        (entries["expression"] as? PropertyValue.StringValue)?.raw ?: "",
-                                    )
-                                else -> null
-                            }
-                        }
-                        // v2.1: bare-ref form `target: db.dbo.T.COL` ⇒ implicit column mapping.
-                        is TargetReferenceValue ->
-                            AttributeMappingTarget.Column(refToQname(t.ref, "db", "dbo"))
-                        null -> null
-                    } ?: return
+                val target = attributeTarget(def.target, refuse) ?: return
                 mappings +=
                     Er2DbAttributeMapping(
                         internalId = idFor("map.er2db_attribute", qn),
@@ -1434,27 +1408,11 @@ class FileBasedSource(
         mappings: MutableList<org.tatrman.ttr.metadata.model.Mapping>,
         shortQueryTargets: MutableSet<String>,
         unanchoredColumns: MutableMap<String, QualifiedName>,
+        refuse: (SourceLocation, String) -> Unit,
     ) {
         val mapping = def.binding as? BindingPropertyBlock ?: return
         val mappingId = idFor("map.er2db_entity", qname("binding", "er2db_entity", def.name))
-        val target =
-            when (val t = mapping.target) {
-                is TargetObjectValue -> {
-                    val entries = t.obj.entries
-                    when {
-                        entries.containsKey("table") ->
-                            MappingTarget.Table(refToQname(entries["table"], "db", "dbo"))
-                        entries.containsKey("view") ->
-                            MappingTarget.View(refToQname(entries["view"], "db", "dbo"))
-                        entries.containsKey("query") ->
-                            queryTarget(entries["query"], mappingId, shortQueryTargets)
-                        else -> null
-                    }
-                }
-                is TargetReferenceValue ->
-                    MappingTarget.Table(refToQname(t.ref, "db", "dbo"))
-                null -> null
-            }
+        val target = entityTarget(mapping.target, mappingId, shortQueryTargets, refuse)
 
         // Entity-level mapping: only synthesise if a target was provided. A pure
         // `columns: { ... }` block without a target wouldn't yield a usable entity
@@ -1480,7 +1438,7 @@ class FileBasedSource(
         val entityTable = entityTargetTable(def)
         for (col in mapping.columns) {
             val attrTarget =
-                inlineColumnToAttributeTarget(col.value)
+                inlineColumnToAttributeTarget(col.value, refuse)
                     ?.let { canonicaliseColumnTarget(it, entityTable) } ?: continue
             val attrQn = qname("binding", "er2db_attribute", "${def.name}.${col.name}")
             val attrEntityQn =
@@ -1518,6 +1476,7 @@ class FileBasedSource(
         sourceFile: String,
         mappings: MutableList<org.tatrman.ttr.metadata.model.Mapping>,
         unanchoredColumns: MutableMap<String, QualifiedName>,
+        refuse: (SourceLocation, String) -> Unit,
     ) {
         // Resolve the entity's physical table once so bare column refs
         // (`mapping: s_store_id`) can be canonicalised to the table-embedded qname.
@@ -1530,27 +1489,7 @@ class FileBasedSource(
                         AttributeMappingTarget.Column(
                             refToQname(attrMapping.id, "db", "dbo"),
                         )
-                    is BindingPropertyBlock -> {
-                        when (val t = attrMapping.target) {
-                            is TargetObjectValue -> {
-                                val entries = t.obj.entries
-                                when {
-                                    entries.containsKey("column") ->
-                                        AttributeMappingTarget.Column(refToQname(entries["column"], "db", "dbo"))
-                                    entries.containsKey("expression") ->
-                                        AttributeMappingTarget.Expression(
-                                            (entries["expression"] as? PropertyValue.StringValue)?.raw ?: "",
-                                        )
-                                    else -> null
-                                }
-                            }
-                            is TargetReferenceValue ->
-                                AttributeMappingTarget.Column(
-                                    refToQname(t.ref, "db", "dbo"),
-                                )
-                            null -> null
-                        }
-                    }
+                    is BindingPropertyBlock -> attributeTarget(attrMapping.target, refuse)
                 }?.let { canonicaliseColumnTarget(it, entityTable) } ?: continue
             val attrQn = qname("binding", "er2db_attribute", "${def.name}.${attr.name}")
             val attrEntityQn =
@@ -1614,19 +1553,76 @@ class FileBasedSource(
      * canonicalise *bare* attribute column refs — see [canonicaliseColumnTarget].
      */
     private fun entityTargetTable(def: EntityDef): QualifiedName? {
-        val mapping = def.binding as? BindingPropertyBlock ?: return null
-        return when (val t = mapping.target) {
-            is TargetObjectValue -> {
-                val entries = t.obj.entries
-                when {
-                    entries.containsKey("table") -> refToQname(entries["table"], "db", "dbo")
-                    entries.containsKey("view") -> refToQname(entries["view"], "db", "dbo")
-                    else -> null
-                }
+        val name =
+            when (val target = (def.binding as? BindingPropertyBlock)?.target) {
+                is TargetObjectValue -> targetName(target.obj.entries["table"] ?: target.obj.entries["view"])
+                is TargetReferenceValue -> target.ref.path
+                null -> null
             }
-            is TargetReferenceValue -> refToQname(t.ref, "db", "dbo")
+        return name?.let { Reference.toQname(it, "db", "dbo") }
+    }
+
+    /**
+     * What the `target:` of an entity's binding says, inside the entity or in a `def` of its own; null for none.
+     * [refuse] is told of one that is no name.
+     */
+    private fun entityTarget(
+        target: TargetValue?,
+        mappingId: String,
+        shortQueryTargets: MutableSet<String>,
+        refuse: (SourceLocation, String) -> Unit,
+    ): MappingTarget? =
+        when (target) {
+            is TargetObjectValue -> {
+                val entries = target.obj.entries
+                entries["table"]?.let { MappingTarget.Table(named("table", it, refuse)) }
+                    ?: entries["view"]?.let { MappingTarget.View(named("view", it, refuse)) }
+                    ?: entries["query"]?.let { queryTarget(it, mappingId, shortQueryTargets, refuse) }
+            }
+            // v2.1: bare-ref form `target: db.dbo.T` ⇒ implicit table mapping.
+            is TargetReferenceValue -> MappingTarget.Table(refToQname(target.ref, "db", "dbo"))
             null -> null
         }
+
+    /** As [entityTarget], for the binding of an attribute. */
+    private fun attributeTarget(
+        target: TargetValue?,
+        refuse: (SourceLocation, String) -> Unit,
+    ): AttributeMappingTarget? =
+        when (target) {
+            is TargetObjectValue -> columnTarget(target.obj.entries, refuse)
+            // v2.1: bare-ref form `target: db.dbo.T.COL` ⇒ implicit column mapping.
+            is TargetReferenceValue -> AttributeMappingTarget.Column(refToQname(target.ref, "db", "dbo"))
+            null -> null
+        }
+
+    private fun columnTarget(
+        entries: Map<String, PropertyValue>,
+        refuse: (SourceLocation, String) -> Unit,
+    ): AttributeMappingTarget? =
+        entries["column"]?.let { AttributeMappingTarget.Column(named("column", it, refuse)) }
+            ?: entries["expression"]?.let {
+                AttributeMappingTarget.Expression((it as? PropertyValue.StringValue)?.raw ?: "")
+            }
+
+    /**
+     * The name that a target has after [word]. If [value] is none, [refuse] is told, and the binding leads to a name
+     * that nothing has. It does not go missing: an attribute without a binding reads the column of its own name, and
+     * not everybody who reads a model stops at its errors.
+     */
+    private fun named(
+        word: String,
+        value: PropertyValue,
+        refuse: (SourceLocation, String) -> Unit,
+    ): QualifiedName {
+        targetName(value)?.let { return Reference.toQname(it, "db", "dbo") }
+        val written = scalarText(value)
+        refuse(
+            value.source,
+            "ttr/binding-target-name: ${written?.let { "'$it'" } ?: "this"} is not the name of a $word: its parts " +
+                "have a dot between them, each is of letters, digits and `_`, and none begins with a digit",
+        )
+        return qname("db", "dbo", "<${written ?: "no name"}>")
     }
 
     /**
@@ -1752,22 +1748,12 @@ class FileBasedSource(
      */
     private fun inlineColumnToAttributeTarget(
         value: org.tatrman.ttr.parser.model.BindingColumnValue,
+        refuse: (SourceLocation, String) -> Unit,
     ): AttributeMappingTarget? =
         when (value) {
             is BindingColumnBareId ->
                 AttributeMappingTarget.Column(refToQname(value.id, "db", "dbo"))
-            is BindingColumnObject -> {
-                val inner = inlineColumnEntries(value)
-                when {
-                    inner.containsKey("column") ->
-                        AttributeMappingTarget.Column(refToQname(inner["column"], "db", "dbo"))
-                    inner.containsKey("expression") ->
-                        AttributeMappingTarget.Expression(
-                            (inner["expression"] as? PropertyValue.StringValue)?.raw ?: "",
-                        )
-                    else -> null
-                }
-            }
+            is BindingColumnObject -> columnTarget(inlineColumnEntries(value), refuse)
         }
 
     private fun procedureParameter(value: PropertyValue): DbProcedureParameter? {
@@ -1863,13 +1849,14 @@ class FileBasedSource(
      * reference to a logical query (LQ L-1, `er.query.<name>`) resolves as it does in the editor.
      */
     private fun queryTarget(
-        v: PropertyValue?,
+        v: PropertyValue,
         mappingId: String,
         shortQueryTargets: MutableSet<String>,
+        refuse: (SourceLocation, String) -> Unit,
     ): MappingTarget.SqlQuery {
-        val path = (v as? PropertyValue.IdValue)?.ref?.path
-        if (path != null && path.split('.').size < 3) shortQueryTargets += mappingId
-        return MappingTarget.SqlQuery(refToQname(v, "db", "dbo"))
+        val name = targetName(v)
+        if (name != null && name.split('.').size < 3) shortQueryTargets += mappingId
+        return MappingTarget.SqlQuery(named("query", v, refuse))
     }
 
     /**
@@ -1894,11 +1881,12 @@ class FileBasedSource(
 
     private data class ExplicitBindingRefs(
         val yamlEntity: String?,
-        val quotedTable: String?,
+        val table: String?,
     )
 
-    // Profile links can carry dotted packages and emit target.table as a string. Use the declarations here because
-    // the typed snapshot keys are package-less and can collapse tables of the same physical name.
+    // Profile links can carry dotted packages, and a package may begin with a schema's name, `db.retail`. Use the
+    // declarations here because the typed snapshot keys are package-less and can collapse tables of the same physical
+    // name.
     private fun resolveExplicitBindingRefs(
         mappings: MutableList<org.tatrman.ttr.metadata.model.Mapping>,
         refs: Map<Int, ExplicitBindingRefs>,
@@ -1923,7 +1911,7 @@ class FileBasedSource(
         }
         for ((index, ref) in refs) {
             val entity = ref.yamlEntity?.let(entities::get)
-            val table = ref.quotedTable?.let(tables::get)
+            val table = ref.table?.let(tables::get)
             if (entity == null && table == null) continue
             val mapping = mappings[index] as Er2DbEntityMapping
             mappings[index] =
@@ -1934,19 +1922,6 @@ class FileBasedSource(
         }
     }
 
-    private fun refToQname(
-        v: PropertyValue?,
-        defaultSchema: String,
-        defaultNamespace: String,
-    ): QualifiedName =
-        when (v) {
-            is PropertyValue.IdValue -> Reference.toQname(v.ref.path, defaultSchema, defaultNamespace)
-            else -> qname(defaultSchema, defaultNamespace, "<unresolved>")
-        }
-
-    // Overload for the common case where the caller already holds a TtrReference
-    // (avoids wrapping it in a PropertyValue.IdValue, which now requires
-    // parts + source on the published org.tatrman model).
     private fun refToQname(
         ref: TtrReference,
         defaultSchema: String,

@@ -6,6 +6,26 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — a bundle comes to its place whole, whichever command builds it (after grammar 0.23.4)
+
+- **`ttrp build` of one document or of a page writes the bundle aside and moves it to its place when it is complete,** as the build of a
+  project does. So do `ttrp run`, `ttr deploy` and the language server. A build that has an error leaves the earlier bundle as it was, and
+  one that is stopped leaves no part of a bundle there; both could leave a mixture of the old and the new one. A page moves the bundles
+  of all its recipes, or none.
+- **A file of the earlier bundle that the new one does not have is gone.** It stayed in the folder.
+- **A file that the earlier bundle's manifest does not name is taken along,** and the command names it on its error output, but for what a
+  run left in `logs/`, `out/` and `staging/`. The build of a project deleted such a file without a word, also an input that somebody had
+  put there. A link is not taken along; it is named too.
+- **Two builds of one place lose no such file.** When one changes while a build is at work, or something else comes to the place, the build
+  stops with exit code 3, leaves what is there and says so. An earlier bundle that cannot go back to its place is kept, and the message
+  says where; the build of a project deleted it.
+- **Do not build a program while it runs in its bundle:** the folder is a new one after each build, and the run can lose it. The language
+  server refuses to build or to run a program while a run that it started is at work there.
+- **What stands at the place of a bundle and is none is refused** with exit code 2: a link, a file, or a directory with files and without a
+  bundle's `manifest.json`. The build of one document wrote into it.
+- **The build of a project leaves the compile record of a program,** `<program>.compile-record.json`, beside its bundle, as the build of the
+  program alone does. It was lost.
+
 ### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
 
 - **`x NOT IN (SELECT …)` means what it means in SQL,** in a recipe: no row where the subquery has an empty value, and none for an empty
@@ -77,6 +97,22 @@ What else is right now:
 - **`ttrp build x.ttrp` refuses a parameter whose value does not fit its type,** such as `type: int, value: 1.5` (`TTRP-REC-021`), in
   the words that the build of the whole project has.
 - `DbColumn` in `ttr-metadata` has `length` and `precision`, as `Attribute` has them.
+
+### Changed — the target of a binding may stand in quotes, and one that leads nowhere is refused (after grammar 0.23.4)
+
+- **A column, a view and a query in quotes are found,** `target: { column: "shop.db.dbo.CUSTOMER.EMAIL" }`, and a table in quotes with its
+  kind, `"shop.db.dbo.table.CUSTOMER"`. They were lost without a word: the attribute led to no column. `ttr import-pdm` writes every target
+  so, and the profile of a YAML dialect may. In canonical YAML it is a plain text after `table:`, `view:`, `query:` or `column:`.
+- **Whoever takes this version of `ttr-metadata` finds these columns too,** so a service that serves such a model can answer more than before.
+  So a rule that closes a column has to name it, as for any other column. A model without a target in quotes is read as it was.
+- **A text that cannot be a name is an error of the load,** `ttr/binding-target-name`, with the line: an empty part, a blank, a hyphen or a
+  digit in front. So is a value that is no text.
+- **`ttrp build` refuses a recipe that reads an entity whose binding names no table, view, query or column of the model** (`TTRP-RES-005`).
+  It does so for the entities behind a query too, with the way there, "`open_invoices` reads `invoice`", and there also for an entity without
+  a binding. Before, the statement failed in the service. A column is compared letter by letter, as the statement does, and only
+  where the model has the table with its columns. The saved query of a workflow is checked in the same way, for the names after `from`
+  and `join`.
+- No fingerprint moves, except that of a piece which reads an entity with a target in quotes.
 
 ### Changed — a recipe that is built alone refuses a parameter that has none of the seven types (after grammar 0.23.4)
 

@@ -22,7 +22,7 @@ import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.resolve.ColumnType
-import org.tatrman.ttrp.resolve.ModelIndex
+import org.tatrman.ttrp.resolve.TtrpChecker
 import org.tatrman.ttrp.graph.recipe.ContextClass
 import org.tatrman.ttrp.graph.recipe.RecipeModel
 import org.tatrman.ttrp.graph.recipe.SwitchLowering
@@ -376,7 +376,7 @@ class RecipeBundleAssembler(
                         c.window?.let { w -> RecipeWindow(c.name, w.by.map { it.text }, over(w)) }
                     },
                 verdictSchema = VerdictSchema(entity = "${model.name}_verdict", columns = verdictColumns),
-                objectsRead = objectsRead(graph, model, requireNotNull(plan.frontendReport?.modelIndex)),
+                objectsRead = objectsRead(graph, model, requireNotNull(plan.frontendReport)),
                 fingerprints = fingerprints,
                 protocol = model.protocol,
                 parts = parts.ifEmpty { null },
@@ -514,9 +514,10 @@ class RecipeBundleAssembler(
     private fun objectsRead(
         graph: TtrpGraph,
         model: RecipeModel,
-        index: ModelIndex,
+        report: TtrpChecker.Report,
     ): List<String> {
-        val unread = RecipeReadCheck.check(graph, model, index)
+        val index = requireNotNull(report.modelIndex)
+        val unread = RecipeReadCheck.check(graph, model, index, report.world)
         if (unread.isNotEmpty()) throw BundleAssembler.BundleRefused(unread)
         val direct = ForeignRecipeCompiler.directReads(graph)
         val reads = RecipeReads(index)

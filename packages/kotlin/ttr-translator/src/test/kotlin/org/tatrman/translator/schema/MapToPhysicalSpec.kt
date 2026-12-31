@@ -12,6 +12,8 @@ import org.tatrman.plan.v1.ScanNode
 import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.plan.v1.TableScanNode
 import org.tatrman.plan.v1.UnionNode
+import org.tatrman.translate.v1.Language
+import org.tatrman.translate.v1.SqlDialect
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
@@ -20,8 +22,13 @@ import org.tatrman.translator.framework.EntityMapping
 import org.tatrman.translator.framework.FixtureModel
 import org.tatrman.translator.framework.InMemoryModelHandle
 import org.tatrman.translator.framework.ModelAttribute
+import org.tatrman.translator.framework.ModelColumn
 import org.tatrman.translator.framework.ModelEntity
+import org.tatrman.translator.framework.ModelTable
 import org.tatrman.translator.framework.SurfaceType
+import org.tatrman.translator.orchestrator.ParseResult
+import org.tatrman.translator.orchestrator.Translator
+import org.tatrman.translator.orchestrator.UnparseResult
 
 class MapToPhysicalSpec :
     StringSpec({
@@ -457,6 +464,47 @@ class MapToPhysicalSpec :
             (byAlias["id"]?.type) shouldBe "int" // from FixtureModel.customers.id (BIGINT → INT)
             (byAlias["name"]?.name) shouldBe "NAME_COL"
             (byAlias["name"]?.type) shouldBe "text"
+        }
+
+        "a binding's column in another case of letters is not found, whatever database would be asked" {
+            val customers = FixtureModel.customersQname
+            val table = customers.toBuilder().setName("CUSTOMER_T").build()
+
+            fun statement(column: String): String {
+                val model =
+                    InMemoryModelHandle(
+                        tables =
+                            listOf(
+                                ModelTable(
+                                    table,
+                                    listOf(
+                                        ModelColumn("ID_COL", SurfaceType.INT),
+                                        ModelColumn("NAME_COL", SurfaceType.TEXT),
+                                    ),
+                                ),
+                            ),
+                        entities = listOf(customerEntity),
+                        entityMappings = mapOf(erQname("customer") to EntityMapping.ToTable(table)),
+                        attributeRenames = mapOf(erQname("customer") to mapOf("id" to "ID_COL", "name" to column)),
+                    )
+                val translator = Translator(model)
+                val parsed =
+                    translator.parseToRelNode(
+                        "SELECT c.name FROM customer c",
+                        Language.SQL,
+                        targetSchema = SchemaCode.DB,
+                        sourceSchema = SchemaCode.ER,
+                    )
+                if (parsed is ParseResult.Failure) return parsed.message
+                val plan = parsed.shouldBeInstanceOf<ParseResult.Success>().plan
+                // a database that would take the name in any case of letters
+                return when (val sql = translator.unparseFromRelNode(plan, Language.SQL, SqlDialect.MSSQL)) {
+                    is UnparseResult.Success -> sql.output
+                    is UnparseResult.Failure -> sql.message
+                }
+            }
+            statement("NAME_COL") shouldContain "[NAME_COL]"
+            statement("name_col") shouldContain "field [name_col] not found"
         }
 
         "no renames declared → TableScan.output_columns keep ER names, alias empty, type from DB column" {

@@ -7,11 +7,13 @@ import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.DbColumn
 import org.tatrman.ttr.metadata.model.DbTable
+import org.tatrman.ttr.metadata.model.DbView
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttr.metadata.model.ModelObject
 import org.tatrman.ttr.metadata.model.PackageNames
 import org.tatrman.ttr.metadata.model.QualifiedName
+import org.tatrman.ttr.metadata.model.Query
 import org.tatrman.ttr.metadata.model.Relation
 import org.tatrman.ttr.metadata.model.RowSchemaRecord
 import org.tatrman.ttr.metadata.model.SchemaCode
@@ -20,6 +22,7 @@ import org.tatrman.ttr.metadata.query.ErBindingResult
 import org.tatrman.ttr.metadata.query.MetadataQuery
 import org.tatrman.ttr.metadata.registry.RegistrySnapshot
 import org.tatrman.ttr.metadata.world.EntityBindings
+import org.tatrman.ttr.metadata.world.ResolvedWorld
 import org.tatrman.ttr.semantics.AutomationValidator
 import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.ImportDecl
@@ -64,11 +67,47 @@ class ModelIndex(
     fun bindingTarget(obj: ModelObject): ModelObject? {
         val target = erToDb(obj.qname).dbQname ?: return null
         return objectsByQname[target] ?: objects.firstOrNull {
-            (it is org.tatrman.ttr.metadata.model.Query || it is org.tatrman.ttr.metadata.model.DbView) &&
+            (it is Query || it is DbView) &&
                 it.qname.name == target.name &&
                 bindings.inPackage(target, it)
         }
     }
+
+    /** Why nobody can read [entity] by its binding, to be said after its name; null if it leads to something. */
+    fun unreachable(
+        entity: Entity,
+        world: ResolvedWorld?,
+    ): String? {
+        val target = bindingTarget(entity)
+        if (target is DbTable || target is DbView || target is Query) return null
+        val written = erToDb(entity.qname).dbQname
+        return if (written == null) {
+            "has no er2db binding reachable" +
+                (world?.let { " in world `${it.qname.`package`}.${it.qname.name}`" } ?: "")
+        } else {
+            "is bound to `${whole(written)}`, no table, view or query of the model"
+        }
+    }
+
+    /**
+     * The attributes of [entity] whose column its table or view does not have, each with the name of that column. A
+     * statement takes the last part of it, letter by letter. None where the model has no columns, as of every query and
+     * of a table that is declared without.
+     */
+    fun strayColumns(entity: Entity): List<Pair<Attribute, String>> {
+        val columns =
+            when (val target = bindingTarget(entity)) {
+                is DbTable -> target.columns
+                is DbView -> target.columns
+                else -> emptyList()
+            }.map { it.qname.name.substringAfterLast('.') }.toSet()
+        if (columns.isEmpty()) return emptyList()
+        return entity.attributes.mapNotNull { a ->
+            erToDb(a.qname).dbQname?.takeIf { it.name.substringAfterLast('.') !in columns }?.let { a to whole(it) }
+        }
+    }
+
+    private fun whole(q: QualifiedName) = if (q.`package`.isEmpty()) q.dotted() else "${q.`package`}.${q.dotted()}"
 
     /** What is wrong with the bindings that mean [entity], or null: one leads to nothing, or two lead to two things. */
     fun bindingError(entity: Entity): String? =
@@ -83,11 +122,11 @@ class ModelIndex(
     fun isExpression(attribute: Attribute): Boolean = bindings.isExpression(attribute)
 
     /** Every entity of the model that is bound to [query]. */
-    fun entitiesOver(query: org.tatrman.ttr.metadata.model.Query): List<Entity> =
+    fun entitiesOver(query: Query): List<Entity> =
         objects.filterIsInstance<Entity>().filter { bindingTarget(it) === query }
 
     /** What is wrong with the binding of an entity that names [query] and leads nowhere, or null if there is none. */
-    fun bindingErrorOver(query: org.tatrman.ttr.metadata.model.Query): String? =
+    fun bindingErrorOver(query: Query): String? =
         objects
             .filterIsInstance<Entity>()
             .filter { erToDb(it.qname).dbQname?.name == query.qname.name && bindingTarget(it) == null }

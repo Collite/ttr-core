@@ -4,6 +4,7 @@ package org.tatrman.ttrp.bundle
 import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.world.EntityBindings
 import org.tatrman.ttr.metadata.world.ModelReads
+import org.tatrman.ttr.metadata.world.ResolvedWorld
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -15,16 +16,19 @@ import org.tatrman.ttrp.resolve.ModelIndex
 
 /**
  * The queries behind the entities a recipe reads: one that cannot be read, for the manifest could not say what the recipe
- * reads and nobody could run it; and a shared one that does not return a column its entity has.
+ * reads and nobody could run it; one that reads an entity whose binding leads to nothing, [BoundReads]; and a shared
+ * one that does not return a column its entity has.
  */
 internal object RecipeReadCheck {
     fun check(
         graph: TtrpGraph,
         recipe: RecipeModel,
         index: ModelIndex,
+        world: ResolvedWorld?,
     ): List<TtrpDiagnostic> {
         val model = index.snapshot.model
         val reads = RecipeReads(index)
+        val bound = BoundReads(index, world)
         val shared = recipe.contexts.mapNotNull { it.shared }.associateBy { it.entity }
         return loads(graph).flatMap { (name, at) ->
             index.objectsByQname.values.filterIsInstance<Entity>().filter { it.qname.name == name }.flatMap { entity ->
@@ -41,9 +45,12 @@ internal object RecipeReadCheck {
                     return@flatMap listOf(error(e.message.orEmpty(), context?.location ?: at))
                 }
                 try {
-                    reads.behind(entity)
+                    val behind = reads.readers(entity)
                     ModelReads(model).of(entity)
-                    if (context == null) {
+                    val lost = bound.columns("the recipe", entity) + bound.wrong(behind)
+                    if (lost.isNotEmpty()) {
+                        lost.map { error(it, context?.location ?: at, TtrpDiagnosticId.RES_005) }
+                    } else if (context == null) {
                         emptyList()
                     } else {
                         reads.missing(entity).map { (attribute, column) ->
@@ -80,5 +87,6 @@ internal object RecipeReadCheck {
     private fun error(
         message: String,
         at: SourceLocation,
-    ) = TtrpDiagnostic(TtrpDiagnosticId.REC_105, Severity.ERROR, message, at, suggestedAlternative = null)
+        id: TtrpDiagnosticId = TtrpDiagnosticId.REC_105,
+    ) = TtrpDiagnostic(id, Severity.ERROR, message, at, suggestedAlternative = null)
 }

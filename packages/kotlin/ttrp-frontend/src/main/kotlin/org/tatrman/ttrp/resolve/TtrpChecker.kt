@@ -924,8 +924,8 @@ class TtrpChecker(
                         ctx.diags +=
                             diag(
                                 TtrpDiagnosticId.RES_005,
-                                "entity `${obj.qname.namespace}.${obj.qname.name}` has no er2db binding reachable" +
-                                    (ctx.world?.let { " in world `${it.qname.`package`}.${it.qname.name}`" } ?: ""),
+                                "entity `${obj.qname.namespace}.${obj.qname.name}` " +
+                                    modelIndex.unreachable(obj, ctx.world).orEmpty(),
                                 loc,
                             )
                     }

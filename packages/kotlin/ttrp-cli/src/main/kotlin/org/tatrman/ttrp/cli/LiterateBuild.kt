@@ -4,6 +4,7 @@ package org.tatrman.ttrp.cli
 import com.github.ajalt.clikt.core.ProgramResult
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.bundle.BundleAssembler
+import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.bundle.RecipeTwins
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -128,12 +129,13 @@ object LiterateBuild {
             source: Path,
             title: String?,
             writeArtifacts: Boolean,
+            out: Path = dir,
         ) = BundleAssembler(ToolchainVersion.current).build(
             text,
             path.toString(),
             project,
             project.modelsRoot(),
-            dir.resolve(relativeDir),
+            out.resolve(relativeDir),
             recipeDir = source.parent.resolve(relativeDir),
             documentTitle = title,
             language = lang,
@@ -196,10 +198,13 @@ object LiterateBuild {
             }
             return
         }
-        val results =
+
+        fun all(out: Path) =
             extraction.recipes.map { recipe ->
-                assemble(recipe.text, dir.resolve(recipe.path), folderOf(recipe), file, extraction.title, !check)
+                assemble(recipe.text, dir.resolve(recipe.path), folderOf(recipe), file, extraction.title, !check, out)
             }
+        val results = if (check) all(dir) else BundlePlaces.build(dir, ::all)
+        results.mapNotNull(BundlePlaces::kept).forEach { warning("ttrp build: $it") }
 
         fun readmePath(
             recipe: org.tatrman.ttrp.doc.ExtractedRecipe,
