@@ -339,11 +339,17 @@ enum class TtrpDiagnosticId(
         "TTRP-EXP-001",
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
     ),
+    EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
     EXP_003(
         "TTRP-EXP-003",
         "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable",
     ),
+    EXP_004("TTRP-EXP-004", "name the value: select(short = a - b)"),
     EXP_005("TTRP-EXP-005", "in a recipe: name a column that this table has, or the table that has the column"),
+    EXP_006(
+        "TTRP-EXP-006",
+        "two columns need two names: n = count(line_id), select(left.customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n",
+    ),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

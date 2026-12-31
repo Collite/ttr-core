@@ -6,6 +6,19 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
+
+- **`x NOT IN (SELECT …)` means what it means in SQL,** in a recipe: no row where the subquery has an empty value, and none for an empty
+  `x`, unless the subquery gives no row at all. `NOT EXISTS` is as before.
+- **`sort(a - b)` and `select(a - b)` are errors in the flow form,** in a program and in a recipe (`TTRP-EXP-002`, `TTRP-EXP-004`). The
+  key was left out, and so was the value. Write `calc { k = a - b } -> sort(k)` and `select(short = a - b)`.
+- **Two columns with one name are an error in a recipe** (`TTRP-EXP-006`): two aggregates, as in
+  `SELECT customer, COUNT(order_number), COUNT(value) …`, an aggregate with the name of a grouped column, and two columns of a `select`,
+  of a `calc` or of a grouping, as in `select(left.customer, right.customer)`. Such a recipe built before, and one of the two was lost.
+  Give each a name: `COUNT(value) AS m`, `select(left.customer, asked_by = right.customer)`.
+- A recipe with a `NOT IN (SELECT …)` has another statement, so it has to be approved anew. Every other piece keeps its statement and its
+  fingerprints.
+
 ### Fixed — a column that two joined tables both have was read from the first one (after grammar 0.23.4)
 
 **Look at your own recipes when you build with this version.** Where two joined tables have a column of one name, a later join, a

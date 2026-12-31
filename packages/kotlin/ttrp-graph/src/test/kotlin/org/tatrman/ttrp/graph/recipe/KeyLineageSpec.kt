@@ -49,6 +49,32 @@ class KeyLineageSpec :
             c.lostKeyAt!! shouldContain "`limit(10)` keeps the first rows of all the candidates taken together"
         }
 
+        "NOT IN over the candidates' own rows keeps the key when it asks for the key" {
+            fun without(column: String) =
+                classOf(
+                    body = "",
+                    form =
+                        "target erp \"\"\"sql\nWITH large AS (SELECT o.order_number, o.customer FROM orders o " +
+                            "WHERE o.value > 100)\nSELECT order_number FROM orders " +
+                            "WHERE $column NOT IN (SELECT large.$column FROM large)\n\"\"\"",
+                )
+            without("order_number").contextClass shouldBe keyed
+            val others = without("customer")
+            others.contextClass shouldBe set
+            others.lostKeyAt!! shouldContain "one candidate meets the others"
+        }
+
+        "an anti join of the candidates with each other keeps the key only where it asks for nothing but the key" {
+            fun without(on: String) =
+                classOf(
+                    "large = orders -> filter(value > 100)\n" +
+                        "orders -> join(right: large, kind: anti, on: $on) -> rows",
+                ).contextClass
+            val key = "left.order_number = right.order_number"
+            without(key) shouldBe keyed
+            without("$key or right.value > 500") shouldBe set
+        }
+
         "a `latest` per the key keeps it, where the joined table has a column of that name too" {
             fun latest(per: String) =
                 classOf(
