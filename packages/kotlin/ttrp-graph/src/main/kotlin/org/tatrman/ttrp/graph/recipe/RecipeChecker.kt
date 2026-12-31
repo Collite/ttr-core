@@ -4,7 +4,6 @@ package org.tatrman.ttrp.graph.recipe
 import org.tatrman.ttr.metadata.model.Attribute
 import org.tatrman.ttr.metadata.model.AutomationAction
 import org.tatrman.ttr.metadata.model.AutomationApproval
-import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.metadata.model.AutomationProgram
 import org.tatrman.ttr.metadata.model.AutomationRole
 import org.tatrman.ttr.metadata.model.AutomationService
@@ -175,9 +174,7 @@ class RecipeChecker(
                         contexts,
                         keyColumns,
                         { context, column -> closedListOf(recipe, context, column) },
-                    ) { p ->
-                        automation<AutomationParameter>().firstOrNull { it.qname.name == p }
-                    }
+                    ) { p -> model?.parameterInScope(p, imports) }
                 connected.check(call).also { diags += connected.diagnostics }
             }
         val llm =
@@ -264,7 +261,7 @@ class RecipeChecker(
                 protocol = recipe.protocol?.spelling ?: "always",
                 parameterDecls =
                     recipe.parameters.map { p ->
-                        val decl = automation<AutomationParameter>().firstOrNull { it.qname.name == p.text }
+                        val decl = model?.parameterInScope(p.text, imports)
                         ParameterInfo(p.text, decl?.type, decl?.value?.let { autoValueText(it) })
                     },
             )
@@ -975,11 +972,23 @@ class RecipeChecker(
         val used = refs.map { it.name }.toSet() + becauseFills(recipe) + connected.map { it.name }
         // Which parameters a rule set takes is not known while an input of it is wrong.
         val known = rules != null || recipe.decisions.none { it.rules != null }
-        val defined = automation<AutomationParameter>()
         for (p in recipe.parameters) {
-            val parameter = defined.firstOrNull { it.qname.name == p.text }
+            val defined = model?.parametersInScope(p.text, imports).orEmpty()
+            val parameter = defined.singleOrNull()
             val wrong = parameter?.let { model?.parameterError(it) }
             when {
+                defined.size > 1 -> {
+                    val packages = defined.mapNotNull { d -> model?.packageOf(d)?.let { "`$it`" } }.sorted()
+                    diags +=
+                        TtrpDiagnostic(
+                            TtrpDiagnosticId.REC_021,
+                            Severity.ERROR,
+                            "parameter `${p.text}` is defined in several packages of the imports, " +
+                                "${packages.joinToString(" and ")}, and a recipe takes it by its name alone",
+                            p.location,
+                            "import only the package whose parameter is meant, or give one of them another name",
+                        )
+                }
                 parameter == null ->
                     diags +=
                         err(

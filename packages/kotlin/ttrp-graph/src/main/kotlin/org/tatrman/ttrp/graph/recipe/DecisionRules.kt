@@ -43,7 +43,7 @@ internal class DecisionRules(
 
     /**
      * An input reads what is wrong itself, and that is reported there: a context whose schema or LLM call is not found,
-     * or a parameter of no type that one has.
+     * or a parameter that the imports lack or have twice, or that has no type that one has.
      */
     private var incomplete = false
 
@@ -277,15 +277,15 @@ internal class DecisionRules(
         val given =
             when {
                 name == AS_OF -> TtrpType.Datetime
-                recipe.parameters.any { it.text == name } ->
-                    parameterOf(name)?.let { parameter ->
-                        val known =
-                            ParameterType.of(parameter.type) ?: run {
-                                incomplete = true
-                                return null
-                            }
-                        known.bound(parameter.scale)
+                recipe.parameters.any { it.text == name } -> {
+                    val parameter = parameterOf(name)
+                    val known = ParameterType.of(parameter?.type)
+                    if (parameter == null || known == null) {
+                        incomplete = true
+                        return null
                     }
+                    known.bound(parameter.scale)
+                }
                 else -> {
                     fail(TtrpDiagnosticId.REC_020, "`:$name` is not in the recipe's `parameters:`", at)
                     return null

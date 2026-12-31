@@ -202,6 +202,22 @@ class ModelIndex(
             .filter { o -> imports.any { imp -> inPackage(o, imp.pkg) } }
 
     /**
+     * The parameters [name] that the imports bring into scope. A recipe takes a parameter by this name alone, so those
+     * of two packages are an error where it lists the name. Who needs the type or the value asks [parameterInScope].
+     */
+    fun parametersInScope(
+        name: String,
+        imports: List<ImportScope>,
+    ): List<AutomationParameter> =
+        automationInScope(imports).filterIsInstance<AutomationParameter>().filter { it.qname.name == name }
+
+    /** The one parameter [name] of the imports; null when they have none, or several. */
+    fun parameterInScope(
+        name: String,
+        imports: List<ImportScope>,
+    ): AutomationParameter? = parametersInScope(name, imports).singleOrNull()
+
+    /**
      * Why nobody can be asked for an answer of [call]: a template it may answer with has a parameter of a type that no
      * template takes. The checks of the model say it too, and a build of one text does not read what they say.
      */
