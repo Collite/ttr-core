@@ -260,10 +260,15 @@ class RecipeRoundingSpec :
 
         // ---- every form of every kind of number ----
 
+        /** A way to write a rounding to [digits], after one to the digits [before] where it has two. */
         class Form(
             val digits: Int,
+            val before: Int? = null,
             val of: (String) -> String,
-        )
+        ) {
+            fun value(exact: BigDecimal?) =
+                rounded(before?.let { exact?.setScale(it, RoundingMode.HALF_UP) } ?: exact, digits)
+        }
 
         class Kind(
             val name: String,
@@ -280,6 +285,9 @@ class RecipeRoundingSpec :
                 Form(0) { "cast($it as bigint)" },
                 Form(1) { "cast($it as decimal(19, 1))" },
                 Form(0) { "cast(round($it) as int)" },
+                Form(0, before = 1) { "cast(round($it, 1) as bigint)" },
+                Form(0) { "cast($it as decimal(19, 0))" },
+                Form(0) { "cast(cast($it as decimal(19, 0)) as bigint)" },
             )
         val float = "cast(l.unit_price as float)"
         val decimal = "cast(l.unit_price as decimal(19, 2))"
@@ -320,7 +328,7 @@ class RecipeRoundingSpec :
         ) = differences(
             runOn(sql(forms.map(kind.statement))),
             forms.map { it.of("x") },
-            forms.map { form -> kind.exact.mapValues { (_, exact) -> rounded(exact, form.digits) } },
+            forms.map { form -> kind.exact.mapValues { (_, exact) -> form.value(exact) } },
         )
 
         // A server knows a number with a point and not its width, so a column of the database may be a float as well.
@@ -335,8 +343,10 @@ class RecipeRoundingSpec :
             // Polars rounds to no tens; a recipe that asks for it is refused there.
             val written = if (way == "polars") forms.filter { it.digits >= 0 } else forms
             for (kind in kinds) {
+                // A query server makes a whole number of `coalesce(avg(quantity), 0)` before anything rounds it.
+                val whole = "server" in way && kind.name.endsWith("or nothing")
                 test("$way: ${kind.name} rounds a half away from zero in every form") {
-                    differencesOf(kind, written, runOn) shouldBe emptyList()
+                    differencesOf(kind, written.filter { !whole || it.digits <= 0 }, runOn) shouldBe emptyList()
                 }
             }
 
@@ -502,6 +512,21 @@ class RecipeRoundingSpec :
             }
         }
 
+        test("an average of whole numbers keeps its text on PostgreSQL, and a cast around it is told to round") {
+            val mean = "AVG(\"quantity\")"
+            val wanted =
+                mapOf(
+                    ofGroups("round(avg(l.quantity), 1)") to "ROUND($mean, 1)",
+                    ofGroups("cast(avg(l.quantity) as decimal(19, 1))") to "CAST($mean AS DECIMAL(19, 1))",
+                    ofGroups("cast(avg(l.quantity) as bigint)") to "CAST(ROUND($mean) AS BIGINT)",
+                    ofGroups("cast(round(avg(l.quantity), 1) as bigint)") to "CAST(ROUND(ROUND($mean, 1)) AS BIGINT)",
+                    ofGroups("cast(round(avg(l.quantity)) as bigint)") to "CAST(ROUND($mean) AS BIGINT)",
+                )
+            val texts = values(SqlDialect.POSTGRESQL, SqlTier.ER, wanted.keys.toList())
+            val missing = texts.zip(wanted.values).filterNot { (text, value) -> "$value AS \"x\"" in text }
+            missing.map { (text, value) -> "$value is not in $text" } shouldBe emptyList()
+        }
+
         // No SQL Server runs here: what it is given is compared, after a query server has read it again.
         test("SQL Server is told to round where it would cut off, and to average with digits") {
             val price = "[unit_price]"
@@ -520,6 +545,8 @@ class RecipeRoundingSpec :
                     ofGroups("avg(l.quantity)") to mean,
                     ofGroups("round(avg(l.quantity), 1)") to "ROUND($mean, 1)",
                     ofGroups("cast(avg(l.quantity) as int)") to "CAST(ROUND($mean, 0) AS INTEGER)",
+                    ofGroups("cast(cast(avg(l.quantity) as decimal(19, 0)) as bigint)") to
+                        "CAST(ROUND($mean, 0) AS BIGINT)",
                 )
             val texts =
                 values(SqlDialect.MSSQL, SqlTier.ER, wanted.keys.toList()) { readAgain(it, SqlDialect.MSSQL) }
@@ -534,7 +561,7 @@ class RecipeRoundingSpec :
                 withClue(value) {
                     shouldThrow<AssertionError> {
                         RecipePlanted.planSource(sql(listOf(ofLines("round($value, l.quantity)"))), "rounding.ttrp")
-                    }.message.orEmpty() shouldContain "TTRP-EXP-009"
+                    }.message.orEmpty() shouldContain "EXP_009"
                 }
             }
             RecipePlanted.planSource(sql(listOf(ofLines("round(l.unit_price, l.quantity)"))), "rounding.ttrp")

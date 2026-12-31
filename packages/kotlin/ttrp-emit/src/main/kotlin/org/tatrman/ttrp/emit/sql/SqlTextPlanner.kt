@@ -88,6 +88,8 @@ class SqlTextPlanner(
     private val partCache: MutableMap<Pair<String, PlanNode>, org.tatrman.ttrp.emit.recipe.RecipePart> = HashMap(),
     private val materialized: Map<org.tatrman.ttrp.graph.model.PortRef, Pair<String, List<EmitColumn>>> = emptyMap(),
     private val omitReason: Boolean = false,
+    /** The engine that runs the statement, where a server makes the text for it of one in [dialect]. */
+    private val runsOn: SqlDialect = dialect,
 ) {
     private data class Built(
         val plan: PlanNode,
@@ -538,7 +540,7 @@ class SqlTextPlanner(
     /** The engine that computes a node over [storages]: the storage's own, and DuckDB where several meet. */
     private fun engineOf(storages: Set<String>): SqlDialect =
         when {
-            !cutStorage -> dialect
+            !cutStorage -> runsOn
             storages.size > 1 -> SqlDialect.DUCKDB
             else -> partDialect ?: storages.singleOrNull()?.let { storageDialect(it) } ?: dialect
         }

@@ -105,8 +105,7 @@ class SugarLowering(
                 .toSet()
         // 1. Date arithmetic → derived run-bound values, in every expression of the recipe's nodes. What is rounded
         //    gets its type first, while every call still stands where it was written.
-        val castsOpen = members.mapNotNull { g.nodes[it] }.flatMap(NodeExpressions::of).any(::castsOpenNumber)
-        val prepared = { e: Expression -> derive(roundedValues(e, castsOpen)) }
+        val prepared = { e: Expression -> derive(roundedValues(e)) }
         for (id in members) {
             g.nodes[id]?.let { n -> g = GraphOps.swapNode(g, id, NodeExpressions.map(n, prepared)) }
         }
@@ -171,30 +170,15 @@ class SugarLowering(
         return Result(g, derived.values.toList(), diags.toList())
     }
 
-    /** Whether [e] casts a number without known digits to a whole one. An average can be it, also of a step before. */
-    private fun castsOpenNumber(e: Expression): Boolean =
-        NodeExpressions.walk(e).any {
-            it is Cast &&
-                ColumnType.plain(it.target) == TtrpType.Integer &&
-                model.roundedTypes[it.location] == TtrpType.Decimal()
-        }
-
-    /**
-     * [e] with the type of every number that is rounded or averaged written on it ([RecipeModel.roundedTypes]). An
-     * average gets its own where a cast may be around it ([castsOpen]).
-     */
-    private fun roundedValues(
-        e: Expression,
-        castsOpen: Boolean,
-    ): Expression =
+    /** [e] with the type of every number that is rounded or averaged written on it ([RecipeModel.roundedTypes]). */
+    private fun roundedValues(e: Expression): Expression =
         NodeExpressions.rewrite(e) { x ->
             val type = model.roundedTypes[x.location] ?: return@rewrite null
             when {
                 x is Cast -> x.copy(expr = x.expr.typed(type))
                 x is FunctionCall && x.function.name == "round" ->
                     x.copy(args = listOf(x.args.first().typed(type)) + x.args.drop(1))
-                x is AggregateCall && x.function.name == "avg" ->
-                    x.copy(args = x.args.map { it.typed(type) }, type = TtrpType.Decimal().takeIf { castsOpen })
+                x is AggregateCall && x.function.name == "avg" -> x.copy(args = x.args.map { it.typed(type) })
                 else -> null
             }
         }

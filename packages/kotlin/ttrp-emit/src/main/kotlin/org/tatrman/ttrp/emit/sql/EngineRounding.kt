@@ -26,12 +26,13 @@ import org.tatrman.ttrp.resolve.ColumnType
  * |---|---|---|---|
  * | a float | the step to a decimal | one cast to a decimal | a decimal with six digits more, then as one |
  * | a quotient, an average | a double there: as a float | a decimal | a decimal |
- * | a cast to a whole number | rounds a decimal | rounds a decimal | cuts off: `ROUND` first |
- * | `avg` of whole numbers | has digits | over a decimal where a cast may be around it | over a decimal |
+ * | a cast to a whole number | rounds a decimal | `ROUND` first where the number is computed | cuts off: `ROUND` first |
+ * | `avg` of whole numbers | has digits | has digits | over a decimal |
  *
  * SQL Server averages whole numbers to a whole one. PostgreSQL does not, but the server that reads the statement again
- * takes the average for a whole number and leaves a cast to one out. That server would drop DuckDB's step too, so a
- * float of PostgreSQL takes the one cast; it reads 15 digits of it, and past them a float has no promise.
+ * takes the average, and what is computed of it, for a whole number and leaves a cast to one out; a `ROUND` stays. That
+ * server would drop DuckDB's step too, so a float of PostgreSQL takes the one cast; it reads 15 digits of it, and past
+ * them a float has no promise.
  *
  * It goes by the type that the recipe's lowering has written on the number ([Expression.type]). A number without one is
  * left to the engine, and so is everything in a program, where nobody writes any.
@@ -87,7 +88,11 @@ internal class EngineRounding(
             when (engine) {
                 SqlDialect.DUCKDB -> e.expr.takeIf { held.isDoubleInDuckDb }?.let(::shortest)
                 SqlDialect.POSTGRESQL ->
-                    e.expr.takeIf { target == TtrpType.Integer && held == Held.Float }?.let { decimal(it, 0) }
+                    when {
+                        digits != 0 -> null
+                        held.isComputed -> FunctionCall(ROUND, listOf(e.expr), e.expr.location)
+                        else -> e.expr.takeIf { held == Held.Float && target == TtrpType.Integer }?.let { decimal(it, 0) }
+                    }
                 SqlDialect.MSSQL ->
                     if (target == TtrpType.Integer) whole(e.expr, held) else fewer(e.expr, held, digits)
                 else -> null
@@ -95,7 +100,7 @@ internal class EngineRounding(
         return made?.let { e.copy(expr = it) }
     }
 
-    /** What SQL Server rounds before it casts to a whole number; null for a number that has no digits to cut off. */
+    /** What SQL Server casts to a whole number, rounded; null for a number that has no digits to cut off. */
     private fun whole(
         value: Expression,
         held: Held,
@@ -112,21 +117,30 @@ internal class EngineRounding(
                         else -> value
                     }
             }
-        val zero = Literal(LiteralValue.Num("0"), value.location)
-        return FunctionCall(ROUND, listOf(exact, zero), value.location)
+        return toWhole(exact)
     }
 
-    /** SQL Server's cast of a float to a decimal goes by the double itself, 1.00499…, so it gets digits to spare. */
+    private fun toWhole(value: Expression) =
+        FunctionCall(ROUND, listOf(value, Literal(LiteralValue.Num("0"), value.location)), value.location)
+
+    /**
+     * SQL Server's cast of a float to a decimal goes by the double itself, 1.00499…, so it gets digits to spare. And of
+     * a cast to a decimal without digits and one to a whole number the server leaves the second, which cuts off.
+     */
     private fun fewer(
         value: Expression,
         held: Held,
         digits: Int,
-    ): Expression? = value.takeIf { held == Held.Float }?.let { decimal(it, digits + GUARD) }
+    ): Expression? =
+        when {
+            held == Held.Float -> decimal(value, digits + GUARD)
+            held.isComputed && digits == 0 -> toWhole(value)
+            else -> null
+        }
 
     private fun average(e: AggregateCall): Expression? {
         val value = e.args.singleOrNull()?.takeIf { Held.of(it.type) == Held.WHOLE } ?: return null
-        val needed = engine == SqlDialect.MSSQL || engine == SqlDialect.POSTGRESQL && e.type != null
-        return if (needed) e.copy(args = listOf(decimal(value, 0))) else null
+        return if (engine == SqlDialect.MSSQL) e.copy(args = listOf(decimal(value, 0))) else null
     }
 
     private fun decimal(
@@ -140,15 +154,21 @@ internal class EngineRounding(
     private sealed interface Held {
         val isDoubleInDuckDb: Boolean get() = false
 
+        /** A number with digits that is no column's: what an average or a quotient gives, and what is made of it. */
+        val isComputed: Boolean get() = false
+
         /** A decimal with [after] digits after the point, and [all] of them where the type says so. */
         data class Digits(
             val after: Int,
             val all: Int?,
-        ) : Held
+        ) : Held {
+            override val isComputed get() = after > 0 && all == null
+        }
 
         /** A decimal whose digits nobody knows: a quotient and an average are ones, and doubles in DuckDB. */
         data object Open : Held {
             override val isDoubleInDuckDb get() = true
+            override val isComputed get() = true
         }
 
         data object Float : Held {
