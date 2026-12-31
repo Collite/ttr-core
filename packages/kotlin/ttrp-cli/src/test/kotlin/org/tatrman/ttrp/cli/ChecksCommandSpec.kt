@@ -126,6 +126,70 @@ class ChecksCommandSpec :
             }
         }
 
+        "a call to measure goes with its model beside what the service chooses, and an earlier score says so" {
+            Service(MEASURED).use { s ->
+                // Only the first `=` parts the two.
+                val r = s.checks("--measure", "typing=small-7", "--measure", "other=eu/small:7=b")
+                r.ends(0)
+                s.asked.first() shouldBe
+                    """POST /automation/checks {"slot":"feat/x \"y\"","measure":""" +
+                    """[{"llmCall":"typing","model":"small-7"},{"llmCall":"other","model":"eu/small:7=b"}]}"""
+                r.output shouldContain "llm_call:typing: 0.9"
+                r.output shouldNotContain "0.9, "
+                r.output shouldContain "llm_call:other: 0.8, measured by the check c-0"
+                Files.readString(s.out) shouldBe MEASURED
+            }
+        }
+
+        "a call to measure that the answer does not have, or has no score of, is not passed" {
+            Service(EMPTY).use { s ->
+                val r = s.checks("--measure", "typing=small-7")
+                r.ends(1)
+                r.output shouldContain "NO CASE llm_call:typing"
+                r.output shouldNotContain "nothing to check"
+            }
+            Service(MEASURED.replace(""""score":0.9""", """"score":null,"reason":"it asks small-8"""")).use { s ->
+                val r = s.checks("--measure", "typing=small-7")
+                r.ends(1)
+                r.output shouldContain "NOT MEASURED llm_call:typing: it asks small-8"
+            }
+        }
+
+        "main has something to do when a call of it is to be measured" {
+            Service(MEASURED).use { s ->
+                s.checks("--slot", "main", "--measure", "typing=small-7").ends(0)
+                s.asked.first() shouldBe
+                    """POST /automation/checks {"slot":"main","measure":[{"llmCall":"typing","model":"small-7"}]}"""
+            }
+        }
+
+        "a call to measure that is written wrongly, or beside a piece, does not reach the service" {
+            Service(DONE).use { s ->
+                for (wrong in listOf("typing", "typing=", "=small-7", "llm_call:typing=small-7", "typing=small 7")) {
+                    val r = s.checks("--measure", wrong)
+                    withClue(wrong) {
+                        r.ends(2)
+                        r.output shouldContain "`$wrong`"
+                        r.output shouldContain "<call>=<model>"
+                    }
+                }
+                val r = s.checks("--measure", "typing=small-7", "--piece", "workflow:release")
+                r.ends(2)
+                r.output shouldContain "`--piece`"
+                s.asked.size shouldBe 0
+            }
+        }
+
+        "a service that does not know the field refuses it, and the command says which version does" {
+            Service(DONE, start = 400).use { s ->
+                val r = s.checks("--measure", "typing=small-7")
+                r.ends(2)
+                r.output shouldContain "`--measure` needs `automation` 0.17.0 or newer"
+                // Without the field a 400 has another reason.
+                s.checks().output shouldNotContain "--measure"
+            }
+        }
+
         "a case that something else ended has neither passed nor failed, and the reason is said" {
             val deadline = "the deadline of 60 s"
             for ((reason, says) in listOf(""","reason":"$deadline"""" to deadline, "" to "no reason is given")) {
@@ -322,6 +386,9 @@ private const val DONE =
     """{"state":"done", "bundleId":"b1","cases":[""" +
         """{"piece":"workflow:release","fingerprint":"sha256:1","case":"a","passed":true,"diff":{}},""" +
         """{"piece":"recipe:block","fingerprint":"sha256:2","case":"b","passed":true,"diff":{}}],$NONE,"scores":[]}"""
+private const val MEASURED =
+    """{"state":"done","bundleId":"b1","cases":[],$NONE,"scores":[{"llmCall":"typing","score":0.9},""" +
+        """{"llmCall":"other","score":0.8,"checkId":"c-0"}]}"""
 private const val BUNDLE = "preview:feat/x@0123456789ab"
 private const val EMPTY = """{"state":"done","bundleId":"$BUNDLE","cases":[],$NONE,"scores":[]}"""
 

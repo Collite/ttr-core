@@ -130,6 +130,13 @@ a new approval. The old approval rested on the wrong rows.
 - **In TTR-B a last step without a name,** `TTRP-B-113`, at its sentence, if the container has several outputs, or if a sentence has filled its only one
   already.
 
+### Added — `ttrp checks --measure` (after grammar 0.23.6)
+
+- **`ttrp checks --measure <call>=<model>` has an LLM call measured beside what the branch changed,** and lets the texts of its golden
+  set go to that model. So the first change of a new installation gets the score that an approval needs, without naming all its pieces.
+  What a finished check has measured is not sent again. It needs `automation` 0.17.0 or newer; an older one refuses, and the command
+  says so. Not together with `--piece`. More in the [manual](docs/manual/en/23-projects.md).
+
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 
 - **A backslash or a row of double quotes in an SQL text or in a condition reaches PostgreSQL as it is written.** Until now a flow form on

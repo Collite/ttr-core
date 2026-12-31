@@ -17,6 +17,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -29,6 +30,9 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.time.Duration
+
+/** The first version of `automation` that knows `measure`. */
+internal const val MEASURES_SINCE = "0.17.0"
 
 /**
  * `ttrp checks`: asks an `automation` service to run the golden cases of what a branch changed, waits for the end and
@@ -50,6 +54,13 @@ class ChecksCommand(
             "a piece to check, `workflow:…`, `recipe:…` or `llm_call:…`; as often as needed. " +
                 "Without one: what the branch changed",
     ).multiple()
+    private val measure by option(
+        "--measure",
+        metavar = "call=model",
+        help =
+            "an LLM call to measure beside what the branch changed, and the model that the texts of its golden set " +
+                "may be sent to for it; as often as needed, and not with `--piece`",
+    ).multiple()
     private val out by option("--out", metavar = "file", help = "where the service's answer is written")
         .path()
         .required()
@@ -68,10 +79,19 @@ class ChecksCommand(
         pieces.firstOrNull { !PIECE.matches(it) }?.let {
             unknown("`$it` is no piece; write `workflow:<name>`, `recipe:<name>` or `llm_call:<name>`")
         }
-        if (slot == MAIN && pieces.isEmpty()) {
+        measure.firstOrNull { !MEASURE.matches(it) }?.let {
+            unknown("`$it` names no LLM call and its model; write `<call>=<model>`")
+        }
+        if (measure.isNotEmpty() && pieces.isNotEmpty()) {
+            unknown(
+                "`--measure` is for a check of what the branch changed, and `--piece` names the pieces itself; " +
+                    "name the call with `--piece llm_call:<name>`",
+            )
+        }
+        if (slot == MAIN && pieces.isEmpty() && measure.isEmpty()) {
             unknown(
                 "`$MAIN` is what a branch is compared with, so nothing of it differs; name the branch with `--slot`, " +
-                    "or with `--piece` what to check of `$MAIN`",
+                    "or with `--piece` or `--measure` what to check of `$MAIN`",
             )
         }
         // A header takes no other character, and the refusal of the library would say the token.
@@ -129,6 +149,16 @@ class ChecksCommand(
             buildJsonObject {
                 put("slot", slot)
                 if (pieces.isNotEmpty()) putJsonArray("pieces") { pieces.forEach { add(it) } }
+                if (measure.isNotEmpty()) {
+                    putJsonArray("measure") {
+                        for (entry in measure) {
+                            addJsonObject {
+                                put("llmCall", called(entry))
+                                put("model", entry.substringAfter('='))
+                            }
+                        }
+                    }
+                }
             }
         val request =
             request("$base/$PATH", end)
@@ -221,7 +251,8 @@ class ChecksCommand(
         // Those of them that lack no case; an older service does not tell them apart.
         val notRead = if ("notRead" in answer) names("notRead") else emptyList()
         val scores = objects("scores")
-        if (listOf(pieces, cases, none, notRead, scores).all { it.isEmpty() }) {
+        val asked = pieces + measure.map { "llm_call:${called(it)}" }
+        if (listOf(asked, cases, none, notRead, scores).all { it.isEmpty() }) {
             say("nothing to check: no piece and no case of $bundle differs from $MAIN's")
             return 0
         }
@@ -237,11 +268,12 @@ class ChecksCommand(
             val call = "llm_call:${s.text("llmCall")}"
             val score = s.text("score")
             val not = "NOT MEASURED $call: ${s.text("reason") ?: "no reason is given"}"
-            say(if (score == null) not else "$call: $score")
+            val by = s.text("checkId")?.let { ", measured by the check $it" }.orEmpty()
+            say(if (score == null) not else "$call: $score$by")
         }
         val calls = scores.mapNotNull { it.text("llmCall") }.map { "llm_call:$it" }
         val seen = cases.mapNotNull { it.text("piece") } + calls
-        val without = (none + pieces.filter { it !in seen }).distinct()
+        val without = (none + asked.filter { it !in seen }).distinct()
         for (p in without - notRead.toSet()) say("NO CASE $p")
         for (p in notRead) {
             say("NOT READ $p: the service cannot read its bundle; update the service, or build the piece again")
@@ -271,8 +303,14 @@ class ChecksCommand(
                 in 300..399 -> "it sends elsewhere, and this command does not follow"
                 else -> "it refused"
             }
-        unknown("the service answered ${r.statusCode()}: $what" + if (said.isEmpty()) "" else " ($said)")
+        // An older service refuses the field, and its reason names no version.
+        val mayBeOlder = r.statusCode() == 400 && measure.isNotEmpty()
+        val since = if (mayBeOlder) "; `--measure` needs `automation` $MEASURES_SINCE or newer" else ""
+        unknown("the service answered ${r.statusCode()}: $what" + (if (said.isEmpty()) "" else " ($said)") + since)
     }
+
+    /** The LLM call of an entry of `--measure`. A model's name can have a `=`, a call's cannot. */
+    private fun called(entry: String) = entry.substringBefore('=')
 
     private fun why(e: IOException) = e.message ?: e::class.simpleName ?: "no reason is given"
 
@@ -300,6 +338,7 @@ class ChecksCommand(
         val AWAY = setOf(502, 503, 504)
         val LOCAL = setOf("localhost", "127.0.0.1", "[::1]")
         val PIECE = Regex("(workflow|recipe|llm_call):[^\\s:]+")
+        val MEASURE = Regex("[^\\s:=]+=\\S+")
         val ID = Regex("[A-Za-z0-9_-]{1,100}")
     }
 }
