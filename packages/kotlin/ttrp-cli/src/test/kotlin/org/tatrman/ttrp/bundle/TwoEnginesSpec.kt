@@ -221,7 +221,7 @@ private class TwoEnginesRun(
         /** Reads the tables and the scripts, runs each in its folder and writes a line of JSON for it. */
         val RUNNER =
             """
-            import ast, contextlib, io, json, os, runpy, sys
+            import ast, contextlib, io, json, os, pathlib, runpy, sys
             from decimal import Decimal
             import polars as pl
 
@@ -240,12 +240,13 @@ private class TwoEnginesRun(
                 try:
                     with contextlib.redirect_stdout(io.StringIO()):
                         runpy.run_path(script)
-                    found = pl.read_ipc("out/found.arrow", memory_map=False)
-                    rows = [[None if v is None else str(v) for v in row] for row in found.rows()]
-                    answer = {"columns": found.columns, "rows": rows}
                 except BaseException as e:
-                    answer = {"error": f"{type(e).__name__}: {e}"}
-                print(json.dumps(answer))
+                    print(json.dumps({"error": f"{type(e).__name__}: {e}"}))
+                    continue
+                # Not under the `try`: an error here is this runner's, not the script's.
+                found = pl.read_ipc(pathlib.Path("out/found.arrow").read_bytes())
+                rows = [[None if v is None else str(v) for v in row] for row in found.rows()]
+                print(json.dumps({"columns": found.columns, "rows": rows}))
             """.trimIndent()
     }
 }
