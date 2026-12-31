@@ -135,7 +135,9 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
   column behind an indexed attribute is no member vocabulary of its own any more. `MetadataQuery.erToDb` gives the name of the
   table, `orders`, and no longer `table.orders`.
 - **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
-  refused: it read a table of the entity's own name in place of the one the entity is bound to.
+  refused: it read a table of the entity's own name in place of the one the entity is bound to. If the package has several parts,
+  such as `shop.model.db.dbo.orders`, also build and approve again a workflow with an operation whose query reads such an entity:
+  the operation has another fingerprint.
 - **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
   binding that means the entity or attribute and does not lead to it. One table with two different `whereFilter`s is two targets.
   Until now a program took the last of two. The error names both bindings, in a recipe as well.
