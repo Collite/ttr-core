@@ -290,6 +290,21 @@ class DecimalDigitsSpec :
                     said(context, "four").map { it.message }.shouldBeEmpty()
                 }
             }
+
+            // SQL has its inputs in pairs; `union` takes all three at once.
+            fun three(vararg names: String): String {
+                val joined =
+                    "orders -> join(right: load(hartland.shared.db.measured_table), kind: inner, " +
+                        "on: left.order_number = right.order_number)"
+                val inputs =
+                    names.withIndex().joinToString("\n") { (i, name) ->
+                        "part$i = $joined -> calc(amount = $name) -> select(order_number, amount)"
+                    }
+                return "context measures(in orders, out rows) target erp {\n$inputs\n" +
+                    "union(part0, part1, part2) -> rows\n}"
+            }
+            said(three("whole", "two", "number_two")).map { it.message }.shouldBeEmpty()
+            said(three("whole", "two", "four")).map { it.id } shouldBe listOf(TtrpDiagnosticId.REC_103)
             said(union("0", "m.wide"), "int").map { it.message }.shouldBeEmpty()
             withClue("a whole number above a decimal is no whole number") {
                 said(union("0", "m.two"), "int").map { it.id } shouldBe listOf(TtrpDiagnosticId.REC_103)
