@@ -191,8 +191,13 @@ class PlanNodeBuilder(
     }
 
     /** A `SELECT "name" AS "name"` passthrough entry for a calc's un-overridden input column. */
-    private fun passthroughColumn(name: String): NamedExpression {
-        val ref = PbExpression.newBuilder().setColumnRef(PbColumnRef.newBuilder().setName(name))
+    private fun passthroughColumn(name: String): NamedExpression = namedColumn(name, name)
+
+    private fun namedColumn(
+        column: String,
+        name: String,
+    ): NamedExpression {
+        val ref = PbExpression.newBuilder().setColumnRef(PbColumnRef.newBuilder().setName(column))
         return NamedExpression
             .newBuilder()
             .setExpression(ref)
@@ -204,7 +209,10 @@ class PlanNodeBuilder(
         node: Aggregate,
         input: PlanNode,
     ): PlanNode {
-        if (node.aggregations.any { !plainAggregate(it.value) }) return aggregateOverExpressions(node, input)
+        // A key read from a column of another name needs the projection that names it.
+        if (node.sources.isNotEmpty() || node.aggregations.any { !plainAggregate(it.value) }) {
+            return aggregateOverExpressions(node, input)
+        }
         val b = AggregateNode.newBuilder().setInput(input)
         node.groupBy.forEach { b.addGroupKeys(PbColumnRef.newBuilder().setName(it)) }
         node.aggregations.forEach { agg ->
@@ -269,7 +277,8 @@ class PlanNodeBuilder(
         val calls = mutableListOf<Pair<String, PbAggregateCall.Builder>>()
 
         fun argColumn(arg: Expression): String =
-            if (arg is ColumnRef) {
+            // Under a key's name stands the key's own column, so another column of that name is a computed argument.
+            if (arg is ColumnRef && arg.column !in node.sources) {
                 arg.column
             } else {
                 "_ttrp_a${preArgs.size}".also { preArgs[it] = arg }
@@ -312,7 +321,8 @@ class PlanNodeBuilder(
                 .flatMap { (_, pb) -> pb.argsList.map { it.name } }
                 .filter { it !in preArgs && it !in node.groupBy }
                 .distinct()
-        (node.groupBy + plainArgs).forEach { pre.addExpressions(passthroughColumn(it)) }
+        node.groupBy.forEach { key -> pre.addExpressions(namedColumn(node.source(key).column, key)) }
+        plainArgs.forEach { pre.addExpressions(passthroughColumn(it)) }
         preArgs.forEach { (name, e) ->
             pre.addExpressions(NamedExpression.newBuilder().setExpression(expr(e)).setAlias(name))
         }

@@ -241,7 +241,11 @@ class PolarsIslandEmitter(
         n: Aggregate,
         input: String,
     ): String {
-        val keys = n.groupBy.joinToString(", ") { quote(it) }
+        val keys =
+            n.groupBy.joinToString(", ") { key ->
+                val read = n.source(key).column
+                if (read == key) quote(key) else "pl.col(${quote(read)}).alias(${quote(key)})"
+            }
         val aggs =
             n.aggregations.joinToString(", ") { a ->
                 "${expr.render(a.value)}.alias(${quote(a.name)})"

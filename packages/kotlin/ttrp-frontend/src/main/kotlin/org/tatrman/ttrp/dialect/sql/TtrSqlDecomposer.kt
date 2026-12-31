@@ -167,7 +167,14 @@ class TtrSqlDecomposer(
                     ap[rightItem.first] = "right"
                     rightItem.second?.let { ap[it] = "right" }
                     joinedSoFar.addAll(listOfNotNull(rightItem.first, rightItem.second))
+                    val before = exprFolder.qualifiers.keys.toSet()
                     val onExpr = exprFolder.fold(jc.expr(), ap)
+                    // In a later join `left` is every table so far, so a condition keeps the operand it named there.
+                    if (idx > 0) {
+                        exprFolder.qualifiers
+                            .filter { (at, q) -> at !in before && ap[q] == "left" }
+                            .forEach { (at, q) -> operands[q]?.let { refOperands[at] = it } }
+                    }
                     val joinCall =
                         opCall(
                             "join",
@@ -222,7 +229,7 @@ class TtrSqlDecomposer(
         val group = core.groupByClause()
         var projectedByAggregate = false
         if (group != null || selectHasAggregate(core.selectList())) {
-            elems += aggregateElem(core.selectList(), group, aliasPort)
+            elems += aggregateElem(core.selectList(), group, aliasPort, joined = operands.isNotEmpty())
             group?.having?.let {
                 elems +=
                     opCall(
@@ -288,11 +295,16 @@ class TtrSqlDecomposer(
         list: P.SelectListContext,
         group: P.GroupByClauseContext?,
         ap: Map<String, String>,
+        joined: Boolean,
     ): ChainElem {
         val entries = mutableListOf<org.tatrman.ttrp.ast.ConfigEntry>()
         val groupKeys =
             group?.groupItem()?.mapNotNull { keyColumn(it.expr(), ap, TtrpDiagnosticId.SQL_016) }.orEmpty()
-        if (groupKeys.isNotEmpty()) entries += GroupByEntry(groupKeys, loc.of(group!!))
+        if (groupKeys.isNotEmpty()) {
+            // After a join a key keeps the table that its text names, beside its name.
+            val sources = groupKeys.filter { joined && it.location in exprFolder.qualifiers }.associateBy { it.column }
+            entries += GroupByEntry(groupKeys.map { it.column }, loc.of(group!!), sources)
+        }
         for (item in list.selectItem()) {
             if (item is P.ExprItemContext) {
                 val e = exprFolder.fold(item.expr(), ap)
@@ -310,7 +322,7 @@ class TtrSqlDecomposer(
     private fun sortElem(ob: P.OrderByClauseContext): ChainElem {
         val keys =
             ob.sortKey().mapNotNull { key ->
-                val column = keyColumn(key.expr(), emptyMap(), TtrpDiagnosticId.SQL_017)
+                val column = keyColumn(key.expr(), emptyMap(), TtrpDiagnosticId.SQL_017)?.column
                 // `ASC` and `NULLS LAST` say what every emitter does anyway.
                 key.DESC()?.let { lost += TtrpDiagnosticId.SQL_018 to loc.of(it.symbol) }
                 key.FIRST()?.let { lost += TtrpDiagnosticId.SQL_019 to placeOf(key.NULLS().symbol, it.symbol) }
@@ -337,8 +349,8 @@ class TtrSqlDecomposer(
         key: P.ExprContext,
         ap: Map<String, String>,
         id: TtrpDiagnosticId,
-    ): String? {
-        val column = (exprFolder.fold(key, ap) as? ColumnRef)?.column
+    ): ColumnRef? {
+        val column = exprFolder.fold(key, ap) as? ColumnRef
         if (column == null) lost += id to loc.of(key)
         return column
     }

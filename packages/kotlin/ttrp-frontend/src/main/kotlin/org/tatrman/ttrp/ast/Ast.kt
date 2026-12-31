@@ -347,6 +347,11 @@ sealed interface ConfigEntry : TtrpNode
 data class GroupByEntry(
     val keys: List<String>,
     override val location: SourceLocation,
+    /**
+     * The reference a key was written as, where its text names the table (`GROUP BY rr.customer` after a join): a name
+     * alone would be the first table's column. By the key's name; a key without an entry is the column of its name.
+     */
+    val sources: Map<String, org.tatrman.ttrp.expr.ColumnRef> = emptyMap(),
 ) : ConfigEntry
 
 data class AssignEntry(

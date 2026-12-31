@@ -497,6 +497,7 @@ class GraphBuilder {
                             groupBy = groupByKeys(op),
                             aggregations = assignEntries(op),
                             provenance = prov,
+                            sources = groupByEntries(op).fold(emptyMap()) { all, entry -> all + entry.sources },
                         )
                     "union" -> Union(id, label, loc, arity = unnamedArgs(op).size.coerceAtLeast(1))
                     "intersect" -> Intersect(id, label, loc)
@@ -674,12 +675,13 @@ class GraphBuilder {
                         it.location.offsetEnd <= op.location.offsetEnd
                 }?.provenance
 
-        private fun groupByKeys(op: OpCall): List<String> =
+        private fun groupByEntries(op: OpCall): List<org.tatrman.ttrp.ast.GroupByEntry> =
             op.config
                 ?.entries
                 .orEmpty()
                 .filterIsInstance<org.tatrman.ttrp.ast.GroupByEntry>()
-                .flatMap { it.keys }
+
+        private fun groupByKeys(op: OpCall): List<String> = groupByEntries(op).flatMap { it.keys }
 
         private fun assignEntries(op: OpCall): List<Aggregation> =
             op.config?.entries.orEmpty().filterIsInstance<org.tatrman.ttrp.ast.AssignEntry>().map {

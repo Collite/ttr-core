@@ -188,8 +188,16 @@ data class Aggregate(
      */
     val distinctAllColumns: Boolean = false,
     override val provenance: Provenance? = null,
+    /**
+     * The column a key of [groupBy] is read from, where the text named its table ([GroupByEntry.sources]); a key
+     * without an entry is the column of its name. The explain text does not print it: the statement tells two apart.
+     */
+    val sources: Map<String, ColumnRef> = emptyMap(),
 ) : Node {
     override fun ports() = unaryDataPorts()
+
+    /** The reference that the key [name] is read by. */
+    fun source(name: String): ColumnRef = sources[name] ?: ColumnRef(null, name, location)
 }
 
 data class Sort(
