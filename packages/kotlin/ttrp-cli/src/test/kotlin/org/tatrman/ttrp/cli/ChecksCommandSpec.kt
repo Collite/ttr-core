@@ -74,6 +74,21 @@ class ChecksCommandSpec :
             }
         }
 
+        "a case that something else ended has neither passed nor failed, and the reason is said" {
+            val deadline = "the deadline of 60 s"
+            for ((reason, says) in listOf(""","reason":"$deadline"""" to deadline, "" to "no reason is given")) {
+                val open = DONE.replace(""""case":"b","passed":true""", """"case":"b","passed":null$reason""")
+                Service(open).use { s ->
+                    val r = s.checks()
+                    r.ends(1)
+                    r.output shouldContain "NOT DECIDED recipe:block: b: $says"
+                    r.output shouldNotContain "FAILED"
+                    r.output shouldContain "2 cases: 1 passed, 0 failed, 1 not decided"
+                    Files.readString(s.out) shouldBe open
+                }
+            }
+        }
+
         "a score is no verdict, and a call that was not measured is one" {
             fun of(score: String) =
                 """{"state":"done","bundleId":"b","cases":[],$NONE,"scores":[{"llmCall":"typing",$score}]}"""

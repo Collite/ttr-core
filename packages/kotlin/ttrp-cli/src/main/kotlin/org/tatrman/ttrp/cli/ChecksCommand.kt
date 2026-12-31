@@ -13,6 +13,7 @@ import com.github.ajalt.clikt.parameters.types.path
 import com.github.ajalt.clikt.parameters.types.restrictTo
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.add
@@ -33,8 +34,8 @@ import java.time.Duration
  * `ttrp checks`: asks an `automation` service to run the golden cases of what a branch changed, waits for the end and
  * keeps the answer. The cases run in the service, for the steps of a piece are there.
  *
- * Exit 0 every case passed · 1 a case failed, or a piece has none · 2 nobody knows: the service was not reached, did
- * not allow it, or did not end in time.
+ * Exit 0 every case passed · 1 a case failed or was not decided, or a piece has none · 2 nobody knows: the service was
+ * not reached, did not allow it, or did not end in time.
  */
 class ChecksCommand(
     /** How long to wait before the state is asked for again. */
@@ -198,8 +199,13 @@ class ChecksCommand(
             (answer["withoutCases"] as? JsonArray)?.map { (it as? JsonPrimitive)?.contentOrNull }
                 ?: unknown("the service answered a check without `withoutCases`, the pieces that have no case")
         val scores = list("scores").orEmpty()
-        val failed = cases.filter { (it["passed"] as? JsonPrimitive)?.booleanOrNull != true }
+        // Neither passed nor failed: something else than the piece ended it, such as its deadline.
+        val (open, ended) = cases.partition { it["passed"] is JsonNull }
+        val failed = ended.filter { (it["passed"] as? JsonPrimitive)?.booleanOrNull != true }
         for (c in failed) say("FAILED ${c.text("piece")}: ${c.text("case")}")
+        for (c in open) {
+            say("NOT DECIDED ${c.text("piece")}: ${c.text("case")}: ${c.text("reason") ?: "no reason is given"}")
+        }
         val measured = scores.filter { (it["score"] as? JsonPrimitive)?.contentOrNull != null }
         for (s in scores) {
             val call = "llm_call:${s.text("llmCall")}"
@@ -212,8 +218,9 @@ class ChecksCommand(
         val without = (none.map { it ?: "?" } + pieces.filter { it !in seen }).distinct()
         for (p in without) say("NO CASE $p")
         if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
-        say("${cases.size} cases: ${cases.size - failed.size} passed, ${failed.size} failed")
-        val good = failed.isEmpty() && without.isEmpty() && measured.size == scores.size
+        val undecided = if (open.isEmpty()) "" else ", ${open.size} not decided"
+        say("${cases.size} cases: ${ended.size - failed.size} passed, ${failed.size} failed$undecided")
+        val good = failed.isEmpty() && open.isEmpty() && without.isEmpty() && measured.size == scores.size
         return if (good && (cases.isNotEmpty() || scores.isNotEmpty())) 0 else 1
     }
 
