@@ -15,10 +15,9 @@ and no error said so. After `a -> join(right: b, …)`, `select(right.email)` ga
 - **After a left join the right key is empty in the rows without a partner.** It was the left one's value.
 - **A right join runs in Polars as a left join with its tables exchanged, and `left.` and `right.` mean those of the text again.** They read
   the table on the other side, or the same one twice.
-- **Three joined tables may have a column of one name** where the program reads one of the later tables. The run ended with a
-  `DuplicateError` of Polars.
-- **Which scripts change:** those of the programs that name the right table's column after a join. Every other script keeps its
-  text.
+- **Three joined tables may have a column of one name** where the program reads a column of a later one. The run ended with a
+  `DuplicateError` of Polars. A result that shows every column calls the third one `email_right_` and the name of its join.
+- **Which scripts change:** those of the programs that name the right table's column after a join. Every other script keeps its text.
 - **A name without its table is still taken without an error in Polars,** where both tables have it. Write the table to it.
 
 ### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
