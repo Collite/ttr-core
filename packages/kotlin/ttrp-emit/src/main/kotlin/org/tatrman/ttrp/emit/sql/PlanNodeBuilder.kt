@@ -345,7 +345,7 @@ class PlanNodeBuilder(
         input: PlanNode,
     ): PlanNode {
         val b = SortNode.newBuilder().setInput(input)
-        node.keys.forEach { key ->
+        node.keys.forEachIndexed { i, key ->
             // `keys` carry the column name; descending suffixes are parsed upstream. NULLS LAST
             // is always emitted (Q9-3): nulls_first defaults false → decoder → builder.nullsLast.
             val (name, desc) = parseSortKey(key)
@@ -353,7 +353,7 @@ class PlanNodeBuilder(
                 SortKey
                     .newBuilder()
                     .setColumn(PbColumnRef.newBuilder().setName(name))
-                    .setDescending(desc)
+                    .setDescending(desc || i in node.descending)
                     .setNullsFirst(false),
             )
         }

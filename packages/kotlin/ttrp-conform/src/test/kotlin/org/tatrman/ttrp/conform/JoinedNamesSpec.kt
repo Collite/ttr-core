@@ -171,7 +171,7 @@ class JoinedNamesSpec :
             }
 
             // Each limit ends where the next customer begins, so the first rows are the same in every engine.
-            test("$engine: rows are sorted by the column that is named, whichever one is selected") {
+            test("$engine: rows are sorted by the column that is named, and it is one of those selected") {
                 val first =
                     mapOf(
                         'l' to listOf(905, 906, 907),
@@ -182,17 +182,22 @@ class JoinedNamesSpec :
                     for (from in froms) {
                         for ((by, expected) in first) {
                             for (selected in customers.keys) {
-                                withClue("$selected.customer by $by.customer from $from") {
+                                val other = if (selected == by) "" else ", $selected.customer AS other"
+                                withClue("by $by.customer$other from $from") {
                                     val rows =
                                         rowsOf(
                                             sql(
-                                                "SELECT l.line_id, $selected.customer\nFROM $from\n" +
+                                                "SELECT l.line_id, $by.customer AS sorted$other\nFROM $from\n" +
                                                     "WHERE l.state = 'received'\n" +
                                                     "ORDER BY $by.customer LIMIT ${expected.size}",
                                             ),
                                         )
-                                    rows.map { it.int("line_id") to it.int("customer") } shouldContainExactlyInAnyOrder
-                                        expected.map { it to customer(selected, it) }
+                                    rows.map { it.int("line_id") to it.int("sorted") } shouldContainExactlyInAnyOrder
+                                        expected.map { it to customer(by, it) }
+                                    if (other.isNotEmpty()) {
+                                        rows.map { it.int("other") } shouldContainExactlyInAnyOrder
+                                            expected.map { customer(selected, it) }
+                                    }
                                 }
                             }
                         }

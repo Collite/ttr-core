@@ -142,14 +142,6 @@ suggest  = "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; 
 decision = "C2-b"
 
 [[reject]]
-id       = "TTRP-SQL-018"
-form     = "ORDER BY … DESC, in a recipe"
-example  = "ORDER BY n DESC"
-message  = "a recipe sorts upwards only, not with DESC"
-suggest  = "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
-decision = "C2-b"
-
-[[reject]]
 id       = "TTRP-SQL-019"
 form     = "ORDER BY … NULLS FIRST, in a recipe"
 example  = "ORDER BY n NULLS FIRST"
@@ -163,4 +155,28 @@ form     = "OFFSET, in a recipe"
 example  = "ORDER BY n LIMIT 10 OFFSET 5"
 message  = "a recipe takes the first rows only, not with OFFSET"
 suggest  = "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-021"
+form     = "GROUP BY of two columns with one name, in a recipe"
+example  = "GROUP BY a.customer, b.customer"
+message  = "a recipe gives out two grouped columns of one name only if the SELECT names each of them"
+suggest  = "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-022"
+form     = "a grouped SELECT that reads a column outside GROUP BY and outside an aggregate, in a recipe"
+example  = "SELECT channel, COUNT(*) AS n … GROUP BY customer"
+message  = "a grouped SELECT of a recipe reads a column only through GROUP BY or in an aggregate"
+suggest  = "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-023"
+form     = "ORDER BY of a column that the SELECT does not give out, in a recipe"
+example  = "SELECT order_number … ORDER BY quantity"
+message  = "a recipe sorts its result, so it sorts only by a column that the SELECT gives out"
+suggest  = "in a recipe: add the column to the SELECT"
 decision = "C2-b"

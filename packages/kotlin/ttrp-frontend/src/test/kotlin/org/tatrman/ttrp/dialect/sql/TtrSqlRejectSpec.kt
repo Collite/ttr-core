@@ -13,7 +13,8 @@ import org.tatrman.ttrp.parser.TtrpParser
 class TtrSqlRejectSpec :
     StringSpec({
         val table = TtrSql.rejectTable
-        val ids = (1..20).map { "TTRP-SQL-%03d".format(it) }
+        // 018 was a sort with DESC, which a recipe has now.
+        val ids = ((1..23) - 18).map { "TTRP-SQL-%03d".format(it) }
 
         for (id in ids) {
             "reject fixture $id → $id with the table suggestion" {

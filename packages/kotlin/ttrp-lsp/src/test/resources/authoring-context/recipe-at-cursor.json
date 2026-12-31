@@ -3595,11 +3595,6 @@
       "suggestedAlternative": "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column"
     },
     {
-      "id": "TTRP-SQL-018",
-      "area": "SQL",
-      "suggestedAlternative": "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
-    },
-    {
       "id": "TTRP-SQL-019",
       "area": "SQL",
       "suggestedAlternative": "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n"
@@ -3608,6 +3603,21 @@
       "id": "TTRP-SQL-020",
       "area": "SQL",
       "suggestedAlternative": "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
+    },
+    {
+      "id": "TTRP-SQL-021",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
+    },
+    {
+      "id": "TTRP-SQL-022",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"
+    },
+    {
+      "id": "TTRP-SQL-023",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: add the column to the SELECT"
     },
     {
       "id": "TTRP-PD-001",

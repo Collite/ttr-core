@@ -259,7 +259,10 @@ class PolarsIslandEmitter(
     ): String {
         val parsed = n.keys.map { parseSortKey(it) }
         val by = parsed.joinToString(", ") { quote(it.first) }
-        val desc = parsed.joinToString(", ") { if (it.second) "True" else "False" }
+        val desc =
+            parsed.withIndex().joinToString(", ") { (i, key) ->
+                if (key.second || i in n.descending) "True" else "False"
+            }
         return "$input.sort(by=[$by], descending=[$desc], nulls_last=True)"
     }
 

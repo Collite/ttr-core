@@ -502,7 +502,16 @@ class GraphBuilder {
                     "union" -> Union(id, label, loc, arity = unnamedArgs(op).size.coerceAtLeast(1))
                     "intersect" -> Intersect(id, label, loc)
                     "except" -> Except(id, label, loc)
-                    "sort" -> Sort(id, label, loc, keys = columnArgs(op), provenance = prov)
+                    "sort" ->
+                        Sort(
+                            id,
+                            label,
+                            loc,
+                            keys = columnArgs(op),
+                            provenance = prov,
+                            descending = descendingArgs(op),
+                            sources = sidedArgs(op),
+                        )
                     "limit" -> Limit(id, label, loc, count = firstNumberArg(op))
                     "distinct" -> Distinct(id, label, loc)
                     // A named argument names its column (`project(total: a + b)`; a TTR-SQL `AS alias`).
@@ -520,7 +529,8 @@ class GraphBuilder {
                                     .orEmpty(),
                             provenance = prov,
                         )
-                    "select" -> Select(id, label, loc, columns = columnArgs(op), provenance = prov)
+                    "select" ->
+                        Select(id, label, loc, columns = columnArgs(op), provenance = prov, sources = sidedArgs(op))
                     "calc" -> Calc(id, label, loc, assignments = assignEntries(op), provenance = prov)
                     "values" -> Values(id, label, loc)
                     "pivot" -> Pivot(id, label, loc)
@@ -700,8 +710,19 @@ class GraphBuilder {
 
         private fun hasElse(op: OpCall): Boolean = switchCases(op).any { it.first == PortNames.ELSE }
 
-        private fun columnArgs(op: OpCall): List<String> =
-            op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }.map { it.column }
+        private fun columnArgs(op: OpCall): List<String> = columnRefs(op).map { it.first.column }
+
+        /** The columns among the arguments, each with the argument that it is. */
+        private fun columnRefs(op: OpCall): List<Pair<ColumnRef, ExprArg>> =
+            op.args.mapNotNull { a -> (a.value as? ExprArg)?.let { v -> (v.expr as? ColumnRef)?.let { it to v } } }
+
+        /** Of [columnArgs], by position: the references that name a side. */
+        private fun sidedArgs(op: OpCall): Map<Int, ColumnRef> =
+            columnRefs(op).mapIndexedNotNull { i, (ref, _) -> ref.port?.let { i to ref } }.toMap()
+
+        /** Of [columnArgs], the positions of those that sort downwards. */
+        private fun descendingArgs(op: OpCall): Set<Int> =
+            columnRefs(op).mapIndexedNotNull { i, (_, arg) -> i.takeIf { arg.descending } }.toSet()
 
         private fun exprArgs(op: OpCall): List<Expression> = op.args.mapNotNull { (it.value as? ExprArg)?.expr }
 

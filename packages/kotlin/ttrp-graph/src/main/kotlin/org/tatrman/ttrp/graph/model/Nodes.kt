@@ -88,6 +88,8 @@ data class Select(
     val columns: List<String> = emptyList(),
     val renames: Map<String, String> = emptyMap(),
     override val provenance: Provenance? = null,
+    /** The reference of a column that the text writes with its side (`select(right.customer)`), by its position. */
+    val sources: Map<Int, ColumnRef> = emptyMap(),
 ) : SugarNode {
     override fun ports() = unaryDataPorts()
 }
@@ -206,6 +208,10 @@ data class Sort(
     override val location: SourceLocation,
     val keys: List<String> = emptyList(),
     override val provenance: Provenance? = null,
+    /** The positions in [keys] of those that sort downwards (`ORDER BY n DESC` in a recipe). */
+    val descending: Set<Int> = emptySet(),
+    /** The reference of a key that the text writes with its side (`sort(right.customer)`), by its position. */
+    val sources: Map<Int, ColumnRef> = emptyMap(),
 ) : Node {
     override fun ports() = unaryDataPorts()
 }

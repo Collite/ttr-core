@@ -251,15 +251,17 @@ enum class TtrpDiagnosticId(
         "TTRP-SQL-017",
         "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column",
     ),
-    SQL_018(
-        "TTRP-SQL-018",
-        "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k",
-    ),
     SQL_019(
         "TTRP-SQL-019",
         "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n",
     ),
     SQL_020("TTRP-SQL-020", "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"),
+    SQL_021(
+        "TTRP-SQL-021",
+        "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is",
+    ),
+    SQL_022("TTRP-SQL-022", "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"),
+    SQL_023("TTRP-SQL-023", "in a recipe: add the column to the SELECT"),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(

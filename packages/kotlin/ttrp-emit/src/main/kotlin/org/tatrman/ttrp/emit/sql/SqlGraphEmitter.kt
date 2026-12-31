@@ -233,13 +233,19 @@ class SqlGraphEmitter(
                 exactIntegerRounding(coerceKeys(qualifyRefs(e, flat), flat, flat), flat)
             }
         }
-        // A key whose column has its own name needs no source: the statement stays as it is without one.
         val keyed =
-            if (n is Aggregate) {
-                val read = n.sources.mapValues { (_, r) -> ColumnRef(null, keyColumn(r, flat), r.location, r.type) }
-                n.copy(sources = read.filter { (key, r) -> r.column != key })
-            } else {
-                n
+            when (n) {
+                // A key whose column has its own name needs no source: the statement stays as it is without one.
+                is Aggregate -> {
+                    val read = n.sources.mapValues { (_, r) -> ColumnRef(null, keyColumn(r, flat), r.location, r.type) }
+                    n.copy(sources = read.filter { (key, r) -> r.column != key })
+                }
+                is Sort ->
+                    n.copy(
+                        keys = n.keys.mapIndexed { i, key -> n.sources[i]?.let { keyColumn(it, flat) } ?: key },
+                        sources = emptyMap(),
+                    )
+                else -> n
             }
         return NodeExpressions.map(keyed) { e ->
             if (!joined) return@map coerceKeys(qualifyRefs(e, flat), flat, flat)

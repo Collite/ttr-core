@@ -1,8 +1,8 @@
-// expect: TTRP-SQL-018
+// expect: TTRP-SQL-022
 recipe {
     key: order.order_number
     candidates orders(out rows) target erp_pg """sql
-SELECT order_number, quantity FROM sales ORDER BY quantity DESC LIMIT 10
+SELECT channel, COUNT(*) AS n FROM sales GROUP BY customer
 """
     decision d(in orders) { orders -> switch { yes: true } }
 }
