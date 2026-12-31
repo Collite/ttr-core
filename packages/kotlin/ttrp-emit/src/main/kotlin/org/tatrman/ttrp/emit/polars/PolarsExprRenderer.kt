@@ -36,14 +36,18 @@ class PolarsExprRenderer(
     private val mdStaging: Map<SourceLocation, MdStageRef> = emptyMap(),
     private val column: (ColumnRef) -> String = { it.column },
     private val bindings: String? = null,
+    private val exact: Boolean = false,
 ) {
+    /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
+    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true) }
+
     fun render(e: Expression): String =
         when (e) {
             is ColumnRef -> "pl.col(${quote(column(e))})"
-            is Literal -> "pl.lit(${literal(e.value)})"
+            is Literal -> decimal(e.value) ?: "pl.lit(${literal(e.value)})"
             is IsNull -> "${render(e.expr)}.${if (e.negated) "is_not_null" else "is_null"}()"
             is InList -> if (e.negated) "(~${inList(e)})" else inList(e)
-            is Cast -> "${render(e.expr)}.cast(${polarsType(e)})"
+            is Cast -> cast(e)
             is CaseWhen -> caseWhen(e)
             is FunctionCall -> functionCall(e)
             is AggregateCall -> aggregate(e)
@@ -190,10 +194,32 @@ class PolarsExprRenderer(
             LiteralValue.Null -> "None"
         }
 
+    /**
+     * A cast to a whole number cuts off in Polars and rounds in a database, each type in its own way. Nobody knows the
+     * type here, so the script asks for it when it runs ([PreludeGenerator.TO_INT]).
+     */
+    private fun cast(e: Cast): String {
+        val type = polarsType(e)
+        // A recipe runs in Polars only to be compared with its databases, and its cast stays as it is.
+        if (bindings != null) return "${render(e.expr)}.cast($type)"
+        if (type == INT) {
+            val value = inCast.render(e.expr)
+            return "$value.map_batches(${PreludeGenerator.TO_INT}, return_dtype=$INT, is_elementwise=True)"
+        }
+        return (if (type.startsWith("pl.Decimal")) inCast else this).render(e.expr) + ".cast($type)"
+    }
+
+    /** `1.5` with its digits inside such a cast; null for every other value, and everywhere else. */
+    private fun decimal(value: LiteralValue): String? {
+        val number = (value as? LiteralValue.Num)?.raw?.takeIf { exact } ?: return null
+        val digits = number.substringAfter('.', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+        return digits?.let { "pl.lit(${quote(number)}).cast(pl.Decimal(38, ${it.length}))" }
+    }
+
     private fun polarsType(e: Cast): String =
         // `bigint` or `money` is the plain type whose values it has.
         when (val t = ColumnType.plain(e.target)) {
-            TtrpType.Integer -> "pl.Int64"
+            TtrpType.Integer -> INT
             TtrpType.Float, TtrpType.Double, TtrpType.Number -> "pl.Float64"
             TtrpType.Bool -> "pl.Boolean"
             TtrpType.Str -> "pl.String"
@@ -230,6 +256,8 @@ class PolarsExprRenderer(
     fun needsThreeValued(): Set<String> = emptySet()
 
     companion object {
+        private const val INT = "pl.Int64"
+
         private val BINARY =
             mapOf(
                 "and" to "&",

@@ -125,7 +125,8 @@ class RejectsPolarsEmitTest :
         test("the fail-fast twin carries none of the rejects machinery") {
             ffOk.shouldBeTrue()
             ff shouldNotContain "_ttrp_"
-            ff shouldNotContain "strip_chars"
+            // The helper for the cast stands in the head of the script and strips a text; the island itself does not.
+            ff.substringAfter("# --- island: ") shouldNotContain "strip_chars"
             ff shouldNotContain "exclude("
             GoldenSupport.assertMatchesGolden(ff, "polars/rejects_polars_failfast.py")
         }

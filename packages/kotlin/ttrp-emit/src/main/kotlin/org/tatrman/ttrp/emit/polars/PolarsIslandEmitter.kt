@@ -110,7 +110,12 @@ class PolarsIslandEmitter(
         rejects: RejectsSupport = RejectsSupport.NONE,
         partitions: List<PolarsPartition> = emptyList(),
     ): PolarsEmitResult {
-        val prelude = PreludeGenerator().forSteps(steps)
+        // A reject-elaborated island carries a guard project (one that computes a `_ttrp_v*` flag);
+        // only then do downstream passthroughs drop those flags. A fail-fast island has none, so its
+        // scripts stay byte-clean of `_ttrp_` (R-P3) — no defensive `exclude` is emitted.
+        val hasGuard = steps.any { (it.node as? Project)?.let(::computesValidityFlag) == true }
+        val statements = steps.map { statement(it, rejects, hasGuard) }
+        val prelude = PreludeGenerator().let { it.forCalls(statements) + it.forSteps(steps) }
         val sb = StringBuilder()
         sb.append("import polars as pl\n")
         if (prelude.isNotEmpty()) {
@@ -118,11 +123,7 @@ class PolarsIslandEmitter(
             prelude.forEach { sb.append(it).append('\n') }
         }
         sb.append("# --- island: ").append(islandName).append(" ---\n")
-        // A reject-elaborated island carries a guard project (one that computes a `_ttrp_v*` flag);
-        // only then do downstream passthroughs drop those flags. A fail-fast island has none, so its
-        // scripts stay byte-clean of `_ttrp_` (R-P3) — no defensive `exclude` is emitted.
-        val hasGuard = steps.any { (it.node as? Project)?.let(::computesValidityFlag) == true }
-        steps.forEach { sb.append(statement(it, rejects, hasGuard)).append('\n') }
+        statements.forEach { sb.append(it).append('\n') }
         if (partitions.isNotEmpty()) sb.append(countsJson(partitions))
         return PolarsEmitResult(sb.toString().trimEnd('\n') + "\n", prelude)
     }

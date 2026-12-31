@@ -3,7 +3,8 @@ package org.tatrman.ttrp.bundle
 
 /**
  * A text of [TwoEnginesSpec] over the tables `o` and `l`. It gives the same rows on both engines, or the build
- * [refused] it with these words. [onDatabase] is what DuckDB runs where [text] is no SQL.
+ * [refused] it with these words. [onDatabase] is what DuckDB runs where [text] is no SQL. A text that [fails] ends with
+ * an error on both, for its values are what it cannot read.
  */
 class TwoEnginesText(
     val name: String,
@@ -12,6 +13,7 @@ class TwoEnginesText(
     val sorted: Boolean = false,
     val refused: String? = null,
     val onDatabase: String? = null,
+    val fails: Boolean = false,
 )
 
 object TwoEnginesTexts {
@@ -79,8 +81,36 @@ object TwoEnginesTexts {
             same("UPPER and LENGTH", "SELECT UPPER(a.email) AS k, LENGTH(a.email) AS n FROM o a"),
             same("CAST to a decimal with digits", "SELECT CAST(a.amount / 3 AS decimal(12, 1)) AS k FROM o a"),
             same("CAST to a text with a length", "SELECT CAST(a.email AS varchar(2)) AS k FROM o a"),
-            same("CAST of a decimal to a whole number", "SELECT CAST(a.amount AS int) AS k FROM o a"),
-            same("CAST of a quotient to a whole number", "SELECT CAST(a.order_id / 2 AS int) AS k FROM o a"),
+            same(
+                "CAST of a decimal to a whole number",
+                "SELECT CAST(a.amount AS int) AS k, CAST(a.amount + 1 AS int) AS m, " +
+                    "CAST(0 - a.amount AS int) AS n, CAST(-1 - a.amount AS int) AS p FROM o a",
+            ),
+            same(
+                "CAST of a float to a whole number",
+                "SELECT CAST(a.order_id / 2 AS int) AS k, CAST(0 - a.order_id / 2 AS int) AS m, " +
+                    "CAST(120 + a.order_id / 2 AS int) AS n FROM o a",
+            ),
+            same(
+                "CAST of a text to a whole number",
+                "SELECT CAST(CAST(a.amount AS varchar) AS int) AS k, " +
+                    "CAST(CAST(a.amount + 1 AS varchar) AS int) AS m, " +
+                    "CAST(CAST(0 - a.amount AS varchar) AS int) AS n, " +
+                    "CAST(CAST(-1 - a.amount AS varchar) AS int) AS p, CAST(CAST(a.status AS varchar) AS int) AS q " +
+                    "FROM o a",
+            ),
+            same(
+                "CAST of a value with a decimal in the text to a whole number",
+                "SELECT CAST(a.order_id * 0.5 AS int) AS k, CAST(a.order_id + 1.5 AS int) AS m FROM o a",
+            ),
+            same("CAST of a number in the text", "SELECT CAST(120.5 AS int) AS k, CAST(2.5 AS int) AS m FROM o a"),
+            same(
+                "CAST of a sum, and a sum of casts",
+                "SELECT a.email, CAST(SUM(a.amount) AS int) AS k, SUM(CAST(a.amount AS int)) AS m " +
+                    "FROM o a GROUP BY a.email",
+            ),
+            same("CAST in a condition", "SELECT a.order_id FROM o a WHERE CAST(a.amount AS int) = 121"),
+            TwoEnginesText("CAST of a word to a number", "SELECT CAST(a.email AS int) AS k FROM o a", fails = true),
             same("ROUND to a digit", "SELECT ROUND(a.amount / 3, 1) AS k FROM o a"),
             same("ROUND of a half, a decimal", "SELECT ROUND(a.amount) AS k, ROUND(a.amount + 1) AS m FROM o a"),
             same(

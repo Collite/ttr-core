@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -18,6 +20,7 @@ import java.math.RoundingMode
 import java.nio.file.Files
 import java.nio.file.Path
 import java.sql.DriverManager
+import java.sql.SQLException
 
 /**
  * A program says the same on a database and in Polars. A database runs its text as it is written, a Polars script is
@@ -46,7 +49,16 @@ class TwoEnginesSpec :
                     if (text.refused == null) refusal shouldBe "" else refusal shouldContain text.refused
                 }
                 val found = run.polars?.get(text)
-                if (found != null) withClue(run.script(text)) { found shouldBe run.database(text) }
+                if (found != null) {
+                    withClue(run.script(text)) {
+                        if (text.fails) {
+                            found.error shouldNotBe null
+                            shouldThrow<SQLException> { run.database(text) }
+                        } else {
+                            found shouldBe run.database(text)
+                        }
+                    }
+                }
             }
         }
     })

@@ -1,7 +1,20 @@
 import polars as pl
+# --- ttrp prelude (generated; only helpers this program needs) ---
+def _to_int(s):
+    if s.dtype == pl.String:
+        text = s.str.strip_chars()
+        whole = text.cast(pl.Int64, strict=False)
+        rest = text.cast(pl.Decimal(38, 18), strict=False).round(0, mode="half_away_from_zero")
+        found = pl.select(pl.coalesce(whole, rest.cast(pl.Int64, strict=False))).to_series()
+        return found if found.null_count() == s.null_count() else text.cast(pl.Int64)
+    if s.dtype == pl.Decimal:
+        s = s.round(0, mode="half_away_from_zero")
+    elif s.dtype.is_float():
+        s = s.round(0, mode="half_to_even")
+    return s.cast(pl.Int64)
 # --- island: returns_ingest ---
 raw_1 = pl.read_csv("files/sales_2026.csv", schema={"customer": pl.String, "region": pl.String, "amount": pl.Float64})
-checked_1 = raw_1.with_columns([pl.col("customer").cast(pl.Int64).alias("returned_qty")])
+checked_1 = raw_1.with_columns([pl.col("customer").map_batches(_to_int, return_dtype=pl.Int64, is_elementwise=True).alias("returned_qty")])
 b_1_t = checked_1.filter((pl.col("amount") > pl.lit(0)))
 b_1_f = checked_1.filter((~pl.coalesce([(pl.col("amount") > pl.lit(0)), pl.lit(False)])))
 b_1_t.write_ipc("out/clean_result.arrow", compat_level=pl.CompatLevel.oldest())
