@@ -13,7 +13,8 @@ import org.tatrman.ttrp.parser.TtrpParser
 class TtrSqlRejectSpec :
     StringSpec({
         val table = TtrSql.rejectTable
-        val ids = (1..21).map { "TTRP-SQL-%03d".format(it) }
+        // 018 was a sort with DESC and 021 a DISTINCT over a GROUP BY by more than it selects. A recipe has both now.
+        val ids = ((1..24) - 18 - 21).map { "TTRP-SQL-%03d".format(it) }
 
         for (id in ids) {
             "reject fixture $id → $id with the table suggestion" {

@@ -37,6 +37,7 @@ import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.Select
+import org.tatrman.ttrp.graph.model.Sort
 import org.tatrman.ttrp.graph.model.TimeSugar
 import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.TtrpChecker
@@ -182,6 +183,7 @@ class RecipeTime(
             val node = graph.nodes[id] ?: continue
             val row = rows.input(node.id)
             val origin = rows.inputOrigin(node.id)
+            undecided(node)
             when (node) {
                 is TimeSugar -> sugar(node, row, origin)
                 is Aggregate -> {
@@ -191,12 +193,7 @@ class RecipeTime(
                     semiAdditive(node)
                 }
                 is Join -> {
-                    node.on?.let { on ->
-                        val l = rows.input(node.id, PortNames.LEFT)
-                        val r = rows.input(node.id, PortNames.RIGHT)
-                        val o = rows.inputOrigin(node.id, PortNames.RIGHT) + rows.inputOrigin(node.id, PortNames.LEFT)
-                        type(on, if (l != null && r != null) r + l else null, o)
-                    }
+                    node.on?.let { on -> type(on, rows.condition(node), rows.conditionOrigin(node)) }
                 }
                 is Select, is Project -> {
                     selectedTwice(node)
@@ -254,6 +251,63 @@ class RecipeTime(
             .filterValues { it > 1 }
             .keys - "*"
 
+    /**
+     * Refuses a name that fits columns of two joined tables, where it makes a difference which one is read, and a name
+     * whose table has no such column, where another one has.
+     */
+    private fun undecided(node: Node) {
+        for (ref in namedColumns(node)) {
+            val why = rows.undecided(ref, node) ?: continue
+            val tables = why.tables.joinToString(" and ") { "`$it`" }
+            val name = if (why.written == null) "`${ref.column}`" else "`${why.written}.${ref.column}`"
+            if (why.missing) {
+                err(
+                    TtrpDiagnosticId.EXP_005,
+                    "$name: ${why.written?.let { "`$it`" } ?: "its table"} has no such column, " +
+                        if (tables.isEmpty()) "only the other side of the join has it" else "but $tables has one",
+                    ref.location,
+                )
+            } else {
+                val what = if (why.written == null) "is a column of two joined tables" else "fits two joined columns"
+                val whose =
+                    when {
+                        tables.isEmpty() -> ""
+                        why.written == null -> ", $tables"
+                        else -> ", of $tables"
+                    }
+                err(TtrpDiagnosticId.EXP_003, "$name $what$whose", ref.location)
+            }
+        }
+    }
+
+    /**
+     * The columns that [node] reads from its input. The bare date of a `latest` has a rule of its own ([JoinEntry]). A
+     * join by a relation is read in the model's names: its own condition has those of the database.
+     */
+    private fun namedColumns(node: Node): List<ColumnRef> =
+        when (node) {
+            is Select ->
+                node.columns.mapIndexed { i, c -> node.sources[i] ?: ColumnRef(null, c, node.location) }
+            is Sort -> node.keys.mapIndexed { i, c -> node.sources[i] ?: ColumnRef(null, c, node.location) }
+            is Aggregate -> {
+                val made = node.groupBy + node.aggregations.map { it.name }
+                node.groupBy.map { node.source(it) } +
+                    columnsOf(node.aggregations.map { it.value }) +
+                    columnsOf(listOfNotNull(node.having)).filter { it.port != null || it.column !in made }
+            }
+            is TimeSugar ->
+                if (node.kind == "latest") {
+                    node.refsOf("per") + node.refsOf("by").filter { it.port != null }
+                } else {
+                    columnsOf(node.args.map { it.second })
+                }
+            is Join -> columnsOf(listOfNotNull(graph.logicalJoins[node.id] ?: node.on))
+            else -> columnsOf(RecipeChecker.nodeExpressions(node))
+        }
+
+    private fun columnsOf(expressions: List<Expression>): List<ColumnRef> =
+        expressions.flatMap { RecipeChecker.walk(it) }.filterIsInstance<ColumnRef>()
+
     // ---- expressions ------------------------------------------------------------------------------------
 
     /** Types [e] against [row] (with its columns' provenance [origin], when known); reports what does not type. */
@@ -263,7 +317,7 @@ class RecipeTime(
         origin: Map<String, String>?,
     ): RecipeType =
         when (e) {
-            is ColumnRef -> RecipeType.ofColumnType(row?.get(e.column))
+            is ColumnRef -> RecipeType.ofColumnType(row?.columnOf(e))
             is Literal -> RecipeType.Scalar(literalType(e.value))
             is ParamRef -> bindings[e.name] ?: RecipeType.UNKNOWN
             is DurationLiteral -> RecipeType.Duration(e.unit)
@@ -424,7 +478,7 @@ class RecipeTime(
         if (st.kind == TtrpType.Kind.TEMPORAL) return true
         if (st !is TtrpType.Integer) return false
         if (origin == null) return true
-        val attr = (e as? ColumnRef)?.let { origin[it.column] } ?: return false
+        val attr = (e as? ColumnRef)?.let { origin.columnOf(it) } ?: return false
         return skReachesCalendar(attr)
     }
 
@@ -609,13 +663,15 @@ class RecipeTime(
                 }
                 // A bare `by:` (or the implicit TTR-B date) is the column of the name with the most recent join entry —
                 // the one the SQL reduces by; a qualified one names its column itself (S2.4e, ⚑R352-A).
-                val bareBy = node.refsOf("by").singleOrNull()?.port == null
+                val sided = node.refsOf("by").singleOrNull()?.takeIf { it.port != null }
                 for (c in by) {
-                    val entry = if (bareBy && row != null && c in row) rows.inputEntries(node.id)?.get(c) else null
-                    val t = (if (entry != null) entry.type else column(row, c, node, "latest(by:)")) ?: continue
+                    val read = sided ?: ColumnRef(null, c, node.location)
+                    val entry =
+                        if (sided == null && row != null && c in row) rows.inputEntries(node.id)?.get(c) else null
+                    val t = (if (entry != null) entry.type else column(row, read, node, "latest(by:)")) ?: continue
                     val o = if (entry == null) origin else origin - c + listOfNotNull(entry.origin?.let { c to it })
                     entry?.join?.let { latestDateEntries[node.id] = it }
-                    if (!isDate(RecipeType.Scalar(t), ColumnRef(null, c, node.location), o)) {
+                    if (!isDate(RecipeType.Scalar(t), read, o)) {
                         err(
                             TtrpDiagnosticId.TYP_001,
                             "`latest(by: $c)` orders by a date (or an sk the model leads to the calendar); `$c` is not one",
@@ -630,7 +686,7 @@ class RecipeTime(
                         node.location,
                     )
                 }
-                node.columnsOf("per").forEach { column(row, it, node, "latest(per:)") }
+                node.refsOf("per").forEach { column(row, it, node, "latest(per:)") }
             }
             "within" -> within(node, row, origin)
         }
@@ -660,7 +716,7 @@ class RecipeTime(
             }
         }
         if (attr != null) {
-            val t = column(row, attr.column, node, "within") ?: return
+            val t = column(row, attr, node, "within") ?: return
             if (t.kind == TtrpType.Kind.NUMERIC &&
                 isDate(RecipeType.Scalar(t), attr, origin)
             ) {
@@ -678,19 +734,20 @@ class RecipeTime(
         }
     }
 
-    /** [name]'s type in [row]; an unknown column is TTRP-EXP-001 (only input columns are in scope). */
+    /** The type in [row] of the column that [ref] reads; an unknown one is TTRP-EXP-001 (only the input is in scope). */
     private fun column(
         row: Row?,
-        name: String,
+        ref: ColumnRef,
         node: Node,
         where: String,
     ): TtrpType? {
         if (row == null) return null
-        if (name !in row) {
-            err(TtrpDiagnosticId.EXP_001, "`$where` names `$name`, which its input does not carry", node.location)
+        if (ref.column !in row) {
+            val what = "`$where` names `${ref.column}`, which its input does not carry"
+            err(TtrpDiagnosticId.EXP_001, what, node.location)
             return null
         }
-        return row[name]
+        return row.columnOf(ref)
     }
 
     /**
@@ -773,7 +830,7 @@ class RecipeTime(
                                     skReachesCalendar("${entity.qname.name}.$name")
                             )
                     }.map { it.first }
-            if (snapshotDates.isEmpty() || snapshotDates.any { it in node.groupBy }) continue
+            if (snapshotDates.isEmpty() || node.groupBy.any { node.source(it).column in snapshotDates }) continue
             diags +=
                 TtrpDiagnostic(
                     TtrpDiagnosticId.REC_050,

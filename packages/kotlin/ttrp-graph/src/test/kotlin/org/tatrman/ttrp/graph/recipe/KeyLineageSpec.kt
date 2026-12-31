@@ -64,6 +64,32 @@ class KeyLineageSpec :
             others.lostKeyAt!! shouldContain "one candidate meets the others"
         }
 
+        "a `latest` per the key keeps it, where the joined table has a column of that name too" {
+            fun latest(per: String) =
+                classOf(
+                    "orders -> join(right: load(er.entity.invoice), kind: left, on: left.customer = right.customer) " +
+                        "-> latest(by: issued, per: $per) -> select(left.order_number, issued) -> rows",
+                ).contextClass
+            latest("left.order_number") shouldBe keyed
+            latest("right.order_number") shouldBe set
+        }
+
+        "a group by another column loses the key, whatever name the SELECT gives it" {
+            fun grouped(
+                select: String,
+                by: String,
+            ) = classOf(
+                "",
+                form =
+                    "target erp \"\"\"sql\nSELECT $select\nFROM orders o\n" +
+                        "JOIN er.entity.invoice i ON i.customer = o.customer\nGROUP BY $by\n\"\"\"",
+            ).contextClass
+            val both = "o.order_number, i.order_number"
+            grouped("o.order_number, i.order_number AS other", both) shouldBe keyed
+            grouped("o.order_number AS mine, i.order_number AS other", both) shouldBe keyed
+            grouped("o.customer AS order_number, i.customer AS other", "o.customer, i.customer") shouldBe set
+        }
+
         "a calc that overwrites the key column loses it" {
             val c = classOf("orders -> calc(order_number = customer) -> rows")
             c.contextClass shouldBe set

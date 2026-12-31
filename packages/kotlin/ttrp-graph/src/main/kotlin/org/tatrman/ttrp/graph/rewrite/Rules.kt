@@ -74,7 +74,8 @@ object Rules {
                         node.id,
                         node.label,
                         node.location,
-                        columns = node.columns.map { ColumnRef(null, it, node.location) },
+                        columns =
+                            node.columns.mapIndexed { i, c -> node.sources[i] ?: ColumnRef(null, c, node.location) },
                         aliases = node.columns.map { node.renames[it] },
                         provenance = node.provenance,
                     )

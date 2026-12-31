@@ -73,15 +73,15 @@ class AggregateNamesSpec :
 
         "two grouped columns of one name are refused in TTR-pandas" {
             refused(
-                pandas("aggregate(by: left.customer, by: right.customer, n: count(value))"),
+                pandas("aggregate(by: left.customer, by: right.customer, n: count(left.value))"),
                 "`customer`",
                 "grouped",
             )
         }
 
         "with names of their own they are taken" {
-            findings("${beside}select(customer, other = right.customer) -> rows }").shouldBeEmpty()
-            pandas("calc(other: right.customer).aggregate(by: customer, by: other, n: count(value))").shouldBeEmpty()
+            findings("${beside}select(left.customer, other = right.customer) -> rows }").shouldBeEmpty()
+            pandas("calc(other: right.customer).aggregate(by: left.customer, by: other, n: count(left.value))").shouldBeEmpty()
             flow("group_by: customer  n = count(order_number)  total = sum(value)").shouldBeEmpty()
             sql("SELECT customer, COUNT(order_number) AS n, COUNT(value) AS m FROM er.entity.order GROUP BY customer")
                 .shouldBeEmpty()

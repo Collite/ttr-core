@@ -3,6 +3,9 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttrp.graph.model.Join
 import org.tatrman.ttrp.graph.model.JoinType
+import org.tatrman.ttrp.graph.model.PortNames
+import org.tatrman.ttrp.graph.model.PortRef
+import org.tatrman.ttrp.graph.model.TtrpGraph
 
 /**
  * The join where a column entered a recipe's chain (S2.4e, ttr-server#434; ⚑R352-A): a bare `latest(by: d)` reads the
@@ -32,4 +35,18 @@ object JoinEntry {
      * not in the checker's graph — neither stamps.
      */
     fun stamps(join: Join): Boolean = join.type != JoinType.SEMI && join.type != JoinType.ANTI && '~' !in join.id
+
+    /** The id of the calendar's days by which a [within] over the calendar's key keeps its rows. */
+    fun daysOf(within: String) = "$within~days"
+
+    /**
+     * True for a join that no text has: one that the lowering adds, or the one that it puts in the place of a `within`
+     * over the calendar's key, under the id of that. The sides that a text names after it are those of the join before.
+     */
+    fun lowered(
+        join: Join,
+        graph: TtrpGraph,
+    ): Boolean =
+        '~' in join.id ||
+            graph.edges.any { it.to == PortRef(join.id, PortNames.RIGHT) && it.from.nodeId == daysOf(join.id) }
 }

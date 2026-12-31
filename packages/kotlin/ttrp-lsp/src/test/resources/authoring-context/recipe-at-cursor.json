@@ -3600,11 +3600,6 @@
       "suggestedAlternative": "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column"
     },
     {
-      "id": "TTRP-SQL-018",
-      "area": "SQL",
-      "suggestedAlternative": "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
-    },
-    {
       "id": "TTRP-SQL-019",
       "area": "SQL",
       "suggestedAlternative": "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n"
@@ -3615,9 +3610,19 @@
       "suggestedAlternative": "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
     },
     {
-      "id": "TTRP-SQL-021",
+      "id": "TTRP-SQL-022",
       "area": "SQL",
-      "suggestedAlternative": "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g"
+      "suggestedAlternative": "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
+    },
+    {
+      "id": "TTRP-SQL-023",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"
+    },
+    {
+      "id": "TTRP-SQL-024",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: add the column to the SELECT"
     },
     {
       "id": "TTRP-PD-001",
@@ -3667,6 +3672,16 @@
     {
       "id": "TTRP-PD-010",
       "area": "PD"
+    },
+    {
+      "id": "TTRP-PD-011",
+      "area": "PD",
+      "suggestedAlternative": "in a recipe: name it in .calc(k: a - b) first and write by: k"
+    },
+    {
+      "id": "TTRP-PD-012",
+      "area": "PD",
+      "suggestedAlternative": "in a recipe: write .sort(by: n, dir: desc); empty values stand last"
     },
     {
       "id": "TTRP-B-001",
@@ -3804,14 +3819,24 @@
       "suggestedAlternative": "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"
     },
     {
+      "id": "TTRP-EXP-003",
+      "area": "EXP",
+      "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable"
+    },
+    {
       "id": "TTRP-EXP-004",
       "area": "EXP",
       "suggestedAlternative": "name the value: select(short = a - b)"
     },
     {
+      "id": "TTRP-EXP-005",
+      "area": "EXP",
+      "suggestedAlternative": "in a recipe: name a column that this table has, or the table that has the column"
+    },
+    {
       "id": "TTRP-EXP-006",
       "area": "EXP",
-      "suggestedAlternative": "two columns need two names: n = count(line_id), select(customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n"
+      "suggestedAlternative": "two columns need two names: n = count(line_id), select(left.customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n"
     },
     {
       "id": "TTRP-TYP-001",

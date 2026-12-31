@@ -256,19 +256,17 @@ enum class TtrpDiagnosticId(
         "TTRP-SQL-017",
         "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column",
     ),
-    SQL_018(
-        "TTRP-SQL-018",
-        "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k",
-    ),
     SQL_019(
         "TTRP-SQL-019",
         "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n",
     ),
     SQL_020("TTRP-SQL-020", "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"),
-    SQL_021(
-        "TTRP-SQL-021",
-        "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g",
+    SQL_022(
+        "TTRP-SQL-022",
+        "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is",
     ),
+    SQL_023("TTRP-SQL-023", "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"),
+    SQL_024("TTRP-SQL-024", "in a recipe: add the column to the SELECT"),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(
@@ -287,6 +285,8 @@ enum class TtrpDiagnosticId(
     PD_008("TTRP-PD-008", "single default-out in fragments — branch in a canonical container"),
     PD_009("TTRP-PD-009", "add .sort() before .limit() (deterministic results, A4/Q9)"), // S15 mirror
     PD_010("TTRP-PD-010", null), // generic TTR-pandas syntax error (grammar reject, no curated form)
+    PD_011("TTRP-PD-011", "in a recipe: name it in .calc(k: a - b) first and write by: k"),
+    PD_012("TTRP-PD-012", "in a recipe: write .sort(by: n, dir: desc); empty values stand last"),
 
     // ---- TTR-B dialect ids (B) — messages + suggested sentences come from the skin's reject table
     // (ttrb/rejects.<lang>.yaml, AG B6); the enum carries the English default suggestion.
@@ -340,10 +340,15 @@ enum class TtrpDiagnosticId(
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
     ),
     EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
+    EXP_003(
+        "TTRP-EXP-003",
+        "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable",
+    ),
     EXP_004("TTRP-EXP-004", "name the value: select(short = a - b)"),
+    EXP_005("TTRP-EXP-005", "in a recipe: name a column that this table has, or the table that has the column"),
     EXP_006(
         "TTRP-EXP-006",
-        "two columns need two names: n = count(line_id), select(customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n",
+        "two columns need two names: n = count(line_id), select(left.customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n",
     ),
     TYP_001(
         "TTRP-TYP-001",

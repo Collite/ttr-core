@@ -354,7 +354,7 @@ class SugarLowering(
         val container = GraphOps.containerIdOf(g, n.id)
         val t = token(n.id)
         val days = calendarDays(n, cal, t, working = false, withSk = true) ?: return
-        val inRange = "${n.id}~days"
+        val inRange = JoinEntry.daysOf(n.id)
         val d = ColumnRef(null, "_ttrp_d_$t", loc)
         add(
             Filter(
