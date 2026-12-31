@@ -45,9 +45,8 @@ class BindingTargetPackageSpec :
             ) = root.resolve("$file.ttrm").writeText(pkg?.let { "package $it\n" }.orEmpty() + body + "\n")
             try {
                 // The files are read in the order of their names.
-                for ((pkg, body) in relations) {
-                    val whole = if (body.startsWith("model ")) body else "model db schema dbo\n\n$body"
-                    text("db_${pkg ?: "none"}", pkg, whole)
+                relations.entries.forEachIndexed { i, (pkg, body) ->
+                    text("a$i", pkg, if (body.startsWith("model ")) body else "model db schema dbo\n\n$body")
                 }
                 text("er", "shop", "model er\n\ndef entity sale { attributes: [def attribute note { type: text }] }")
                 text(
@@ -166,14 +165,25 @@ class BindingTargetPackageSpec :
 
         // The model keeps one table of a name, that of the text that is read last.
         "of two packages with a table of one name the one that the model keeps is meant, and the other is an error" {
-            val two = mapOf("stock" to table, "zoo" to table.replace("o_note", "z_note"))
-            val kept = shop(two, "table: zoo.db.dbo.t_sale", "zoo.db.dbo.t_sale.z_note")
-            kept.led() shouldBe ("db.dbo.t_sale" to "db.dbo.t_sale.z_note")
-            kept.check()
-            val other = shop(two, "table: stock.db.dbo.t_sale", "stock.db.dbo.t_sale.o_note")
-            other.led() shouldBe ("stock.db.dbo.t_sale" to "stock.db.dbo.t_sale.o_note")
-            val said = shouldThrow<IllegalArgumentException> { other.check() }.message
-            for (part in listOf("'sale_map'", "stock.db.dbo.t_sale", "'zoo'")) said shouldContain part
+            val columns = mapOf("stock" to "o_note", "zoo" to "z_note")
+            for ((lost, kept) in listOf("stock" to "zoo", "zoo" to "stock")) {
+                withClue("$kept is read last") {
+                    val two = listOf(lost, kept).associateWith { table.replace("o_note", columns.getValue(it)) }
+
+                    fun bound(pkg: String) =
+                        shop(two, "table: $pkg.db.dbo.t_sale", "$pkg.db.dbo.t_sale.${columns.getValue(pkg)}")
+                    bound(kept).led() shouldBe ("db.dbo.t_sale" to "db.dbo.t_sale.${columns.getValue(kept)}")
+                    bound(kept).check()
+                    bound(lost).led() shouldBe
+                        ("$lost.db.dbo.t_sale" to "$lost.db.dbo.t_sale.${columns.getValue(lost)}")
+                    // The table is where the binding says. The error has to say why it is not found all the same.
+                    val said = shouldThrow<IllegalArgumentException> { bound(lost).check() }.message
+                    for (part in listOf("'sale_map'", "$lost.db.dbo.t_sale", "both packages", "'$lost'")) {
+                        said shouldContain part
+                    }
+                    said shouldContain "keeps that of '$kept'"
+                }
+            }
         }
 
         "a target that no package declares is not a question of packages" {
