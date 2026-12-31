@@ -128,7 +128,10 @@ class WorkflowPieces(
         near: AutomationObject,
     ): T {
         val found = automation.objects.values.filter { it.kind == kind && it.qname.name == name }
-        return (found.firstOrNull { it.qname.`package` == near.qname.`package` } ?: found.first()) as T
+        val one = found.firstOrNull { it.qname.`package` == near.qname.`package` } ?: found.firstOrNull()
+        return requireNotNull(one) {
+            "the ${near.kind} `${near.qname.name}` names the $kind `$name`, which the model does not have"
+        } as T
     }
 
     private fun steps(

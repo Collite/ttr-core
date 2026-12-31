@@ -17,6 +17,10 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   before. A file without it still does. `ttrp test` runs the cases of rule sets as before, and says of the others that the
   service runs them.
 
+### Fixed — a workflow whose LLM call names a list that does not exist
+
+- **It is refused, and the build of the whole project says the file and the line.** Before, `ttrp build` ended with a stack trace.
+
 ### Changed — four texts that built and did something else are errors now
 
 - **A workflow that compares the answer of a template with the template's name is refused** (`TTRP-WF-032`). The step holds the

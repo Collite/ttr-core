@@ -357,6 +357,28 @@ class PieceCasesSpec :
             }
         }
 
+        "a workflow whose call names a list that is not there is refused with the reason, not with a stack trace" {
+            ModelProject.with {
+                val right = served("change_each.ttrm")
+                val wrong = right.replace("template_list.order_changes", "template_list.order_chang")
+                write("hartland/automation/change_each.ttrm", wrong.also { it shouldNotBeSame right })
+                write("hartland/workflows/change_each.ttrp", served("change_each.ttrp"))
+                val alone = "$root/hartland/workflows/change_each.ttrp"
+                // One document's check does not read what is wrong with the model.
+                run("check", alone).output shouldNotContain "Exception"
+                run("build", alone, "--out", "$bundles").let {
+                    it.ends(1)
+                    it.output shouldContain "names the template_list `order_chang`, which the model does not have"
+                }
+                // The project's build has the model's own error, with its place.
+                build().let {
+                    it.ends(1)
+                    it.output shouldContain "change_each.ttrm:"
+                    it.output shouldContain "names no template_list 'order_chang'"
+                }
+            }
+        }
+
         "two files of one name from two folders are refused, and both are named" {
             ModelProject.with {
                 write("$CALLS/a.yaml", REMARKS)
