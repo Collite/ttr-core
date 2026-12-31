@@ -200,7 +200,7 @@ class TtrPandasDecomposer(
             if (a.name?.text == "schema") {
                 out += arg("schema", exprFolder.fold(a.expr()), at)
             } else if (a.name == null) {
-                out += arg(null, exprFolder.fold(a.expr()), at)
+                out += arg(null, table(a), at)
             }
         }
         return opCall("load", out, null, at)
@@ -296,9 +296,18 @@ class TtrPandasDecomposer(
             pre += Assignment(name, at, decomposeChainArg(chainArg), at)
             return ColumnRef(null, name, at)
         }
-        val folded = exprFolder.fold(a.expr())
+        val folded = table(a)
         if (folded is ColumnRef && folded.port == null) noteExternal(folded.column) // join right / union arm
         return folded
+    }
+
+    /** The table that [a] names, with each part of its name. A column has two at most, its side and its own. */
+    private fun table(a: P.ArgContext): Expression {
+        val folded = exprFolder.fold(a.expr())
+        if (folded !is ColumnRef) return folded
+        val name = a.expr().text.trim('(', ')')
+        val before = name.substringBeforeLast('.', "")
+        return folded.copy(port = before.ifEmpty { null })
     }
 
     private fun decomposeChainArg(ca: P.ChainArgContext): Chain {

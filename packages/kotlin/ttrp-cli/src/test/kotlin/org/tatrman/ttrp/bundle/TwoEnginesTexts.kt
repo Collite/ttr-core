@@ -571,6 +571,113 @@ object TwoEnginesTexts {
             ),
         )
 
+    private const val BY_ID = "kind: inner, on: left.order_id = right.order_id"
+
+    /** A table that the filter of [LINES] has left rows out of. Its name is the last part of `files.lines`. */
+    private const val LINES = "lines = l -> filter(order_id > 3)\n"
+
+    private fun noTable(
+        name: String,
+        text: String,
+        table: String,
+        language: String = "flow",
+    ) = TwoEnginesText(name, text, language, refused = "`$table`")
+
+    /** A name that is no variable and no input is refused, also where a variable is called like its last part. */
+    private val tableNames =
+        listOf(
+            noTable(
+                "a join with a full name that ends like a variable",
+                "${LINES}o -> join(right: files.lines, $BY_ID) -> select(left.email) -> found",
+                "files.lines",
+            ),
+            noTable(
+                "a join whose left table is a full name that ends like a variable",
+                "${LINES}join(left: files.lines, right: o, $BY_ID) -> select(left.email) -> found",
+                "files.lines",
+            ),
+            noTable(
+                "a filter of a full name that ends like a variable",
+                "${LINES}filter(files.lines, order_id > 1) -> select(order_id) -> found",
+                "files.lines",
+            ),
+            noTable(
+                "a union with a full name that ends like a variable",
+                "${LINES}union(o, files.lines) -> found",
+                "files.lines",
+            ),
+            noTable(
+                "a join with a table by its full name",
+                "o -> join(right: files.lines, $BY_ID) -> select(left.email) -> found",
+                "files.lines",
+            ),
+            noTable(
+                "a filter of a table by its full name",
+                "filter(files.lines, order_id > 1) -> found",
+                "files.lines",
+            ),
+            noTable(
+                "a chain that begins with a full name",
+                "files.lines -> filter(order_id > 1) -> found",
+                "files.lines",
+            ),
+            noTable("a union with a table that is not there", "union(o, nowhere) -> found", "nowhere"),
+            noTable("a chain that begins with a table that is not there", "nowhere -> union(l) -> found", "nowhere"),
+            noTable("a union with a full name in pandas", "o.union(files.lines)", "files.lines", "pandas"),
+            noTable(
+                "a union with a full name of three parts in pandas",
+                "o.union(north.files.lines)",
+                "north.files.lines",
+                "pandas",
+            ),
+            noTable(
+                "a union with a table that is not there in a sentence",
+                "Load o.\nAppend that with nowhere.\nSend that to output found.",
+                "nowhere",
+                "ttrb",
+            ),
+            TwoEnginesText(
+                "a filter without a table",
+                "filter(order_id > 1) -> found",
+                "flow",
+                refused = "`filter` has no table",
+            ),
+            TwoEnginesText(
+                "a join without its right table",
+                "o -> join(kind: cross) -> found",
+                "flow",
+                refused = "`join` has no right table",
+            ),
+            // An arrow gives nothing a name, so what follows would read nothing.
+            noTable(
+                "a name after an arrow that is read later",
+                "o -> filter(order_id > 2) -> kept\nkept -> select(order_id) -> found",
+                "kept",
+            ),
+            // Nobody names the output, and it has the last value.
+            flow(
+                "an output that nobody names, after a chain",
+                "a = o -> filter(order_id > 2)\na -> select(order_id)",
+                "SELECT order_id FROM o WHERE order_id > 2",
+            ),
+            flow(
+                "an output that nobody names, after a variable",
+                "a = o -> filter(order_id > 2)\nb = a -> select(order_id)",
+                "SELECT order_id FROM o WHERE order_id > 2",
+            ),
+            // `<variable>.<port>` is a table too.
+            flow(
+                "a union of both sides of a branch",
+                "b = branch(o, order_id > 2)\nunion(b.true, b.false) -> found",
+                "SELECT * FROM o",
+            ),
+            flow(
+                "a join with one side of a branch",
+                "b = branch(l, order_id > 2)\no -> join(right: b.true, $BY_ID) -> select(left.email) -> found",
+                "SELECT a.email FROM o a JOIN l b ON b.order_id = a.order_id WHERE b.order_id > 2",
+            ),
+        )
+
     val all: List<TwoEnginesText> =
-        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages
+        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames
 }

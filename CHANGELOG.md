@@ -6,6 +6,31 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a table's full name took the variable that is called like its last part: wrong rows until now (after grammar 0.23.5)
+
+**Such a text gave wrong rows, and no error said so.** Look at the recipes and programs that write a table's full name in the brackets of a
+`join`, a `filter` or another step. Of `er.entity.order` only the last part was read there. Where a variable, an input or a part of the recipe
+is called `order`, its rows were taken:
+
+```
+order = load(er.entity.order) -> filter(status = "open")
+load(er.entity.order_line) -> join(right: er.entity.order, kind: inner, on: left.order_id = right.order_id)
+```
+
+This joined the open orders alone. It was so in every version until now, on every engine, where the text is written in TTR-P's own steps or in
+TTR-pandas. SQL and TTR-B texts did not do it.
+
+- **What stops now: such a name is refused,** with `TTRP-RES-001`, its place and what to write: `right: load(er.entity.order)`, or load the
+  table under a name before and use that name. `ttrp check` and the editor say it too, not only the build. In the brackets a name is a
+  variable, an input, or a port of one (`b.true`).
+- **A bundle that is built already runs on as it is,** with the rows that it gave until now. The error comes with its next build. Whoever
+  finds such a recipe has to look at what it decided.
+- **Any other name that is found nowhere is refused in the same way.** A `union` left it out without a word. A `join`, a `filter` and the
+  start of a chain ended in an error of the build that did not say which table was missing.
+- **A port in the brackets is read.** `union(b.true, b.false)` lost both tables, and a `join` with `b.true` ended in an error of the build.
+- **`load` in TTR-pandas reads every part of a name.** `load(a.b.c)` read `b.c`.
+- A text without such a name gives the same statement and the same fingerprint as before.
+
 ### Fixed — a program in Polars gives what a database gives for its text, or it is refused (after grammar 0.23.5)
 
 **Look at the programs that run in Polars.** A database runs an SQL text as it is written. For Polars a script is made from it, and that script

@@ -182,6 +182,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **`ORDER BY` in a SQL island sorts upwards, with `DESC` downwards, and empty values stand last in both.** The largest ten are
   `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
   give out with `-024`.
+- **In the brackets of a step a table is a variable, an input, or a port of one** (`b.true` of a `branch`). A table that is named in full has
+  to be loaded there: `join(right: load(er.entity.customer), …)`. `join(right: er.entity.customer, …)` is refused with `TTRP-RES-001`, and so
+  is every other name that is found nowhere, also at the start of a chain.
 - **A column of a join belongs to its table.** Where two joined tables have a column of one name, say whose it is: `r.customer` by the alias
   in SQL, elsewhere `left.customer` or `right.customer` of the last join, or `requests.customer` by the variable. The name alone is refused
   with `TTRP-EXP-003`, unless an inner or a left join makes the two equal (`ON r.order_number = l.order_number`), and so is a word that fits
@@ -290,6 +293,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
+| `TTRP-RES-001` | a table that is not found, or a full name in the brackets of a step without its `load` |
 | `TTRP-RES-005` | an entity that nobody has bound, or whose [binding](08-mapping.md) names no table, view, query or column of the model; also one that is read only through a query, and then the message says by which |
 | `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
 | `TTRP-SQL-019`, `-020` | `NULLS FIRST` or `OFFSET` in a SQL island |
