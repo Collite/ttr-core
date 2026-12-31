@@ -17,6 +17,7 @@ import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.MdPath
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.MdStageRef
+import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.resolve.ColumnType
 
 /**
@@ -116,8 +117,11 @@ class PolarsExprRenderer(
                 detail = "aggregate '${e.function.name}' takes one value in Polars",
                 location = e.location,
             )
+        // A constant is one value in Polars, whatever the rows are; a database has it in each row.
+        val constant = NodeExpressions.walk(arg).none { it is ColumnRef }
+        val values = render(arg).let { if (constant) "pl.repeat($it, pl.len())" else it }
         // Each different value once; an empty one counts in none of them.
-        val base = render(arg).let { if (e.distinct && e.function.name != "count") "$it.unique()" else it }
+        val base = if (e.distinct && e.function.name != "count") "$values.unique()" else values
         return when (e.function.name) {
             "sum" -> "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
             "avg" -> "$base.mean()"
