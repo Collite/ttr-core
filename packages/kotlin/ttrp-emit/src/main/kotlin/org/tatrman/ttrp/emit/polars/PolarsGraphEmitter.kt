@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.polars
 
 import org.tatrman.ttrp.emit.core.RejectSites
 import org.tatrman.ttrp.emit.core.SsaNames
+import org.tatrman.ttrp.emit.sql.readForAnother
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.Display
