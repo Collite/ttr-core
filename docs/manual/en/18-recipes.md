@@ -157,9 +157,15 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **`GROUP BY` and `ORDER BY` in a SQL island take columns only.** An expression, a function, an aggregate and a position (`GROUP BY 1`) are
   refused with `TTRP-SQL-016` and `-017`. Give the expression a name first, in a `WITH` for the grouping and in the `SELECT` for the order:
   `WITH named AS (SELECT upper(o.channel) AS channel FROM er.entity.order o) SELECT channel, count(*) AS n FROM named GROUP BY channel ORDER BY n LIMIT 10`.
-- **`ORDER BY` in a SQL island sorts upwards, with empty values last.** `DESC` is refused with `TTRP-SQL-018`, `NULLS FIRST` with `-019` and
-  `OFFSET` with `-020`. For the largest ten, sort by the negative, as in the island above with `-count(*) AS k` and `ORDER BY k LIMIT 10`.
-  For the newest ten, sort by the days since then: `:as_of - o.placed_date AS age` and `ORDER BY age`. A text has no negative.
+- **`ORDER BY` in a SQL island sorts upwards, with `DESC` downwards, and empty values stand last in both.** The largest ten are
+  `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
+  give out with `-024`.
+- **A column of a join belongs to its table.** Where two joined tables have a column of one name, say whose it is: `r.customer` by the alias
+  in SQL, `left.customer` or `right.customer` elsewhere. The name alone is refused with `TTRP-EXP-003`, unless an inner or a left join makes
+  the two equal (`ON r.order_number = l.order_number`). The date of a `latest` has [a rule of its own](#time). `group by` outside SQL takes no
+  table: give the column a name of its own in a `calc` first.
+- **Two grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer, r.customer`.
+  Without the names it is refused with `TTRP-SQL-022`.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -245,7 +251,11 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
 | `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
-| `TTRP-SQL-018` to `-020` | `DESC`, `NULLS FIRST` or `OFFSET` in a SQL island |
+| `TTRP-SQL-019`, `-020` | `NULLS FIRST` or `OFFSET` in a SQL island |
+| `TTRP-SQL-022` | a `GROUP BY` in a SQL island of two columns with one name that the `SELECT` does not name apart |
+| `TTRP-SQL-023` | a grouped `SELECT` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
+| `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
+| `TTRP-EXP-003` | a name that two joined tables have, without its table, where the join does not make the two equal |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle
