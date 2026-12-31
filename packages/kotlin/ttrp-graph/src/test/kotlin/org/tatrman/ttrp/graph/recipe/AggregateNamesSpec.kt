@@ -35,7 +35,7 @@ class AggregateNamesSpec :
 
         fun pandas(chain: String) =
             findings(
-                "\"\"\"pandas\no = load(er.entity.order)\np = load(er.entity.order)\n" +
+                "\"\"\"pandas\no = load(order)\np = load(order)\n" +
                     "both = o.join(right: p, type: inner, on: left.order_number == right.order_number)\n" +
                     "both.$chain\n\"\"\"",
             )
