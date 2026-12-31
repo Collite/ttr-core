@@ -102,7 +102,10 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
   one row for each customer write `aggregate { group by customer, largest = max(amount) }`; for the values alone,
   `select(customer) -> distinct()`.
 - **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.
-- **Still open:** a `SELECT DISTINCT` over a `GROUP BY` also compares the keys that it does not select, so a row may come twice.
+- **A recipe's `SELECT DISTINCT` over a `GROUP BY` has to select every grouped column** (`TTRP-SQL-021`), for one that is not selected would
+  be compared too. Group in a `WITH` instead and take the `DISTINCT` over that. In a program in Polars this is not refused yet, and a row
+  may come twice.
+- **Still open:** `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
 - A text without these words keeps its statement and its fingerprints. A recipe with a `DISTINCT` or a `NOT BETWEEN` has another statement,
   so it has to be approved anew.
 

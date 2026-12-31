@@ -150,6 +150,23 @@ class RecipeSqlRowsSpec :
                 )
             }
 
+            test("$engine: DISTINCT over a GROUP BY, with each key and as TTRP-SQL-021 says to write it") {
+                val grouped =
+                    "SELECT o.customer, o.state, COUNT(*) AS n FROM er.entity.order o GROUP BY o.customer, o.state"
+                same(
+                    engine,
+                    listOf("customer", "state", "n"),
+                    sql(grouped.replace("SELECT", "SELECT DISTINCT")),
+                    "SELECT DISTINCT so_customer_sk, so_state, COUNT(*) FROM sales_order GROUP BY 1, 2",
+                )
+                same(
+                    engine,
+                    listOf("n"),
+                    sql("WITH g AS ($grouped)\nSELECT DISTINCT g.n FROM g"),
+                    "SELECT DISTINCT COUNT(*) FROM sales_order GROUP BY so_customer_sk, so_state",
+                )
+            }
+
             test("$engine: `distinct()` gives each row once, with its columns") {
                 same(
                     engine,

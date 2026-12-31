@@ -3615,6 +3615,11 @@
       "suggestedAlternative": "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
     },
     {
+      "id": "TTRP-SQL-021",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g"
+    },
+    {
       "id": "TTRP-PD-001",
       "area": "PD",
       "suggestedAlternative": "not in the TTR-pandas method roster: select calc filter join aggregate sort union limit load store display"

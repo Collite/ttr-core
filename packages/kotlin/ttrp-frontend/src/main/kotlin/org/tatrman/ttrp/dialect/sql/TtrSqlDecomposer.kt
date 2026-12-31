@@ -226,6 +226,7 @@ class TtrSqlDecomposer(
         var projectedByAggregate = false
         if (group != null || selectHasAggregate(core.selectList())) {
             elems += aggregateElem(core.selectList(), group, aliasPort)
+            if (core.DISTINCT() != null && group != null) refuseKeysNotSelected(core.selectList(), group, aliasPort)
             group?.having?.let {
                 elems +=
                     opCall(
@@ -308,6 +309,29 @@ class TtrSqlDecomposer(
             }
         }
         return OpCall("aggregate", emptyList(), ConfigBlock(entries, loc.of(list)), loc.of(list))
+    }
+
+    /** A grouping gives out all of its keys, so a DISTINCT after it would compare those too that are not selected. */
+    private fun refuseKeysNotSelected(
+        list: P.SelectListContext,
+        group: P.GroupByClauseContext,
+        ap: Map<String, String>,
+    ) {
+        /** The table, if it is written, and the column of [e]; null for anything else than a column. */
+        fun column(e: P.ExprContext): Pair<String?, String>? =
+            (exprFolder.fold(e, ap) as? ColumnRef)?.let { exprFolder.qualifiers[it.location] to it.column }
+
+        val keys = group.groupItem().mapNotNull { item -> column(item.expr())?.let { item.expr() to it } }
+        val selected = list.selectItem().filterIsInstance<P.ExprItemContext>().mapNotNull { column(it.expr()) }
+        for ((at, key) in keys) {
+            // `customer` is `o.customer`, unless two keys have that name.
+            val alone = keys.count { it.second.second == key.second } == 1
+            val found =
+                selected.any { (table, name) ->
+                    name == key.second && (table == key.first || (alone && (table == null || key.first == null)))
+                }
+            if (!found) lost += TtrpDiagnosticId.SQL_021 to loc.of(at)
+        }
     }
 
     private fun sortElem(ob: P.OrderByClauseContext): ChainElem {
