@@ -261,7 +261,11 @@ object Rules {
                     GraphOps.swapNode(
                         g,
                         node.id,
-                        node.copy(type = JoinType.LEFT, on = node.on?.let { swapLeftRightPorts(it) }),
+                        node.copy(
+                            type = JoinType.LEFT,
+                            on = node.on?.let { swapLeftRightPorts(it) },
+                            exchanged = true,
+                        ),
                     )
                 ng =
                     ng.copy(

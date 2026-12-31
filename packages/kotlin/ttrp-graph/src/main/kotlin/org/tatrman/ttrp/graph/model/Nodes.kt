@@ -163,6 +163,11 @@ data class Join(
      */
     val onAllColumns: Boolean = false,
     override val provenance: Provenance? = null,
+    /**
+     * An engine without a right join has its inputs the other way round, as a left one: the port `left` is what the
+     * text calls `right`. The condition has the names of the ports, every later reference those of the text.
+     */
+    val exchanged: Boolean = false,
 ) : Node {
     override fun ports() =
         listOf(

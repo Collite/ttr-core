@@ -6,6 +6,18 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
+
+**Look at the programs that run in Polars and read `right.x` after a join.** Where both tables have an `x`, the script took the left one's,
+and no error said so. After `a -> join(right: b, …)`, `select(right.email)` gave the addresses of `a`. A `filter`, a `sort`, a `calc`, an
+`aggregate` and the condition of a later join did the same, also in TTR-SQL (`b.email`) and in TTR-pandas.
+
+- **After a left join the right key is empty in the rows without a partner.** It was the left one's value.
+- **A right join runs in Polars as a left join with its tables exchanged, and `left.` and `right.` mean those of the text again.** They read
+  the table on the other side, or the same one twice.
+- **Which scripts change:** those of the programs that name the right table's column after a join. Every other script keeps its text.
+- **A name without its table is still taken without an error in Polars,** where both tables have it. Write the table to it.
+
 ### Fixed — NOT IN with empty values, and a sort or a select that lost an expression (after grammar 0.23.4)
 
 - **`x NOT IN (SELECT …)` means what it means in SQL,** in a recipe: no row where the subquery has an empty value, and none for an empty
@@ -32,8 +44,8 @@ a mail address, a name or a sum could be another customer's.
 - **How to find them without a run:** build the recipe again and compare `fingerprints.text` in the `manifest.json` of its bundle, or in
   what `ttrp explain` prints. A recipe that is touched has another one and has to be approved anew. Any other recipe keeps it.
 - **Whether its rows were wrong is a question to your data.** Where the two columns always hold the same value, the rows stay the same.
-- **A program's SQL statement made from the graph had the same fault** and is repaired too. A step of a program that runs in Polars is
-  not: give the two columns names of their own there.
+- **A program's SQL statement made from the graph had the same fault** and is repaired too. So is a step that runs in Polars: see the entry
+  about it above.
 
 What else is right now:
 

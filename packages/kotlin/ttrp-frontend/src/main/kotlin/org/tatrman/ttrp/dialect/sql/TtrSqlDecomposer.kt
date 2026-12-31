@@ -291,7 +291,8 @@ class TtrSqlDecomposer(
         }
 
         noteOperands()
-        scope = scopeOf(core.selectList(), aliasPort, operands)
+        // The groups of a program have the names of their keys, not those that the SELECT gives them.
+        scope = if (compiled || !projectedByAggregate) scopeOf(core.selectList(), aliasPort, operands) else null
 
         // DISTINCT → distinct.
         if (core.DISTINCT() != null) elems += opCall("distinct", emptyList(), null, loc.of(core))
@@ -534,14 +535,14 @@ class TtrSqlDecomposer(
     }
 
     /**
-     * The sort stands after the SELECT, so a recipe sorts by the name that the SELECT gives to the column of [ref]:
-     * its own names first, as SQL has it. A column that is not selected is refused.
+     * The sort stands after the SELECT, so it reads the name that the SELECT gives to the column of [ref]: its own
+     * names first, as SQL has it. In a recipe a column that is not selected is refused.
      */
     private fun sortName(
         ref: ColumnRef,
         scope: SelectScope?,
     ): String? {
-        if (!compiled || scope == null) return ref.column
+        if (scope == null) return ref.column
         val written = exprFolder.qualifiers[ref.location]
         if (written == null && scope.items.any { it.name == ref.column }) return ref.column
         val table = written?.let { scope.operands[it] }
@@ -551,7 +552,7 @@ class TtrSqlDecomposer(
             same.firstOrNull { it.table == table }
                 ?: near.firstOrNull()?.takeIf { first -> near.all { it.table == first.table } }
         if (item == null) lost += TtrpDiagnosticId.SQL_024 to ref.location
-        return item?.name
+        return item?.name ?: ref.column.takeIf { !compiled }
     }
 
     private fun placeOf(

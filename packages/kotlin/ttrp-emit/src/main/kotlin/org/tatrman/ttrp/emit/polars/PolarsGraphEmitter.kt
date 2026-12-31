@@ -71,7 +71,8 @@ class PolarsGraphEmitter(
             val producerVar = names[producer.id] ?: return@forEach
             sinksFor(container, port).forEach { steps += it.copy(inputVars = listOf(producerVar)) }
         }
-        return steps
+        // 4. A column that is named by its table after a join is read from that table.
+        return PolarsSides(graph, steps).read()
     }
 
     /**

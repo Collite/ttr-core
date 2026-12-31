@@ -187,7 +187,7 @@ class TtrPandasDecomposer(
         }
         val out = mutableListOf<ConfigEntry>()
         if (byKeys.isNotEmpty()) {
-            val sources = byKeys.filter { compiled && it.port != null }.associateBy { it.column }
+            val sources = byKeys.filter { it.port != null }.associateBy { it.column }
             out += GroupByEntry(byKeys.map { it.column }, loc.of(args.first()), sources)
         }
         out += entries
@@ -208,7 +208,8 @@ class TtrPandasDecomposer(
         val keys = mutableListOf<ExprArg>()
         for (a in args) {
             if (a.name == null || a.name.text == "by") {
-                keyColumn(a)?.let { keys += ExprArg(if (compiled) it else ColumnRef(null, it.column, at), at) }
+                val key = keyColumn(a) ?: continue
+                keys += ExprArg(if (compiled || key.port != null) key else ColumnRef(null, key.column, at), at)
                 continue
             }
             val word = (exprFolder.fold(a.expr()) as? ColumnRef)?.takeIf { it.port == null }?.column
