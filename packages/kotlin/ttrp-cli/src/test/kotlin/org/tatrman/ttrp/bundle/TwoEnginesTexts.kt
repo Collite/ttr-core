@@ -330,7 +330,7 @@ object TwoEnginesTexts {
                 "a = o -> select(status)\nb = l -> select(status)\nunion(a, b) -> found",
                 "SELECT status FROM o UNION ALL SELECT status FROM l",
             ),
-            flow("a count of rows", "o -> aggregate { n = count() } -> found", "SELECT COUNT(*) AS n FROM o"),
+            flow("a count", "o -> aggregate { n = count(amount) } -> found", "SELECT COUNT(amount) AS n FROM o"),
             flow(
                 "a column under a new name after a join",
                 "o -> $JOIN -> calc { total = left.order_id } -> filter(right.total > 1) " +

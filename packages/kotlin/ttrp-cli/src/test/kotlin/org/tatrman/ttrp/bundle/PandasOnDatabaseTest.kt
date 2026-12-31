@@ -22,9 +22,10 @@ class PandasOnDatabaseTest :
             world: String,
             target: String,
             body: String,
+            before: String = "",
         ) = BundleAssembler("1.0.0").build(
             source =
-                "uses world \"shop.worlds.$world\"\n\n" +
+                "uses world \"shop.worlds.$world\"\n$before\n" +
                     "container review(out found) target $target $body\n\nreview.found -> display(found)\n",
             fileName = "pandas.ttrp",
             pipelineManifest = manifest,
@@ -33,12 +34,13 @@ class PandasOnDatabaseTest :
         )
 
         // The first runs its statements by a script of the bundle, the second by the host.
-        for ((world, target) in listOf("local" to "pg", "host" to "erp")) {
+        for ((world, target, orders) in listOf(
+            Triple("local", "pg", "files.orders, schema: orders_csv"),
+            Triple("host", "erp", "orders"),
+        )) {
             test("a TTR-pandas text for `$target` is refused, with the target and what takes such a text") {
-                val e =
-                    shouldThrow<TtrpEmitException> {
-                        build(world, target, "${quotes}pandas\no = load(orders)\no.select(order_id)\n$quotes")
-                    }
+                val text = "${quotes}pandas\no = load($orders)\no.select(order_id)\n$quotes"
+                val e = shouldThrow<TtrpEmitException> { build(world, target, text, "import shop.orders.*\n") }
                 e.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
                 e.detail shouldContain "the text of `review` is `pandas` and its target `$target` is a database"
                 e.detail shouldContain "needs a target of the type `polars`"

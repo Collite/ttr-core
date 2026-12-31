@@ -14,7 +14,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.project.TtrpManifestReader
-import java.math.BigDecimal
 import java.math.RoundingMode
 import java.nio.file.Files
 import java.nio.file.Path
@@ -149,9 +148,9 @@ private class TwoEnginesRun(
 
     /** A number the same way whatever its type; six digits, for a quotient has no end. */
     private fun told(value: Any): String =
-        value.toString().toBigDecimalOrNull()?.setScale(6, RoundingMode.HALF_UP)?.let { number ->
-            if (number.signum() == 0) BigDecimal.ZERO.toPlainString() else number.stripTrailingZeros().toPlainString()
-        } ?: value.toString()
+        "$value".toBigDecimalOrNull()?.setScale(6, RoundingMode.HALF_UP)?.let { number ->
+            if (number.signum() == 0) "0" else number.stripTrailingZeros().toPlainString()
+        } ?: "$value"
 
     /** Where the text has no order the rows have none; the columns are told by their names in every case. */
     private fun inOrder(

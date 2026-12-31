@@ -84,7 +84,9 @@ internal class PolarsSides(
             if (node is Join || again) joined += step.varName
             // The first join has given `email_right`; a third `email` would have that name too, and Polars refuses it.
             val third =
-                node is Join && again && !keepsLeftOnly(node) &&
+                node is Join &&
+                    again &&
+                    !keepsLeftOnly(node) &&
                     (made.isNotEmpty() || held.isNotEmpty() || nameTakenTwice(step) != false)
             step.copy(
                 copies = made,
