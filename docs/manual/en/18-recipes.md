@@ -263,8 +263,10 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-SQL-022` | two columns with one name in a `SELECT` or a `GROUP BY` of a SQL island that the `SELECT` does not name apart, or that name alone in `HAVING` |
 | `TTRP-SQL-023` | a grouped `SELECT` or a `HAVING` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
 | `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
+| `TTRP-EXP-002`, `-004` | an expression as a key of `sort`, or without a name in a `select` |
 | `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
 | `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
+| `TTRP-EXP-006` | two columns of one name in a `select`, a `calc` or a grouping, or an aggregate that is called like another column of it |
 | `TTRP-PD-011`, `-012` | in a TTR-pandas island, a `by:` that is something else than a column; an order that a recipe has not (`nulls: first`) |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 

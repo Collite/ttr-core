@@ -551,6 +551,7 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
         refuseExpressions(op, prevOut, ctx, scope)
+        refuseUnnamed(op, ctx)
         return when (op.name) {
             "load" -> resolveLoad(op, ctx, scope).also { cols -> if (cols != null) ctx.loadSchemas[op.location] = cols }
             "store" -> {
@@ -573,6 +574,25 @@ class TtrpChecker(
                 inputOf(op, prevOut, scope)
             }
             else -> inputOf(op, prevOut, scope)
+        }
+    }
+
+    /**
+     * A `sort` and a `select` hold columns by name, so an expression without one would be left out without a word. A
+     * `select(k = a - b)` is a `calc` before it by now, and has a name.
+     */
+    private fun refuseUnnamed(
+        op: OpCall,
+        ctx: Ctx,
+    ) {
+        val (id, message) =
+            when (op.name) {
+                "sort" -> TtrpDiagnosticId.EXP_002 to "a `sort` key is a column, not an expression"
+                "select" -> TtrpDiagnosticId.EXP_004 to "an expression in a `select` needs a name"
+                else -> return
+            }
+        for (value in op.args.mapNotNull { (it.value as? ExprArg)?.expr }) {
+            if (value !is ColumnRef) ctx.diags += diag(id, message, value.location)
         }
     }
 

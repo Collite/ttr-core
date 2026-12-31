@@ -160,6 +160,27 @@ class JoinedNamesSpec :
                 }
             }
 
+            test("$engine: IN and NOT IN ask for the column that is named") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        for ((table, of) in customers) {
+                            fun found(asks: String): List<Int?> {
+                                val low = "(SELECT c.sk FROM er.entity.customer c WHERE c.sk <= 10)"
+                                val v = "WITH v AS (SELECT l.line_id, $table.customer FROM $from)"
+                                val rows = rowsOf(sql("$v\nSELECT v.line_id FROM v WHERE v.customer $asks $low"))
+                                return rows.map { it.int("line_id") }.filter { it in lines }
+                            }
+                            withClue("$table.customer from $from") {
+                                // The line without an order has no customer there, so neither of the two is true.
+                                val (low, others) = lines.filter { of[it] != null }.partition { of[it] == 10 }
+                                found("IN") shouldContainExactlyInAnyOrder low
+                                found("NOT IN") shouldContainExactlyInAnyOrder others
+                            }
+                        }
+                    }
+                }
+            }
+
             test("$engine: two grouped columns of one name have the names that the text gives them") {
                 on(engine) { rowsOf ->
                     for (from in froms) {
