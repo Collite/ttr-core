@@ -7,8 +7,10 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import org.tatrman.plan.v1.ParameterBinding
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.plan.v1.SchemaCode
+import org.tatrman.plan.v1.Value
 import org.tatrman.translate.v1.Language
 import org.tatrman.translate.v1.SqlDialect
 import org.tatrman.translator.framework.EntityMapping
@@ -18,8 +20,10 @@ import org.tatrman.translator.framework.ModelColumn
 import org.tatrman.translator.framework.ModelEntity
 import org.tatrman.translator.framework.ModelTable
 import org.tatrman.translator.framework.SurfaceType
-import org.tatrman.translator.orchestrator.TranslateResult
+import org.tatrman.translator.orchestrator.ParseResult
 import org.tatrman.translator.orchestrator.Translator
+import org.tatrman.translator.orchestrator.UnparseResult
+import org.tatrman.translator.params.SqlParam
 import org.tatrman.ttrp.emit.recipe.RecipeStatements
 import org.tatrman.ttrp.emit.sql.SqlTier
 import java.math.BigDecimal
@@ -179,24 +183,42 @@ class RecipeRoundingSpec :
                 )
             }
 
-        /** A query server reads each statement again before it goes to the engine, and may take steps out of it. */
+        /**
+         * A query server reads each statement again before it goes to the engine, and may take steps out of it. The one
+         * parameter goes there by its name in braces, a decimal as a float, and comes back as a question mark.
+         */
         fun readAgain(
             statement: String,
             dialect: SqlDialect,
-        ): String =
-            when (
-                val read =
-                    server.translate(
-                        statement,
-                        Language.SQL,
-                        Language.SQL,
-                        targetDialect = dialect,
-                        sourceSchema = SchemaCode.ER,
-                    )
+        ): String {
+            val share = SqlParam("abuse_share", "float", 0.4)
+            val read =
+                server.parseToRelNode(
+                    statement.replace(":${share.name}", "{${share.name}}"),
+                    Language.SQL,
+                    sourceSchema = SchemaCode.ER,
+                    parameters = listOf(share),
+                )
+            val plan =
+                when (read) {
+                    is ParseResult.Success -> read.plan
+                    is ParseResult.Failure -> error("${read.code}: ${read.message}\n$statement")
+                }
+            val value = Value.newBuilder().setFloatValue(0.4)
+            val bound =
+                ParameterBinding
+                    .newBuilder()
+                    .setName(share.name)
+                    .setType(share.type)
+                    .setValue(value)
+            return when (
+                val written =
+                    server.unparseFromRelNode(plan, Language.SQL, dialect, parameters = listOf(bound.build()))
             ) {
-                is TranslateResult.Success -> read.output
-                is TranslateResult.Failure -> error("${read.code}: ${read.message}\n$statement")
+                is UnparseResult.Success -> written.output.replace("?", ":${share.name}")
+                is UnparseResult.Failure -> error("${written.code}: ${written.message}\n$statement")
             }
+        }
 
         fun served(
             engine: RecipeEngine,
@@ -434,8 +456,7 @@ class RecipeRoundingSpec :
                 differences(runOn(sql(statements)), texts, wanted) shouldBe emptyList()
             }
 
-            // The parser of the server here takes no parameter by its name.
-            test("$way: a decimal parameter is rounded like a decimal column").config(enabled = "server" !in way) {
+            test("$way: a decimal parameter is rounded like a decimal column") {
                 val half = "cast(:abuse_share * l.quantity * 1.25 as int)"
                 val source =
                     recipe(
