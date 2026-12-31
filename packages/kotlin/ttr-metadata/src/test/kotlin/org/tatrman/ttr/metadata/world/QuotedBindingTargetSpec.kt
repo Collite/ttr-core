@@ -4,97 +4,313 @@ package org.tatrman.ttr.metadata.world
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.nulls.shouldNotBeNull
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
+import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.model.AttributeMappingTarget
+import org.tatrman.ttr.metadata.model.Entity
 import org.tatrman.ttr.metadata.model.Er2DbAttributeMapping
 import org.tatrman.ttr.metadata.model.Er2DbEntityMapping
+import org.tatrman.ttr.metadata.model.ErSchema
 import org.tatrman.ttr.metadata.model.MappingTarget
 import org.tatrman.ttr.metadata.source.FileBasedSource
 import org.tatrman.ttr.metadata.source.LocalFsStorage
+import org.tatrman.ttr.metadata.source.ModelSource
+import org.tatrman.ttr.metadata.source.YamlFileSource
+import org.tatrman.ttr.yaml.CanonicalYaml
 import java.nio.file.Files
 import java.nio.file.Path
-import kotlin.io.path.writeText
 
-/** A binding may write its target in quotes, as the source readers do, and leads to the same table and column. */
+/**
+ * A binding may write its target in quotes, as the source readers and the dialect profiles do. It is the same name as
+ * without them; a text that is no name is an error where it stands.
+ */
 class QuotedBindingTargetSpec :
     StringSpec({
-        fun load(root: Path): LoadResult = MetadataLoader(FileBasedSource("s", 100, LocalFsStorage("s", root))).load()
-
-        fun shop(
-            table: String,
-            column: String,
+        fun load(
+            root: Path,
+            yaml: Boolean = false,
         ): LoadResult {
-            val root = Files.createTempDirectory("quoted-binding-target")
-            try {
-                root.resolve("db.ttrm").writeText(
-                    """
-                    package shop
-                    model db schema dbo
+            val storage = LocalFsStorage("s", root)
+            val source: ModelSource =
+                if (yaml) YamlFileSource("s", 100, storage) else FileBasedSource("s", 100, storage)
+            return MetadataLoader(source).load()
+        }
 
-                    def table t_sale { columns: [def column o_note { type: text }] }
-                    """.trimIndent(),
-                )
-                root.resolve("er.ttrm").writeText(
-                    """
-                    package shop
-                    model er
+        fun form(yaml: Boolean) = if (yaml) "YAML" else "TTR"
 
-                    def entity sale { attributes: [def attribute note { type: text }] }
-                    """.trimIndent(),
+        /**
+         * The shop's files by their names, in TTR or as YAML. [target] is the whole target of the entity, or that of
+         * its attribute for a `column:`; the binding has a `def` of its own or stands [inside] the entity.
+         */
+        fun shop(
+            target: String,
+            inside: Boolean = false,
+            yaml: Boolean = false,
+        ): Map<String, String> {
+            val column = target.startsWith("column:")
+            val ofEntity = if (column) "table: db.dbo.t_sale" else target
+            val ofAttribute = if (column) target else "column: db.dbo.t_sale.o_note"
+
+            fun within(of: String) = if (inside) "binding: { target: { $of } }," else ""
+            val files =
+                mutableMapOf(
+                    "db.ttrm" to
+                        """
+                        package shop.model
+                        model db schema dbo
+
+                        def table t_sale { columns: [def column o_note { type: text }] }
+                        def view v_sale { columns: [def column o_note { type: text }] }
+                        """,
+                    "er.ttrm" to
+                        """
+                        package shop.model
+                        model er
+
+                        def entity sale {
+                            ${within(ofEntity)}
+                            attributes: [def attribute note { ${within(ofAttribute)} type: text }]
+                        }
+                        def query sale_q { language: SQL, sourceText: "select 'x' as o_note" }
+                        """,
                 )
-                root.resolve("binding.ttrm").writeText(
+            if (!inside) {
+                files["binding.ttrm"] =
                     """
-                    package shop
+                    package shop.model
                     model binding
 
-                    def er2db_entity sale_map { entity: er.entity.sale, target: { table: $table } }
-                    def er2db_attribute note_map { attribute: er.entity.sale.note, target: { column: $column } }
-                    """.trimIndent(),
-                )
-                return load(root)
+                    def er2db_entity sale_map {
+                        entity: er.entity.sale,
+                        target: { $ofEntity }
+                    }
+                    def er2db_attribute note_map {
+                        attribute: er.entity.sale.note,
+                        target: { $ofAttribute }
+                    }
+                    """
+            }
+            return files.entries.associate { (name, text) ->
+                val ttr = text.trimIndent() + "\n"
+                if (yaml) {
+                    name.replace(".ttrm", ".yaml") to CanonicalYaml.write(CanonicalYaml.fromTtr(ttr, name))
+                } else {
+                    name to ttr
+                }
+            }
+        }
+
+        fun load(files: Map<String, String>): LoadResult {
+            val root = Files.createTempDirectory("quoted-binding-target")
+            try {
+                files.forEach { (name, text) -> Files.writeString(root.resolve(name), text) }
+                return load(root, yaml = files.keys.any { it.endsWith(".yaml") })
             } finally {
                 root.toFile().deleteRecursively()
             }
         }
 
-        /** What each entity leads to, by the name that the model has for it. */
-        fun LoadResult.tables(): Map<String, String> {
-            val model = model.shouldNotBeNull()
-            val names = EntityBindings(model)
-            return model.mappings.filterIsInstance<Er2DbEntityMapping>().associate {
-                it.entity.dotted() to names.target((it.target as MappingTarget.Table).qname).dotted()
+        fun LoadResult.sale(): Entity =
+            model
+                .shouldNotBeNull()
+                .schemas.values
+                .filterIsInstance<ErSchema>()
+                .flatMap { it.entities.values }
+                .single()
+
+        /** The target as the model holds it, of the entity or, for a `column`, of its attribute. */
+        fun LoadResult.held(word: String): Any {
+            val bindings = EntityBindings(model.shouldNotBeNull())
+            val sale = sale()
+            return if (word == "column") {
+                bindings.of(sale.attributes.single()).single().target
+            } else {
+                bindings.of(sale).single().target
             }
         }
 
-        fun LoadResult.columns(): Map<String, String> {
-            val model = model.shouldNotBeNull()
-            val names = EntityBindings(model)
-            return model.mappings.filterIsInstance<Er2DbAttributeMapping>().associate {
-                it.attribute.dotted() to names.target((it.target as AttributeMappingTarget.Column).qname).dotted()
+        /** What the target leads to, by the name that the model has for it. */
+        fun LoadResult.leads(word: String): String {
+            val bindings = EntityBindings(model.shouldNotBeNull())
+            return when (val target = held(word)) {
+                is AttributeMappingTarget.Column -> bindings.target(target.qname).dotted()
+                is MappingTarget.Table -> bindings.target(target.qname).dotted()
+                is MappingTarget.View -> bindings.target(target.qname).dotted()
+                is MappingTarget.SqlQuery -> bindings.queriesOf(sale()).joinToString { it.qname.dotted() }
+                else -> "$target"
             }
         }
 
-        "a column in quotes is the column" {
-            val loaded = shop(table = "shop.db.dbo.t_sale", column = "\"shop.db.dbo.t_sale.o_note\"")
-            loaded.errors.shouldBeEmpty()
-            loaded.columns() shouldBe mapOf("er.entity.sale.note" to "db.dbo.t_sale.o_note")
-        }
-
-        "a table in quotes is the table, with its kind too" {
-            for (table in listOf("shop.db.dbo.t_sale", "shop.db.dbo.table.t_sale")) {
-                withClue(table) {
-                    val loaded = shop(table = "\"$table\"", column = "shop.db.dbo.t_sale.o_note")
-                    loaded.errors.shouldBeEmpty()
-                    loaded.tables() shouldBe mapOf("er.entity.sale" to "db.dbo.t_sale")
+        /** The word of the target, what it leads to, and the ways to write that: with the kind, the package, both. */
+        val ways =
+            listOf(
+                Triple(
+                    "table",
+                    "db.dbo.t_sale",
+                    listOf(
+                        "db.dbo.t_sale",
+                        "db.dbo.table.t_sale",
+                        "shop.model.db.dbo.t_sale",
+                        "shop.model.db.dbo.table.t_sale",
+                    ),
+                ),
+                Triple(
+                    "view",
+                    "db.dbo.v_sale",
+                    listOf(
+                        "db.dbo.v_sale",
+                        "db.dbo.view.v_sale",
+                        "shop.model.db.dbo.v_sale",
+                        "shop.model.db.dbo.view.v_sale",
+                    ),
+                ),
+                Triple(
+                    "query",
+                    "er.query.sale_q",
+                    listOf("sale_q", "query.sale_q", "er.query.sale_q", "shop.model.er.query.sale_q"),
+                ),
+                Triple(
+                    "column",
+                    "db.dbo.t_sale.o_note",
+                    listOf(
+                        "db.dbo.t_sale.o_note",
+                        "db.dbo.table.t_sale.o_note",
+                        "shop.model.db.dbo.t_sale.o_note",
+                        "shop.model.db.dbo.table.t_sale.o_note",
+                    ),
+                ),
+            )
+        for ((word, name, written) in ways) {
+            for (inside in listOf(false, true)) {
+                for (yaml in listOf(false, true)) {
+                    val place = if (inside) "inside the entity" else "in a def of its own"
+                    "a $word in quotes is the $word, $place, ${form(yaml)}" {
+                        for (way in written) {
+                            withClue(way) {
+                                val plain = load(shop("$word: $way", inside, yaml))
+                                plain.errors.shouldBeEmpty()
+                                plain.leads(word) shouldBe name
+                                val quoted = load(shop("$word: \"$way\"", inside, yaml))
+                                quoted.errors.shouldBeEmpty()
+                                quoted.leads(word) shouldBe name
+                                quoted.held(word) shouldBe plain.held(word)
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        "every attribute of a model that was read in from PowerDesigner leads to its column" {
-            load(Path.of("../../../tests/conformance/readers/pdm/model")).columns() shouldBe
+        "the name of a column alone is that of the entity's table, in quotes too" {
+            for (yaml in listOf(false, true)) {
+                withClue(form(yaml)) {
+                    load(shop("column: o_note", inside = true, yaml = yaml)).leads("column") shouldBe
+                        "db.dbo.t_sale.o_note"
+                    load(shop("column: \"o_note\"", inside = true, yaml = yaml)).leads("column") shouldBe
+                        "db.dbo.t_sale.o_note"
+                }
+            }
+        }
+
+        "a name that leads nowhere is held as it is written, and the load says nothing of it, in quotes or not" {
+            for ((word, name) in listOf(
+                "table" to "db.dbo.nowhere",
+                "table" to "db.dbo.t_sale.more",
+                "view" to "db.dbo.nowhere",
+                "query" to "nowhere",
+                "column" to "db.dbo.t_sale.nowhere",
+                // a part too many
+                "column" to "db.dbo.t_sale.o_note.more",
+            )) {
+                for (yaml in listOf(false, true)) {
+                    withClue("$word: $name, ${form(yaml)}") {
+                        val plain = load(shop("$word: $name", yaml = yaml))
+                        val quoted = load(shop("$word: \"$name\"", yaml = yaml))
+                        plain.errors.shouldBeEmpty()
+                        quoted.errors.shouldBeEmpty()
+                        quoted.held(word) shouldBe plain.held(word)
+                    }
+                }
+            }
+        }
+
+        // An empty part, a blank, a sign or a digit in front: nobody can write such a name without the quotes either.
+        val noNames =
+            listOf("db..t_sale", "db.dbo.t_sale.", ".t_sale", "db.dbo.t sale", "db.dbo.t-sale", "db.dbo.2nd")
+
+        "what is no name is an error of the file without quotes" {
+            for (text in noNames) {
+                withClue(text) { load(shop("table: $text")).errors.shouldNotBeEmpty() }
+            }
+        }
+
+        for (yaml in listOf(false, true)) {
+            "a text that is no name is one error, at its line and with the text, ${form(yaml)}" {
+                for (word in listOf("table", "view", "query", "column")) {
+                    for (text in noNames + "") {
+                        val target = "$word: \"$text\""
+                        withClue(target) {
+                            val files = shop(target, yaml = yaml)
+                            val (name, content) = files.entries.single { target in it.value }
+                            val loaded = load(files)
+                            loaded.errors.single().let {
+                                it.file.shouldNotBeNull() shouldEndWith name
+                                it.line shouldBe content.lines().indexOfFirst { line -> target in line } + 1
+                                it.message shouldContain text
+                            }
+                            "${loaded.model.shouldNotBeNull().mappings}" shouldNotContain "<unresolved>"
+                        }
+                    }
+                }
+            }
+        }
+
+        "a value that is no text and no name is an error at its line" {
+            for (value in listOf("5", "true", "[db.dbo.t_sale]")) {
+                withClue(value) {
+                    val files = shop("table: $value")
+                    val loaded = load(files)
+                    loaded.errors.single().line shouldBe
+                        files.getValue("binding.ttrm").lines().indexOfFirst { "table: $value" in it } + 1
+                    "${loaded.model.shouldNotBeNull().mappings}" shouldNotContain "<unresolved>"
+                }
+            }
+        }
+
+        fun LoadResult.tables(): Map<String, String> {
+            val bindings = EntityBindings(model.shouldNotBeNull())
+            return model
+                .shouldNotBeNull()
+                .mappings
+                .filterIsInstance<Er2DbEntityMapping>()
+                .associate {
+                    it.entity.dotted() to bindings.target((it.target as MappingTarget.Table).qname).dotted()
+                }
+        }
+
+        fun LoadResult.columns(): Map<String, String> {
+            val bindings = EntityBindings(model.shouldNotBeNull())
+            return model
+                .shouldNotBeNull()
+                .mappings
+                .filterIsInstance<Er2DbAttributeMapping>()
+                .associate {
+                    it.attribute.dotted() to
+                        bindings.target((it.target as AttributeMappingTarget.Column).qname).dotted()
+                }
+        }
+
+        "every entity and attribute of a model that was read in from PowerDesigner leads to its table and column" {
+            val loaded = load(Path.of("../../../tests/conformance/readers/pdm/model"))
+            loaded.tables() shouldBe
+                mapOf("er.entity.Customer" to "db.dbo.customers", "er.entity.Order" to "db.dbo.orders")
+            loaded.columns() shouldBe
                 mapOf(
                     "er.entity.Customer.id" to "db.dbo.customers.id",
                     "er.entity.Customer.email" to "db.dbo.customers.email",
@@ -102,5 +318,13 @@ class QuotedBindingTargetSpec :
                     "er.entity.Order.customer_id" to "db.dbo.orders.customer_id",
                     "er.entity.Order.total" to "db.dbo.orders.total",
                 )
+        }
+
+        "what a dialect's profile wrote in YAML keeps its names" {
+            val expected = Path.of("../ttr-profile/src/test/resources/demo-cs/expected")
+            load(expected.resolve("08-values"), yaml = true).columns()["er.entity.Objednavka.cislo"] shouldBe
+                "db.dbo.OBJEDNAVKY.CISLO"
+            load(expected.resolve("07-fanout"), yaml = true).tables().values.toSet() shouldBe
+                setOf("db.dbo.ODBERATELE", "db.dbo.DODAVKY", "db.dbo.SKLADY")
         }
     })
