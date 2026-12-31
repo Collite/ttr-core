@@ -9,6 +9,7 @@ import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
+import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.graph.model.Aggregate
 import org.tatrman.ttrp.graph.model.Branch
 import org.tatrman.ttrp.graph.model.Calc
@@ -493,7 +494,7 @@ class KeyLineage(
         keyed: Lineage,
     ): List<Set<String>>? {
         relationJoins[node.id]?.let { rel -> return relationKey(rel)?.map { setOf(it) } }
-        val on = node.on ?: return null
+        val on = node.on?.let { if (node.type == JoinType.ANTI) equalityOf(it) else it } ?: return null
         val leftRow = rows.input(node.id, PortNames.LEFT)
         val rightRow = rows.input(node.id, PortNames.RIGHT)
         val out = keyColumns.indices.map { mutableSetOf<String>() }
@@ -510,6 +511,21 @@ class KeyLineage(
         }
         return out.takeIf { cols -> cols.none { it.isEmpty() } }
     }
+
+    /**
+     * The `x = y` of a `NOT IN`, whose condition [on] is `x = y OR x IS NULL OR y IS NULL`; any other condition as it
+     * is. A key is never empty, so between two keys the rest says nothing.
+     */
+    private fun equalityOf(on: Expression): Expression {
+        val parts = alternatives(on)
+        val equal = parts.first() as? FunctionCall ?: return on
+        val empty = parts.drop(1).map { (it as? IsNull)?.takeIf { e -> !e.negated }?.expr as? ColumnRef ?: return on }
+        val sides = equal.args.map { (it as? ColumnRef)?.run { port to column } }
+        return if (equal.function == CatalogId.EQ && empty.all { (it.port to it.column) in sides }) equal else on
+    }
+
+    private fun alternatives(e: Expression): List<Expression> =
+        if (e is FunctionCall && e.function == CatalogId.OR) e.args.flatMap { alternatives(it) } else listOf(e)
 
     /** Which join input a column reference reads: its port qualifier, else the one side whose row has the name. */
     private fun side(

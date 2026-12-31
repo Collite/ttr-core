@@ -205,6 +205,53 @@ class RecipeSqlRowsSpec :
                 )
             }
 
+            test("$engine: NOT IN over a subquery takes an empty value as the database does") {
+                val some =
+                    "WITH v AS (SELECT l.line_id, l.item, l.requested_variant FROM $lines l)\n" +
+                        "SELECT v.line_id FROM v"
+                val plain = "SELECT rl_line_id FROM return_request_line"
+                val orders = "SELECT o.order_number FROM er.entity.order o"
+                // An empty value of its own leaves a row out, and an empty value of the subquery leaves out every row.
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("$some WHERE v.requested_variant NOT IN ($orders)"),
+                    "$plain WHERE rl_requested_variant_sk NOT IN (SELECT so_order_number FROM sales_order)",
+                )
+                same(
+                    engine,
+                    listOf("n"),
+                    sql(
+                        "WITH a AS ($orders),\nb AS (SELECT a.order_number FROM a\n" +
+                            "WHERE a.order_number NOT IN (SELECT l.requested_variant FROM $lines l))\n" +
+                            "SELECT COUNT(*) AS n FROM b",
+                    ),
+                    "SELECT COUNT(*) FROM sales_order\n" +
+                        "WHERE so_order_number NOT IN (SELECT rl_requested_variant_sk FROM return_request_line)",
+                )
+                // A subquery without a row leaves out none, not even one with an empty value of its own.
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("$some WHERE v.requested_variant NOT IN ($orders WHERE o.order_number < 0)"),
+                    "$plain WHERE rl_requested_variant_sk NOT IN\n" +
+                        "(SELECT so_order_number FROM sales_order WHERE so_order_number < 0)",
+                )
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("$some WHERE NOT v.item IN ($orders WHERE o.order_number > 3)"),
+                    "$plain WHERE NOT rl_item_sk IN\n" +
+                        "(SELECT so_order_number FROM sales_order WHERE so_order_number > 3)",
+                )
+                same(
+                    engine,
+                    listOf("line_id"),
+                    sql("$some WHERE v.requested_variant IN (SELECT l.requested_variant FROM $lines l)"),
+                    "$plain WHERE rl_requested_variant_sk IN (SELECT rl_requested_variant_sk FROM return_request_line)",
+                )
+            }
+
             test("$engine: NOT BETWEEN keeps the rows outside, and no empty value") {
                 same(
                     engine,
