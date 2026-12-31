@@ -44,6 +44,11 @@ data class Model(
      * names of the objects do not have it. Empty for a model that was not loaded from files.
      */
     val packages: Map<String, String> = emptyMap(),
+    /**
+     * The packages that define a table, a view or a query of one name, for each name that several define. The model has
+     * one object of a name; [packages] says by its file whose it is.
+     */
+    val sharedNames: Map<QualifiedName, List<String>> = emptyMap(),
 ) {
     /** Resolve a subject area by its bare name, or null if unknown. */
     fun areaByName(name: String): AreaRecord? = areas[name]

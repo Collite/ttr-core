@@ -55,16 +55,20 @@ class ModelIndex(
     /** Loader-owned package identity, never inferred from the checkout's absolute path. */
     fun packageOf(obj: ModelObject): String = packageOf.invoke(obj)
 
-    /** Query bindings use db.query while query objects use their schema code. */
+    private val bindings = EntityBindings(snapshot.model)
+
+    /**
+     * Query bindings use db.query while query objects use their schema code. A target that is written with a package is
+     * the object of that package.
+     */
     fun bindingTarget(obj: ModelObject): ModelObject? {
         val target = erToDb(obj.qname).dbQname ?: return null
         return objectsByQname[target] ?: objects.firstOrNull {
             (it is org.tatrman.ttr.metadata.model.Query || it is org.tatrman.ttr.metadata.model.DbView) &&
-                it.qname.name == target.name
+                it.qname.name == target.name &&
+                bindings.inPackage(target, it)
         }
     }
-
-    private val bindings = EntityBindings(snapshot.model)
 
     /** What is wrong with the bindings that mean [entity], or null: one leads to nothing, or two lead to two things. */
     fun bindingError(entity: Entity): String? =

@@ -186,6 +186,25 @@ class BindingTargetPackageSpec :
             }
         }
 
+        "a table without a package is not meant with the package of another table of its name" {
+            for ((order, right) in listOf(listOf(null, "stock") to true, listOf("stock", null) to false)) {
+                withClue(order) {
+                    val target = "table: stock.db.dbo.t_sale"
+                    val loaded = shop(order.associateWith { table }, target, "db.dbo.t_sale.o_note")
+                    if (right) {
+                        loaded.led().first shouldBe "db.dbo.t_sale"
+                        loaded.check()
+                    } else {
+                        loaded.led().first shouldBe "stock.db.dbo.t_sale"
+                        val said = shouldThrow<IllegalArgumentException> { loaded.check() }.message
+                        for (part in listOf("'sale_map'", "stock.db.dbo.t_sale", "without a package")) {
+                            said shouldContain part
+                        }
+                    }
+                }
+            }
+        }
+
         "a target that no package declares is not a question of packages" {
             val loaded = shop(mapOf("stock" to table), "table: stock.db.dbo.t_sales", "stock.db.dbo.t_sales.o_note")
             loaded.led() shouldBe ("stock.db.dbo.t_sales" to "stock.db.dbo.t_sales.o_note")
