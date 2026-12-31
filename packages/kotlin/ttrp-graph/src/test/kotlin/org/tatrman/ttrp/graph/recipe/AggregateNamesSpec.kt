@@ -18,13 +18,13 @@ class AggregateNamesSpec :
                     """
                     key: order.order_number
                     candidates placed(out orders) target erp { load(er.entity.order) -> orders }
-                    context c(in orders, out rows) target erp BODY
+                    context c(out rows) target erp BODY
                     decision v(in orders) { orders -> switch { go: true  because: "x" } }
                     """.trimIndent().replace("BODY", body),
                 ),
             )
 
-        fun flow(aggregate: String) = findings("{ orders -> aggregate { $aggregate } -> rows }")
+        fun flow(aggregate: String) = findings("{ load(er.entity.order) -> aggregate { $aggregate } -> rows }")
 
         fun sql(text: String) = findings("\"\"\"sql\n$text\n\"\"\"")
 
@@ -39,8 +39,8 @@ class AggregateNamesSpec :
         "an aggregate with the name of a grouped column is refused" {
             refused(flow("group_by: customer  customer = count(order_number)"), "`customer`", "a grouped column")
             for (text in listOf(
-                "SELECT customer AS buyer, COUNT(order_number) AS customer FROM orders GROUP BY customer",
-                "SELECT customer, SUM(value) AS value FROM orders GROUP BY customer, value",
+                "SELECT customer AS buyer, COUNT(order_number) AS customer FROM er.entity.order GROUP BY customer",
+                "SELECT customer, SUM(value) AS value FROM er.entity.order GROUP BY customer, value",
             )) {
                 withClue(text) { refused(sql(text), "a grouped column") }
             }
@@ -49,15 +49,15 @@ class AggregateNamesSpec :
         "two aggregates of one name are refused, also where neither was given one" {
             refused(flow("group_by: customer  n = count(order_number)  n = sum(value)"), "`n`", "another aggregate")
             refused(
-                sql("SELECT customer, COUNT(order_number), COUNT(value) FROM orders GROUP BY customer"),
+                sql("SELECT customer, COUNT(order_number), COUNT(value) FROM er.entity.order GROUP BY customer"),
                 "another aggregate",
             )
         }
 
         "with names of their own they are taken" {
             flow("group_by: customer  n = count(order_number)  total = sum(value)").shouldBeEmpty()
-            sql("SELECT customer, COUNT(order_number) AS n, COUNT(value) AS m FROM orders GROUP BY customer")
+            sql("SELECT customer, COUNT(order_number) AS n, COUNT(value) AS m FROM er.entity.order GROUP BY customer")
                 .shouldBeEmpty()
-            sql("SELECT customer AS buyer, COUNT(order_number) FROM orders GROUP BY customer").shouldBeEmpty()
+            sql("SELECT customer AS buyer, COUNT(order_number) FROM er.entity.order GROUP BY customer").shouldBeEmpty()
         }
     })

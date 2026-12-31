@@ -54,9 +54,9 @@ class KeyLineageSpec :
                 classOf(
                     body = "",
                     form =
-                        "target erp \"\"\"sql WITH large AS (SELECT o.order_number, o.customer FROM orders o " +
-                            "WHERE o.value > 100) SELECT order_number FROM orders " +
-                            "WHERE $column NOT IN (SELECT large.$column FROM large) \"\"\"",
+                        "target erp \"\"\"sql\nWITH large AS (SELECT o.order_number, o.customer FROM orders o " +
+                            "WHERE o.value > 100)\nSELECT order_number FROM orders " +
+                            "WHERE $column NOT IN (SELECT large.$column FROM large)\n\"\"\"",
                 )
             without("order_number").contextClass shouldBe keyed
             val others = without("customer")

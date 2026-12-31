@@ -3801,17 +3801,17 @@
     {
       "id": "TTRP-EXP-002",
       "area": "EXP",
-      "suggestedAlternative": "sort takes columns only — name the value first: calc { k \u003d a - b } -\u003e sort(k)"
+      "suggestedAlternative": "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"
     },
     {
       "id": "TTRP-EXP-004",
       "area": "EXP",
-      "suggestedAlternative": "name the value: select(short \u003d a - b)"
+      "suggestedAlternative": "name the value: select(short = a - b)"
     },
     {
       "id": "TTRP-EXP-006",
       "area": "EXP",
-      "suggestedAlternative": "two columns of a grouping need two names: n \u003d count(line_id), in SQL COUNT(l.line_id) AS n"
+      "suggestedAlternative": "two columns of a grouping need two names: n = count(line_id), in SQL COUNT(l.line_id) AS n"
     },
     {
       "id": "TTRP-TYP-001",
