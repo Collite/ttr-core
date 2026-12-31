@@ -94,7 +94,8 @@ class RuleGoldenTests(
                     try {
                         val text = PieceFiles.read(file)
                         if (CaseFile.isCase(text)) {
-                            if (only == null && (start == file || !Files.isRegularFile(start))) out(byService(file, text))
+                            val shown = only == null && (start == file || !Files.isRegularFile(start))
+                            if (shown) out(byService(file, text))
                             continue
                         }
                         RuleGoldenFile.parse(text)

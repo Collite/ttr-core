@@ -92,7 +92,11 @@ internal object CaseYaml {
                 }
                 Compose(settings).composeString(text).orElseThrow { CaseFileException(1, "the file is empty") }
             } catch (e: MarkedYamlEngineException) {
-                val line = e.problemMark.or { e.contextMark }.map { it.line + 1 }.orElse(1)
+                val line =
+                    e.problemMark
+                        .or { e.contextMark }
+                        .map { it.line + 1 }
+                        .orElse(1)
                 throw CaseFileException(line, "it is no YAML: ${e.problem ?: e.message}")
             } catch (e: ReaderException) {
                 val at = text.offsetByCodePoints(0, e.position.coerceIn(0, text.codePointCount(0, text.length)))
@@ -124,8 +128,9 @@ internal object CaseYaml {
             val line = line(n)
             return when (n) {
                 is ScalarNode -> {
-                    plain(n, Tag.STR)
                     val bare = n.scalarStyle == ScalarStyle.PLAIN
+                    // Where nothing stands after the name, the parser itself gives the tag of null.
+                    if (!bare || n.value.isNotEmpty() || n.tag != Tag.NULL) plain(n, Tag.STR)
                     if (bare && n.value in NOTHING) CaseValue.Null(line) else CaseValue.Text(n.value, !bare, line)
                 }
                 is SequenceNode -> {

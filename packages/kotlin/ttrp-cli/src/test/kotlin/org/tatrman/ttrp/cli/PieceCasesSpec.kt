@@ -48,7 +48,11 @@ class PieceCasesSpec :
                 .map { it.jsonObject }
                 .associate { p ->
                     p.getValue("name").jsonPrimitive.content to
-                        p.getValue("columns").jsonArray.map { it.jsonObject.getValue("name").jsonPrimitive.content }
+                        p.getValue("columns").jsonArray.map {
+                            it.jsonObject
+                                .getValue("name")
+                                .jsonPrimitive.content
+                        }
                 }
 
         "a case stands in its piece's bundle as it was written, under a checksum, and no fingerprint moves" {
@@ -257,7 +261,7 @@ class PieceCasesSpec :
                 write("$WORKFLOWS/released.yaml", text.also { it shouldNotBeSame blocked() })
                 val r = build()
                 r.ends(0)
-                r.output shouldContain "released.yaml:12:"
+                r.output shouldContain "released.yaml:13:"
                 r.output shouldContain "TTRP-CASE-007"
                 r.output shouldContain "`skipped`"
                 write("$WORKFLOWS/released.yaml", blocked())
@@ -520,17 +524,17 @@ class PieceCasesSpec :
                 write(
                     "hartland/words/calls.ttrm",
                     "package hartland.words\nmodel automation\n\n" +
-                        "def llm_call language { model: \"typing-small\", prompt: \"Which language is it? {text}\", " +
-                        "params: { text: text }, returns: { language: free_text } }\n",
+                        "def llm_call spoken { model: \"typing-small\", prompt: \"Which language is it? {text}\", " +
+                        "params: { text: text }, returns: { tongue: free_text } }\n",
                 )
                 write(
-                    "hartland/words/tests/language.yaml",
-                    "piece: { kind: llm_call, name: language }\ncases:\n" +
-                        "  - { name: a, text: ahoj, result: { rows: [ { language: cs } ] } }\n",
+                    "hartland/words/tests/spoken.yaml",
+                    "piece: { kind: llm_call, name: spoken }\ncases:\n" +
+                        "  - { name: a, text: ahoj, result: { rows: [ { tongue: cs } ] } }\n",
                 )
                 val r = build()
                 r.ends(0)
-                r.output shouldContain "language.yaml:1"
+                r.output shouldContain "spoken.yaml:1"
                 r.output shouldContain "no recipe and no workflow uses"
             }
         }

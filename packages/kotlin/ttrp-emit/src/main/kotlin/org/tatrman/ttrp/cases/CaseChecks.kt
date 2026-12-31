@@ -237,7 +237,12 @@ object CaseChecks {
             path: String,
         ) {
             val alone = unnamed.count { it == columns } == 1
-            val same = left.filterValues { it == columns }.keys.singleOrNull()?.takeIf { alone }
+            val same =
+                left
+                    .filterValues { it == columns }
+                    .keys
+                    .singleOrNull()
+                    ?.takeIf { alone }
             val what =
                 when {
                     same != null -> "write `$same`, which has the same columns"
@@ -389,7 +394,10 @@ object CaseChecks {
         ) {
             found += CaseFinding(TtrpDiagnosticId.CASE_005, line, message)
         }
-        val text = call.params.entries.firstOrNull { it.value == "text" }?.key
+        val text =
+            call.params.entries
+                .firstOrNull { it.value == "text" }
+                ?.key
         if (text == null) {
             wrong(file.line, "the ${file.piece} has no parameter of the type `text`, so no text can be asked about")
             return found
@@ -424,8 +432,8 @@ object CaseChecks {
             } else if (c.rows.isEmpty()) {
                 wrong(
                     c.line,
-                    "the case `${c.name}` expects no row, and an answer without one does not fit in a run: where nothing " +
-                        "is to be found, expect a row of `$UNKNOWN`",
+                    "the case `${c.name}` expects no row, and an answer without one does not fit in a run: where " +
+                        "nothing is to be found, expect a row of `$UNKNOWN`",
                 )
             }
             for (r in c.rows) {

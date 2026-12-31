@@ -128,7 +128,7 @@ cases:
 
 - **JSON is YAML**, so the case that the service answers can be put behind the `- ` as it is, with a `name:` in it.
 - A value is the text that stands there: `40.10`, `no` and `007` are not changed on the way. Quotes make a text of what
-  would be nothing: `null` is a missing value, `"null"` a word.
+  would be nothing: `null` is a missing value, and so is a place left empty; `"null"` is a word.
 - The step is named by its path: `per_block[0]` is the first round of a loop, and what a `do` runs stands behind a `/`. A branch
   is not written. The one step of a recipe is `decide`.
 - **A read of a recipe has a name by its SQL**, such as `p_4f798033`. A changed text gives it another one. The build then

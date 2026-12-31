@@ -123,7 +123,7 @@ internal class ProjectCases(
                     file: Path,
                     attrs: BasicFileAttributes,
                 ): FileVisitResult {
-                    if ("${file.parent.fileName}" == PieceCases.TESTS && PieceCases.isYaml(file)) found += file
+                    if ("${file.parent.fileName}" == PieceCases.TESTS && PieceCases.isYaml(file)) found.add(file)
                     return FileVisitResult.CONTINUE
                 }
             },

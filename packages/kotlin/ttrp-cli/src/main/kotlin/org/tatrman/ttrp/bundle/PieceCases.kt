@@ -26,9 +26,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * The golden cases that go into the bundle of a recipe or a workflow: its own, `tests/*.yaml` beside its document, and
- * the golden sets of the LLM calls that it asks, `tests/*.yaml` beside the model text of the call. A file is taken as it
- * stands. One of another piece is left out.
+ * The golden cases that go into the bundle of a recipe or a workflow: its own, the YAML files in `tests` beside its
+ * document, and the golden sets of the LLM calls that it asks, those in `tests` beside the model text of the call. A file
+ * is taken as it stands. One of another piece is left out.
  */
 internal class PieceCases private constructor(
     /** The path in the bundle and the text. */
@@ -132,7 +132,7 @@ internal class PieceCases private constructor(
                 } catch (_: IllegalStateException) {
                     emptyList()
                 }
-            return said.filter { it.id.code.startsWith(CODES) }
+            return said.filter { it.id.id.startsWith(CODES) }
         }
 
         /** The case files of `tests/` in [directory] with their texts, by their names. */

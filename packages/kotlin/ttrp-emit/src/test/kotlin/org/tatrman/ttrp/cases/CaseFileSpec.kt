@@ -87,6 +87,11 @@ class CaseFileSpec :
             row.filterValues { it is CaseValue.Text && it.quoted }.keys shouldBe setOf("b", "d", "e")
         }
 
+        "a value that is left empty is null, and two quotes are the empty text" {
+            one("{ a: , b: ~, c: null, d: '' }").mapValues { it.value is CaseValue.Null } shouldBe
+                mapOf("a" to true, "b" to true, "c" to true, "d" to false)
+        }
+
         "no character of a text changes, also one that YAML 1.1 takes for the end of a line" {
             val odd = "a\u0085b\u2028c\u2029d\u00a0e\ud83d\ude9a"
             one("""{ "a": "$odd", "b": "x\u007fy\n\tz\/" }""").mapValues { it.value.said() } shouldBe
@@ -207,9 +212,15 @@ class CaseFileSpec :
             set.cases.first().let {
                 it.text.text shouldBe "please wait"
                 it.parameters.mapValues { p -> p.value.said() } shouldBe mapOf("language" to "no")
-                it.rows.single().fields.getValue("remark_type").said() shouldBe "hold"
+                it.rows
+                    .single()
+                    .fields
+                    .getValue("remark_type")
+                    .said() shouldBe "hold"
             }
-            set.cases.last().rows.size shouldBe 0
+            set.cases
+                .last()
+                .rows.size shouldBe 0
             refused(
                 "piece: { kind: llm_call, name: a }\ncases:\n  - { name: b, text: c, result: { remark_type: hold } }\n",
             ).detail shouldContain "`rows:`"

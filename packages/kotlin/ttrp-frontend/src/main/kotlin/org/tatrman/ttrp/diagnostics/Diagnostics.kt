@@ -812,6 +812,7 @@ enum class TtrpDiagnosticId(
         "TTRP-WF-032",
         "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name",
     ),
+
     // ---- golden cases of recipes, workflows and LLM calls, `tests/*.yaml` with `piece:` ----
     CASE_001(
         "TTRP-CASE-001",
