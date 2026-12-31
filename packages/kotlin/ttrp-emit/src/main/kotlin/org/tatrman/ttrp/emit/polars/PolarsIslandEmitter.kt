@@ -368,7 +368,13 @@ class PolarsIslandEmitter(
             }
         val on = n.on
         if (n.type == JoinType.CROSS) {
-            if (on != null) unsupported(n, "a CROSS JOIN has no ON; a join with a condition is a JOIN")
+            if (on != null) {
+                unsupported(
+                    n,
+                    "a CROSS JOIN has no condition, and TTR-SQL cannot write it without an ON",
+                    "a JOIN with its ON, or every row with every row in the flow form: join(right: …, kind: cross)",
+                )
+            }
             return "$first.join($second, how=\"cross\"$suffix)"
         }
         if (on == null) withoutCondition(n)
@@ -424,7 +430,11 @@ class PolarsIslandEmitter(
                 "x IN (SELECT y FROM …), with the values computed and named in a WITH before it",
             )
         } else {
-            unsupported(n, "a join needs a condition in Polars; without one it is a CROSS JOIN")
+            unsupported(
+                n,
+                "a join needs a condition in Polars",
+                "add it, or for every row with every row: join(right: …, kind: cross) in the flow form",
+            )
         }
 
     /** Extract equi-join key columns from a conjunction of `left.x = right.y` conditions. */
