@@ -69,10 +69,15 @@ import org.tatrman.ttr.semantics.semanticsblock.ResolvedEntitySemantics
 import org.tatrman.ttr.semantics.semanticsblock.SymbolRef
 import org.tatrman.ttr.semantics.semanticsblock.ResolvedSemantics
 import org.tatrman.ttr.semantics.semanticsblock.SemanticsAnalyzer
+import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.charset.CharacterCodingException
 import java.nio.file.FileSystemException
+import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.attribute.BasicFileAttributes
 
 /**
  * One contributor of model fragments.
@@ -256,15 +261,61 @@ private fun listFilesMatching(
     extensions: List<String>,
     prefixes: List<String>,
 ): List<StorageFile> =
-    Files
-        .walk(rootPath)
+    filesUnder(rootPath, extensions)
         .filter { file ->
-            Files.isRegularFile(file) &&
-                extensions.any { ext -> file.fileName.toString().endsWith(".$ext") } &&
-                (prefixes.isEmpty() || prefixes.any { prefix -> file.fileName.toString().startsWith(prefix) })
-        }.sorted()
-        .map { StorageFile(path = it.toString(), sizeBytes = Files.size(it), rootPath = rootPath) }
-        .toList()
+            prefixes.isEmpty() || prefixes.any { prefix -> file.fileName.toString().startsWith(prefix) }
+        }.map { StorageFile(path = it.toString(), sizeBytes = Files.size(it), rootPath = rootPath) }
+
+/**
+ * The files under [root] whose name ends in `.<ext>` for one of [extensions], sorted by their path. A folder `.git` is
+ * passed over, for Git makes and removes files there at any time: a walk that has seen one and then asks for it ends
+ * with an error. A file that is gone anywhere else ends the walk, so nobody gets fewer files without a word.
+ */
+private fun filesUnder(
+    root: Path,
+    extensions: List<String>,
+): List<Path> {
+    val found = mutableListOf<Path>()
+
+    fun isOfGit(path: Path) = path != root && path.fileName.toString() == ".git"
+
+    Files.walkFileTree(
+        root,
+        object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(
+                dir: Path,
+                attrs: BasicFileAttributes,
+            ): FileVisitResult = if (isOfGit(dir)) FileVisitResult.SKIP_SUBTREE else FileVisitResult.CONTINUE
+
+            override fun visitFile(
+                file: Path,
+                attrs: BasicFileAttributes,
+            ): FileVisitResult {
+                val isNamedSo = extensions.any { file.fileName.toString().endsWith(".$it") }
+                // The [attrs] of a link are its own, so the disk is asked where it leads. For a file it is not asked
+                // again: one that is gone by now ends the load when its size or its time is read.
+                if (isNamedSo && (attrs.isRegularFile || Files.isRegularFile(file))) found.add(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(
+                file: Path,
+                exc: IOException,
+            ): FileVisitResult =
+                when {
+                    isOfGit(file) -> FileVisitResult.CONTINUE
+                    file == root -> throw exc
+                    else -> throw UncheckedIOException(exc)
+                }
+
+            override fun postVisitDirectory(
+                dir: Path,
+                exc: IOException?,
+            ): FileVisitResult = if (exc == null) FileVisitResult.CONTINUE else throw UncheckedIOException(exc)
+        },
+    )
+    return found.sorted()
+}
 
 /** What a [FileBasedSource] load reads as model. */
 internal val MODEL_EXTENSIONS = listOf("ttr", "ttrm")
@@ -280,7 +331,10 @@ internal fun StorageFile.underRoot(): String {
     return runCatching { root.relativize(Path.of(path)).joinToString("/") }.getOrDefault(path)
 }
 
-/** Read every `.ttr`/`.ttrm` file under [rootPath] (and, when a load asks, the layout files, VL V-37). Recursive. */
+/**
+ * Read every `.ttr`/`.ttrm` file under [rootPath] (and, when a load asks, the layout files, VL V-37). Recursive, but
+ * for the folders `.git`.
+ */
 class LocalFsStorage(
     override val id: String,
     private val rootPath: Path,
@@ -292,16 +346,10 @@ class LocalFsStorage(
 
     // VL: the layout files only when the load reads them — a designer's `.ttrg`/`.ttrl` write must not make a
     // new model version (and a `ttrm/modelChanged` to every client) where nobody serves layouts.
+    // By suffix, as listing matches (review-260 F5): `sources.json` hashes sidecars, not every `.json`.
     override fun fetchVersion(extensions: List<String>): String =
-        Files
-            .walk(rootPath)
-            .filter {
-                // By suffix, as listing matches (review-260 F5): `sources.json` hashes sidecars, not every `.json`.
-                Files.isRegularFile(it) && extensions.any { ext -> it.fileName.toString().endsWith(".$ext") }
-            }.sorted()
-            .map { "$it=${Files.getLastModifiedTime(it).toMillis()}" }
-            .toList()
-            .joinToString(separator = ";")
+        filesUnder(rootPath, extensions)
+            .joinToString(separator = ";") { "$it=${Files.getLastModifiedTime(it).toMillis()}" }
             .let { it.hashCode().toString(16) }
 
     override fun listFiles(

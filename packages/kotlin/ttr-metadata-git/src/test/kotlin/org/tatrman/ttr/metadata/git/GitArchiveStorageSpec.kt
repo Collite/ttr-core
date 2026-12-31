@@ -154,4 +154,18 @@ class GitArchiveStorageSpec :
             val files = storage.listFiles(extensions = listOf("ttr"))
             files.map { it.path.substringAfterLast('/') }.toSet() shouldBe setOf("customers.ttr")
         }
+
+        "a branch that is called like a model file is no model" {
+            val src = makeLocalRepo(mapOf("model/a.ttr" to "model db\ndef table a {}\n"))
+            val checkout = Files.createTempDirectory("git-checkout-")
+            checkout.toFile().deleteOnExit()
+            val storage = GitArchiveStorage("g1", src.toUri().toString(), checkout)
+            storage.fetchVersion()
+            Git.open(src.toFile()).use { it.branchCreate().setName("odd.ttr").call() }
+
+            val files = storage.listFiles(extensions = listOf("ttr"))
+
+            Files.exists(checkout.resolve(".git/refs/remotes/origin/odd.ttr")) shouldBe true
+            files.map { checkout.relativize(Path.of(it.path)).toString() } shouldBe listOf("model/a.ttr")
+        }
     })

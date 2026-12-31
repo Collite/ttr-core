@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttr.metadata.git
 
+import org.tatrman.ttr.metadata.source.LocalFsStorage
 import org.tatrman.ttr.metadata.source.ModelStorage
 import org.tatrman.ttr.metadata.source.StorageFile
 import org.eclipse.jgit.api.Git
@@ -57,18 +58,8 @@ class GitArchiveStorage(
         ensureUpToDate()
         val root = workTreeRoot()
         if (!Files.isDirectory(root)) return emptyList()
-        return Files
-            .walk(root)
-            .filter { file ->
-                Files.isRegularFile(file) &&
-                    extensions.any { ext -> file.fileName.toString().endsWith(".$ext") } &&
-                    (prefixes.isEmpty() || prefixes.any { prefix -> file.fileName.toString().startsWith(prefix) })
-            }.sorted()
-            // rootPath anchors per-file package derivation (computePackageFromPath relativises the
-            // file against it). Without it the computed package is "" and every packaged file trips
-            // ttr/package-declaration-mismatch. Same contract as LocalFsStorage's listFilesMatching.
-            .map { StorageFile(path = it.toString(), sizeBytes = Files.size(it), rootPath = root) }
-            .toList()
+        // The walk passes over `.git`: after the fetch above JGit still tidies up there, on a thread of its own.
+        return LocalFsStorage(id, root).listFiles(extensions, prefixes)
     }
 
     override fun read(file: StorageFile): String = Files.readString(Path.of(file.path))
