@@ -32,6 +32,7 @@ import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.recipe.JoinEntry
 import org.tatrman.ttrp.graph.recipe.JoinOperands
 import org.tatrman.ttrp.graph.recipe.JoinOperands.Companion.variableOf
+import org.tatrman.ttrp.graph.recipe.columnOfTable
 
 /**
  * Walks a normalized **relational** container in the graph and produces, per (non-`rejects`)
@@ -344,13 +345,7 @@ class SqlGraphEmitter(
         cols: List<EmitColumn>,
     ) = cols.lastOrNull { it.base == c && it.cameWith(operand) }
 
-    private fun EmitColumn.cameWith(name: String): Boolean = operand?.let { it == name } ?: (name in qualifiers)
-
-    /**
-     * [r] resolved in [cols] when it is qualified and a column answers to it (`left.`/`right.` after a join too) — a
-     * decomposed TTR-SQL reference by the operand its table qualifier named first ([TtrpGraph.refOperands]: `l.state`
-     * and `r.state` both read `left.state`).
-     */
+    /** [r] resolved in [cols] when it is qualified and a column answers to it (`left.`/`right.` after a join too). */
     private fun resolveRef(
         r: ColumnRef,
         cols: List<EmitColumn>,
@@ -362,8 +357,7 @@ class SqlGraphEmitter(
             val c = cols.firstOrNull { it.base == r.column && it.entry == j }?.name ?: r.column
             return ColumnRef(null, c, r.location, r.type)
         }
-        val c = graph.refOperands[r.location]?.let { findIn(it, r.column, cols) } ?: find(q, r.column, cols)
-        return c?.let { ColumnRef(null, it.name, r.location, r.type) }
+        return graph.columnOfTable(r, cols)?.let { ColumnRef(null, it.name, r.location, r.type) }
     }
 
     /** [e]'s qualified references resolved in [cols] (the latest column the qualifier names). */
