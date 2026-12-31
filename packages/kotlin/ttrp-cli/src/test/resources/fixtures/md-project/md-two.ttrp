@@ -1,0 +1,17 @@
+// Two containers on Polars, each with a value of the model of its own. Polars does not read the fact tables, so the
+// compiler reads each value on PostgreSQL first and hands it over in a file. The values of `md_seed.sql`: 150 and 85.
+
+uses world "acme.worlds.dev"
+
+container one(out result) target polars {
+    seed   = load(files.probe, schema: sales_csv)
+    result = seed -> calc { net = plan.name.Kaufland.month.6.net }
+}
+
+container two(out result) target polars {
+    seed   = load(files.probe, schema: sales_csv)
+    result = seed -> calc { net = sales.name.Kaufland.day."2025-06-20".net }
+}
+
+one.result -> display(one)
+two.result -> display(two)

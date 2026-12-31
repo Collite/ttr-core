@@ -19,6 +19,7 @@ import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.movement.HandOver
 
 /**
  * Assembles the Python `adbc_driver_postgresql` runtime script for a **decomposed Postgres island**
@@ -27,7 +28,7 @@ import org.tatrman.ttrp.graph.model.TtrpGraph
  *    port fed by the `acc_prep` PG fragment) becomes `CREATE TEMP TABLE <port> AS <fragment sql>`;
  *  - **CSV temps** — each member [Load] of a CSV storage becomes a typed temp from `files/<leaf>.csv`;
  *  - **outputs** — each OUT port's SQL (via [SqlIslandEmitter.emitOutputs]) written to its sink
- *    (`out/<display>.arrow` / `staging/<port>.arrow`). An elaborated **wired** `rejects` port is
+ *    (`out/<display>.arrow`, or a file of [HandOver] in `staging/`). An elaborated **wired** `rejects` port is
  *    re-wired onto a normal `.out` producer (RJ-P1), so it exports here like any port; only a
  *    literal, un-elaborated `rejects` mapping (a dead wire, RJ-101) is skipped.
  */
@@ -52,7 +53,7 @@ object PgIslandScript {
                 // Dead-wire rejects only (elaborated rejects are re-wired to a `.out`, RJ-P1).
                 if (ref.port == "rejects") return@flatMap emptyList()
                 val sql = outSql[port]?.text ?: return@flatMap emptyList()
-                sinks(container, port, graph).map { (sink, leaf) ->
+                sinks(container, port, graph, bound).map { (sink, leaf) ->
                     PgAdbcIslandEmitter.Output(
                         actionProjection(sql, leaf, container, port, graph, bound),
                         sink,
@@ -88,19 +89,27 @@ object PgIslandScript {
 
     /**
      * The external sinks of an OUT [port] — every leaf it feeds: Display → `out/<stem>.arrow` (the stem unique
-     * among same-named displays, [DisplayLeaves]), Store → `staging/<port>.arrow`.
+     * among same-named displays, [DisplayLeaves]), Store → the file of [HandOver.output], a container on Polars →
+     * the file of its input ([HandOver.input]).
      */
     private fun sinks(
         container: Container,
         port: String,
         graph: TtrpGraph,
+        bound: BoundWorld,
     ): List<Pair<String, Display?>> =
         graph.edges
             .filter { it.from == PortRef(container.id, port) }
             .mapNotNull { e ->
                 when (val leaf = graph.nodes[e.to.nodeId]) {
                     is Display -> "out/${DisplayLeaves.stemOf(graph, leaf)}.arrow" to leaf
-                    is Store -> "staging/$port.arrow" to null
+                    is Store -> HandOver.file(HandOver.output(container.label, port)) to null
+                    is Container ->
+                        if (HandOver.way(graph, bound, e) == HandOver.Way.ITSELF) {
+                            HandOver.file(HandOver.input(leaf, e.to.port)) to null
+                        } else {
+                            null
+                        }
                     else -> null
                 }
             }.distinctBy { it.first }

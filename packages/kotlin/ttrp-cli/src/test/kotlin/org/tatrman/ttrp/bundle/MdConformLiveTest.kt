@@ -112,6 +112,27 @@ class MdConformLiveTest :
                 }
             }
         }
+
+        test("two containers on Polars read the value of the model that each names") {
+            if (!enabled) {
+                System.err.println("SKIP: TTRP_CONFORM_PG != 1 — live MD read conform not run.")
+                return@test
+            }
+            val conn = checkNotNull(System.getenv("TTR_CONN_ERP_PG")) { "TTRP_CONFORM_PG=1 without TTR_CONN_ERP_PG" }
+            seedMdFixture(conn)
+            // The two transfers run side by side, so one run alone could be right by chance.
+            for (n in 1..3) {
+                val run = BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn)).invoke(HandedOverFilesTest.twoValues().dir)
+                withClue("run $n, exit ${run.exitCode}\n${run.output}") { run.exitCode shouldBe 0 }
+                for ((display, golden) in listOf("one" to "150.00", "two" to "85.00")) {
+                    val table = ArrowIo.readTable(checkNotNull(run.displays[display]) { "no display `$display`" })
+                    val net = table.rows.single()[table.columns.indexOfFirst { it.name == "net" }]
+                    withClue("run $n, $display: $net") {
+                        BigDecimal(net.toString()).compareTo(BigDecimal(golden)) shouldBe 0
+                    }
+                }
+            }
+        }
     })
 
 private fun withClue(

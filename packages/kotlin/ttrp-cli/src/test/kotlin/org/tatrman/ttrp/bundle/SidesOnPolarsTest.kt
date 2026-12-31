@@ -62,7 +62,7 @@ class SidesOnPolarsTest :
                 "import polars as pl\n" +
                     "types = {\"order_id\": pl.Int64, \"email\": pl.String, \"amount\": pl.Decimal(19, 2), " +
                     "\"status\": pl.Int64}\n" +
-                    "pl.read_csv(\"files/orders.csv\", schema=types).write_ipc(\"staging/o.arrow\")\n",
+                    "pl.read_csv(\"files/orders.csv\", schema=types).write_ipc(\"staging/review.in.o.arrow\")\n",
             )
             val island =
                 r.manifest.islands

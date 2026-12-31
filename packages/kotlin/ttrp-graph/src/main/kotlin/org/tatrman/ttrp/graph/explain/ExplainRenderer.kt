@@ -4,6 +4,7 @@ package org.tatrman.ttrp.graph.explain
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.collapse.ExecutionGraph
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.movement.HandOver
 import org.tatrman.ttrp.graph.rewrite.AppliedRewrite
 
 /**
@@ -40,13 +41,19 @@ object ExplainRenderer {
         sb.appendLine()
 
         sb.appendLine("movement:")
-        if (exec.transfers.isEmpty()) {
+        val itself = graph.edges.filter { HandOver.way(graph, bound, it) == HandOver.Way.ITSELF }
+        if (exec.transfers.isEmpty() && itself.isEmpty()) {
             sb.appendLine("  (none)")
         } else {
             for (t in exec.transfers) {
                 val from = islandName(exec, t.fromIsland)
                 val to = islandName(exec, t.toIsland)
                 sb.appendLine("  $from -> $to  via=${t.via ?: "-"}  format=${t.format}")
+            }
+            for (arrow in itself) {
+                val from = islandName(exec, arrow.from.nodeId)
+                val to = islandName(exec, arrow.to.nodeId)
+                sb.appendLine("  $from -> $to  via=${arrow.to.port}  format=arrow-ipc")
             }
         }
         sb.appendLine()

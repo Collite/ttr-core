@@ -31,6 +31,7 @@ import org.tatrman.ttrp.resolve.ColumnType
 
 /** How a Load node reads its input: a staged Arrow file, or a declared-schema CSV (D-c). */
 sealed interface PolarsSource {
+    /** [edge]: the name of the file in `staging/`, without its ending. */
     data class Staged(
         val edge: String,
     ) : PolarsSource

@@ -1,6 +1,6 @@
 import polars as pl
 # --- island: crunch ---
-accounts = pl.read_ipc("staging/accounts.arrow")
+accounts = pl.read_ipc("staging/crunch.in.accounts.arrow")
 raw_1 = pl.read_csv("files/sales_2026.csv", schema={"customer": pl.String, "region": pl.String, "amount": pl.Float64})
 checked_guard = raw_1.with_columns([(pl.col("customer").is_null() | (pl.col("customer").str.strip_chars(" \t\n\r\x0c\x0b").str.contains(r"^[+-]?[0-9]+$") & pl.col("customer").str.strip_chars(" \t\n\r\x0c\x0b").cast(pl.Int64, strict=False).is_not_null())).alias("_ttrp_v1")])
 checked_branch_t = checked_guard.filter(pl.col("_ttrp_v1"))
@@ -14,8 +14,8 @@ b_1_t = sums_1.filter((pl.col("total") > pl.lit(100000)))
 b_1_f = sums_1.filter((~pl.coalesce([(pl.col("total") > pl.lit(100000)), pl.lit(False)])))
 b_1_t.write_ipc("out/main_result.arrow", compat_level=pl.CompatLevel.oldest())
 print(f"display main_result: out/main_result.arrow")
-b_1_f.write_ipc("staging/low.arrow", compat_level=pl.CompatLevel.oldest())
-checked_reject.write_ipc("staging/rejects.arrow", compat_level=pl.CompatLevel.oldest())
+b_1_f.write_ipc("staging/crunch.out.low.arrow", compat_level=pl.CompatLevel.oldest())
+checked_reject.write_ipc("staging/crunch.out.rejects.arrow", compat_level=pl.CompatLevel.oldest())
 # --- ttrp partition counts (RJ-P5 eighth conform point) ---
 import json
 _ttrp_counts = {"sites": [
