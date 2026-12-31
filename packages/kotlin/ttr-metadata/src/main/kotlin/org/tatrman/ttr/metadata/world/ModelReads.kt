@@ -89,6 +89,31 @@ class ModelReads(
     /** [entity] is bound once and no binding that means it leads to nothing, [EntityBindings.check]. */
     fun checkBound(entity: Entity) = bindings.check(entity)
 
+    /**
+     * Each entity that the text of [query] reads, or that of a query behind it, with the query that reads it. This is
+     * for whoever refuses what such an entity lacks. So only a name after `from` or `join` counts, and none of the
+     * text's own `with`; the second name of a list with commas is not found. A fingerprint takes [of], which may have
+     * one too many.
+     */
+    fun readers(query: Query): List<Pair<Query, Entity>> {
+        val found = mutableListOf<Pair<Query, Entity>>()
+        val open = ArrayDeque(listOf(query))
+        val seen = mutableSetOf(query.qname)
+        while (open.isNotEmpty()) {
+            val q = open.removeFirst()
+            val by = named(q)
+            val next = saved(by).filter { by.under("obj", it.qname.name) }.toMutableList()
+            if (q === query || isOverEntities(q)) {
+                for (e in entities.filter { by.reads(it.qname.name, null) }) {
+                    found += q to e
+                    next += bindings.queriesOf(e) + queriesOfRows(e)
+                }
+            }
+            open += next.filter { seen.add(it.qname) }
+        }
+        return found
+    }
+
     /** The saved queries that the rows of [entity] are taken by: those that its `whereFilter` reads. */
     fun queriesOfRows(entity: Entity): List<Query> =
         conditions(entity).flatMap { by -> saved(by).filter { by.under("obj", it.qname.name) } }.distinct()

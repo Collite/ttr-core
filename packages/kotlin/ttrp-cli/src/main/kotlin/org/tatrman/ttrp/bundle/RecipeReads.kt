@@ -30,8 +30,16 @@ internal class RecipeReads(
     private val handle by lazy { SnapshotQueryHandle(model, SchemaCode.ER) }
 
     /** The entities behind [entity], through queries on queries, as `er.entity.<name>`; none for one on a table. */
-    fun behind(entity: Entity): Set<String> {
-        val found = sortedSetOf<String>()
+    fun behind(entity: Entity): Set<String> =
+        plans(entity).flatMapTo(sortedSetOf<String>()) { (_, plan) -> reads(plan) }
+
+    /** The same entities, each with the query that reads it itself. */
+    fun readers(entity: Entity): List<Pair<Query, Entity>> =
+        plans(entity).flatMap { (query, plan) -> named(reads(plan, through = false)).map { query to it } }
+
+    /** The queries behind [entity], through queries on queries, each with its plan. */
+    private fun plans(entity: Entity): List<Pair<Query, PlanNode>> {
+        val found = mutableListOf<Pair<Query, PlanNode>>()
         val open = ArrayDeque(listOf(entity))
         val seen = mutableSetOf(entity.qname)
         while (open.isNotEmpty()) {
@@ -39,7 +47,8 @@ internal class RecipeReads(
             val plans =
                 try {
                     // the condition of its binding and a query over tables may read queries of the entity level too
-                    listOfNotNull(plan(next)) + rows.entityQueriesByTables(next).map { plan(it) }
+                    listOfNotNull(query(next)?.let { it to plan(it) }) +
+                        rows.entityQueriesByTables(next).map { it to plan(it) }
                 } catch (e: IllegalArgumentException) {
                     if (next === entity) throw e
                     // The translator leaves an entity as it stands when its own query cannot be read, and says nothing.
@@ -52,15 +61,15 @@ internal class RecipeReads(
                     val what = if (query == null) "the condition of the binding of" else "the query `$query` behind"
                     throw IllegalArgumentException("$what `${next.qname.name}`: ${e.message}")
                 }
-            val reads = sortedSetOf<String>().also { all -> plans.forEach { visit(it, all) } }
-            found += reads
-            open +=
-                index.objectsByQname.values.filterIsInstance<Entity>().filter {
-                    "er.entity.${it.qname.name}" in reads && seen.add(it.qname)
-                }
+            found += plans
+            open += named(plans.flatMap { (_, plan) -> reads(plan) }.toSet()).filter { seen.add(it.qname) }
         }
         return found
     }
+
+    /** The entities of the model that [names] has as `er.entity.<name>`. */
+    private fun named(names: Set<String>): List<Entity> =
+        index.objectsByQname.values.filterIsInstance<Entity>().filter { "er.entity.${it.qname.name}" in names }
 
     /** What a query reads: entities as `er.entity.<name>`, and saved queries by their names. */
     class Reads(
@@ -71,12 +80,12 @@ internal class RecipeReads(
     /** What [query] of the entity level reads, through others too. A reader answers this for one query only. */
     fun of(query: Query): Reads {
         val plan = plan(query)
-        return Reads(sortedSetOf<String>().also { visit(plan, it) }, handle.asked.toSortedSet())
+        return Reads(reads(plan), handle.asked.toSortedSet())
     }
 
     /** The attributes of [entity] whose column its query of the entity level does not return, each with that column. */
     fun missing(entity: Entity): List<Pair<String, String>> {
-        val returned = plan(entity)?.let { columns(it) } ?: return emptyList()
+        val returned = query(entity)?.let { columns(plan(it)) } ?: return emptyList()
         return entity.attributes
             .filterNot(bindings::isExpression)
             .map { a ->
@@ -109,11 +118,9 @@ internal class RecipeReads(
             else -> null
         }
 
-    /** The plan of the query behind [entity]; null for an entity that no query of the entity level is behind. */
-    private fun plan(entity: Entity): PlanNode? {
-        val query = bindings.queriesOf(entity).firstOrNull() ?: return null
-        return if (query.qname.schemaCode == SchemaCode.ER) plan(query) else null
-    }
+    /** The query of the entity level that [entity] is; null for one on a table or on a query over tables. */
+    private fun query(entity: Entity): Query? =
+        bindings.queriesOf(entity).firstOrNull()?.takeIf { it.qname.schemaCode == SchemaCode.ER }
 
     private fun plan(query: Query): PlanNode {
         handle.refused = null
@@ -132,22 +139,30 @@ internal class RecipeReads(
         }
     }
 
+    /** The entities in [plan] as `er.entity.<name>`; without [through] not those in the query behind another. */
+    private fun reads(
+        plan: PlanNode,
+        through: Boolean = true,
+    ): Set<String> = sortedSetOf<String>().also { visit(plan, through, it) }
+
     private fun visit(
         message: Message,
+        through: Boolean,
         found: MutableSet<String>,
     ) {
         if (message is PlanNode) {
             if (message.hasScan()) found += "er.entity.${message.scan.getObject().name}"
             if (message.hasProject() && message.project.hasExpandedFrom()) {
                 found += "er.entity.${message.project.expandedFrom.name}"
+                if (!through) return
             }
         }
         for ((field, value) in message.allFields) {
             if (field.javaType != JavaType.MESSAGE) continue
             if (field.isRepeated) {
-                (value as List<*>).forEach { visit(it as Message, found) }
+                (value as List<*>).forEach { visit(it as Message, through, found) }
             } else {
-                visit(value as Message, found)
+                visit(value as Message, through, found)
             }
         }
     }
