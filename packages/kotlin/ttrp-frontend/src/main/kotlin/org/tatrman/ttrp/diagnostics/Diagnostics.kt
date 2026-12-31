@@ -280,6 +280,8 @@ enum class TtrpDiagnosticId(
     PD_008("TTRP-PD-008", "single default-out in fragments — branch in a canonical container"),
     PD_009("TTRP-PD-009", "add .sort() before .limit() (deterministic results, A4/Q9)"), // S15 mirror
     PD_010("TTRP-PD-010", null), // generic TTR-pandas syntax error (grammar reject, no curated form)
+    PD_011("TTRP-PD-011", "in a recipe: name it in .calc(k: a - b) first and write by: k"),
+    PD_012("TTRP-PD-012", "in a recipe: write .sort(by: n, dir: desc); empty values stand last"),
 
     // ---- TTR-B dialect ids (B) — messages + suggested sentences come from the skin's reject table
     // (ttrb/rejects.<lang>.yaml, AG B6); the enum carries the English default suggestion.
@@ -332,6 +334,7 @@ enum class TtrpDiagnosticId(
         "TTRP-EXP-001",
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
     ),
+    EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

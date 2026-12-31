@@ -3669,6 +3669,16 @@
       "area": "PD"
     },
     {
+      "id": "TTRP-PD-011",
+      "area": "PD",
+      "suggestedAlternative": "in a recipe: name it in .calc(k: a - b) first and write by: k"
+    },
+    {
+      "id": "TTRP-PD-012",
+      "area": "PD",
+      "suggestedAlternative": "in a recipe: write .sort(by: n, dir: desc); empty values stand last"
+    },
+    {
       "id": "TTRP-B-001",
       "area": "B",
       "suggestedAlternative": "To ask the host for a change: Set <attribute> of <entity> with key <key> to <value> with reason \"<reason>\"."
@@ -3797,6 +3807,11 @@
       "id": "TTRP-EXP-001",
       "area": "EXP",
       "suggestedAlternative": "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)"
+    },
+    {
+      "id": "TTRP-EXP-002",
+      "area": "EXP",
+      "suggestedAlternative": "sort takes columns only — name the value first: calc { k \u003d a - b } -\u003e sort(k)"
     },
     {
       "id": "TTRP-TYP-001",

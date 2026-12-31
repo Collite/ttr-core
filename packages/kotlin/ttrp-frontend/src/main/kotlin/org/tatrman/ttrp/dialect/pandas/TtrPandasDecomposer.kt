@@ -15,6 +15,7 @@ import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.Statement
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.dialect.sql.TtrSqlLoc
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
@@ -33,16 +34,21 @@ import org.tatrman.ttrp.parser.generated.TTRPandasParser as P
 class TtrPandasDecomposer(
     private val loc: TtrSqlLoc,
     catalog: FunctionCatalog,
+    /** The text runs as a statement made from its graph: see [TtrPandas.decompose]. */
+    private val compiled: Boolean = false,
 ) {
     private val exprFolder = TtrPandasExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
     private val cteNames = mutableSetOf<String>()
     private val derivedSet = LinkedHashSet<String>()
     private var synth = 0
+    private val lost = mutableListOf<Pair<TtrpDiagnosticId, SourceLocation>>()
 
     data class Result(
         val statements: List<Statement>,
         val derivedInPorts: List<String>,
+        /** Where the statements hold less than the text: a key that is no column, an order that a graph has not. */
+        val lost: List<Pair<TtrpDiagnosticId, SourceLocation>> = emptyList(),
     )
 
     fun decompose(
@@ -67,7 +73,7 @@ class TtrPandasDecomposer(
             } else {
                 ChainStmt(finalChain, loc.of(program.finalValue()))
             }
-        return Result(out, derived())
+        return Result(out, derived(), lost.toList())
     }
 
     private fun decomposeChain(chain: P.ChainContext): Chain {
@@ -104,7 +110,7 @@ class TtrPandasDecomposer(
             "filter" -> opCall("filter", listOf(arg(null, firstExpr(args), at)), null, at)
             "join" -> joinCall(args, at)
             "aggregate" -> opCall("aggregate", emptyList(), ConfigBlock(aggregateEntries(args), at), at)
-            "sort" -> opCall("sort", byColumns(args).map { arg(null, ColumnRef(null, it, at), at) }, null, at)
+            "sort" -> opCall("sort", sortKeys(args, at), null, at)
             "union" -> opCall("union", unionRefs(args, at), null, at)
             "limit" -> opCall("limit", listOf(arg(null, firstExpr(args), at)), null, at)
             "load" -> loadArgs(args, at)
@@ -171,25 +177,52 @@ class TtrPandasDecomposer(
 
     private fun aggregateEntries(args: List<P.ArgContext>): List<ConfigEntry> {
         val entries = mutableListOf<ConfigEntry>()
-        val byKeys = mutableListOf<String>()
+        val byKeys = mutableListOf<ColumnRef>()
         for (a in args) {
             when (a.name?.text) {
-                "by" -> (exprFolder.fold(a.expr()) as? ColumnRef)?.let { byKeys += it.column }
+                "by" -> keyColumn(a)?.let { byKeys += it }
                 null -> Unit
                 else -> entries += AssignEntry(a.name.text, exprFolder.fold(a.expr()), loc.of(a))
             }
         }
         val out = mutableListOf<ConfigEntry>()
-        if (byKeys.isNotEmpty()) out += GroupByEntry(byKeys, loc.of(args.first()))
+        if (byKeys.isNotEmpty()) {
+            val sources = byKeys.filter { compiled && it.port != null }.associateBy { it.column }
+            out += GroupByEntry(byKeys.map { it.column }, loc.of(args.first()), sources)
+        }
         out += entries
         return out
     }
 
-    private fun byColumns(args: List<P.ArgContext>): List<String> =
-        args
-            .filter {
-                it.name?.text == "by" || it.name == null
-            }.mapNotNull { (exprFolder.fold(it.expr()) as? ColumnRef)?.column }
+    private fun keyColumn(a: P.ArgContext): ColumnRef? {
+        val column = exprFolder.fold(a.expr()) as? ColumnRef
+        if (column == null) lost += TtrpDiagnosticId.PD_011 to loc.of(a.expr())
+        return column
+    }
+
+    /** The keys of a `.sort`; in a recipe each has the `dir:` that follows it. `nulls: last` is what happens anyway. */
+    private fun sortKeys(
+        args: List<P.ArgContext>,
+        at: SourceLocation,
+    ): List<Arg> {
+        val keys = mutableListOf<ExprArg>()
+        for (a in args) {
+            if (a.name == null || a.name.text == "by") {
+                keyColumn(a)?.let { keys += ExprArg(if (compiled) it else ColumnRef(null, it.column, at), at) }
+                continue
+            }
+            val word = (exprFolder.fold(a.expr()) as? ColumnRef)?.takeIf { it.port == null }?.column
+            when {
+                keys.isEmpty() -> lost += TtrpDiagnosticId.PD_012 to loc.of(a)
+                a.name.text == "dir" && word == "desc" ->
+                    if (compiled) keys[keys.lastIndex] = keys.last().copy(descending = true)
+                a.name.text == "dir" && word == "asc" -> Unit
+                a.name.text == "nulls" && word == "last" -> Unit
+                else -> lost += TtrpDiagnosticId.PD_012 to loc.of(a)
+            }
+        }
+        return keys.map { Arg(null, it, at) }
+    }
 
     private fun unionRefs(
         args: List<P.ArgContext>,

@@ -550,6 +550,7 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
         refuseExpressions(op, prevOut, ctx, scope)
+        if (op.name == "sort") refuseSortKeys(op, ctx)
         return when (op.name) {
             "load" -> resolveLoad(op, ctx, scope).also { cols -> if (cols != null) ctx.loadSchemas[op.location] = cols }
             "store" -> {
@@ -564,7 +565,7 @@ class TtrpChecker(
             }
             "select" -> if (ctx.shadow) selectOutput(op, prevOut, scope) else inputOf(op, prevOut, scope)
             "join" -> resolveJoin(op, ctx, scope)
-            "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx)
+            "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx, scope)
             "calc" -> calcOutput(op, inputOf(op, prevOut, scope))
             "union" -> firstSource(op, scope) ?: prevOut
             "branch", "filter", "sort", "distinct", "limit", "sample", "head", "tail" -> {
@@ -572,6 +573,19 @@ class TtrpChecker(
                 inputOf(op, prevOut, scope)
             }
             else -> inputOf(op, prevOut, scope)
+        }
+    }
+
+    /** A `sort` holds its keys by name, so a key that is no column would be left out of it without a word. */
+    private fun refuseSortKeys(
+        op: OpCall,
+        ctx: Ctx,
+    ) {
+        for (arg in op.args) {
+            val key = (arg.value as? ExprArg)?.expr ?: continue
+            if (key !is ColumnRef) {
+                ctx.diags += diag(TtrpDiagnosticId.EXP_002, "a `sort` key is a column, not an expression", key.location)
+            }
         }
     }
 
@@ -598,7 +612,8 @@ class TtrpChecker(
         for (entry in op.config?.entries.orEmpty()) {
             when (entry) {
                 is org.tatrman.ttrp.ast.AssignEntry -> refs += exprColumnRefs(entry.value)
-                is org.tatrman.ttrp.ast.GroupByEntry -> refs += entry.keys.map { ColumnRef(null, it, entry.location) }
+                is org.tatrman.ttrp.ast.GroupByEntry ->
+                    refs += entry.keys.map { entry.sources[it] ?: ColumnRef(null, it, entry.location) }
             }
         }
         val input = inputOf(op, prevOut, scope) ?: ports.values.flatten()
@@ -1209,7 +1224,8 @@ class TtrpChecker(
     private fun aggregateOutput(
         op: OpCall,
         input: List<Column>?,
-        @Suppress("UNUSED_PARAMETER") ctx: Ctx,
+        ctx: Ctx,
+        scope: Map<String, List<Column>?>,
     ): List<Column> {
         val config = op.config ?: return input ?: emptyList()
         val out = mutableListOf<Column>()
@@ -1218,7 +1234,9 @@ class TtrpChecker(
             when (entry) {
                 is org.tatrman.ttrp.ast.GroupByEntry ->
                     entry.keys.forEach { key ->
-                        val t = input?.firstOrNull { it.name == key }?.type ?: TtrpType.Str
+                        val source = entry.sources[key]
+                        val rows = source?.let { ctx.refOperands[it.location] }?.let { scope[it] } ?: input
+                        val t = rows?.firstOrNull { it.name == (source?.column ?: key) }?.type ?: TtrpType.Str
                         out += Column(key, t)
                     }
                 is org.tatrman.ttrp.ast.AssignEntry -> {
@@ -1242,11 +1260,12 @@ class TtrpChecker(
         prevOut: List<Column>?,
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
-        var refs = op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }.filter { it.port == null }
+        var refs = op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }
         var input = prevOut
         if (input == null) {
             val first = refs.firstOrNull()
-            if (first != null && op.args.firstOrNull()?.name == null && scope.containsKey(first.column)) {
+            val source = first?.port == null && op.args.firstOrNull()?.name == null
+            if (first != null && source && scope.containsKey(first.column)) {
                 input = scope[first.column]
                 refs = refs.drop(1)
             }
