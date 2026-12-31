@@ -992,15 +992,27 @@ class RecipeChecker(
         val used = refs.map { it.name }.toSet() + becauseFills(recipe) + connected.map { it.name }
         // Which parameters a rule set takes is not known while an input of it is wrong.
         val known = rules != null || recipe.decisions.none { it.rules != null }
-        val defined = automation<AutomationParameter>().map { it.qname.name }.toSet()
+        val defined = automation<AutomationParameter>()
         for (p in recipe.parameters) {
+            val parameter = defined.firstOrNull { it.qname.name == p.text }
+            val wrong = parameter?.let { model?.parameterError(it) }
             when {
-                p.text !in defined ->
+                parameter == null ->
                     diags +=
                         err(
                             TtrpDiagnosticId.REC_021,
                             "parameter `${p.text}` is no `def parameter` of the imports",
                             p.location,
+                        )
+                wrong != null ->
+                    diags +=
+                        TtrpDiagnostic(
+                            TtrpDiagnosticId.REC_021,
+                            Severity.ERROR,
+                            wrong,
+                            p.location,
+                            "write the type and the value in its `def parameter`; the digits of a decimal stand in " +
+                                "`type: { type: decimal, length: 12, precision: 2 }`",
                         )
                 known && p.text !in used ->
                     diags +=
