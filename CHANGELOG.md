@@ -20,6 +20,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 - **A file `tests/*.yaml` that begins with `piece:` holds, in YAML or in JSON, the cases of a recipe or a workflow, or the golden set of a
   `def llm_call`.** `ttrp build` holds each case against the piece and names the file and the line of what does not fit: a step, a
   column, the outcome of a write (`TTRP-CASE-001` to `-007`). `CaseFile` in `ttrp-emit` reads such a file for other programs too.
+- **In a golden set, a template's parameter has a value of its type,** as an `automation` service reads an answer: `quantity: five` and
+  `quantity: "5"` are refused for an `int`, a day that does not exist for a `date`, a time without its offset for a `timestamp`.
 - **A workflow's bundle has its cases now,** unchanged, in `tests/`, with their checksums in the manifest. No fingerprint moves.
 - **`ttrp checks` asks an `automation` service to run the cases of a branch** and keeps its answer. It ends with 0, 1 or 2.
 - **Changed for recipes:** a file with `piece:` goes only into the bundle of its own piece, where every YAML file of `tests/` went
@@ -97,6 +99,35 @@ of the schema.** `schemaVersion` stays 5.
 - The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
   `RunManifest` of an earlier version, has to update first.
 
+### Fixed — DISTINCT, UNION and NOT BETWEEN lost a word on the way to the statement
+
+These run as a statement or a script made from the graph: a recipe, a program in the flow form, and a program's TTR-SQL or TTR-pandas in
+Polars. A program's own SQL on a database runs as it is written, so there these three were right.
+
+- **`x NOT BETWEEN a AND b` keeps its `NOT`, in TTR-SQL and in TTR-pandas.** It was read as `BETWEEN`: a recipe, or a program
+  in Polars, took exactly the rows that its text leaves out, and left out those that it asks for.
+- **`SELECT DISTINCT` and `distinct()` give each row once, with its columns.** The statement had none of the columns: it gave one row with a
+  column `dummy`, and in Polars a table without columns. Where the columns are not known, or two of them have one
+  name, the build stops.
+- **A column written to `distinct` is an error now** (`TTRP-PRS-011`): `distinct(customer)` left the column out without a word. For
+  one row for each customer write `aggregate { group by customer, largest = max(amount) }`; for the values alone,
+  `select(customer) -> distinct()`.
+- **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.
+- **A recipe's `SELECT DISTINCT` over a `GROUP BY` has to select every grouped column** (`TTRP-SQL-021`), for one that is not selected would
+  be compared too. Group in a `WITH` instead and take the `DISTINCT` over that. In a program in Polars this is not refused yet, and a row
+  may come twice, and so may one from a `UNION` of such groupings.
+- **Still open:**
+  - In a recipe, where two joined tables have a column of one name, a `GROUP BY` or an `ORDER BY` of the second one's column and
+    the `ON` of a later join may read the first one's. Until then, give the column a name of its own in a `WITH`,
+    `r.customer AS buyer`, and group or sort by that name.
+  - `x NOT IN (SELECT …)` keeps rows that a database leaves out, where `x` or a value of the subquery is empty.
+  - In a recipe, one `WITH` name joined twice (`FROM a p JOIN a s`) gives the columns of both from the first.
+  - In a recipe's `SELECT` with a `GROUP BY` or an aggregate, a constant, an expression of a key and a column that is not grouped
+    are missing in the result, and a grouped column comes out under its own name, not under its `AS`.
+  - In the flow form, `select(…)` drops an expression without a name. Alone, it gives a column `1`.
+- A text without these words keeps its statement and its fingerprints. A recipe with a `DISTINCT` or a `NOT BETWEEN` has another statement,
+  so it has to be approved anew.
+
 ### Fixed — a recipe that groups or sorts by an expression, or sorts downwards, is an error now
 
 - **`GROUP BY` and `ORDER BY` in the SQL of a recipe take columns only** (`TTRP-SQL-016`, `TTRP-SQL-017`). Anything else was left out of the
@@ -107,7 +138,10 @@ of the schema.** `schemaVersion` stays 5.
 - **Look at your recipes for such a text,** for the results of such a bundle were wrong. It does not build any more. Name the expression in a
   `WITH` and group by that column, or name it in the `SELECT` and sort by that name. For the largest first, name the negative and sort by it
   ([Recipes, Expressions](docs/manual/en/18-recipes.md#expressions-in-recipes)).
-- Every other recipe compiles to the same statement as before. The SQL of a program runs as it is written, so nothing changes there.
+- Every other recipe compiles to the same statement as before. The SQL of a program is taken as before: on a database it runs as it is
+  written.
+- **A program that runs in Polars still loses all of this without a word,** for its TTR-SQL is made from the graph too. So does TTR-pandas
+  there: a `.sort` with `dir: desc` or `nulls: first`, and a key that is an expression.
 
 ### Fixed — a binding may write the package of what it binds
 
@@ -121,6 +155,9 @@ of the schema.** `schemaVersion` stays 5.
   table, `orders`, and no longer `table.orders`.
 - **Build again what reads an entity that the world declares `writable`, if its binding writes a package.** Such a text was not
   refused: it read a table of the entity's own name in place of the one the entity is bound to.
+- **If a binding, a relation or a foreign key of your model names something with a package of several parts, such as
+  `shop.model.db.dbo.orders`, build again what reads it and approve it again:** a recipe, a shared query, and a workflow with an
+  operation whose query reads it. It has another fingerprint, whether the entity is `writable` or not.
 - **In a program, too, two bindings of one entity or attribute with different targets are an error** (`TTRP-RES-005`), and so is a
   binding that means the entity or attribute and does not lead to it. One table with two different `whereFilter`s is two targets.
   Until now a program took the last of two. The error names both bindings, in a recipe as well.

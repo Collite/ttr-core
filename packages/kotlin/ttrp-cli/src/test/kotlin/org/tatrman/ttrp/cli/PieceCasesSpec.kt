@@ -382,6 +382,119 @@ class PieceCasesSpec :
             }
         }
 
+        /** The model of `change_each` with a template for each type that a parameter may have. */
+        fun ModelProject.typedTemplates() {
+            val hour = "change_hour: { params: { at: timestamp }, description: \"asks for another hour\" },\n        "
+            val cancel = "cancel: { description:"
+            val model = served("change_each.ttrm")
+            model.split(cancel).size shouldBe 2
+            write("hartland/automation/change_each.ttrm", model.replace(cancel, hour + cancel))
+            write("hartland/workflows/change_each.ttrp", served("change_each.ttrp"))
+        }
+
+        "the value of a template's parameter has the parameter's type, as the service reads an answer" {
+            ModelProject.with {
+                typedTemplates()
+                for (right in listOf(
+                    "{ template: change_quantity, params: { quantity: -5 } }",
+                    // The service reads it as 5.
+                    "{ template: change_quantity, params: { quantity: 5.0 } }",
+                    "{ template: change_price, params: { price: 12.50 } }",
+                    "{ template: change_price, params: { price: 12 } }",
+                    "{ template: change_price, params: { price: null } }",
+                    "{ template: change_day, params: { day: 2026-12-30, before_noon: true } }",
+                    "{ template: change_day, params: { day: \"2028-02-29\", before_noon: false } }",
+                    "{ template: change_day, params: { day: null, before_noon: null } }",
+                    "{ template: change_hour, params: { at: \"2026-12-30T08:00:00Z\" } }",
+                    "{ template: change_hour, params: { at: \"2026-12-30T08:00Z\" } }",
+                    "{ template: change_hour, params: { at: 2026-12-30T08:00:00Z } }",
+                    "{ template: change_hour, params: { at: \"2026-12-30T08:00:00.123+01:00\" } }",
+                    """'{"template":"change_quantity","params":{"quantity":5}}'""",
+                    """'{"template":"change_day","params":{"day":"2026-12-30","before_noon":true}}'""",
+                    """'{"template":"change_hour","params":{"at":"2026-12-30T08:00:00Z"}}'""",
+                )) {
+                    write("$CALLS/changes.yaml", change(right))
+                    withClue(right) { build().ends(0) }
+                }
+            }
+        }
+
+        "a value of another type is refused with the type, and the value is not repeated" {
+            fun params(
+                template: String,
+                params: String,
+            ) = "{ template: $template, params: { $params } }"
+
+            fun text(
+                template: String,
+                params: String,
+            ) = """'{"template":"$template","params":{$params}}'"""
+            ModelProject.with {
+                typedTemplates()
+                // A number, a flag or a time that a model writes in another form is none for the service either.
+                for ((wrong, parameter, type, value) in listOf(
+                    listOf(params("change_quantity", "quantity: zq"), "quantity", "int", "zq"),
+                    listOf(params("change_quantity", "quantity: \"771\""), "quantity", "int", "771"),
+                    listOf(params("change_quantity", "quantity: 77.1"), "quantity", "int", "77.1"),
+                    // No number that an answer in JSON can have.
+                    listOf(params("change_quantity", "quantity: 0771"), "quantity", "int", "771"),
+                    listOf(params("change_price", "price: +77.10"), "price", "decimal", "77.10"),
+                    listOf(params("change_quantity", "quantity: 77100000000000000000"), "quantity", "int", "771000"),
+                    listOf(params("change_quantity", "quantity: true"), "quantity", "int", "true"),
+                    listOf(params("change_quantity", "quantity: [ 771 ]"), "quantity", "int", "771"),
+                    listOf(params("change_price", "price: \"77.10\""), "price", "decimal", "77.10"),
+                    listOf(params("change_price", "price: \"77,10\""), "price", "decimal", "77,10"),
+                    listOf(params("change_price", "price: NaN"), "price", "decimal", "NaN"),
+                    listOf(params("change_day", "day: null, before_noon: zq"), "before_noon", "bool", "zq"),
+                    listOf(params("change_day", "day: null, before_noon: 1977"), "before_noon", "bool", "1977"),
+                    listOf(params("change_day", "day: 2027-02-29, before_noon: null"), "day", "date", "2027-02-29"),
+                    listOf(params("change_day", "day: \"30.12.2026\", before_noon: null"), "day", "date", "30.12.2026"),
+                    listOf(params("change_day", "day: tomorrow, before_noon: null"), "day", "date", "tomorrow"),
+                    listOf(params("change_hour", "at: \"2027-12-30T08:00:00\""), "at", "timestamp", "2027-12-30"),
+                    listOf(params("change_hour", "at: \"2027-12-30\""), "at", "timestamp", "2027-12-30"),
+                    listOf(text("change_quantity", "\"quantity\":\"771\""), "quantity", "int", "771"),
+                    listOf(text("change_price", "\"price\":\"77.10\""), "price", "decimal", "77.10"),
+                    listOf(text("change_day", "\"day\":20270229,\"before_noon\":null"), "day", "date", "20270229"),
+                    // A day, but no text of JSON.
+                    listOf(text("change_day", "\"day\":2027-12-30,\"before_noon\":null"), "day", "date", "2027-12-30"),
+                    listOf(text("change_hour", "\"at\":\"2027-12-30T08:00\""), "at", "timestamp", "2027-12-30"),
+                )) {
+                    write("$CALLS/changes.yaml", change(wrong))
+                    val r = build()
+                    withClue("$wrong\n${r.output}") {
+                        r.statusCode shouldBe 1
+                        r.output shouldContain "changes.yaml:7:"
+                        val message = r.output.substringAfter("TTRP-CASE-005", "")
+                        message shouldContain "`$parameter`"
+                        message shouldContain "`$type`"
+                        message shouldNotContain value
+                    }
+                }
+            }
+        }
+
+        "a flag in quotes is none, and a wrong value is told at its own line" {
+            ModelProject.with {
+                typedTemplates()
+                val answer =
+                    """
+                    |{
+                    |        template: change_day,
+                    |        params: {
+                    |          day: 2026-12-30,
+                    |          before_noon: "true"
+                    |        }
+                    |      }
+                    """.trimMargin()
+                write("$CALLS/changes.yaml", change(answer))
+                val r = build()
+                r.ends(1)
+                r.output shouldContain "changes.yaml:11:"
+                r.output shouldContain "`before_noon`"
+                r.output shouldContain "`bool`"
+            }
+        }
+
         "a golden set that expects no row is refused, also of a call that answers several" {
             ModelProject.with {
                 write(
