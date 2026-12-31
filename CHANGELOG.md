@@ -6,6 +6,29 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a union keeps the rows of every table: rows were lost until now (after grammar 0.23.5)
+
+**Look at the programs that run in Polars and have a `union`.** Where one table stands before the arrow, only those in the brackets were
+taken, and no error said so:
+
+```
+orders -> union(late_orders) -> found
+```
+
+This gave the late orders alone. It was so in every version until now, in the flow form and in the TTR-B sentences `Append that with …` and
+`Append … with …`. A `union(orders, late_orders)` without an arrow was right, and so was a `UNION` in SQL.
+
+- **Now the table before the arrow comes first, then those in the brackets.** The result has the column names of the first one.
+- **`Append orders with late_orders.` begins with `orders`,** as `Join orders with …` does. It went on with the last result, and `orders` was
+  used nowhere.
+- **What stops now: the table before the arrow named again in the brackets,** `orders -> union(orders, late_orders)`, with `TTRP-PRS-004`. That
+  gave each table once until now, and would give the orders twice. The error shows how to write either.
+- **What stops too: a join that names a left table after an arrow,** `orders -> join(left: late_orders, right: lines, …)`, with `TTRP-PRS-003`.
+  The orders were read nowhere, in programs on every engine and in recipes, and no error said so. `orders -> join(left: orders, …)` goes on.
+  `orders -> load(…)` stops for the same reason.
+- **A `union`, an `intersect` or an `except` on a database or in a recipe is refused by `ttrp check` and the editor,** with `TTRP-CAP-006` and
+  its place. It never built there. An SQL text of a program on a database may have them, for it runs as it is written.
+
 ### Fixed — a table's full name took the variable that is called like its last part: wrong rows until now (after grammar 0.23.5)
 
 **Such a text gave wrong rows, and no error said so.** Look at the recipes and programs that write a table's full name in the brackets of a
@@ -70,8 +93,6 @@ no program on a database but the two kinds that are named at the end.
   one is a database. Write the target into the program.
 - **Still open: a sum of 32-bit whole numbers can turn negative in Polars,** where a database adds them up as `bigint`. These are numbers that
   are written in the text, and an `integer` column that comes from a database. Write `SUM(CAST(n AS bigint))`.
-- **Still open: a union after an arrow loses rows.** `o -> union(l)` in the flow form gives the rows of `l` alone, and those of `o` are
-  gone without a word. Write `union(o, l)`.
 - **The scripts are tried with Polars 1.42.1 and 2.2.0.** Before 1.30 a `ROUND` ends the run with an error, and in 1.30 a cast can
   give another last digit.
 - The new page [Engines and targets](docs/manual/en/25-engines-and-targets.md) lists the forms.
@@ -88,7 +109,7 @@ no program on a database but the two kinds that are named at the end.
 - **Rounded to digits after the point, such a quotient can still differ in the last one:** `round(cast(201 as decimal(19, 2)) / 200, 2)` is
   1.01 on PostgreSQL and 1.0 on DuckDB. Rounded to a whole number it does not.
 - **Not touched:** a quotient with a decimal or a float on one side, a rule set and a workflow, whose quotient has six digits, and a program,
-  whose text runs as it is written. Where the build does not know the type of a side, it says nothing.
+  which gives what its engine gives. Where the build does not know the type of a side, it says nothing.
 - No statement and no fingerprint of a recipe that still builds moves by this check.
 
 ### Fixed — `round(x)` on SQL Server (after grammar 0.23.5)

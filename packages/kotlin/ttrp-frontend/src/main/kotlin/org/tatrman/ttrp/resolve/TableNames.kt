@@ -124,7 +124,7 @@ class TableNames private constructor(
                     side(op, "left", needed = isFirst)
                     side(op, "right", needed = true)
                 }
-                "union", "intersect", "except" -> op.args.filter { it.name == null }.forEach { table(it) }
+                "union", "intersect", "except" -> op.args.filter { it.name in OPERANDS }.forEach { table(it) }
                 else -> {
                     if (!isFirst) return
                     val first = op.args.firstOrNull { it.name == null }
@@ -209,13 +209,8 @@ class TableNames private constructor(
     }
 
     private fun read(container: ContainerDecl) {
-        val statements =
-            when (val body = container.body) {
-                is FlowBody -> body.statements
-                is FragmentBody -> body.decomposition?.takeUnless { runsAsWritten(body) }?.statements
-            }
         val text = Text(container)
-        statements.orEmpty().forEach { text.read(it) }
+        stepsOf(container).forEach { text.read(it) }
     }
 
     private fun refuse(
@@ -227,6 +222,8 @@ class TableNames private constructor(
     }
 
     companion object {
+        /** A table of a set operation stands in the list, or is named as in a join. */
+        private val OPERANDS = setOf(null, "left", "right")
         private const val PANDAS = "pandas"
         private const val SQL = "sql"
 
@@ -254,6 +251,17 @@ class TableNames private constructor(
             return names.found
         }
 
+        /** The steps that a statement or a script is made from; none for a text that its database runs as written. */
+        internal fun stepsOf(container: ContainerDecl): List<Statement> =
+            when (val body = container.body) {
+                is FlowBody -> body.statements
+                is FragmentBody ->
+                    body.decomposition
+                        ?.takeUnless { runsAsWritten(body) }
+                        ?.statements
+                        .orEmpty()
+            }
+
         /**
          * True for a text that its database runs as it is written: it may name what only the database knows, and
          * nothing is made from its steps.
@@ -279,7 +287,7 @@ class TableNames private constructor(
         private const val REJECTS = "rejects"
         private const val ERR = "err"
 
-        private fun nameOf(arg: Arg): String? =
+        internal fun nameOf(arg: Arg): String? =
             ((arg.value as? ExprArg)?.expr as? ColumnRef)?.let { ref ->
                 listOfNotNull(ref.port, ref.column).joinToString(".")
             }

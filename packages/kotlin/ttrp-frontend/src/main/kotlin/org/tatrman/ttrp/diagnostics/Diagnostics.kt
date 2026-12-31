@@ -471,6 +471,10 @@ enum class TtrpDiagnosticId(
         "TTRP-CAP-005",
         "no engine in the world supports this function — bind it, rewrite it, or add a capable engine (T5-b)",
     ),
+    CAP_006(
+        "TTRP-CAP-006",
+        "on a database write the container in SQL; in a recipe give each table of a union a context of its own",
+    ),
     CAP_101(
         "TTRP-CAP-101",
         null,

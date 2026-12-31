@@ -419,7 +419,7 @@ class TtrbDecomposer(
             is P.SummarizeSentenceContext -> append(summarizeOf(s.summarizeStmt()))
             is P.SortSentenceContext -> append(sortOf(s.sortStmt()))
             is P.LimitSentenceContext -> append(limitOf(s.limitStmt()))
-            is P.CombineSentenceContext -> append(combineOf(s.combineStmt()))
+            is P.CombineSentenceContext -> combine(s.combineStmt())
             is P.StoreSentenceContext -> sinkStore(s.storeStmt())
             is P.ShowSentenceContext -> sinkShow(s.showStmt())
             is P.CountSentenceContext -> countRows(s.countStmt())
@@ -665,13 +665,17 @@ class TtrbDecomposer(
         return OpCall("limit", listOf(namedArg(null, Literal(LiteralValue.Num(ctx.count.text), at), at)), null, at)
     }
 
-    private fun combineOf(ctx: P.CombineStmtContext): ChainElem {
+    /** `Append that with l.` goes on with the current value; `Append o with l.` begins with `o`, as a join does. */
+    private fun combine(ctx: P.CombineStmtContext) {
         val at = loc.of(ctx)
-        // Left is the chain receiver (the current pipeline value); right is the other input.
-        if (ctx.joinLeft().refWord() == null) noteExternal(ctx.joinLeft().qname().text)
+        val left = ctx.joinLeft()
+        if (left.refWord() == null) {
+            flushDangling()
+            elems += DottedRef(joinLeftName(left).split("."), at)
+        }
         val right = ctx.right.text
         noteExternal(right)
-        return OpCall("union", listOf(refArg(null, right, at)), null, at)
+        append(OpCall("union", listOf(refArg(null, right, at)), null, at))
     }
 
     // ---- count / attach (B4) ---------------------------------------------------------

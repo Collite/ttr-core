@@ -33,6 +33,12 @@ The check refuses these, in SQL and, where it has the form, in TTR-pandas:
 | two result columns of one name | a name for each, `AS` |
 | an argument that a TTR-pandas method does not read, as `.select(n: a + b)`; a recipe is refused for it too | the method that reads it, `.calc(n: a + b)` |
 | a table by its full name in the brackets of a step, `join(right: erp.orders, …)`; a program on a database is refused for it too | `join(right: load(erp.orders), …)` |
+| a table before the arrow of a `union` and in its brackets, `orders -> union(orders, late)` | `orders -> union(late)`, or `union(orders, late)` |
+| another left table in the brackets of a `join` after an arrow, `orders -> join(left: late, right: lines, …)`; on a database and in a recipe too | `orders -> join(right: lines, …)`, or `join(left: late, right: lines, …)` |
+| a `load` after an arrow, `orders -> load(erp.lines)`; on a database and in a recipe too | begin a chain with the `load` |
+
+On a database and in a recipe the check refuses a `union`, an `intersect` and an `except` of the steps, with `TTRP-CAP-006`. In a program on a
+database write them in SQL.
 
 The build refuses these:
 
@@ -61,7 +67,7 @@ The build refuses these:
   not say `NULLS LAST`. Write it, and all of them give one order.
 - **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
   `2.5` with `CAST(a AS decimal(19, 2)) / b`. A recipe may run on either, so it [refuses that division](18-recipes.md#expressions-in-recipes).
-- **A division by zero** gives `inf` in Polars and DuckDB. PostgreSQL ends with an error.
+- **A division by zero** gives `inf` in Polars and DuckDB, and `0 / 0` gives `nan`. PostgreSQL ends with an error.
 - **A cast to a number rounds a half** away from zero, `120.5` to `121`. Only a float that is cast to a whole number goes to the even one,
   `120.5` to `120`. That is so in Polars as in DuckDB.
 - **A quotient on a half can be rounded to either side.** It is a float in Polars and DuckDB, whatever you cast before, and its last bit can

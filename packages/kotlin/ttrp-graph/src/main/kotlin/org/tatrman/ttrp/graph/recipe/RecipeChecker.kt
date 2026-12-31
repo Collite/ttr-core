@@ -31,7 +31,9 @@ import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.build.GraphBuilder
 import org.tatrman.ttrp.graph.model.Container
+import org.tatrman.ttrp.graph.model.Except
 import org.tatrman.ttrp.graph.model.Filter
+import org.tatrman.ttrp.graph.model.Intersect
 import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortKind
@@ -40,6 +42,7 @@ import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.Switch
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.model.Union
 import org.tatrman.ttrp.recipe.RecipeCatalog
 import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ImportScope
@@ -141,6 +144,7 @@ class RecipeChecker(
         checkIslandSchemas(recipe)
         checkContextForms(recipe, candidatesId?.let { id -> container(id)?.let { outRow(rows, it) } })
         checkRoleWiring(rg)
+        checkSetOperations(rg)
         val candidatesRow = candidatesId?.let { id -> container(id)?.let { outRow(rows, it) } }
         checkCandidates(recipe, rg, candidatesRow, keyColumns)
 
@@ -548,6 +552,26 @@ class RecipeChecker(
     }
 
     private fun ofType(t: TtrpType?) = t?.let { "of the type ${ColumnType.spelled(it)}" } ?: "of no known type"
+
+    /** A recipe's statement has no union, intersect or except yet. The build would end in an error without a place. */
+    private fun checkSetOperations(rg: RecipeGraph) {
+        for (id in rg.roles.values + listOfNotNull(rg.decision)) {
+            for (node in container(id)?.memberIds.orEmpty().mapNotNull { graph.nodes[it] }) {
+                val (name, way) =
+                    when (node) {
+                        is Union -> "union" to "give each table a context of its own"
+                        is Intersect -> "intersect" to "join the other table with `kind: semi`, in SQL `IN (SELECT …)`"
+                        is Except ->
+                            "except" to
+                                "join the other table with `kind: anti`; " +
+                                "in SQL `NOT IN (SELECT …)`, where the inner column is never NULL"
+                        else -> continue
+                    }
+                val message = "`$name` does not run in a recipe yet"
+                diags += TtrpDiagnostic(TtrpDiagnosticId.CAP_006, Severity.ERROR, message, node.location, way)
+            }
+        }
+    }
 
     /** Every `in` port of a context or the decision is fed — by the candidates' `out` of that name, or a context. */
     private fun checkRoleWiring(rg: RecipeGraph) {
