@@ -139,7 +139,7 @@ class TtrPandasDecomposer(
         val first = args.firstOrNull { it.name == null }
         val read: (P.ArgContext) -> Boolean =
             when (name) {
-                "select", "union" -> { a -> a.name == null }
+                "select" -> { a -> a.name == null }
                 "calc", "aggregate" -> { a -> a.name != null }
                 "filter", "limit", "store", "display" -> { a -> a === first }
                 "join" -> { a -> a.name?.text in setOf("right", "on", "type") }
