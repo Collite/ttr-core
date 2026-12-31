@@ -6,19 +6,6 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Fixed — `ttr deploy` sends the bundle and not its folder (after grammar 0.23.4)
-
-- **The package is `manifest.json` and the files that it names.** The command packed every file of the folder, also what the last run had
-  left in `logs/`, `out/` and `staging/`, which can be rows of a database, and the content behind a link. A `manifest.json` in a folder
-  below, such as a copy of an earlier bundle, could even be taken for the plan. **Look at what you deployed after a run in the same
-  folder:** the receiving service keeps a package. The package of a bundle in whose folder nothing else lies has the same bytes and the
-  same sum as before.
-- **What is not sent is named** in one line on the error output, but for what a run left. An input that somebody put into the folder by
-  hand is not sent any more: put it into the project and build again.
-- **A bundle that is not whole is refused** with exit code 2, and nothing is sent: a named file is missing, is a link or behind one, lies
-  outside the bundle, or has been changed since the build; or `manifest.json` is missing or names no file. Build it again.
-- **A bundle whose folder is reached through a link is packed whole.** The package was empty.
-
 ### Changed — a bundle comes to its place whole, whichever command builds it (after grammar 0.23.4)
 
 - **`ttrp build` of one document or of a page writes the bundle aside and moves it to its place when it is complete,** as the build of a
@@ -139,6 +126,19 @@ What else is right now:
 - **An answer that the command cannot read ends with 2,** such as one without `scores`. It was taken for an empty one.
 - **A pipeline that asks for the check has to build and commit the bundles first,** and to let the service load that commit. A branch with
   a changed text and an old bundle has nothing to check either.
+
+### Fixed — `ttr deploy` sends the bundle and not its folder (after grammar 0.23.4)
+
+- **The package is `manifest.json` and the files that it names.** The command packed every file of the folder, also what the last run had
+  left in `logs/`, `out/` and `staging/`, which can be rows of a database, and the content behind a link. A `manifest.json` in a folder
+  below, such as a copy of an earlier bundle, could even be taken for the plan. **Look at what you deployed after a run in the same
+  folder:** the receiving service keeps a package. The package of a bundle in whose folder nothing else lies has the same bytes and the
+  same sum as before.
+- **What is not sent is named** in one line on the error output, but for what a run left. An input that somebody put into the folder by
+  hand is not sent any more: put it into the project and build again.
+- **A bundle that is not whole is refused** with exit code 2, and nothing is sent: a named file is missing, is a link or behind one, lies
+  outside the bundle, or has been changed since the build; or `manifest.json` is missing or names no file. Build it again.
+- **A bundle whose folder is reached through a link is packed whole.** The package was empty.
 
 ### Added — golden cases of recipes, workflows and LLM calls
 
