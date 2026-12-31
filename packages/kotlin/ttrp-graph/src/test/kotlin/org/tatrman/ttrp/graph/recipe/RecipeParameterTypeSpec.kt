@@ -60,14 +60,13 @@ class RecipeParameterTypeSpec :
             TtrpPipeline(TtrpManifest(world = "hartland.worlds.demo", manifestDir = dir), dir.resolve("model"))
         }
 
-        /** A recipe that lists [parameter] in its line 6. */
+        /** A recipe that lists [parameter] in its line 6; [rows] is what stands before the decision's `switch`. */
         fun recipe(
             parameter: String,
             condition: String = "value > 0",
             because: String = "over the limit",
             rows: String = "orders",
-        ) =
-            """
+        ) = """
             uses world "hartland.worlds.demo"
             import hartland.*
             import hartland.automation.*
@@ -117,8 +116,8 @@ class RecipeParameterTypeSpec :
                 for (text in listOf(
                     recipe(name, because = "over {$name}"),
                     recipe(name, condition = "value > :$name"),
-                    recipe(name, rows = "orders -> filter(placed_date >= :as_of - days(:$name))"),
-                    recipe(name, rows = "orders -> filter(placed_date >= :as_of - :$name)"),
+                    recipe(name, rows = "x = orders -> filter(placed_date >= :as_of - days(:$name))  x"),
+                    recipe(name, rows = "x = orders -> filter(placed_date >= :as_of - :$name)  x"),
                     recipe(name),
                 )) {
                     withClue(text) { said(text) shouldContainExactly listOf(refusal(i)) }
