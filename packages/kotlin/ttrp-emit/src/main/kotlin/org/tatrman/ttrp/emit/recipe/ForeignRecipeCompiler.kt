@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.translate.v1.SqlDialect
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.FragmentBody
 import org.tatrman.ttrp.ast.Grain
 import org.tatrman.ttrp.ast.IslandForm
@@ -36,6 +37,7 @@ import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.recipe.bound
 import org.tatrman.ttrp.emit.sql.EmitColumn
 import org.tatrman.ttrp.emit.sql.SqlTextPlanner
 import org.tatrman.ttrp.emit.sql.SqlTier
@@ -169,15 +171,7 @@ object ForeignRecipeCompiler {
         val parameterPrefix = "_ttrp_foreign_parameter_"
         val parameterColumns =
             model.parameterDecls.map { p ->
-                val type =
-                    if (p.type in
-                        setOf("days", "working_days")
-                    ) {
-                        TtrpType.Integer
-                    } else {
-                        TtrpType.parse(p.type ?: "text")
-                    }
-                Column(parameterPrefix + p.name, type)
+                Column(parameterPrefix + p.name, ParameterType.checked(p.type).bound())
             } + listOf(Column(parameterPrefix + RecipeStatements.AS_OF, TtrpType.Datetime)) +
                 model.derivedParams.map { Column(parameterPrefix + it.name, TtrpType.Datetime) }
         val rowColumns =

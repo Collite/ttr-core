@@ -1261,6 +1261,180 @@
     ]
   },
   {
+    "name": "a parameter can be decimal",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: decimal, value: 0.5 }",
+    "expect": []
+  },
+  {
+    "name": "a parameter can be int",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: int, value: 3 }",
+    "expect": []
+  },
+  {
+    "name": "a parameter can be date",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: date, value: \"2026-01-31\" }",
+    "expect": []
+  },
+  {
+    "name": "a parameter can be days",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: days, value: 30 }",
+    "expect": []
+  },
+  {
+    "name": "a parameter can be working_days",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: working_days, value: 5 }",
+    "expect": []
+  },
+  {
+    "name": "a parameter can be bool",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: bool, value: true }",
+    "expect": []
+  },
+  {
+    "name": "a parameter cannot be bigint",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: bigint, value: 5 }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'bigint' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be money",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: money, value: 5 }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'money' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be decimla",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: decimla, value: 5 }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'decimla' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be Decimal",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: Decimal, value: 5 }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'Decimal' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be integer",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: integer, value: 5 }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'integer' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be boolean",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: boolean, value: true }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'boolean' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be timestamp",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: timestamp, value: \"2026-01-31\" }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'timestamp' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be datetime",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: datetime, value: \"2026-01-31\" }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'datetime' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter cannot be varchar",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: varchar, value: \"x\" }",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "parameter 'sample_label': type 'varchar' is not one of decimal, int, text, date, days, working_days, bool"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter needs its type",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { value: \"x\" }",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "parameter 'sample_label': `type:` is required"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter needs its value",
+    "file": "model",
+    "replace": "sample_label { type: text, value: \"x\" }",
+    "by": "sample_label { type: text }",
+    "expect": [
+      [
+        "ttr/automation-missing-property",
+        "parameter 'sample_label': `value:` is required"
+      ]
+    ]
+  },
+  {
     "name": "a grant names its object",
     "file": "world",
     "replace": ", recipe: *",

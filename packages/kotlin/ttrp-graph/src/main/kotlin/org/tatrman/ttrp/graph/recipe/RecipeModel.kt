@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.Window
 import org.tatrman.ttrp.expr.TtrpType
@@ -96,6 +97,16 @@ data class ParameterInfo(
     /** The value as written (`0.01`, `30`), or null when the declaration has none. */
     val value: String?,
 )
+
+/** The type of the value that a parameter of this type binds: a duration binds its count. [scale] is a decimal's. */
+fun ParameterType.bound(scale: Int? = null): TtrpType =
+    when (this) {
+        ParameterType.DECIMAL -> TtrpType.Decimal(scale = scale)
+        ParameterType.INT, ParameterType.DAYS, ParameterType.WORKING_DAYS -> TtrpType.Integer
+        ParameterType.TEXT -> TtrpType.Str
+        ParameterType.DATE -> TtrpType.Date
+        ParameterType.BOOL -> TtrpType.Bool
+    }
 
 /** The recipe's mode verdict (AU contracts §4): what kind of program may run it. */
 enum class RecipeMode(

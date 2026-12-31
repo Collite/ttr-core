@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.emit.recipe
 
 import org.tatrman.translate.v1.SqlDialect
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.emit.sql.EmitColumn
 import org.tatrman.ttrp.emit.sql.PlanParam
 import org.tatrman.ttrp.emit.sql.SqlIslandEmitter
@@ -211,21 +212,20 @@ object RecipeStatements {
                 when {
                     n == AS_OF -> "datetime"
                     n in derived -> "datetime"
-                    else -> declared[n]?.type?.let { typeTag(it) } ?: "text"
+                    else -> declared[n]?.let { typeTag(it.type) } ?: "text"
                 }
             n to PlanParam(i, tag)
         }
     }
 
     /** A `def parameter` type → the plan.v1 surface tag; `days`/`working_days` are counts. */
-    fun typeTag(type: String): String =
-        when (type.lowercase()) {
-            "days", "working_days", "int", "integer" -> "int"
-            "decimal" -> "decimal"
-            "date" -> "date"
-            "bool", "boolean" -> "bool"
-            "timestamp", "datetime" -> "datetime"
-            else -> "text"
+    fun typeTag(type: String?): String =
+        when (ParameterType.checked(type)) {
+            ParameterType.INT, ParameterType.DAYS, ParameterType.WORKING_DAYS -> "int"
+            ParameterType.DECIMAL -> "decimal"
+            ParameterType.DATE -> "date"
+            ParameterType.BOOL -> "bool"
+            ParameterType.TEXT -> "text"
         }
 
     private fun expressionsOf(n: Node): List<Expression> =
