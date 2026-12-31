@@ -40,6 +40,8 @@ left things out without a word. No recipe changes, and no program on a database 
   name in the result, a value beside an aggregate, `UNION` of a `SELECT` with other names, and a cast to `bigint`, which gave a text.
 - **A cast to a whole number rounds, and it cut the digits off:** `CAST(120.5 AS int)` is 121 now and was 120. A decimal and a text round a half
   away from zero, a float to the even number, as in a database. The script of such a program has a small function for it in its head.
+  **A recipe's own cast is not changed:** where `ttrp conform` compares a recipe in Polars too, Polars still cuts the digits off, and the
+  comparison shows a difference to the databases. That is no fault of the recipe; the databases round.
 - **What may break: what the script cannot do is refused,** with the place and what to write. The check refuses `GROUP BY` and `ORDER BY` an
   expression or a position, `ORDER BY` a column that is not selected, `NULLS FIRST`, `OFFSET` and two result columns of one name. The build
   refuses `IN (SELECT …)` beside another condition, `EXISTS`, `INTERSECT`, `EXCEPT`, a `CROSS JOIN` with an `ON`, a join without a
