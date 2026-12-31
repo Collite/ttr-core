@@ -6,6 +6,12 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — `round(x)` on SQL Server (after grammar 0.23.5)
+
+- `round(x)` with one argument is written `ROUND(x, 0)` for SQL Server. Its `ROUND` wants the number of digits, so the statement ended with an
+  error when it ran. The text for the other databases stays as it is, and so does a `round` with two arguments. A bundle whose SQL Server text
+  has such a `round` gets another fingerprint.
+
 ### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
 
 **Look at the programs that run in Polars and read `right.x` after a join.** Where both tables have an `x`, the script took the left one's,

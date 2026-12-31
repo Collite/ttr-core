@@ -128,6 +128,7 @@ name of the recipe's key.
 row of its input and gives back the key with the call's answer. The call itself is a
 [`def llm_call`](19-automation.md#llm-calls-and-their-lists) of the model. Every parameter of the call takes a column. An `int` takes
 whole numbers alone: a `decimal` or a `float` is rounded and cast in the recipe, `cast(round(x) as int)`.
+Round first: a cast alone cuts the digits off on SQL Server, and the other databases round.
 
 - A rule set may read a field that is an item of a closed list, or a template's name. It may not read `free_text`
   (`TTRP-REC-108`).
