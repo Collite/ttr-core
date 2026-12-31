@@ -179,6 +179,7 @@ object ContextForms {
             }
             val described = index.entitiesOver(query)
             if (described.size == 1) return described.single()
+            if (described.isEmpty()) index.bindingErrorOver(query)?.let { return fail(it, hint = null) }
             return fail(
                 "a shared context is a query that one entity describes; `${form.query}` has " +
                     if (described.isEmpty()) {

@@ -67,4 +67,45 @@ class PackagedBindingContextSpec :
             found.map { it.id } shouldContainExactly listOf(TtrpDiagnosticId.REC_105)
             found.single().message shouldContain "has the parameter `state`"
         }
+
+        "a calendar whose binding names another package is refused with both packages, not as one without a binding" {
+            fun said(target: String): List<String> {
+                val dir = Files.createTempDirectory("calendar-of-another-package")
+                RecipeFixtures.root
+                    .resolve("model")
+                    .toFile()
+                    .copyRecursively(dir.resolve("model").toFile())
+                val file = dir.resolve("model/hartland/binding/er2db.ttrm")
+                val text = Files.readString(file)
+                val bound = "er.entity.date_dim, target: { table: db.dbo.date_dim }"
+                check(text.split(bound).size == 2)
+                Files.writeString(file, text.replace(bound, "er.entity.date_dim, target: { $target }"))
+                val source =
+                    """
+                    |uses world "hartland.worlds.demo"
+                    |import hartland.*
+                    |import hartland.automation.*
+                    |
+                    |recipe {
+                    |    key: order.order_number
+                    |    candidates placed(out orders) target erp { load(er.entity.order) -> orders }
+                    |    context c(in orders, out rows) target erp {
+                    |        orders -> calc(days_open = age(since: placed_date))
+                    |            -> select(order_number, days_open) -> rows
+                    |    }
+                    |    decision v(in orders) { orders -> switch { go: true  because: "x" } }
+                    |}
+                    |
+                    """.trimMargin()
+                val manifest = TtrpManifest(world = "hartland.worlds.demo", manifestDir = dir)
+                val plan = TtrpPipeline(manifest, dir.resolve("model")).plan(source, "inline.ttrp")
+                return RecipeFixtures.findings(plan).map { "${it.id.id} ${it.message}" }.distinct()
+            }
+            said("table: hartland.db.dbo.date_dim").shouldBeEmpty()
+            said("table: bank.db.dbo.date_dim").single().let {
+                it shouldContain "TTRP-RES-005"
+                it shouldContain "'bank.db.dbo.date_dim'"
+                it shouldContain "from the package 'hartland'"
+            }
+        }
     })

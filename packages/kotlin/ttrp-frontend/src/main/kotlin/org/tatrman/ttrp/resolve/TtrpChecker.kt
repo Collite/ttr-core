@@ -871,8 +871,10 @@ class TtrpChecker(
                 // er entity → db table via er2db (E-d early rewrite, mandatory provenance).
                 val binding = modelIndex!!.erToDb(obj.qname)
                 val physical = modelIndex.bindingTarget(obj)
-                // Of a recipe the build says it, with the rest of what the recipe reads.
-                val wrong = if (ctx.recipeEntities.isEmpty()) modelIndex.bindingError(obj) else null
+                // Of a recipe the build says it, with the rest of what the recipe reads. A binding that leads nowhere
+                // ends the plan before that, so it is said here.
+                val nowhere = physical == null && binding.dbQname != null
+                val wrong = if (ctx.recipeEntities.isEmpty() || nowhere) modelIndex.bindingError(obj) else null
                 if (wrong != null) {
                     ctx.diags += diag(TtrpDiagnosticId.RES_005, wrong, loc)
                 } else if (physical !is DbTable &&

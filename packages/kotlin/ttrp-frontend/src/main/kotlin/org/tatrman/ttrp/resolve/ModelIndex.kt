@@ -86,6 +86,13 @@ class ModelIndex(
     fun entitiesOver(query: org.tatrman.ttr.metadata.model.Query): List<Entity> =
         objects.filterIsInstance<Entity>().filter { bindingTarget(it) === query }
 
+    /** What is wrong with the binding of an entity that names [query] and leads nowhere, or null if there is none. */
+    fun bindingErrorOver(query: org.tatrman.ttr.metadata.model.Query): String? =
+        objects
+            .filterIsInstance<Entity>()
+            .filter { erToDb(it.qname).dbQname?.name == query.qname.name && bindingTarget(it) == null }
+            .firstNotNullOfOrNull(::bindingError)
+
     /** A package import reaches that package and its descendants, on segment boundaries. */
     fun packageExists(pkg: String): Boolean =
         objects.any { inPackage(it, pkg) } || rowSchemas.any { PackageNames.covers(pkg, it.pkg) }
