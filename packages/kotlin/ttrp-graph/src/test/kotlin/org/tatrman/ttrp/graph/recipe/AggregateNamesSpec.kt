@@ -71,6 +71,17 @@ class AggregateNamesSpec :
             refused(pandas("select(left.customer, right.customer)"), "`customer`", "selected")
         }
 
+        "in SQL two columns of one name are said once, by the check of the text" {
+            fun beside(select: String) =
+                sql(
+                    "SELECT $select FROM er.entity.order o " +
+                        "JOIN er.entity.order p ON p.order_number = o.order_number",
+                ).map { it.id }
+            beside("o.customer, p.customer") shouldContainExactly listOf(TtrpDiagnosticId.SQL_022)
+            // One column that is written twice is one column.
+            beside("o.customer, o.customer").shouldBeEmpty()
+        }
+
         "two values of one name are refused in a calc" {
             refused(findings("{ load(er.entity.order) -> calc { n = value  n = customer } -> rows }"), "`n`", "`calc`")
             refused(pandas("calc(n: left.value, n: right.value)"), "`n`", "`calc`")
