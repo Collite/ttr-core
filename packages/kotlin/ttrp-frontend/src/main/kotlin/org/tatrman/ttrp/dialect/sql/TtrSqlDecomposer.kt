@@ -383,7 +383,7 @@ class TtrSqlDecomposer(
                     ?.firstOrNull { it.column == key.ref.column && it.table == key.table }
                     ?.name
                     ?.takeIf { names.add(it) }
-            if (given == null) lost += TtrpDiagnosticId.SQL_021 to key.ref.location
+            if (given == null) lost += TtrpDiagnosticId.SQL_022 to key.ref.location
             GroupKey(key.ref, key.table, given ?: key.name)
         }
     }
@@ -416,7 +416,7 @@ class TtrSqlDecomposer(
             e
         } else {
             outsideCalls(e) { ref ->
-                keyOf(ref, keys, operands)?.after(ref) ?: ref.also { lost += TtrpDiagnosticId.SQL_022 to it.location }
+                keyOf(ref, keys, operands)?.after(ref) ?: ref.also { lost += TtrpDiagnosticId.SQL_023 to it.location }
             }
         }
 
@@ -437,7 +437,7 @@ class TtrSqlDecomposer(
         val columns = mutableListOf<Arg>()
         for (item in list.selectItem()) {
             if (item !is P.ExprItemContext) {
-                lost += TtrpDiagnosticId.SQL_022 to loc.of(item)
+                lost += TtrpDiagnosticId.SQL_023 to loc.of(item)
                 continue
             }
             val e = exprFolder.fold(item.expr(), ap)
@@ -509,7 +509,7 @@ class TtrSqlDecomposer(
         val item =
             same.firstOrNull { it.table == table }
                 ?: near.firstOrNull()?.takeIf { first -> near.all { it.table == first.table } }
-        if (item == null) lost += TtrpDiagnosticId.SQL_023 to ref.location
+        if (item == null) lost += TtrpDiagnosticId.SQL_024 to ref.location
         return item?.name
     }
 

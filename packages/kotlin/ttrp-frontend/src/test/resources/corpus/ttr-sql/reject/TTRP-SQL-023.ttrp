@@ -2,7 +2,7 @@
 recipe {
     key: order.order_number
     candidates orders(out rows) target erp_pg """sql
-SELECT order_number FROM sales ORDER BY quantity LIMIT 10
+SELECT channel, COUNT(*) AS n FROM sales GROUP BY customer
 """
     decision d(in orders) { orders -> switch { yes: true } }
 }

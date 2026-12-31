@@ -3605,17 +3605,17 @@
       "suggestedAlternative": "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
     },
     {
-      "id": "TTRP-SQL-021",
+      "id": "TTRP-SQL-022",
       "area": "SQL",
       "suggestedAlternative": "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
     },
     {
-      "id": "TTRP-SQL-022",
+      "id": "TTRP-SQL-023",
       "area": "SQL",
       "suggestedAlternative": "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"
     },
     {
-      "id": "TTRP-SQL-023",
+      "id": "TTRP-SQL-024",
       "area": "SQL",
       "suggestedAlternative": "in a recipe: add the column to the SELECT"
     },

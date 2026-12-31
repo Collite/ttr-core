@@ -158,7 +158,7 @@ suggest  = "in a recipe: write LIMIT alone, after an ORDER BY that puts the want
 decision = "C2-b"
 
 [[reject]]
-id       = "TTRP-SQL-021"
+id       = "TTRP-SQL-022"
 form     = "GROUP BY of two columns with one name, in a recipe"
 example  = "GROUP BY a.customer, b.customer"
 message  = "a recipe gives out two grouped columns of one name only if the SELECT names each of them"
@@ -166,7 +166,7 @@ suggest  = "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS
 decision = "C2-b"
 
 [[reject]]
-id       = "TTRP-SQL-022"
+id       = "TTRP-SQL-023"
 form     = "a grouped SELECT that reads a column outside GROUP BY and outside an aggregate, in a recipe"
 example  = "SELECT channel, COUNT(*) AS n … GROUP BY customer"
 message  = "a grouped SELECT of a recipe reads a column only through GROUP BY or in an aggregate"
@@ -174,7 +174,7 @@ suggest  = "in a recipe: add the column to GROUP BY, or read it in an aggregate:
 decision = "C2-b"
 
 [[reject]]
-id       = "TTRP-SQL-023"
+id       = "TTRP-SQL-024"
 form     = "ORDER BY of a column that the SELECT does not give out, in a recipe"
 example  = "SELECT order_number … ORDER BY quantity"
 message  = "a recipe sorts its result, so it sorts only by a column that the SELECT gives out"

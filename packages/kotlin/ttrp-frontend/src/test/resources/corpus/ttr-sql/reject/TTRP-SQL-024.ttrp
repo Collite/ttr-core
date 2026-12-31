@@ -1,10 +1,8 @@
-// expect: TTRP-SQL-021
+// expect: TTRP-SQL-024
 recipe {
     key: order.order_number
     candidates orders(out rows) target erp_pg """sql
-SELECT COUNT(*) AS n
-FROM sales s JOIN accounts a ON a.id = s.account
-GROUP BY s.customer, a.customer
+SELECT order_number FROM sales ORDER BY quantity LIMIT 10
 """
     decision d(in orders) { orders -> switch { yes: true } }
 }

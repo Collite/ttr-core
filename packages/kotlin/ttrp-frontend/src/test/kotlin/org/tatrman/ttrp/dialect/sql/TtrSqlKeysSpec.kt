@@ -130,7 +130,7 @@ class TtrSqlKeysSpec :
                 withClue(order) { by(order).shouldBeEmpty() }
             }
             for (order in listOf("a.customer", "quantity", "s.quantity")) {
-                withClue(order) { by(order) shouldContainExactly listOf("TTRP-SQL-023" to order) }
+                withClue(order) { by(order) shouldContainExactly listOf("TTRP-SQL-024" to order) }
             }
         }
 
@@ -140,9 +140,9 @@ class TtrSqlKeysSpec :
                 withClue(item) { refused(recipe("SELECT $item, COUNT(*) AS n $by")).shouldBeEmpty() }
             }
             refused(recipe("SELECT channel, COUNT(*) AS n $by")) shouldContainExactly
-                listOf("TTRP-SQL-022" to "channel")
+                listOf("TTRP-SQL-023" to "channel")
             refused(recipe("SELECT customer, SUM(quantity) * unit_price AS total $by")) shouldContainExactly
-                listOf("TTRP-SQL-022" to "unit_price")
+                listOf("TTRP-SQL-023" to "unit_price")
         }
 
         "of two grouped columns with one name each needs a name of its own" {
@@ -150,9 +150,9 @@ class TtrSqlKeysSpec :
             refused(recipe("SELECT s.customer AS x, a.customer AS y, COUNT(*) AS n $from")).shouldBeEmpty()
             refused(recipe("SELECT s.customer, a.customer AS y, COUNT(*) AS n $from")).shouldBeEmpty()
             refused(recipe("SELECT s.customer AS x, COUNT(*) AS n $from")) shouldContainExactly
-                listOf("TTRP-SQL-021" to "a.customer")
+                listOf("TTRP-SQL-022" to "a.customer")
             refused(recipe("SELECT s.customer, a.customer, COUNT(*) AS n $from")) shouldContainExactly
-                listOf("TTRP-SQL-021" to "a.customer")
+                listOf("TTRP-SQL-022" to "a.customer")
         }
 
         "on each side of a UNION too" {
