@@ -51,7 +51,9 @@ class AutomationOperationsSpec :
                 val file = case.string("file")
                 val source = base.getValue(file)
                 source.split(case.string("replace")).size shouldBe 2
-                val got = findings(base + (file to source.replace(case.string("replace"), case.string("by"))))
+                // `beside` is one more text of the model
+                val beside = case["beside"]?.let { mapOf("beside" to it.jsonPrimitive.content) }.orEmpty()
+                val got = findings(base + (file to source.replace(case.string("replace"), case.string("by"))) + beside)
                 val expected =
                     case.getValue("expect").jsonArray.map { e -> e.jsonArray.map { it.jsonPrimitive.content } }
                 // a finding that is no error has its severity beside it

@@ -1261,6 +1261,53 @@
     ]
   },
   {
+    "name": "a sample that two packages define",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_released",
+    "beside": "package acme.other\nmodel automation\n\ndef parameter sample_released { type: decimal, value: 0.5 }\n",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': `review.released:` names parameter 'sample_released', which several packages define: acme.automation, acme.other"
+      ]
+    ]
+  },
+  {
+    "name": "a sample that two packages define with one value, written with its kind",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: parameter.sample_released",
+    "beside": "package acme.other\nmodel automation\n\ndef parameter sample_released { type: decimal, value: 0.1 }\n",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': `review.released:` names parameter 'sample_released', which several packages define: acme.automation, acme.other"
+      ]
+    ]
+  },
+  {
+    "name": "a sample that two packages define, in one of them no rate",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_released",
+    "beside": "package acme.other\nmodel automation\n\ndef parameter sample_released { type: text, value: \"x\" }\n",
+    "expect": [
+      [
+        "ttr/automation-invalid-value",
+        "deployment 'release_order': `review.released:` names parameter 'sample_released', which several packages define: acme.automation, acme.other"
+      ]
+    ]
+  },
+  {
+    "name": "a parameter that two packages define and no review names",
+    "file": "world",
+    "replace": "released: sample_released",
+    "by": "released: sample_released",
+    "beside": "package acme.other\nmodel automation\n\ndef parameter sample_label { type: text, value: \"y\" }\n",
+    "expect": []
+  },
+  {
     "name": "a parameter can be decimal",
     "file": "model",
     "replace": "sample_label { type: text, value: \"x\" }",
