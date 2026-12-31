@@ -133,10 +133,13 @@ object TwoEnginesTexts {
             TwoEnginesText(
                 "CAST and ROUND of a float that is less than a half",
                 "SELECT CAST(a.order_id * 1005 / 1000 AS decimal(12, 2)) AS k, " +
-                    "ROUND(0 - a.order_id * 1005 / 1000, 2) AS m FROM o a",
+                    "ROUND(0 - a.order_id * 1005 / 1000, 2) AS m, " +
+                    "ROUND(CAST(a.order_id * 201 AS decimal(19, 2)) / 200, 2) AS n FROM o a",
                 onDatabase =
                     "SELECT CAST(CAST(a.order_id * 1005 / 1000 AS varchar) AS decimal(12, 2)) AS k, " +
-                        "CAST(CAST(0 - a.order_id * 1005 / 1000 AS varchar) AS decimal(12, 2)) AS m FROM o a",
+                        "CAST(CAST(0 - a.order_id * 1005 / 1000 AS varchar) AS decimal(12, 2)) AS m, " +
+                        "CAST(CAST(CAST(a.order_id * 201 AS decimal(19, 2)) / 200 AS varchar) AS decimal(12, 2)) AS n " +
+                        "FROM o a",
             ),
             fails("CAST of a decimal that is too long", "SELECT CAST(a.amount AS decimal(5, 2)) AS k FROM o a"),
             fails(

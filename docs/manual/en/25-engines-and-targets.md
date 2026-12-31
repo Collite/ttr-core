@@ -50,7 +50,10 @@ The build refuses these:
 - **A cast to a number rounds a half** away from zero, `120.5` to `121`. Only a float that is cast to a whole number goes to the even one,
   `120.5` to `120`. That is so in Polars as in DuckDB.
 - **A float can be a little less than its digits say.** `1.005` with two digits is `1.01` in Polars, which goes by the digits, and `1.00` in
-  DuckDB, both for `ROUND` and for `CAST`. Cast the values to a decimal before you compute with them.
+  DuckDB, both for `ROUND` and for `CAST`. A quotient is a float in both of them, whatever you cast before: `201 / 200` with two digits is
+  `1.01` in Polars and in PostgreSQL, and `1.00` in DuckDB.
+- **`ROUND` of a float on a half** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`. A decimal goes
+  to `3` on all of them.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.
 - **A `UNION` of columns of different types** ends the run with an error in Polars. A database may find a common type. Cast both to one.
 

@@ -537,11 +537,12 @@ class TtrSqlDecomposer(
                 // `ASC` and `NULLS LAST` say what every emitter does anyway.
                 key.FIRST()?.let { lost += TtrpDiagnosticId.SQL_019 to placeOf(key.NULLS().symbol, it.symbol) }
                 column?.let { sortName(it, scope) }?.let { name ->
+                    val keepsTable = (!compiled || ofProgram) && name == column.column
                     ExprArg(
                         ColumnRef(null, name, loc.of(ob)),
                         loc.of(ob),
                         descending = compiled && key.DESC() != null,
-                        written = column.takeIf { (!compiled || ofProgram) && name == it.column }?.let { writtenKey(it, tables) },
+                        written = if (keepsTable) writtenKey(column, tables) else null,
                     )
                 }
             }
