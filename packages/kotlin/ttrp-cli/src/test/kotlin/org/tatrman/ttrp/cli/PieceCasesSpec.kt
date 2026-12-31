@@ -285,6 +285,15 @@ class PieceCasesSpec :
                     it.output shouldContain read
                     it.output shouldNotContain "write `$read`"
                 }
+                // Two reads of the case have its columns, and nobody can say which of them it is.
+                val twin = "p_00000001: [ { block_id: 7, order_number: 10, state: active } ], p_00000000"
+                write("$RECIPES/state.yaml", state(twin))
+                build().let {
+                    it.ends(0)
+                    it.output shouldContain "`p_00000001`"
+                    it.output shouldContain read
+                    it.output shouldNotContain "write `$read`"
+                }
             }
         }
 
