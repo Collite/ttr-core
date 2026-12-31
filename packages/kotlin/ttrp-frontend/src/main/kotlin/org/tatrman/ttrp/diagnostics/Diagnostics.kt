@@ -251,7 +251,10 @@ enum class TtrpDiagnosticId(
         "TTRP-SQL-017",
         "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column",
     ),
-    SQL_018("TTRP-SQL-018", "in a recipe: name the negative in the SELECT (-n AS k) and write ORDER BY k"),
+    SQL_018(
+        "TTRP-SQL-018",
+        "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k",
+    ),
     SQL_019(
         "TTRP-SQL-019",
         "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n",

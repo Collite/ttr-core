@@ -95,6 +95,14 @@ class NamedKeysSpec :
                     "SELECT so_customer_sk FROM sales_order GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1",
                 )
             most shouldContainExactly askedMost
+            val (newest, askedNewest) =
+                both(
+                    listOf("order_number"),
+                    "SELECT o.order_number, :as_of - o.placed_date AS age FROM er.entity.order o\n" +
+                        "ORDER BY age, order_number LIMIT 3",
+                    "SELECT so_order_number FROM sales_order ORDER BY so_placed_date DESC, so_order_number LIMIT 3",
+                )
+            newest shouldContainExactly askedNewest
         }
 
         test("the empty values stand last, and first by the named CASE") {

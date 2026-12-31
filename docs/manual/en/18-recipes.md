@@ -159,7 +159,7 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   `WITH named AS (SELECT upper(o.channel) AS channel FROM er.entity.order o) SELECT channel, count(*) AS n FROM named GROUP BY channel ORDER BY n LIMIT 10`.
 - **`ORDER BY` in a SQL island sorts upwards, with empty values last.** `DESC` is refused with `TTRP-SQL-018`, `NULLS FIRST` with `-019` and
   `OFFSET` with `-020`. For the largest ten, sort by the negative, as in the island above with `-count(*) AS k` and `ORDER BY k LIMIT 10`.
-  A date and a text have no negative; for the newest row of a key a native island has `latest` ([Time](#time)).
+  For the newest ten, sort by the days since then: `:as_of - o.placed_date AS age` and `ORDER BY age`. A text has no negative.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example

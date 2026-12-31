@@ -146,7 +146,7 @@ id       = "TTRP-SQL-018"
 form     = "ORDER BY … DESC, in a recipe"
 example  = "ORDER BY n DESC"
 message  = "a recipe sorts upwards only, not with DESC"
-suggest  = "in a recipe: name the negative in the SELECT (-n AS k) and write ORDER BY k"
+suggest  = "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
 decision = "C2-b"
 
 [[reject]]
