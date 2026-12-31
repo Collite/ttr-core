@@ -537,18 +537,18 @@ class HeroRecipeBundleSpec :
         }
 
         "a recipe's statement cannot read a saved query by its name" {
-            val said = "TTRP-RES-001"
-            for ((written, error) in listOf(
-                "obj.query.open_invoices" to said,
-                "er.query.open_invoices" to said,
-                "hartland.model.er.open_invoices" to said,
-                // a name alone is not looked for, and nothing can be said of its rows
-                "open_invoices" to "whose type is not known",
+            for (written in listOf(
+                "obj.query.open_invoices",
+                "er.query.open_invoices",
+                "hartland.model.er.open_invoices",
+                // a name alone is an input or a table of the text itself
+                "open_invoices",
             )) {
                 val change = Triple("hartland/recipes/release_stock_block.ttrp", "er.entity.stock s", "$written s")
                 withClue(written) {
-                    shouldThrow<IllegalStateException> { build("release_stock_block", change) }.message!! shouldContain
-                        error
+                    val message = shouldThrow<IllegalStateException> { build("release_stock_block", change) }.message!!
+                    message shouldContain "TTRP-RES-001"
+                    message shouldContain "`$written`"
                 }
             }
         }

@@ -313,6 +313,8 @@ class TtrpChecker(
             }
         }
 
+        diags += TableNames.check(doc)
+
         // Recipe placement runs once in TtrpPipeline after sugar lowering, so synthesized loads
         // receive the same checks and source locations as authored loads.
 

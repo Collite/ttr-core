@@ -32,6 +32,7 @@ The check refuses these, in SQL and, where it has the form, in TTR-pandas:
 | `OFFSET` | `LIMIT` alone |
 | two result columns of one name | a name for each, `AS` |
 | an argument that a TTR-pandas method does not read, as `.select(n: a + b)`; a recipe is refused for it too | the method that reads it, `.calc(n: a + b)` |
+| a table by its full name in the brackets of a step, `join(right: erp.orders, …)`; a program on a database is refused for it too | `join(right: load(erp.orders), …)` |
 
 The build refuses these:
 

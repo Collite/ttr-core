@@ -4,6 +4,7 @@ package org.tatrman.ttrp.emit.sql
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.emit.core.SsaNames
+import org.tatrman.ttrp.emit.core.StepInputs
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.ColumnRef
@@ -93,6 +94,7 @@ class SqlGraphEmitter(
         keyRefs = keyRefsOf(members)
         rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
+        StepInputs.check(graph, container, transforms)
         val ordered = topoOrder(transforms)
         val cteNames = SsaNames.assign(ordered)
         val outCols = LinkedHashMap<String, List<EmitColumn>>()
@@ -135,11 +137,12 @@ class SqlGraphEmitter(
         rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
         val terminal = transforms.firstOrNull { it.id == nodeId } ?: return null
+        val cone = ancestorsAndSelf(terminal, transforms)
+        StepInputs.check(graph, container, transforms.filter { it.id in cone })
         val ordered = topoOrder(transforms)
         val cteNames = SsaNames.assign(ordered)
         val outCols = LinkedHashMap<String, List<EmitColumn>>()
         ordered.forEach { n -> outCols[n.id] = outputColumns(n, container, outCols) }
-        val cone = ancestorsAndSelf(terminal, transforms)
         return ordered.filter { it.id in cone }.map { n -> emitNode(n, container, cteNames, outCols) }
     }
 
