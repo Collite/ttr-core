@@ -291,6 +291,9 @@ class RecipeRoundingSpec :
                 Kind("a computed float", price()) { ofLines(it.of("$float * 2 / 2")) },
                 Kind("a float with more digits", price("1000")) { ofLines(it.of("$float / 1000")) },
                 Kind("a float near zero", price("1000000")) { ofLines(it.of("$float / 1000000")) },
+                Kind("a large float", price("1000").mapValues { (_, x) -> x?.add(BigDecimal(98765432)) }) {
+                    ofLines(it.of("$float / 1000 + 98765432"))
+                },
                 Kind("a quotient", price()) { ofLines(it.of("cast(l.unit_price * 2 as decimal(19, 2)) / 2")) },
                 Kind("a quotient with more digits", price("1000")) { ofLines(it.of("$decimal / 1000")) },
                 Kind("a quotient of an earlier step", price()) {

@@ -158,7 +158,11 @@ class PolarsExprRenderer(
             "lower" -> "${a[0]}.str.to_lowercase()"
             "upper" -> "${a[0]}.str.to_uppercase()"
             "length" -> "${a[0]}.str.len_chars()"
-            "round" -> "${a[0]}.round(${digits(e)}, mode=\"half_away_from_zero\")"
+            "round" -> {
+                // Among its databases a recipe rounds a float by the decimal that a person reads in it.
+                val number = if (bindings != null) a[0] + PreludeGenerator.AS_DECIMAL else a[0]
+                "$number.round(${digits(e)}, mode=\"half_away_from_zero\")"
+            }
             else ->
                 throw TtrpEmitException(
                     EmitDiagnosticId.UNSUPPORTED_NODE,
@@ -203,17 +207,16 @@ class PolarsExprRenderer(
 
     /**
      * A cast to a number rounds a half, and each type in its own way; in Polars it cuts off or takes the even number.
-     * Nobody knows the type here, so the script asks for it when it runs ([PreludeGenerator.TO_NUMBER]).
+     * Nobody knows the type here, so the script asks for it when it runs ([PreludeGenerator.TO_NUMBER]). A program
+     * rounds as the database that it replaces, and a recipe in the one way that it has everywhere.
      */
     private fun cast(e: Cast): String {
         val type = polarsType(e)
         val target = ColumnType.plain(e.target)
         val digits = if (target is TtrpType.Decimal) target.scale ?: 0 else 0
-        // A recipe runs in Polars only to be compared with its databases, and its cast stays as it is.
-        if (bindings != null || (target !is TtrpType.Decimal && target != TtrpType.Integer)) {
-            return "${render(e.expr)}.cast($type)"
-        }
-        return "${inCast.render(e.expr)}.map_batches(lambda s: ${PreludeGenerator.TO_NUMBER}(s, $type, $digits), " +
+        if (target !is TtrpType.Decimal && target != TtrpType.Integer) return "${render(e.expr)}.cast($type)"
+        val toNumber = if (bindings != null) PreludeGenerator.TO_NUMBER_OF_RECIPE else PreludeGenerator.TO_NUMBER
+        return "${inCast.render(e.expr)}.map_batches(lambda s: $toNumber(s, $type, $digits), " +
             "return_dtype=$type, is_elementwise=True)"
     }
 

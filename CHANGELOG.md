@@ -19,8 +19,6 @@ no program on a database but the two kinds that are named at the end.
 - **A cast to a number rounds as in a database:** `CAST(120.5 AS int)` is 121 now and was 120, for the digits were cut off, and so is
   `CAST(120.5 AS decimal(12, 0))`. A half goes away from zero, only a float that is cast to a whole number goes to the even one. The script of
   such a program has a small function for it in its head.
-  **A recipe's own cast is not changed:** where `ttrp conform` compares a recipe in Polars too, Polars still cuts the digits off, and the
-  comparison shows a difference to the databases. That is no fault of the recipe; the databases round.
 - **A result can have more rows:** a `SELECT` of constants alone, `SELECT 1 AS n FROM o`, gives a row for each row of `o`. It gave one.
 - **A result can have a column less:** `SELECT COUNT(x) AS n FROM o GROUP BY k` gives out `n` alone. It gave `k` too. Whoever reads `k` from it
   has to select it. A recipe's rows have `k` as before.
