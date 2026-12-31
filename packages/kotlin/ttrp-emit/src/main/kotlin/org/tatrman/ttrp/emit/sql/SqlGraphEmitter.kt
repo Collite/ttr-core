@@ -19,6 +19,7 @@ import org.tatrman.ttrp.graph.model.Distinct
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.Filter
 import org.tatrman.ttrp.graph.model.Join
+import org.tatrman.ttrp.graph.model.JoinType
 import org.tatrman.ttrp.graph.model.Limit
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.Node
@@ -29,6 +30,9 @@ import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Sort
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.recipe.JoinEntry
+import org.tatrman.ttrp.graph.recipe.JoinOperands
+import org.tatrman.ttrp.graph.recipe.JoinOperands.Companion.variableOf
+import org.tatrman.ttrp.graph.recipe.columnOfTable
 
 /**
  * Walks a normalized **relational** container in the graph and produces, per (non-`rejects`)
@@ -86,6 +90,8 @@ class SqlGraphEmitter(
     fun plansByOutput(container: Container): LinkedHashMap<String, List<EmitNode>> {
         val members = container.memberIds.mapNotNull { graph.nodes[it] }.map { logical(it) }
         qualifiedRefs = qualifiedRefsOf(members)
+        keyRefs = keyRefsOf(members)
+        rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
         val ordered = topoOrder(transforms)
         val cteNames = SsaNames.assign(ordered)
@@ -125,6 +131,8 @@ class SqlGraphEmitter(
     ): List<EmitNode>? {
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         qualifiedRefs = qualifiedRefsOf(members)
+        keyRefs = keyRefsOf(members)
+        rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
         val terminal = transforms.firstOrNull { it.id == nodeId } ?: return null
         val ordered = topoOrder(transforms)
@@ -142,22 +150,108 @@ class SqlGraphEmitter(
      * reference by its table operand ([TtrpGraph.refOperands]: `s.item` after a join is spelled `left.item` but reads
      * `s`), so a later `s.item IS NULL` keeps the LEFT join's right key it reads (review-119 B1).
      */
-    private var qualifiedRefs: Map<String, Set<Pair<String, String>>> = emptyMap()
+    private var qualifiedRefs: Map<String, Set<Read>> = emptyMap()
 
-    private fun qualifiedRefsOf(members: List<Node>): Map<String, Set<Pair<String, String>>> =
+    /** A [column] as a reference names it: by an [operand] of a join in SQL, else by a variable, port or entity. */
+    private data class Read(
+        val name: String,
+        val column: String,
+        val operand: Boolean,
+    )
+
+    /** What [r] says of its table beside a side, which says it by its place ([rightRefs]). */
+    private fun readOf(r: ColumnRef): Read? =
+        graph.refOperands[r.location]?.let { Read(it, r.column, operand = true) }
+            ?: r.port?.takeIf { !ownSide(r) }?.let { Read(it, r.column, operand = false) }
+
+    /** This column of the [row] may be the one that [read] means, there or after a later join ([columnsOfTable]). */
+    private fun EmitColumn.answers(
+        read: Read,
+        row: List<EmitColumn>,
+    ): Boolean =
+        base == read.column &&
+            when {
+                read.operand -> cameWith(read.name)
+                row.any { it.operand == read.name } -> operand == read.name
+                else -> read.name in qualifiers
+            }
+
+    private fun qualifiedRefsOf(members: List<Node>): Map<String, Set<Read>> =
         members.associate { n ->
             n.id to
                 NodeExpressions
                     .of(n)
                     .flatMap { NodeExpressions.walk(it) }
                     .filterIsInstance<ColumnRef>()
-                    .mapNotNull { r ->
-                        val q =
-                            graph.refOperands[r.location]
-                                ?: r.port?.takeIf { it != PortNames.LEFT && it != PortNames.RIGHT }
-                        q?.let { it to r.column }
-                    }.toSet()
+                    .filterNot { n is Join && ownSide(it) }
+                    .mapNotNull { readOf(it) }
+                    .toSet()
         }
+
+    /**
+     * Per node, what a later join's condition, a group key and a sort key read of an earlier join
+     * (`c.sk = r.customer`, `GROUP BY r.customer`), as [qualifiedRefs] has it for every other expression.
+     */
+    private var keyRefs: Map<String, Set<Read>> = emptyMap()
+
+    private fun keyRefsOf(members: List<Node>): Map<String, Set<Read>> =
+        members.associate { n ->
+            val refs =
+                when (n) {
+                    is Join ->
+                        n.on
+                            ?.let { NodeExpressions.walk(it) }
+                            .orEmpty()
+                            .filterIsInstance<ColumnRef>()
+                            .filter { ownSide(it) }
+                    else -> sourcesOf(n)
+                }
+            n.id to refs.mapNotNull { readOf(it) }.toSet()
+        }
+
+    /** What the keys of a grouping or a sort read, where the text names a table. */
+    private fun sourcesOf(n: Node): Collection<ColumnRef> =
+        when (n) {
+            is Aggregate -> n.sources.values
+            is Sort -> n.sources.values
+            else -> emptyList()
+        }
+
+    private fun ownSide(r: ColumnRef) = r.port == PortNames.LEFT || r.port == PortNames.RIGHT
+
+    /** Per join, the columns that a node after it reads as its right side's (`right.sk`), up to the next join. */
+    private var rightRefs: Map<String, Set<String>> = emptyMap()
+
+    private fun rightRefsOf(members: List<Node>): Map<String, Set<String>> =
+        members
+            .filter { it !is Join }
+            .flatMap { n ->
+                val read = NodeExpressions.of(n).flatMap { NodeExpressions.walk(it) }.filterIsInstance<ColumnRef>()
+                (read + sourcesOf(n))
+                    .filter { it.port == PortNames.RIGHT && it.location !in graph.refOperands }
+                    .mapNotNull { r -> joinBefore(n)?.let { it.id to r.column } }
+            }.groupBy({ it.first }, { it.second })
+            .mapValues { it.value.toSet() }
+
+    /** The join whose sides `left.` and `right.` are at [node]: the last one of the text before it. */
+    private fun joinBefore(node: Node): Join? {
+        var at = PortRef(node.id, PortNames.IN)
+        while (true) {
+            val from = graph.edges.firstOrNull { it.kind == EdgeKind.DATA && it.to == at }?.from ?: return null
+            val before = graph.nodes[from.nodeId] ?: return null
+            if (before is Join && !lowered(before)) return before
+            at = PortRef(before.id, if (before is Join) PortNames.LEFT else PortNames.IN)
+        }
+    }
+
+    /**
+     * The name in [cols] of the column that [r] reads as a key: the one of the table its text names, else its own
+     * name. A right key that an inner join dropped is the left column of the same name ([joinKeep]).
+     */
+    private fun keyColumn(
+        r: ColumnRef,
+        cols: List<EmitColumn>,
+    ): String = graph.columnOfTable(r, cols)?.name ?: r.column
 
     /** [n] as an [EmitNode]: its qualified references resolved against its input rows, a join's kept keys. */
     private fun emitNode(
@@ -169,16 +263,36 @@ class SqlGraphEmitter(
         val ins = inputCols(n, container, outCols)
         return EmitNode(
             cteNames.getValue(n.id),
-            qualify(n, ins),
+            qualify(if (n is Aggregate && n.distinctAllColumns) allColumns(n, ins) else n, ins),
             inputsOf(n, container, cteNames, outCols),
             outCols.getValue(n.id),
-            if (n is Join && ins.size == 2) joinKeep(n, ins[1]) else emptySet(),
+            if (n is Join && ins.size == 2) joinKeep(n, ins[0], ins[1]) else emptySet(),
+        )
+    }
+
+    /** A `distinct` groups by every column of its row; the graph has only the mark, for the row is known here. */
+    private fun allColumns(
+        n: Aggregate,
+        ins: List<List<EmitColumn>>,
+    ): Aggregate {
+        val row = ins.firstOrNull().orEmpty().map { it.name }
+        val twice = row.firstOrNull { name -> row.count { it == name } > 1 }
+        val why =
+            when {
+                row.isEmpty() -> "the columns of its input are not known"
+                twice != null -> "two columns of its input have the name '$twice'; give one of them another name"
+                else -> return n.copy(groupBy = row)
+            }
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail = "distinct '${n.label}': $why",
+            location = n.location,
         )
     }
 
     /**
      * [n] with every qualified column reference (`out_.warehouse`, `customer.center`) resolved to the column of its
-     * input row the qualifier names — the latest such column (a second join of `latest` is the one read after it);
+     * input row its table names ([columnsOfTable]; of a variable that is joined twice the last join is read after it);
      * in a join's condition, on the side that carries it. A reference no qualifier matches is left as written.
      */
     private fun qualify(
@@ -195,16 +309,37 @@ class SqlGraphEmitter(
                 exactIntegerRounding(coerceKeys(qualifyRefs(e, flat), flat, flat), flat)
             }
         }
-        return NodeExpressions.map(n) { e ->
+        val keyed =
+            when (n) {
+                // A key whose column has its own name needs no source: the statement stays as it is without one.
+                is Aggregate -> {
+                    val read = n.sources.mapValues { (_, r) -> ColumnRef(null, keyColumn(r, flat), r.location, r.type) }
+                    n.copy(sources = read.filter { (key, r) -> r.column != key })
+                }
+                is Sort ->
+                    n.copy(
+                        keys = n.keys.mapIndexed { i, key -> n.sources[i]?.let { keyColumn(it, flat) } ?: key },
+                        sources = emptyMap(),
+                    )
+                else -> n
+            }
+        return NodeExpressions.map(keyed) { e ->
             if (!joined) return@map coerceKeys(qualifyRefs(e, flat), flat, flat)
             val resolved =
                 NodeExpressions.rewrite(e) { x ->
                     val r = x as? ColumnRef ?: return@rewrite null
                     val q = r.port ?: return@rewrite null
-                    // In a join's condition `left.`/`right.` are its own sides — the plan builder places them.
-                    if (q == PortNames.LEFT || q == PortNames.RIGHT) return@rewrite null
-                    find(q, r.column, ins[0])?.let { ColumnRef(PortNames.LEFT, it.name, r.location, r.type) }
-                        ?: find(q, r.column, ins[1])?.let { ColumnRef(PortNames.RIGHT, it.name, r.location, r.type) }
+                    // In a join's condition `left.`/`right.` are its own sides — the plan builder places them. A
+                    // column of an earlier join is read by the name it has there (`r.customer` → `customer0`).
+                    if (q == PortNames.LEFT || q == PortNames.RIGHT) {
+                        if (r.location !in graph.refOperands) return@rewrite null
+                        val side = if (q == PortNames.LEFT) ins[0] else ins[1]
+                        return@rewrite ColumnRef(q, keyColumn(r, side), r.location, r.type)
+                    }
+                    graph.columnOfTable(r, flat)?.let { c ->
+                        val side = if (ins[0].any { it === c }) PortNames.LEFT else PortNames.RIGHT
+                        ColumnRef(side, c.name, r.location, r.type)
+                    }
                 }
             coerceKeys(resolved, ins[0], ins[1])
         }
@@ -239,18 +374,7 @@ class SqlGraphEmitter(
             ?.signum()
             ?.let { it >= 0 } == true
 
-    /** The latest column of [cols] the qualifier [q] names under the name [c]. */
-    private fun find(
-        q: String,
-        c: String,
-        cols: List<EmitColumn>,
-    ) = cols.lastOrNull { it.base == c && q in it.qualifiers }
-
-    /**
-     * [r] resolved in [cols] when it is qualified and a column answers to it (`left.`/`right.` after a join too) — a
-     * decomposed TTR-SQL reference by the operand its table qualifier named first ([TtrpGraph.refOperands]: `l.state`
-     * and `r.state` both read `left.state`).
-     */
+    /** [r] resolved in [cols] when it is qualified and a column answers to it (`left.`/`right.` after a join too). */
     private fun resolveRef(
         r: ColumnRef,
         cols: List<EmitColumn>,
@@ -262,11 +386,10 @@ class SqlGraphEmitter(
             val c = cols.firstOrNull { it.base == r.column && it.entry == j }?.name ?: r.column
             return ColumnRef(null, c, r.location, r.type)
         }
-        val c = graph.refOperands[r.location]?.let { find(it, r.column, cols) } ?: find(q, r.column, cols)
-        return c?.let { ColumnRef(null, it.name, r.location, r.type) }
+        return graph.columnOfTable(r, cols)?.let { ColumnRef(null, it.name, r.location, r.type) }
     }
 
-    /** [e]'s qualified references resolved in [cols] (the latest column the qualifier names). */
+    /** [e]'s qualified references resolved in [cols] (the column of the table that each names). */
     private fun qualifyRefs(
         e: org.tatrman.ttrp.expr.Expression,
         cols: List<EmitColumn>,
@@ -330,29 +453,56 @@ class SqlGraphEmitter(
      * The right equi-key columns of [join] a qualified reference reads after it — in any other node; the join's own
      * condition reads its keys before the join — the join keeps them (by their names). After a LEFT join the right key
      * is NULL where the left one is not, so `s.item IS NULL` must read the right one.
+     *
+     * A later condition and a group key ([keyRefs]) read the left column just as well after an inner join that equates
+     * the two under one name; the join drops the right one then, as it does without a reader. So does `right.x`
+     * ([rightRefs]), which names its join by its place.
      */
     private fun joinKeep(
         join: Join,
+        left: List<EmitColumn>,
         right: List<EmitColumn>,
     ): Set<String> {
         val keys = join.on?.let { JoinDedup.rightEquiKeys(it) }.orEmpty()
-        val readAfter =
-            qualifiedRefs
+
+        fun after(refs: Map<String, Set<Read>>) =
+            refs
                 .filterKeys { it != join.id }
                 .values
                 .flatten()
                 .toSet()
+        val read = after(qualifiedRefs)
+        val readAsKey = after(keyRefs)
+        val same = if (join.type == JoinType.INNER) equatedByName(join, left) else emptySet()
+        val row = left + right
+        val bySide = rightRefs[join.id].orEmpty()
         return right
-            .filter { c -> c.name in keys && c.qualifiers.any { (it to c.base) in readAfter } }
-            .map { it.name }
+            .filter { c ->
+                c.name in keys &&
+                    (
+                        read.any { c.answers(it, row) } ||
+                            (c.name !in same && (c.base in bySide || readAsKey.any { c.answers(it, row) }))
+                    )
+            }.map { it.name }
             .toSet()
     }
 
-    /** The variable a node's output is bound to (`out_#2` → `out_`), when it has one. */
-    private fun variableOf(n: Node): String? =
-        n.label
-            .substringBefore('#', "")
-            .takeIf { it.isNotEmpty() && !it.startsWith("~") && '~' !in it }
+    /** The right columns that [join] equates to a left one of the same name in its [left] row. */
+    private fun equatedByName(
+        join: Join,
+        left: List<EmitColumn>,
+    ): Set<String> =
+        join.on
+            ?.let { NodeExpressions.walk(it) }
+            .orEmpty()
+            .filterIsInstance<FunctionCall>()
+            .filter { it.function.name == "eq" }
+            .mapNotNull { eq ->
+                val sides = eq.args.filterIsInstance<ColumnRef>()
+                val l = sides.firstOrNull { it.port == PortNames.LEFT } ?: return@mapNotNull null
+                val r = sides.firstOrNull { it.port == PortNames.RIGHT } ?: return@mapNotNull null
+                r.column.takeIf { keyColumn(l, left) == it }
+            }.toSet()
 
     /**
      * The base relation name a guard's input edge [inFrom] reads, when it is a [Load] member (a CSV
@@ -523,7 +673,7 @@ class SqlGraphEmitter(
         return EmitInput.Upstream(
             producer.id,
             feed.from.port,
-            columns.map { it.copy(qualifiers = setOf(port), entry = null) },
+            columns.map { it.copy(qualifiers = setOf(port), entry = null, operand = null, joined = null) },
         )
     }
 
@@ -547,7 +697,8 @@ class SqlGraphEmitter(
             when (node) {
                 is Filter, is Sort, is Limit, is Distinct -> ins.firstOrNull() ?: emptyList()
                 is Join -> joinColumns(node, ins)
-                is Aggregate -> aggregateColumns(node, ins.firstOrNull() ?: emptyList())
+                is Aggregate ->
+                    ins.firstOrNull().orEmpty().let { if (node.distinctAllColumns) it else aggregateColumns(node, it) }
                 is Project -> projectColumns(node, ins.firstOrNull() ?: emptyList())
                 else ->
                     throw TtrpEmitException(
@@ -567,14 +718,36 @@ class SqlGraphEmitter(
         container: Container,
         outCols: Map<String, List<EmitColumn>>,
     ): List<List<EmitColumn>> =
-        inputsOf(node, container, emptyMap(), outCols).map { input ->
-            when (input) {
-                is EmitInput.BaseTable -> input.columns
-                is EmitInput.Cte -> input.columns
-                is EmitInput.Model -> input.columns
-                is EmitInput.Upstream -> input.columns
-            }
-        }
+        inputsOf(node, container, emptyMap(), outCols)
+            .map { input ->
+                when (input) {
+                    is EmitInput.BaseTable -> input.columns
+                    is EmitInput.Cte -> input.columns
+                    is EmitInput.Model -> input.columns
+                    is EmitInput.Upstream -> input.columns
+                }
+            }.let { if (node is Join && it.size == 2) withOperands(node, it) else it }
+
+    /**
+     * The two input rows of [join], each column with the operand it comes in with. The columns of a chain have theirs,
+     * and those of a side without a name keep what an earlier join called them. A join that the lowering makes is not
+     * in the text ([JoinEntry.lowered]), so nothing after it is called by its sides.
+     */
+    private fun withOperands(
+        join: Join,
+        ins: List<List<EmitColumn>>,
+    ): List<List<EmitColumn>> {
+        if (lowered(join)) return ins
+        val names = JoinOperands(graph).of(join)
+
+        fun named(
+            cols: List<EmitColumn>,
+            name: String?,
+        ) = if (name == null) cols else cols.map { it.copy(operand = name, joined = join.id) }
+        return listOf(named(ins[0], names.first().takeIf { names.size == 2 }), named(ins[1], names.last()))
+    }
+
+    private fun lowered(join: Join) = JoinEntry.lowered(join, graph)
 
     /** [cols] tagged as the [tag] side of a join — whatever side of an earlier join they were forgotten. */
     private fun sided(
@@ -595,16 +768,17 @@ class SqlGraphEmitter(
         if (node.type == org.tatrman.ttrp.graph.model.JoinType.SEMI ||
             node.type == org.tatrman.ttrp.graph.model.JoinType.ANTI
         ) {
-            return sided(left, PortNames.LEFT)
+            return if (lowered(node)) left else sided(left, PortNames.LEFT)
         }
         val rightKeys = node.on?.let { JoinDedup.rightEquiKeys(it) }.orEmpty()
         // Each side's columns are `left.`/`right.` to the nodes after the join (a decomposed fragment's `cp.price`
         // reaches them as `left.price`) — the side of THIS join, an earlier join's side forgotten.
-        val all = sided(left, PortNames.LEFT) + sided(right, PortNames.RIGHT)
+        val all =
+            if (lowered(node)) left + right else sided(left, PortNames.LEFT) + sided(right, PortNames.RIGHT)
         // The same survivors, names and order the plan builder projects ([PlanNodeBuilder]) — a repeated right
         // name made unique, a right key kept when a qualified reference reads it (AU-core-P2).
         return JoinDedup
-            .survivors(left.map { it.name }, right.map { it.name }, rightKeys, joinKeep(node, right))
+            .survivors(left.map { it.name }, right.map { it.name }, rightKeys, joinKeep(node, left, right))
             .map { (ordinal, name) -> all[ordinal].copy(name = name) }
     }
 
@@ -613,14 +787,18 @@ class SqlGraphEmitter(
         input: List<EmitColumn>,
     ): List<EmitColumn> {
         val byName = input.associateBy { it.name }
-        val keys = node.groupBy.map { EmitColumn(it, byName[it]?.type ?: "text") }
+        // Under its own name a key keeps its table, as a plain column of a projection does.
+        val keys =
+            node.groupBy.map { key ->
+                val read = byName[keyColumn(node.source(key), input)]
+                read?.takeIf { it.base == key }?.copy(name = key, entry = null) ?: EmitColumn(key, read?.type ?: "text")
+            }
         val aggs =
             node.aggregations.map { agg ->
                 val fn = (agg.value as? AggregateCall)?.function?.name
                 val argType =
                     ((agg.value as? AggregateCall)?.args?.firstOrNull() as? ColumnRef)?.let {
-                        byName[it.column]
-                            ?.type
+                        byName[(resolveRef(it, input) ?: it).column]?.type
                     }
                 EmitColumn(agg.name, aggType(fn, argType))
             }
@@ -646,14 +824,17 @@ class SqlGraphEmitter(
         val computed =
             node.columns.mapIndexed { i, c ->
                 val name = node.aliasOf(i) ?: (c as? ColumnRef)?.column ?: "_expr$i"
+                val read = (c as? ColumnRef)?.let { byName[(resolveRef(it, input) ?: it).column] }
                 // A plain column carried under its own name keeps what qualifies it.
-                val carried = (c as? ColumnRef)?.takeIf { it.column == name }?.let { byName[it.column] }
+                val carried = read?.takeIf { (c as ColumnRef).column == name }
                 EmitColumn(
                     name,
-                    computedType(c, byName),
+                    read?.type ?: computedType(c, byName),
                     carried?.qualifiers.orEmpty(),
                     carried?.base ?: name,
                     carried?.entry,
+                    carried?.operand,
+                    carried?.joined,
                 )
             }
         if (!node.passthrough) return computed

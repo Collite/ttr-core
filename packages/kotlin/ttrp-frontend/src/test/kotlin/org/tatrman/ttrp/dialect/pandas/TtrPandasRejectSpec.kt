@@ -13,7 +13,7 @@ import org.tatrman.ttrp.parser.TtrpParser
 class TtrPandasRejectSpec :
     StringSpec({
         val table = TtrPandas.rejectTable
-        val ids = (1..10).map { "TTRP-PD-%03d".format(it) }
+        val ids = (1..12).map { "TTRP-PD-%03d".format(it) }
 
         for (id in ids) {
             "reject fixture $id → $id with the table suggestion" {

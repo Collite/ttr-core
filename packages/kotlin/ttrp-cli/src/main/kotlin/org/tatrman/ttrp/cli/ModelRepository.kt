@@ -14,6 +14,7 @@ import org.tatrman.ttrp.bundle.BundleAssembler
 import org.tatrman.ttrp.bundle.RecipeTwins
 import org.tatrman.ttrp.bundle.RunManifest
 import org.tatrman.ttrp.bundle.UsedPiece
+import org.tatrman.ttrp.cases.CaseFile
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -23,6 +24,7 @@ import org.tatrman.ttrp.project.ProjectModel
 import org.tatrman.ttrp.project.ProjectNames
 import org.tatrman.ttrp.project.TtrpManifest
 import org.tatrman.ttrp.project.TtrpManifestReader
+import org.tatrman.ttrp.resolve.ModelRepo
 import org.tatrman.ttrp.rules.RuleProject
 import org.tatrman.ttrp.yaml.PieceFiles
 import org.tatrman.ttrp.yaml.PieceForms
@@ -205,6 +207,8 @@ class ModelRepository private constructor(
                 findings += Finding(BUILD, Severity.ERROR, e.message ?: "the document does not build", file, 1, 0)
             }
         }
+        // The texts of which another one gives the bundle.
+        val twins = mutableSetOf<Path>()
         for (same in pieces.groupBy { it.name }.values.filter { it.size > 1 && it.all(Piece::isDerived) }) {
             val first = same.first()
             val differing = same.drop(1).filterNot { RecipeTwins.isOne(first.bundle.manifest, it.bundle.manifest) }
@@ -215,6 +219,7 @@ class ModelRepository private constructor(
                     Finding.of(PieceForms.differ(it.document, first.document, it.name, at, where))
                 }
             pieces -= same.drop(1).toSet()
+            twins += same.drop(1).map { it.document }
         }
         // Also where a file system takes two names for one.
         for (same in pieces.groupBy { it.folder.lowercase() }.values.filter { it.size > 1 }) {
@@ -229,6 +234,14 @@ class ModelRepository private constructor(
                     0,
                 )
         }
+        ModelRepo.index(model.result)?.let { index ->
+            val asked = pieces.flatMap { it.uses }.filter { it.kind == CaseFile.LLM_CALL }.map { it.name }
+            // A piece with an error has no bundle that says which calls it asks.
+            val known = findings.none { it.severity == Severity.ERROR }
+            val whole = sources.filterNot { it.path in twins }
+            findings += ProjectCases(root, whole, index, asked.toSet().takeIf { known }).findings(findings.toList())
+        }
+        findings += ReviewedRoutes(pieces).check(model.result.files)
         return Compiled(
             pieces.sortedBy { it.folder },
             // The model's checks have the names of the workflows and the recipes, so an unknown one is found there.

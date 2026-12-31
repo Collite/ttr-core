@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.dialect.sql
 
+import org.antlr.v4.runtime.Token
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.Assignment
 import org.tatrman.ttrp.ast.Chain
@@ -14,11 +15,16 @@ import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.Statement
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.AggregateCall
+import org.tatrman.ttrp.expr.CaseWhen
+import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.expr.InList
+import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.catalog.FunctionCatalog
@@ -41,6 +47,8 @@ class TtrSqlDecomposer(
     catalog: FunctionCatalog,
     /** Table/port name → ordered column names, for `SELECT *` expansion (empty ⇒ star kept as a sentinel). */
     private val schemas: Map<String, List<String>> = emptyMap(),
+    /** The text runs as a statement made from its graph: see [TtrSql.decompose]. */
+    private val compiled: Boolean = false,
 ) {
     private val exprFolder = TtrSqlExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
@@ -53,10 +61,40 @@ class TtrSqlDecomposer(
         val derivedInPorts: List<String>,
         /** See [org.tatrman.ttrp.ast.FragmentDecomposition.refOperands]. */
         val refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
+        /**
+         * What the statements lack of the text, each with its place and the id that refuses it: a `GROUP BY` or
+         * `ORDER BY` item that is no column, for they hold keys by name, and `DESC`, `NULLS FIRST` and `OFFSET`.
+         */
+        val lost: List<Pair<TtrpDiagnosticId, SourceLocation>> = emptyList(),
     )
 
     /** The operand each post-join qualified column named (AU-core-P2), filled while decomposing. */
     private val refOperands = LinkedHashMap<org.tatrman.ttrp.ast.SourceLocation, String>()
+
+    private val lost = mutableListOf<Pair<TtrpDiagnosticId, SourceLocation>>()
+
+    /** An item of a SELECT: the [name] it gives out, and the [column] of the operand [table] that it is, if any. */
+    private class Selected(
+        val name: String?,
+        val table: String?,
+        val column: String?,
+    )
+
+    /** The items of a SELECT with its operands by table and alias (none for one table). */
+    private class SelectScope(
+        val items: List<Selected>,
+        val operands: Map<String, String>,
+    )
+
+    /** The scope of the SELECT that was read last; null for one with a `*` and for `VALUES`. */
+    private var scope: SelectScope? = null
+
+    /** A `GROUP BY` item: the reference, the operand it names, and the name its column has after the grouping. */
+    private class GroupKey(
+        val ref: ColumnRef,
+        val table: String?,
+        val name: String,
+    )
 
     fun decompose(
         program: P.FragmentProgramContext,
@@ -78,7 +116,7 @@ class TtrSqlDecomposer(
             } else {
                 ChainStmt(finalChain, loc.of(program.queryExpression()))
             }
-        return Result(out, derived.toList(), refOperands.toMap())
+        return Result(out, derived.toList(), refOperands.toMap(), lost.toList())
     }
 
     // ---- query / core ----
@@ -86,6 +124,8 @@ class TtrSqlDecomposer(
     private fun decomposeQuery(qe: P.QueryExpressionContext): Chain {
         val cores = qe.selectCore()
         var elems = decomposeCore(cores[0])
+        // The items of a set operation have no table; its rows are named as in the first SELECT.
+        val sorted = scope.takeIf { cores.size == 1 }
         // Set-ops: left-fold. `union` collapses consecutive UNIONs; intersect/except are binary.
         val ops = qe.setOp()
         for (i in ops.indices) {
@@ -97,24 +137,30 @@ class TtrSqlDecomposer(
                     ops[i].INTERSECT() != null -> "intersect"
                     else -> "except"
                 }
+            // `union` keeps every row, as UNION ALL does. A UNION gives each row once.
+            val once = ops[i].UNION() != null && ops[i].ALL() == null
             elems =
-                listOf(
+                listOfNotNull(
                     opCall(
                         opName,
                         listOf(refArg(null, left, loc.of(qe)), refArg(null, right, loc.of(qe))),
                         null,
                         loc.of(qe),
                     ),
+                    if (once) opCall("distinct", emptyList(), null, loc.of(ops[i])) else null,
                 )
         }
-        qe.orderByClause()?.let { elems = elems + sortElem(it) }
+        qe.orderByClause()?.let { elems = elems + sortElem(it, sorted) }
         qe.limitClause()?.let { elems = elems + limitElem(it) }
         return Chain(elems, loc.of(qe))
     }
 
     private fun decomposeCore(core: P.SelectCoreContext): List<ChainElem> =
         when (core) {
-            is P.ValuesQueryContext -> listOf(opCall("values", emptyList(), null, loc.of(core)))
+            is P.ValuesQueryContext -> {
+                scope = null
+                listOf(opCall("values", emptyList(), null, loc.of(core)))
+            }
             is P.SelectQueryContext -> decomposeSelect(core)
             else -> error("unhandled selectCore: ${core::class.simpleName}")
         }
@@ -139,6 +185,7 @@ class TtrSqlDecomposer(
             } else {
                 // Left-deep join chain. For a single join (the hero) no intermediate name is needed.
                 var leftName = operandRef(base.first, loc.of(from.fromItem()))
+                val named = mutableListOf(leftName)
                 operands[base.first] = leftName
                 base.second?.let { operands[it] = leftName }
                 // Every table (and alias) joined so far is a column source of the NEXT join's left input — so a
@@ -149,16 +196,26 @@ class TtrSqlDecomposer(
                     val rightItem = fromItemName(jc.fromItem())
                     noteExternal(rightItem.first)
                     val rightName = operandRef(rightItem.first, loc.of(jc.fromItem()))
-                    operands[rightItem.first] = rightName
-                    rightItem.second?.let { operands[it] = rightName }
+                    val operand = SqlOperands.next(rightName, named).also { named += it }
+                    // Beside an alias of its own, a name that is there already stays the earlier one's: `a JOIN a s`.
+                    val byName = rightItem.second == null || rightItem.first !in joinedSoFar
+                    if (byName) operands[rightItem.first] = operand
+                    rightItem.second?.let { operands[it] = operand }
                     val ap = mutableMapOf<String, String>()
                     // qualifiers for THIS join's ON: first operand → left, joined → right (C2-b-ii).
                     joinedSoFar.forEach { ap[it] = "left" }
                     ap[leftName] = "left"
-                    ap[rightItem.first] = "right"
+                    if (byName) ap[rightItem.first] = "right"
                     rightItem.second?.let { ap[it] = "right" }
                     joinedSoFar.addAll(listOfNotNull(rightItem.first, rightItem.second))
+                    val before = exprFolder.qualifiers.keys.toSet()
                     val onExpr = exprFolder.fold(jc.expr(), ap)
+                    // In a later join `left` is every table so far, so a condition keeps the operand it named there.
+                    if (idx > 0) {
+                        exprFolder.qualifiers
+                            .filter { (at, q) -> at !in before && ap[q] == "left" }
+                            .forEach { (at, q) -> operands[q]?.let { refOperands[at] = it } }
+                    }
                     val joinCall =
                         opCall(
                             "join",
@@ -213,25 +270,28 @@ class TtrSqlDecomposer(
         val group = core.groupByClause()
         var projectedByAggregate = false
         if (group != null || selectHasAggregate(core.selectList())) {
-            elems += aggregateElem(core.selectList(), group, aliasPort)
+            val keys = groupKeys(core.selectList(), group, aliasPort, operands)
+            elems += aggregateElem(core.selectList(), group, aliasPort, keys, operands)
             group?.having?.let {
-                elems +=
-                    opCall(
-                        "filter",
-                        listOf(namedArg(null, exprFolder.fold(it, aliasPort), loc.of(it))),
-                        null,
-                        loc.of(it),
-                    )
+                val condition =
+                    outsideCalls(exprFolder.fold(it, aliasPort)) { ref -> ofGroups(ref, keys, operands) }
+                elems += opCall("filter", listOf(namedArg(null, condition, loc.of(it))), null, loc.of(it))
             }
+            // DISTINCT and a set operation compare whole rows, so those have the selected columns and no other.
+            val combined = (core.parent as? P.QueryExpressionContext)?.setOp().orEmpty().isNotEmpty()
+            val whole = core.DISTINCT() != null || combined
+            if (compiled) projectOverGroups(core.selectList(), aliasPort, keys, operands, whole)?.let { elems += it }
             projectedByAggregate = true
         }
 
         // SELECT list → project/calc (unless the aggregate produced the output columns).
         if (!projectedByAggregate) {
+            if (compiled) refuseOneNameTwice(core.selectList(), aliasPort, operands)
             elems += projectElem(core.selectList(), aliasPort)
         }
 
         noteOperands()
+        scope = scopeOf(core.selectList(), aliasPort, operands)
 
         // DISTINCT → distinct.
         if (core.DISTINCT() != null) elems += opCall("distinct", emptyList(), null, loc.of(core))
@@ -279,38 +339,245 @@ class TtrSqlDecomposer(
         list: P.SelectListContext,
         group: P.GroupByClauseContext?,
         ap: Map<String, String>,
+        keys: List<GroupKey>,
+        operands: Map<String, String>,
     ): ChainElem {
         val entries = mutableListOf<org.tatrman.ttrp.ast.ConfigEntry>()
-        val groupKeys =
-            group?.groupItem()?.mapNotNull { (exprFolder.fold(it.expr(), ap) as? ColumnRef)?.column }.orEmpty()
-        if (groupKeys.isNotEmpty()) entries += GroupByEntry(groupKeys, loc.of(group!!))
+        if (keys.isNotEmpty()) {
+            // After a join a key keeps the table that its text names; a key with a name of its own keeps its column.
+            val sources = keys.filter { it.table != null || it.name != it.ref.column }.associate { it.name to it.ref }
+            entries += GroupByEntry(keys.map { it.name }, loc.of(group!!), sources)
+        }
         for (item in list.selectItem()) {
             if (item is P.ExprItemContext) {
                 val e = exprFolder.fold(item.expr(), ap)
                 if (containsAggregate(e)) {
-                    val name =
-                        item.alias?.text?.let { sqlName(it) } ?: (e as? AggregateCall)?.function?.name
-                            ?: "agg${entries.size}"
-                    entries += AssignEntry(name, e, loc.of(item))
+                    val name = aggregateName(item, e, entries.size)
+                    entries += AssignEntry(name, overKeys(e, keys, operands), loc.of(item))
                 }
             }
         }
         return OpCall("aggregate", emptyList(), ConfigBlock(entries, loc.of(list)), loc.of(list))
     }
 
-    private fun sortElem(ob: P.OrderByClauseContext): ChainElem {
+    private fun aggregateName(
+        item: P.ExprItemContext,
+        e: Expression,
+        at: Int,
+    ): String = item.alias?.text?.let { sqlName(it) } ?: (e as? AggregateCall)?.function?.name ?: "agg$at"
+
+    /**
+     * The keys of [group]. A recipe's rows hold a name once, so of two grouped columns of one name each needs the name
+     * that the SELECT gives it.
+     */
+    private fun groupKeys(
+        list: P.SelectListContext,
+        group: P.GroupByClauseContext?,
+        ap: Map<String, String>,
+        operands: Map<String, String>,
+    ): List<GroupKey> {
+        val refs = group?.groupItem().orEmpty().mapNotNull { keyColumn(it.expr(), ap, TtrpDiagnosticId.SQL_016) }
+        val keys = refs.map { GroupKey(it, tableOf(it, operands), it.column) }
+        if (!compiled) return keys
+        val distinct = keys.distinctBy { it.table to it.name }
+        val names = mutableSetOf<String>()
+        return distinct.map { key ->
+            if (distinct.count { it.name == key.name } == 1) return@map key
+            val given =
+                scopeOf(list, ap, operands)
+                    ?.items
+                    ?.firstOrNull { it.column == key.ref.column && it.table == key.table }
+                    ?.name
+                    ?.takeIf { names.add(it) }
+            if (given == null) lost += TtrpDiagnosticId.SQL_022 to key.ref.location
+            GroupKey(key.ref, key.table, given ?: key.name)
+        }
+    }
+
+    private fun tableOf(
+        ref: ColumnRef,
+        operands: Map<String, String>,
+    ): String? = exprFolder.qualifiers[ref.location]?.let { operands[it] }
+
+    /** A recipe's rows hold a name once, so whoever reads them gets one of two columns with one name. */
+    private fun refuseOneNameTwice(
+        list: P.SelectListContext,
+        ap: Map<String, String>,
+        operands: Map<String, String>,
+    ) {
+        val named = mutableMapOf<String, Any>()
+        for (item in list.selectItem().filterIsInstance<P.ExprItemContext>()) {
+            val ref = exprFolder.fold(item.expr(), ap) as? ColumnRef
+            val name = item.alias?.text?.let { sqlName(it) } ?: ref?.column ?: continue
+            // One column that is written twice is one column.
+            val column: Any = ref?.let { tableOf(it, operands) to it.column } ?: item
+            if (named.getOrPut(name) { column } != column) lost += TtrpDiagnosticId.SQL_022 to loc.of(item)
+        }
+    }
+
+    /**
+     * What [ref] in a `HAVING` reads: a key by the name it has after the grouping, or an aggregate by its name. In a
+     * recipe a column of a table that is no key is refused; its name alone would read the key of another table.
+     */
+    private fun ofGroups(
+        ref: ColumnRef,
+        keys: List<GroupKey>,
+        operands: Map<String, String>,
+    ): Expression {
+        val key = keyOf(ref, keys, operands)
+        if (!compiled) return key?.takeIf { it.name != ref.column }?.after(ref) ?: ref
+        if (key == null && ref.port != null) lost += TtrpDiagnosticId.SQL_023 to ref.location
+        return key?.after(ref) ?: ref
+    }
+
+    private fun keyOf(
+        ref: ColumnRef,
+        keys: List<GroupKey>,
+        operands: Map<String, String>,
+    ): GroupKey? {
+        val table = tableOf(ref, operands)
+        val same = keys.filter { it.ref.column == ref.column }
+        // The name alone of two grouped columns says neither.
+        if (compiled && table == null && same.distinctBy { it.table }.size > 1) {
+            lost += TtrpDiagnosticId.SQL_022 to ref.location
+        }
+        return same.firstOrNull { it.table == table } ?: same.firstOrNull { it.table == null || table == null }
+    }
+
+    /** What [ref] reads after the grouping: the key's column, which has no table any more. */
+    private fun GroupKey.after(ref: ColumnRef) = ColumnRef(null, name, ref.location)
+
+    /** In a recipe: [e] with its keys read after the grouping, and what is no key refused. */
+    private fun overKeys(
+        e: Expression,
+        keys: List<GroupKey>,
+        operands: Map<String, String>,
+    ): Expression =
+        if (!compiled) {
+            e
+        } else {
+            outsideCalls(e) { ref ->
+                keyOf(ref, keys, operands)?.after(ref) ?: ref.also { lost += TtrpDiagnosticId.SQL_023 to it.location }
+            }
+        }
+
+    /**
+     * The SELECT of a grouped query as a projection over the groups, where it is more than the keys by their names and
+     * the aggregates: a key with an alias, an expression of keys, a constant. Null where the groups are the result.
+     */
+    private fun projectOverGroups(
+        list: P.SelectListContext,
+        ap: Map<String, String>,
+        keys: List<GroupKey>,
+        operands: Map<String, String>,
+        whole: Boolean,
+    ): ChainElem? {
+        var more = false
+        var entry = if (keys.isEmpty()) 0 else 1
+        val aggregates = mutableListOf<String>()
+        val columns = mutableListOf<Arg>()
+        for (item in list.selectItem()) {
+            if (item !is P.ExprItemContext) {
+                lost += TtrpDiagnosticId.SQL_023 to loc.of(item)
+                continue
+            }
+            val e = exprFolder.fold(item.expr(), ap)
+            val at = loc.of(item)
+            if (containsAggregate(e)) {
+                val name = aggregateName(item, e, entry++)
+                aggregates += name
+                columns += namedArg(name, ColumnRef(null, name, at), at)
+                continue
+            }
+            val alias = item.alias?.text?.let { sqlName(it) }
+            val read = overKeys(e, keys, operands)
+            val name = alias ?: (e as? ColumnRef)?.column
+            if (read !is ColumnRef || read.column != name) more = true
+            columns += namedArg(name, read, at)
+        }
+        val rowsDiffer = columns.map { it.name } != keys.map { it.name } + aggregates
+        return if (more || (whole && rowsDiffer)) opCall("project", columns, null, loc.of(list)) else null
+    }
+
+    private fun scopeOf(
+        list: P.SelectListContext,
+        ap: Map<String, String>,
+        operands: Map<String, String>,
+    ): SelectScope? {
+        val items =
+            list.selectItem().map { item ->
+                if (item !is P.ExprItemContext) return null
+                val ref = exprFolder.fold(item.expr(), ap) as? ColumnRef
+                Selected(
+                    item.alias?.text?.let { sqlName(it) } ?: ref?.column,
+                    ref?.let { tableOf(it, operands) },
+                    ref?.column,
+                )
+            }
+        return SelectScope(items, operands)
+    }
+
+    private fun sortElem(
+        ob: P.OrderByClauseContext,
+        scope: SelectScope?,
+    ): ChainElem {
         val keys =
-            ob.sortKey().mapNotNull { (exprFolder.fold(it.expr(), emptyMap()) as? ColumnRef)?.column }
-        return opCall(
-            "sort",
-            keys.map { namedArg(null, ColumnRef(null, it, loc.of(ob)), loc.of(ob)) },
-            null,
-            loc.of(ob),
-        )
+            ob.sortKey().mapNotNull { key ->
+                val column = keyColumn(key.expr(), emptyMap(), TtrpDiagnosticId.SQL_017)
+                // `ASC` and `NULLS LAST` say what every emitter does anyway.
+                key.FIRST()?.let { lost += TtrpDiagnosticId.SQL_019 to placeOf(key.NULLS().symbol, it.symbol) }
+                column?.let { sortName(it, scope) }?.let { name ->
+                    ExprArg(ColumnRef(null, name, loc.of(ob)), loc.of(ob), descending = compiled && key.DESC() != null)
+                }
+            }
+        return opCall("sort", keys.map { Arg(null, it, loc.of(ob)) }, null, loc.of(ob))
+    }
+
+    /**
+     * The sort stands after the SELECT, so a recipe sorts by the name that the SELECT gives to the column of [ref]:
+     * its own names first, as SQL has it. A column that is not selected is refused.
+     */
+    private fun sortName(
+        ref: ColumnRef,
+        scope: SelectScope?,
+    ): String? {
+        if (!compiled || scope == null) return ref.column
+        val written = exprFolder.qualifiers[ref.location]
+        if (written == null && scope.items.any { it.name == ref.column }) return ref.column
+        val table = written?.let { scope.operands[it] }
+        val same = scope.items.filter { it.column == ref.column }
+        val near = same.filter { it.table == null || table == null }
+        val item =
+            same.firstOrNull { it.table == table }
+                ?: near.firstOrNull()?.takeIf { first -> near.all { it.table == first.table } }
+        if (item == null) lost += TtrpDiagnosticId.SQL_024 to ref.location
+        return item?.name
+    }
+
+    private fun placeOf(
+        first: Token,
+        last: Token,
+    ): SourceLocation {
+        val end = loc.of(last)
+        return loc.of(first).copy(endLine = end.endLine, endColumn = end.endColumn, offsetEnd = end.offsetEnd)
+    }
+
+    /** The column that a key names, or null for anything else, which [id] refuses in a recipe. */
+    private fun keyColumn(
+        key: P.ExprContext,
+        ap: Map<String, String>,
+        id: TtrpDiagnosticId,
+    ): ColumnRef? {
+        val column = exprFolder.fold(key, ap) as? ColumnRef
+        if (column == null) lost += id to loc.of(key)
+        return column
     }
 
     private fun limitElem(lc: P.LimitClauseContext): ChainElem {
         val n = lc.count.text
+        lc.off?.takeIf { it.text.any { digit -> digit in '1'..'9' } }?.let {
+            lost += TtrpDiagnosticId.SQL_020 to placeOf(lc.OFFSET().symbol, it)
+        }
         return opCall(
             "limit",
             listOf(namedArg(null, Literal(LiteralValue.Num(n), loc.of(lc)), loc.of(lc))),
@@ -345,7 +612,8 @@ class TtrSqlDecomposer(
                 // `x NOT IN` and an outer `NOT (x IN …)` both negate; either one alone ⇒ ANTI (XOR).
                 val type = if (unwrapped.negated != (pred.NOT() != null)) "anti" else "semi"
                 // `x IN (SELECT y …)` carries a real correlation `left.x = right.y` (unlike EXISTS).
-                val on = inCorrelation(pred, subQ, ap)
+                val equal = inCorrelation(pred, subQ, ap)
+                val on = if (compiled && type == "anti") equal?.let(::orEmpty) else equal
                 listOf(semiAntiJoin(leftName, sub, type, on, loc.of(pred)))
             }
             else -> null
@@ -378,7 +646,7 @@ class TtrSqlDecomposer(
         pred: P.InPredicateContext,
         subQ: P.QueryExpressionContext,
         ap: Map<String, String>,
-    ): Expression? {
+    ): FunctionCall? {
         val lhs = exprFolder.foldAdd(pred.addExpr(), ap) as? ColumnRef ?: return null
         val rightCol = singleOutputColumn(subQ) ?: return null
         return FunctionCall(
@@ -390,6 +658,15 @@ class TtrSqlDecomposer(
             lhs.location,
         )
     }
+
+    /**
+     * The condition by which a recipe's `x NOT IN (SELECT y …)` leaves a row out: [equal], `x = y`, or one of the two
+     * is empty. An empty `y` leaves out every row and an empty `x` its own, unless the subquery has no row at all.
+     */
+    private fun orEmpty(equal: FunctionCall): Expression =
+        equal.args.fold(equal as Expression) { condition, side ->
+            FunctionCall(CatalogId.OR, listOf(condition, IsNull(side, negated = false, side.location)), equal.location)
+        }
 
     /** The single projected column of a `SELECT col FROM …` subquery, or null if it isn't one. */
     private fun singleOutputColumn(qe: P.QueryExpressionContext): String? {
@@ -438,9 +715,34 @@ class TtrSqlDecomposer(
     private fun containsAggregate(e: Expression): Boolean =
         when (e) {
             is AggregateCall -> true
-            is org.tatrman.ttrp.expr.FunctionCall -> e.args.any { containsAggregate(it) }
-            is org.tatrman.ttrp.expr.Cast -> containsAggregate(e.expr)
+            is FunctionCall -> e.args.any { containsAggregate(it) }
+            is Cast -> containsAggregate(e.expr)
+            is CaseWhen ->
+                compiled &&
+                    (e.branches.flatMap { listOf(it.first, it.second) } + listOfNotNull(e.elseExpr))
+                        .any { containsAggregate(it) }
+            is InList -> compiled && (e.items + e.expr).any { containsAggregate(it) }
+            is IsNull -> compiled && containsAggregate(e.expr)
             else -> false
+        }
+
+    /** [e] with every column reference outside an aggregate call mapped by [f]. */
+    private fun outsideCalls(
+        e: Expression,
+        f: (ColumnRef) -> Expression,
+    ): Expression =
+        when (e) {
+            is ColumnRef -> f(e)
+            is FunctionCall -> e.copy(args = e.args.map { outsideCalls(it, f) })
+            is Cast -> e.copy(expr = outsideCalls(e.expr, f))
+            is CaseWhen ->
+                e.copy(
+                    branches = e.branches.map { (w, then) -> outsideCalls(w, f) to outsideCalls(then, f) },
+                    elseExpr = e.elseExpr?.let { outsideCalls(it, f) },
+                )
+            is InList -> e.copy(expr = outsideCalls(e.expr, f), items = e.items.map { outsideCalls(it, f) })
+            is IsNull -> e.copy(expr = outsideCalls(e.expr, f))
+            else -> e
         }
 
     private fun fromItemName(fi: P.FromItemContext): Pair<String, String?> {
@@ -495,7 +797,7 @@ class TtrSqlDecomposer(
 
     private fun isCte(name: String): Boolean = name in cteNames
 
-    private fun synthName(): String = "_sq${synth++}"
+    private fun synthName(): String = "${SqlOperands.SYNTHETIC}${synth++}"
 
     private fun drainPre(): List<Statement> {
         val p = pre.toList()

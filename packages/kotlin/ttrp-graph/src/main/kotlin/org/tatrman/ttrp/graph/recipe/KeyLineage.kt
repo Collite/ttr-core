@@ -9,6 +9,7 @@ import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
+import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.graph.model.Aggregate
 import org.tatrman.ttrp.graph.model.Branch
 import org.tatrman.ttrp.graph.model.Calc
@@ -188,7 +189,9 @@ class KeyLineage(
                 keep(
                     node,
                     input(node.id),
-                    node.columns.map { c -> ColumnRef(null, c, node.location) to (node.renames[c] ?: c) },
+                    node.columns.mapIndexed { i, c ->
+                        (node.sources[i] ?: ColumnRef(null, c, node.location)) to (node.renames[c] ?: c)
+                    },
                     "selects",
                 )
             is Aggregate -> aggregate(node)
@@ -275,12 +278,13 @@ class KeyLineage(
     private fun latest(node: TimeSugar): Lineage {
         val inp = input(node.id)
         if (!inp.keyed) return inp
-        val per = node.columnsOf("per").toSet()
-        val cols = inp.keyColumns.map { comp -> bare(comp).intersect(per) }
-        return if (cols.any { it.isEmpty() }) {
-            lose(inp, "`latest` keeps one row per `per: ${per.joinToString(", ")}` — not per candidate", node)
+        // The row itself stays as it is, so the key keeps every name that it has.
+        val per = node.refsOf("per").map { rows.bySide(it, node) }
+        return if (inp.keyColumns.any { comp -> per.none { carries(comp, it) } }) {
+            val named = node.columnsOf("per").distinct().joinToString(", ")
+            lose(inp, "`latest` keeps one row per `per: $named` — not per candidate", node)
         } else {
-            inp.copy(keyColumns = cols)
+            inp
         }
     }
 
@@ -313,7 +317,10 @@ class KeyLineage(
     ): Lineage {
         if (!inp.keyed) return inp
         if (kept.any { it.first.column == "*" }) return inp
-        val cols = inp.keyColumns.map { comp -> kept.filter { carries(comp, it.first) }.map { it.second }.toSet() }
+        val cols =
+            inp.keyColumns.map { comp ->
+                kept.filter { carries(comp, rows.bySide(it.first, node)) }.map { it.second }.toSet()
+            }
         return if (cols.any { it.isEmpty() }) {
             lose(inp, "`${opName(node)}` $verb without the key `${missing(cols)}`", node)
         } else {
@@ -324,7 +331,11 @@ class KeyLineage(
     private fun aggregate(node: Aggregate): Lineage {
         val inp = input(node.id)
         if (!inp.keyed || node.distinctAllColumns) return inp
-        val cols = inp.keyColumns.map { comp -> bare(comp).intersect(node.groupBy.toSet()) }
+        // A key may have the name that the SELECT gives it, so its column is asked and not its name.
+        val cols =
+            inp.keyColumns.map { comp ->
+                node.groupBy.filter { carries(comp, rows.bySide(node.source(it), node)) }.toSet()
+            }
         return if (cols.any { it.isEmpty() }) {
             lose(inp, "aggregates the candidates without the key `${missing(cols)}` in `group_by`", node)
         } else {
@@ -493,7 +504,7 @@ class KeyLineage(
         keyed: Lineage,
     ): List<Set<String>>? {
         relationJoins[node.id]?.let { rel -> return relationKey(rel)?.map { setOf(it) } }
-        val on = node.on ?: return null
+        val on = node.on?.let { if (node.type == JoinType.ANTI) equalityOf(it) else it } ?: return null
         val leftRow = rows.input(node.id, PortNames.LEFT)
         val rightRow = rows.input(node.id, PortNames.RIGHT)
         val out = keyColumns.indices.map { mutableSetOf<String>() }
@@ -510,6 +521,21 @@ class KeyLineage(
         }
         return out.takeIf { cols -> cols.none { it.isEmpty() } }
     }
+
+    /**
+     * The `x = y` of a `NOT IN`, whose condition [on] is `x = y OR x IS NULL OR y IS NULL`; any other condition as it
+     * is. A key is never empty, so between two keys the rest says nothing.
+     */
+    private fun equalityOf(on: Expression): Expression {
+        val parts = alternatives(on)
+        val equal = parts.first() as? FunctionCall ?: return on
+        val empty = parts.drop(1).map { (it as? IsNull)?.takeIf { e -> !e.negated }?.expr as? ColumnRef ?: return on }
+        val sides = equal.args.map { (it as? ColumnRef)?.run { port to column } }
+        return if (equal.function == CatalogId.EQ && empty.all { (it.port to it.column) in sides }) equal else on
+    }
+
+    private fun alternatives(e: Expression): List<Expression> =
+        if (e is FunctionCall && e.function == CatalogId.OR) e.args.flatMap { alternatives(it) } else listOf(e)
 
     /** Which join input a column reference reads: its port qualifier, else the one side whose row has the name. */
     private fun side(

@@ -14,6 +14,8 @@ interface Case {
   file: string;
   replace: string;
   by: string;
+  /** One more text of the model. */
+  beside?: string;
   /** Code, message, and the severity where it is no error. */
   expect: [string, string, string?][];
 }
@@ -52,7 +54,7 @@ describe('operations, LLM calls, lists, clients, deployments and grants', () => 
     it(c.name, () => {
       const parts = base[c.file]!.split(c.replace);
       expect(parts).toHaveLength(2);
-      const got = findings({ ...base, [c.file]: parts.join(c.by) });
+      const got = findings({ ...base, [c.file]: parts.join(c.by), ...(c.beside ? { beside: c.beside } : {}) });
       expect(got.map((d) => [d.code, d.message])).toEqual(c.expect.map((e) => e.slice(0, 2)));
       c.expect.forEach((e, i) => { if (e[2]) expect(got[i]!.severity).toBe(e[2]); });
     });

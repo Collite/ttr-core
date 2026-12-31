@@ -30,6 +30,7 @@ import org.tatrman.ttrp.ast.UsesWorld
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.dialect.sql.SqlOperands
 import org.tatrman.ttrp.expr.Column
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.ExpressionTypechecker
@@ -550,6 +551,7 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
         refuseExpressions(op, prevOut, ctx, scope)
+        refuseUnnamed(op, ctx)
         return when (op.name) {
             "load" -> resolveLoad(op, ctx, scope).also { cols -> if (cols != null) ctx.loadSchemas[op.location] = cols }
             "store" -> {
@@ -564,7 +566,7 @@ class TtrpChecker(
             }
             "select" -> if (ctx.shadow) selectOutput(op, prevOut, scope) else inputOf(op, prevOut, scope)
             "join" -> resolveJoin(op, ctx, scope)
-            "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx)
+            "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx, scope)
             "calc" -> calcOutput(op, inputOf(op, prevOut, scope))
             "union" -> firstSource(op, scope) ?: prevOut
             "branch", "filter", "sort", "distinct", "limit", "sample", "head", "tail" -> {
@@ -572,6 +574,25 @@ class TtrpChecker(
                 inputOf(op, prevOut, scope)
             }
             else -> inputOf(op, prevOut, scope)
+        }
+    }
+
+    /**
+     * A `sort` and a `select` hold columns by name, so an expression without one would be left out without a word. A
+     * `select(k = a - b)` is a `calc` before it by now, and has a name.
+     */
+    private fun refuseUnnamed(
+        op: OpCall,
+        ctx: Ctx,
+    ) {
+        val (id, message) =
+            when (op.name) {
+                "sort" -> TtrpDiagnosticId.EXP_002 to "a `sort` key is a column, not an expression"
+                "select" -> TtrpDiagnosticId.EXP_004 to "an expression in a `select` needs a name"
+                else -> return
+            }
+        for (value in op.args.mapNotNull { (it.value as? ExprArg)?.expr }) {
+            if (value !is ColumnRef) ctx.diags += diag(id, message, value.location)
         }
     }
 
@@ -598,7 +619,8 @@ class TtrpChecker(
         for (entry in op.config?.entries.orEmpty()) {
             when (entry) {
                 is org.tatrman.ttrp.ast.AssignEntry -> refs += exprColumnRefs(entry.value)
-                is org.tatrman.ttrp.ast.GroupByEntry -> refs += entry.keys.map { ColumnRef(null, it, entry.location) }
+                is org.tatrman.ttrp.ast.GroupByEntry ->
+                    refs += entry.keys.map { entry.sources[it] ?: ColumnRef(null, it, entry.location) }
             }
         }
         val input = inputOf(op, prevOut, scope) ?: ports.values.flatten()
@@ -606,7 +628,7 @@ class TtrpChecker(
             // Behind a join with a port the rows are unknown, and a reference in SQL still says which table it means.
             // In a text that reads one table, its alias is no side of a join.
             val columns =
-                ctx.refOperands[ref.location]?.let { scope[it] }
+                ctx.refOperands[ref.location]?.let { scope[SqlOperands.variable(it)] }
                     ?: ref.port?.let { ports[it] }
                     ?: input
             val named = columns.filter { it.name == ref.column }
@@ -871,8 +893,10 @@ class TtrpChecker(
                 // er entity → db table via er2db (E-d early rewrite, mandatory provenance).
                 val binding = modelIndex!!.erToDb(obj.qname)
                 val physical = modelIndex.bindingTarget(obj)
-                // Of a recipe the build says it, with the rest of what the recipe reads.
-                val wrong = if (ctx.recipeEntities.isEmpty()) modelIndex.bindingError(obj) else null
+                // Of a recipe the build says it, with the rest of what the recipe reads. A binding that leads nowhere
+                // ends the plan before that, so it is said here.
+                val nowhere = physical == null && binding.dbQname != null
+                val wrong = if (ctx.recipeEntities.isEmpty() || nowhere) modelIndex.bindingError(obj) else null
                 if (wrong != null) {
                     ctx.diags += diag(TtrpDiagnosticId.RES_005, wrong, loc)
                 } else if (physical !is DbTable &&
@@ -1209,7 +1233,8 @@ class TtrpChecker(
     private fun aggregateOutput(
         op: OpCall,
         input: List<Column>?,
-        @Suppress("UNUSED_PARAMETER") ctx: Ctx,
+        ctx: Ctx,
+        scope: Map<String, List<Column>?>,
     ): List<Column> {
         val config = op.config ?: return input ?: emptyList()
         val out = mutableListOf<Column>()
@@ -1218,7 +1243,10 @@ class TtrpChecker(
             when (entry) {
                 is org.tatrman.ttrp.ast.GroupByEntry ->
                     entry.keys.forEach { key ->
-                        val t = input?.firstOrNull { it.name == key }?.type ?: TtrpType.Str
+                        val source = entry.sources[key]
+                        val operand = source?.let { ctx.refOperands[it.location] }
+                        val rows = operand?.let { scope[SqlOperands.variable(it)] } ?: input
+                        val t = rows?.firstOrNull { it.name == (source?.column ?: key) }?.type ?: TtrpType.Str
                         out += Column(key, t)
                     }
                 is org.tatrman.ttrp.ast.AssignEntry -> {
@@ -1242,11 +1270,12 @@ class TtrpChecker(
         prevOut: List<Column>?,
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
-        var refs = op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }.filter { it.port == null }
+        var refs = op.args.mapNotNull { (it.value as? ExprArg)?.expr as? ColumnRef }
         var input = prevOut
         if (input == null) {
             val first = refs.firstOrNull()
-            if (first != null && op.args.firstOrNull()?.name == null && scope.containsKey(first.column)) {
+            val source = first?.port == null && op.args.firstOrNull()?.name == null
+            if (first != null && source && scope.containsKey(first.column)) {
                 input = scope[first.column]
                 refs = refs.drop(1)
             }

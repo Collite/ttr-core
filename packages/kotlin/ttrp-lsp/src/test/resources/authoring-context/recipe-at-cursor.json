@@ -3486,6 +3486,11 @@
       "suggestedAlternative": "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`"
     },
     {
+      "id": "TTRP-PRS-011",
+      "area": "PRS",
+      "suggestedAlternative": "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values alone: `select(customer) -> distinct()`"
+    },
+    {
       "id": "TTRP-FRG-001",
       "area": "FRG",
       "suggestedAlternative": "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"
@@ -3585,6 +3590,41 @@
       "area": "SQL"
     },
     {
+      "id": "TTRP-SQL-016",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name it in WITH cte AS (SELECT a + b AS k …) and group by k; instead of a position, its column"
+    },
+    {
+      "id": "TTRP-SQL-017",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column"
+    },
+    {
+      "id": "TTRP-SQL-019",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n"
+    },
+    {
+      "id": "TTRP-SQL-020",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
+    },
+    {
+      "id": "TTRP-SQL-022",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is"
+    },
+    {
+      "id": "TTRP-SQL-023",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"
+    },
+    {
+      "id": "TTRP-SQL-024",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: add the column to the SELECT"
+    },
+    {
       "id": "TTRP-PD-001",
       "area": "PD",
       "suggestedAlternative": "not in the TTR-pandas method roster: select calc filter join aggregate sort union limit load store display"
@@ -3632,6 +3672,16 @@
     {
       "id": "TTRP-PD-010",
       "area": "PD"
+    },
+    {
+      "id": "TTRP-PD-011",
+      "area": "PD",
+      "suggestedAlternative": "in a recipe: name it in .calc(k: a - b) first and write by: k"
+    },
+    {
+      "id": "TTRP-PD-012",
+      "area": "PD",
+      "suggestedAlternative": "in a recipe: write .sort(by: n, dir: desc); empty values stand last"
     },
     {
       "id": "TTRP-B-001",
@@ -3762,6 +3812,31 @@
       "id": "TTRP-EXP-001",
       "area": "EXP",
       "suggestedAlternative": "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)"
+    },
+    {
+      "id": "TTRP-EXP-002",
+      "area": "EXP",
+      "suggestedAlternative": "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"
+    },
+    {
+      "id": "TTRP-EXP-003",
+      "area": "EXP",
+      "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable"
+    },
+    {
+      "id": "TTRP-EXP-004",
+      "area": "EXP",
+      "suggestedAlternative": "name the value: select(short = a - b)"
+    },
+    {
+      "id": "TTRP-EXP-005",
+      "area": "EXP",
+      "suggestedAlternative": "in a recipe: name a column that this table has, or the table that has the column"
+    },
+    {
+      "id": "TTRP-EXP-006",
+      "area": "EXP",
+      "suggestedAlternative": "two columns need two names: n = count(line_id), select(left.customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n"
     },
     {
       "id": "TTRP-TYP-001",
@@ -4642,6 +4717,41 @@
       "id": "TTRP-WF-032",
       "area": "WF",
       "suggestedAlternative": "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name"
+    },
+    {
+      "id": "TTRP-CASE-001",
+      "area": "CASE",
+      "suggestedAlternative": "a case file is `piece: { kind: …, name: … }` and `cases:`, each case what the service answered for a run, with a name"
+    },
+    {
+      "id": "TTRP-CASE-002",
+      "area": "CASE",
+      "suggestedAlternative": "name a piece of this project, and put the file into `tests/` beside the text that defines it"
+    },
+    {
+      "id": "TTRP-CASE-003",
+      "area": "CASE",
+      "suggestedAlternative": "write the path of the step, as `per_block[0]/released/release`: rounds are counted from 0, a branch is not written"
+    },
+    {
+      "id": "TTRP-CASE-004",
+      "area": "CASE",
+      "suggestedAlternative": "write how the write ended: `Returned`, `Refused`, `NotSent`, `NoAnswer` or `TargetError`, with the fields it has"
+    },
+    {
+      "id": "TTRP-CASE-005",
+      "area": "CASE",
+      "suggestedAlternative": "write the columns, the parameters and the items as the model has them"
+    },
+    {
+      "id": "TTRP-CASE-006",
+      "area": "CASE",
+      "suggestedAlternative": "give one of the files another name: a bundle holds both in one folder"
+    },
+    {
+      "id": "TTRP-CASE-007",
+      "area": "CASE",
+      "suggestedAlternative": "look whether the case still shows what it was made for, and take a new one if not"
     },
     {
       "id": "TTRP-CN-001",

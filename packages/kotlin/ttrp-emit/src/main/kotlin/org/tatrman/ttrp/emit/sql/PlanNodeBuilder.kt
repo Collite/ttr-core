@@ -39,6 +39,7 @@ import org.tatrman.ttrp.graph.model.Join
 import org.tatrman.ttrp.graph.model.JoinType
 import org.tatrman.ttrp.graph.model.Limit
 import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Sort
@@ -191,8 +192,13 @@ class PlanNodeBuilder(
     }
 
     /** A `SELECT "name" AS "name"` passthrough entry for a calc's un-overridden input column. */
-    private fun passthroughColumn(name: String): NamedExpression {
-        val ref = PbExpression.newBuilder().setColumnRef(PbColumnRef.newBuilder().setName(name))
+    private fun passthroughColumn(name: String): NamedExpression = namedColumn(name, name)
+
+    private fun namedColumn(
+        column: String,
+        name: String,
+    ): NamedExpression {
+        val ref = PbExpression.newBuilder().setColumnRef(PbColumnRef.newBuilder().setName(column))
         return NamedExpression
             .newBuilder()
             .setExpression(ref)
@@ -204,7 +210,10 @@ class PlanNodeBuilder(
         node: Aggregate,
         input: PlanNode,
     ): PlanNode {
-        if (node.aggregations.any { !plainAggregate(it.value) }) return aggregateOverExpressions(node, input)
+        // A key read from a column of another name needs the projection that names it.
+        if (node.sources.isNotEmpty() || node.aggregations.any { !plainAggregate(it.value) }) {
+            return aggregateOverExpressions(node, input)
+        }
         val b = AggregateNode.newBuilder().setInput(input)
         node.groupBy.forEach { b.addGroupKeys(PbColumnRef.newBuilder().setName(it)) }
         node.aggregations.forEach { agg ->
@@ -269,7 +278,8 @@ class PlanNodeBuilder(
         val calls = mutableListOf<Pair<String, PbAggregateCall.Builder>>()
 
         fun argColumn(arg: Expression): String =
-            if (arg is ColumnRef) {
+            // Under a key's name stands the key's own column, so another column of that name is a computed argument.
+            if (arg is ColumnRef && arg.column !in node.sources) {
                 arg.column
             } else {
                 "_ttrp_a${preArgs.size}".also { preArgs[it] = arg }
@@ -312,7 +322,8 @@ class PlanNodeBuilder(
                 .flatMap { (_, pb) -> pb.argsList.map { it.name } }
                 .filter { it !in preArgs && it !in node.groupBy }
                 .distinct()
-        (node.groupBy + plainArgs).forEach { pre.addExpressions(passthroughColumn(it)) }
+        node.groupBy.forEach { key -> pre.addExpressions(namedColumn(node.source(key).column, key)) }
+        plainArgs.forEach { pre.addExpressions(passthroughColumn(it)) }
         preArgs.forEach { (name, e) ->
             pre.addExpressions(NamedExpression.newBuilder().setExpression(expr(e)).setAlias(name))
         }
@@ -335,7 +346,7 @@ class PlanNodeBuilder(
         input: PlanNode,
     ): PlanNode {
         val b = SortNode.newBuilder().setInput(input)
-        node.keys.forEach { key ->
+        node.keys.forEachIndexed { i, key ->
             // `keys` carry the column name; descending suffixes are parsed upstream. NULLS LAST
             // is always emitted (Q9-3): nulls_first defaults false → decoder → builder.nullsLast.
             val (name, desc) = parseSortKey(key)
@@ -343,7 +354,7 @@ class PlanNodeBuilder(
                 SortKey
                     .newBuilder()
                     .setColumn(PbColumnRef.newBuilder().setName(name))
-                    .setDescending(desc)
+                    .setDescending(desc || i in node.descending)
                     .setNullsFirst(false),
             )
         }
@@ -461,10 +472,11 @@ class PlanNodeBuilder(
                 location = node.location,
             )
         val on = node.on ?: unsupported("has no condition")
-        val keys =
-            JoinDedup.rightEquiKeys(on)?.takeIf { it.isNotEmpty() }?.toList() ?: unsupported("is not an equi-join")
-        val leftCols = columnsOf(inputs[0], 0) ?: unsupported("has an input of unknown row type")
         val anti = node.type == JoinType.ANTI
+        // What is left of an anti join met nothing, so a row that meets two keys is no trouble: any condition will do.
+        val read = if (anti) rightColumns(on) else JoinDedup.rightEquiKeys(on)
+        val keys = read?.takeIf { it.isNotEmpty() }?.toList() ?: unsupported("is not an equi-join")
+        val leftCols = columnsOf(inputs[0], 0) ?: unsupported("has an input of unknown row type")
         val distinctKeys =
             AggregateNode.newBuilder().setInput(inputs[1]).apply {
                 keys.forEach { addGroupKeys(PbColumnRef.newBuilder().setName(it)) }
@@ -515,6 +527,15 @@ class PlanNodeBuilder(
         }
         return PlanNode.newBuilder().setProject(project).build()
     }
+
+    /** The columns of the right input that [on] reads. */
+    private fun rightColumns(on: Expression): Set<String> =
+        NodeExpressions
+            .walk(on)
+            .filterIsInstance<ColumnRef>()
+            .filter { it.port == PortNames.RIGHT }
+            .map { it.column }
+            .toSet()
 
     /** Input [i]'s column names: the scan's own, else the caller-supplied [knownInputColumns] (nested plans). */
     private fun columnsOf(

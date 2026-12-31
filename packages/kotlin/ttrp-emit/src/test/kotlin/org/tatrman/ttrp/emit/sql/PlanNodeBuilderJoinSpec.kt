@@ -102,6 +102,13 @@ class PlanNodeBuilderJoinSpec :
             shouldThrow<TtrpEmitException> {
                 PlanNodeBuilder(existenceAsJoin = true).body(join(JoinType.SEMI, on = lt), listOf(l, r))
             }
+            // What meets no row of the other side is the same by any condition, however many rows it could meet.
+            val anti = PlanNodeBuilder(existenceAsJoin = true).body(join(JoinType.ANTI, on = lt), listOf(l, r))
+            val j = anti.project.input.filter.input.join
+            j.joinType shouldBe PbJoinType.LEFT
+            j.condition.function.operation shouldBe "lt"
+            j.right.project.input.aggregate.groupKeysList
+                .map { it.name } shouldBe listOf("id")
         }
 
         "a declared runtime param lowers to a ParameterRef, a same-named port-qualified ref stays a column" {

@@ -204,7 +204,7 @@ class Review115Spec :
             val top = classOf("orders -> sort(value) -> limit(1) -> rows")
             top.contextClass shouldBe set
             top.lostKeyAt!! shouldContain "`limit(1)` keeps the first rows of all the candidates taken together"
-            classOfSql("SELECT o.order_number, o.value FROM orders o ORDER BY o.value DESC LIMIT 10")
+            classOfSql("SELECT o.order_number, o.value FROM orders o ORDER BY o.value LIMIT 10")
                 .contextClass shouldBe set
             classOf("orders -> sort(value) -> rows").contextClass shouldBe keyed
             classOf(

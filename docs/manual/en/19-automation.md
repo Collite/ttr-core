@@ -29,9 +29,17 @@ def parameter settlement { type: working_days, value: 5 }
 ```
 
 A recipe lists the parameters it uses (`parameters: [tolerance]`) and reads them as `:tolerance`. Types: `decimal`,
-`int`, `text`, `date`, `days`, `working_days`, `bool`.
+`int`, `text`, `date`, `days`, `working_days`, `bool`, in small letters. Any other word is an error, `bigint`, `integer`
+and `timestamp` too, and so is a parameter without a type or without a value: `ttr/automation-invalid-value` or
+`ttr/automation-missing-property` at its definition. A recipe that is built alone does not read the errors of the model;
+there it is `TTRP-REC-021`, where the recipe lists the parameter.
 
-Give a `decimal` its scale, the `precision` above, when a [rule set](21-rule-sets.md) takes it. A rule set never rounds
+A recipe and a deployment name a parameter without its package. If several packages that a recipe imports define the
+parameter, the recipe is refused where it lists it (`TTRP-REC-021`); if several packages of the project define one that a
+`review:` names, that is `ttr/automation-invalid-value` in the world. The message names the packages.
+
+The digits of a `decimal` stand in `length` and `precision`, as above; `decimal(12,2)` does not load. Give it its scale,
+the `precision`, when a [rule set](21-rule-sets.md) takes it. A rule set never rounds
 what it is given: a decimal parameter without a scale, or a value with more digits after the point than the scale, is an
 error (`TTRP-REC-103`).
 
@@ -165,7 +173,8 @@ list.
 
 Write `returns: rows { … }` when the answer is several rows. Every item is written out in the model. `unknown` is always
 a member of a closed list, so it is never written. The call's fingerprint covers the model, the prompt, the parameters,
-the answer and every item of every list it names: a changed description is a changed call.
+the answer and every item of every list it names: a changed description is a changed call. Texts with the answers you expect are the
+call's [golden set](23-projects.md#golden-cases-of-recipes-workflows-and-llm-calls).
 
 ## The world: identities, grants, deployments
 
@@ -188,7 +197,7 @@ def world demo {
     def grant { who: role.ops, workflow: release_blocked_order, as: identity.automation_decider }
 
     def deployment release_blocked_order { workflow: release_blocked_order, run_as: identity.automation_decider,
-                                           user: gates_writes, deadline: 10 minutes, review: { released: released_sample } }
+                                           user: gates_writes, deadline: 10 minutes, review: { release: released_sample } }
 }
 ```
 
@@ -207,6 +216,9 @@ def world demo {
   beside `recipe:`, because a recipe writes nothing, and are a warning (`ttr/automation-misplaced-property`). `user: gates_writes`
   goes only with a named identity: the writes also need the right of the user the run is for. `deadline` limits the
   run, `review` names for a route the parameter with its sample rate (0 to 1), and `target` need not be written.
+  A route under `review` is one that the recipe can decide, or one of the recipes that the workflow asks, also in a loop
+  and in the workflows that it runs with `do`. Any other is an error (`ttr/automation-unknown-reference`) that lists the
+  routes there are. The check and the build of a whole project say it, not those of one document.
 - **Executor types** are names: `process_engine`, `n8n_l1`, `camunda_7`, `camunda_8`, `python_client`,
   `python_offline`, `sql_job` — `extends: n8n_l1`. `process_engine` is the estate's BPMN engine (D-145): `url:` is its
   REST base (`…/engine-rest`), `egress_url:` the run API as the engine's HTTP steps reach it (the egress adds the

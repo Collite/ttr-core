@@ -105,5 +105,5 @@ defs:
               review:
                 object:
                   -
-                    released:
+                    release:
                       ref: "released_sample"

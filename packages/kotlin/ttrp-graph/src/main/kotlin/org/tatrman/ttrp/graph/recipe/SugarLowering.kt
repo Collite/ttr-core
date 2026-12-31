@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.graph.recipe
 
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
@@ -77,7 +78,7 @@ class SugarLowering(
 
     private val diags = mutableListOf<TtrpDiagnostic>()
     private val derived = LinkedHashMap<String, DerivedParam>()
-    private val parameterTypes = model.parameterDecls.associate { it.name to it.type }
+    private val parameterTypes = model.parameterDecls.associate { it.name to ParameterType.checked(it.type) }
     private lateinit var g: TtrpGraph
 
     fun lower(graph: TtrpGraph): Result {
@@ -205,7 +206,7 @@ class SugarLowering(
             val date =
                 p.name == RecipeChecker.AS_OF ||
                     p.name in derived ||
-                    parameterTypes[p.name] in setOf("date", "timestamp")
+                    parameterTypes[p.name] == ParameterType.DATE
             if (!date) return@rewrite null
             FunctionCall(AGE, listOf(col, p), call.location, argNames = listOf("since", "and"))
         }
@@ -224,7 +225,7 @@ class SugarLowering(
             is DurationParam -> if (e.unit == DurationUnit.WORKING_DAYS) null else e.param to e.unit.spelling
             is ParamRef ->
                 when (parameterTypes[e.name]) {
-                    "days", "int", "integer" -> e.name to DurationUnit.DAYS.spelling
+                    ParameterType.DAYS, ParameterType.INT -> e.name to DurationUnit.DAYS.spelling
                     else -> null
                 }
             else -> null
@@ -353,7 +354,7 @@ class SugarLowering(
         val container = GraphOps.containerIdOf(g, n.id)
         val t = token(n.id)
         val days = calendarDays(n, cal, t, working = false, withSk = true) ?: return
-        val inRange = "${n.id}~days"
+        val inRange = JoinEntry.daysOf(n.id)
         val d = ColumnRef(null, "_ttrp_d_$t", loc)
         add(
             Filter(
@@ -553,7 +554,8 @@ class SugarLowering(
             diags +=
                 error(
                     TtrpDiagnosticId.RES_005,
-                    "the calendar `${entity.qname.name}` has no er2db binding reachable",
+                    idx.bindingError(entity)
+                        ?: "the calendar `${entity.qname.name}` has no er2db binding reachable",
                     at.location,
                 )
             return null

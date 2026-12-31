@@ -241,7 +241,12 @@ class PolarsIslandEmitter(
         n: Aggregate,
         input: String,
     ): String {
-        val keys = n.groupBy.joinToString(", ") { quote(it) }
+        if (n.distinctAllColumns) return "$input.unique(maintain_order=True)"
+        val keys =
+            n.groupBy.joinToString(", ") { key ->
+                val read = n.source(key).column
+                if (read == key) quote(key) else "pl.col(${quote(read)}).alias(${quote(key)})"
+            }
         val aggs =
             n.aggregations.joinToString(", ") { a ->
                 "${expr.render(a.value)}.alias(${quote(a.name)})"
@@ -255,7 +260,10 @@ class PolarsIslandEmitter(
     ): String {
         val parsed = n.keys.map { parseSortKey(it) }
         val by = parsed.joinToString(", ") { quote(it.first) }
-        val desc = parsed.joinToString(", ") { if (it.second) "True" else "False" }
+        val desc =
+            parsed.withIndex().joinToString(", ") { (i, key) ->
+                if (key.second || i in n.descending) "True" else "False"
+            }
         return "$input.sort(by=[$by], descending=[$desc], nulls_last=True)"
     }
 

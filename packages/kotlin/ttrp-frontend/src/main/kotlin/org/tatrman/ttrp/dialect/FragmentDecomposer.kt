@@ -52,7 +52,7 @@ object FragmentDecomposer {
                     )
                 } else if (stmt is ContainerDecl && stmt.body is FragmentBody && stmt.body.decomposition == null) {
                     val body = stmt.body as FragmentBody
-                    val decomp = decompose(stmt, body, parameterAliases, locate)
+                    val decomp = decompose(stmt, body, parameterAliases, locate, compiled = false)
                     if (decomp != null) {
                         diags += decomp.diagnostics
                         stmt.copy(body = body.copy(decomposition = decomp))
@@ -76,22 +76,24 @@ object FragmentDecomposer {
         val body = role.body as? FragmentBody ?: return role
         if (body.decomposition != null) return role
         val decl = role.asContainer() ?: return role
-        val decomp = decompose(decl, body, parameterAliases, locate) ?: return role
+        val decomp = decompose(decl, body, parameterAliases, locate, compiled = true) ?: return role
         diags += decomp.diagnostics
         return role.copy(body = body.copy(decomposition = decomp))
     }
 
+    /** [compiled]: see [TtrSql.decompose]. */
     private fun decompose(
         decl: ContainerDecl,
         body: FragmentBody,
         parameterAliases: Map<String, String>,
         locate: (SourceLocation) -> TtrSqlLoc,
+        compiled: Boolean,
     ): org.tatrman.ttrp.ast.FragmentDecomposition? {
         val outPort = decl.ports.firstOrNull { it.kind == PortKind.OUT }?.name
         val loc = locate(body.interiorLocation)
         return when (body.tag) {
-            "sql" -> TtrSql.decompose(body.sourceText, body.interiorLocation, outPort, loc = loc)
-            "pandas" -> TtrPandas.decompose(body.sourceText, body.interiorLocation, outPort, loc)
+            "sql" -> TtrSql.decompose(body.sourceText, body.interiorLocation, outPort, loc = loc, compiled = compiled)
+            "pandas" -> TtrPandas.decompose(body.sourceText, body.interiorLocation, outPort, loc, compiled)
             else ->
                 // `ttrb` (English) / `ttrb-cs` (Czech): the tag picks the keyword skin (AG B2).
                 org.tatrman.ttrp.dialect.b.TtrbSkin.forTag(body.tag)?.let { skin ->

@@ -19,9 +19,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
-import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
-import java.nio.file.Path
 
 /**
  * What a manifest says of types without the text beside it: a column of a set that is handed to a recipe, the key that
@@ -29,39 +27,12 @@ import java.nio.file.Path
  */
 class ManifestTypesSpec :
     StringSpec({
-        fun locate(rel: String): Path =
-            generateSequence(Path.of("").toAbsolutePath()) { it.parent }.map { it.resolve(rel) }.first(Files::exists)
-        val hero = locate("packages/kotlin/ttrp-graph/src/test/resources/fixtures/recipes/hero")
         val operations = "hartland/automation/operations.ttrm"
 
-        /** The file [text] of the project, built with the changes a test makes; one of nothing is a new file. */
         fun build(
             text: String,
             vararg changes: Triple<String, String, String>,
-        ): BundleAssembler.BundleResult {
-            val dir = Files.createTempDirectory("types")
-            hero.toFile().copyRecursively(dir.toFile(), overwrite = true)
-            Files.writeString(dir.resolve("modeler.toml"), "")
-            for ((file, before, after) in changes) {
-                if (before.isEmpty()) {
-                    Files.createDirectories(dir.resolve(file).parent)
-                    Files.writeString(dir.resolve(file), after)
-                    continue
-                }
-                val was = Files.readString(dir.resolve(file))
-                check(was.split(before).size == 2) { "$before is not once in $file" }
-                Files.writeString(dir.resolve(file), was.replace(before, after))
-            }
-            val source = dir.resolve("hartland/$text.ttrp")
-            return BundleAssembler("1.0.0").build(
-                source = Files.readString(source),
-                fileName = source.toString(),
-                recipeDir = source.parent,
-                pipelineManifest = TtrpManifest(world = "hartland.worlds.hero", manifestDir = dir),
-                modelsRoot = dir,
-                outDir = Files.createTempDirectory("types-bundle"),
-            )
-        }
+        ) = HeroProject.build(text, *changes)
 
         fun text(b: BundleAssembler.BundleResult) = Files.readString(b.dir.resolve("manifest.json"))
 

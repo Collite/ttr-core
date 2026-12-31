@@ -255,6 +255,7 @@ class RuleSetChecker(
                 fingerprint = RuleText.fingerprint(decl, schemas, uses),
                 uses = uses.keys,
                 location = decl.location,
+                written = decl,
             )
         }
 

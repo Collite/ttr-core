@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.recipe
 
 import org.tatrman.ttr.metadata.model.AutomationParameter
 import org.tatrman.ttr.parser.model.AutoValue
+import org.tatrman.ttr.semantics.ParameterType
 import org.tatrman.ttrp.ast.IslandForm
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RecipeDecl
@@ -40,7 +41,10 @@ internal class DecisionRules(
 ) {
     val diagnostics = mutableListOf<TtrpDiagnostic>()
 
-    /** An input reads a context whose schema or LLM call is not found; that is reported at the context. */
+    /**
+     * An input reads what is wrong itself, and that is reported there: a context whose schema or LLM call is not found,
+     * or a parameter that the imports lack or have twice, or that has no type that one has.
+     */
     private var incomplete = false
 
     /** An `in` port of the decision: the rows behind it; [context] is null for the candidates. */
@@ -273,7 +277,15 @@ internal class DecisionRules(
         val given =
             when {
                 name == AS_OF -> TtrpType.Datetime
-                recipe.parameters.any { it.text == name } -> parameterOf(name)?.let { typeOf(it) }
+                recipe.parameters.any { it.text == name } -> {
+                    val parameter = parameterOf(name)
+                    val known = ParameterType.of(parameter?.type)
+                    if (parameter == null || known == null) {
+                        incomplete = true
+                        return null
+                    }
+                    known.bound(parameter.scale)
+                }
                 else -> {
                     fail(TtrpDiagnosticId.REC_020, "`:$name` is not in the recipe's `parameters:`", at)
                     return null
@@ -351,7 +363,10 @@ internal class DecisionRules(
         wanted: RuleType,
         given: TtrpType?,
         at: SourceLocation,
-    ) = wrong("$what is $wanted, and it is given ${given?.toString() ?: "a value whose type is not known"}", at)
+    ): RecipeRuleInput? {
+        val type = given?.let { ColumnType.spelled(it) } ?: "a value whose type is not known"
+        return wrong("$what is $wanted, and it is given $type", at)
+    }
 
     /** [hint] is null where the message itself says what to write. */
     private fun wrong(
@@ -381,23 +396,12 @@ internal class DecisionRules(
                 .map { it.route }
                 .distinct()
 
-        private fun typeOf(parameter: AutomationParameter): TtrpType? =
-            when (val type = parameter.type?.lowercase()) {
-                null -> null
-                "days", "working_days" -> TtrpType.Integer
-                "decimal" -> TtrpType.Decimal(scale = parameter.scale)
-                else ->
-                    ColumnType.parse(type)?.let {
-                        TtrpType.parse(it.kind.name.lowercase(), it.precision, it.scale)
-                    }
-            }
-
         /** Whether every value of [from] is one of [to]. A decimal that does not say its scale is taken at its word. */
         internal fun fits(
             from: TtrpType?,
             to: RuleType,
         ): Boolean =
-            when (from) {
+            when (val given = from?.let { ColumnType.plain(it) }) {
                 null -> false
                 TtrpType.Integer -> to.isNumeric
                 TtrpType.Float, TtrpType.Double -> to == RuleType.FLOAT
@@ -405,7 +409,7 @@ internal class DecisionRules(
                 is TtrpType.Decimal ->
                     to == RuleType.FLOAT ||
                         to.column.kind == ColumnType.Kind.DECIMAL &&
-                        (from.scale ?: 0) <= (to.column.scale ?: 0)
+                        (given.scale ?: 0) <= (to.column.scale ?: 0)
                 TtrpType.Bool -> to.column.kind == ColumnType.Kind.BOOL
                 TtrpType.Str -> to.column.kind == ColumnType.Kind.TEXT
                 TtrpType.Date -> to.column.kind == ColumnType.Kind.DATE

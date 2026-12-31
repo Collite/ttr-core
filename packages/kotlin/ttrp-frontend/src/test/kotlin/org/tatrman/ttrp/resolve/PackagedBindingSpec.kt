@@ -268,6 +268,61 @@ class PackagedBindingSpec :
                 )
         }
 
+        /** An entity over a view, beside the one over a query. */
+        val seen =
+            mapOf(
+                "erp/db.ttrm" to
+                    "\ndef view sales_seen { columns: [def column who { type: string }], " +
+                    "definitionSql: $text\nSELECT CUSTOMER AS who FROM dbo.SALES_TXN\n$text }\n",
+                er to "\ndef entity seen_sale { attributes: [def attribute buyer { type: string }] }\n",
+                binding to
+                    "\ndef er2db_entity seen_sale { entity: er.entity.seen_sale, " +
+                    "target: { view: db.dbo.sales_seen } }\n" +
+                    "def er2db_attribute seen_sale.buyer { attribute: er.entity.seen_sale.buyer, " +
+                    "target: { column: db.dbo.sales_seen.who } }\n",
+            )
+
+        for ((what, entity, target) in listOf(
+            Triple("a table", "sales_txn", "table: db.dbo.SALES_TXN }"),
+            Triple("a column of a table", "sales_txn", "column: db.dbo.SALES_TXN.REGION }"),
+            Triple("a view", "seen_sale", "view: db.dbo.sales_seen }"),
+            Triple("a column of a view", "seen_sale", "column: db.dbo.sales_seen.who }"),
+            Triple("a query", "big_sale", "query: er.query.big_sales }"),
+            Triple("a column of a query", "big_sale", "column: db.dbo.big_sales.who }"),
+        )) {
+            "$what of another package is an error with both packages, and with its own in front it is read" {
+                val name = target.substringAfter(": ").removeSuffix(" }")
+
+                fun read(pkg: String): TtrpChecker.Report {
+                    val changed =
+                        models { file, before ->
+                            val whole = before + seen[file].orEmpty()
+                            if (file == binding) {
+                                withClue(target) { whole.split(target).size shouldBe 2 }
+                                whole.replace(target, target.replace(": ", ": $pkg"))
+                            } else {
+                                whole
+                            }
+                        }
+                    return check(changed, load(entity))
+                }
+                val plain = read("")
+                plain.errors.map { it.render() }.shouldBeEmpty()
+                read("erp.").let {
+                    it.errors.map { e -> e.render() }.shouldBeEmpty()
+                    it.loadSources shouldBe plain.loadSources
+                }
+                // a package that the model does not have, and one that it has
+                for (pkg in listOf("bank.", "acme.worlds.")) {
+                    withClue("$pkg$name") {
+                        val error = read(pkg).errors.single()
+                        error.id.id shouldBe "TTRP-RES-005"
+                        for (part in listOf("$pkg$name", "'erp'", "'$entity")) error.message shouldContain part
+                    }
+                }
+            }
+        }
+
         "an entity with two targets or two filters is an error, and one that is bound twice to the same is none" {
             fun again(target: String) =
                 said(

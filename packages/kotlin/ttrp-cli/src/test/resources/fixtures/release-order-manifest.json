@@ -9,7 +9,7 @@
   },
   "name": "release_order",
   "fingerprints": {
-    "text": "sha256:91278cac2be9779175f8fb46eca92de0b35a409eebace3530846753aeb460dca",
+    "text": "sha256:80537eff0b933f7b933eaa4b5dbc9884e2e1e46c544510921d68595e3690ce0c",
     "values": "sha256:54e165c4463646ed8b9ae490dc1a830b34e76dda883caa0f3df407699c7ae888",
     "labels": "sha256:6aa94fba0ef0314beede87d32e062b0609600edd009eaf46cecb58260e9bf713"
   },
@@ -21,7 +21,7 @@
     },
     {
       "path": "catalog/release_order.ttrm",
-      "sha256": "sha256:370b1f8fca0afaee22a36ee844e15f49800aeff333ae1d4d753911efabcf18cf"
+      "sha256": "sha256:d524fc6feecf3dc4b7e1c980449d7d13f554fec0abac57ea9c12e80f93b3a736"
     },
     {
       "path": "catalog/release_order_verdict.ttrm",
@@ -37,7 +37,7 @@
     },
     {
       "path": "islands/price_differences.rows.sql",
-      "sha256": "sha256:8242affb2c600e197f69b99c2a3b565bf8ee11040e0a337a5d404ce549bb19ad"
+      "sha256": "sha256:a70f7cc61b44eaee70a2248df817b005031c499d65fa00c30c8fdb2a1a960ee7"
     },
     {
       "path": "islands/shortfall.rows.sql",
@@ -45,31 +45,31 @@
     },
     {
       "path": "islands/verdict.hold_ar.overdue.sql",
-      "sha256": "sha256:9703f0ede7ae8c048864d5eb3c2608c988acb615f4688157986c304015714a77"
+      "sha256": "sha256:3f37fc51803fe190905d4f858fcf72464477b0301fe27e72fd295b7b9eb1f3e6"
     },
     {
       "path": "islands/verdict.hold_ar.sql",
-      "sha256": "sha256:05adf9508ac49f88a7735f65108a82f6f04d6febeab01b5aa5c31a91bb0863ea"
+      "sha256": "sha256:a060df80448b19aea60e55b95ad3471f93d67a43db110d107378440449a2b9d5"
     },
     {
       "path": "islands/verdict.hold_sales.price_differences.sql",
-      "sha256": "sha256:733cb8d40c786b0361e0017d3cbcd8a3112c07d675441567f4bc75d632901879"
+      "sha256": "sha256:546f7cbe38b86bca644f4695527c871f73c59e84b05a4146bad0a98ec1f3f2fd"
     },
     {
       "path": "islands/verdict.hold_sales.shortfall.sql",
-      "sha256": "sha256:f0cb48584dd41f268f2d1f75a4bd78e915b447d5c02cb41595f307ade5506ac3"
+      "sha256": "sha256:2149dc28fb8f05cbf2a3c64286e929705695ac36dbdd3d81fe43860b83238f34"
     },
     {
       "path": "islands/verdict.hold_sales.sql",
-      "sha256": "sha256:57d058769a0e1c53bd293e4e455eeac129ae7f9914c7fe314433b93833dd5530"
+      "sha256": "sha256:0c4e9546852727ee12ff35bfa9e96676fe7f52f68a346d474c1554488b1a3ee5"
     },
     {
       "path": "islands/verdict.release.sql",
-      "sha256": "sha256:d0794903f967f2cba2fc28f2621a090b38ee4f9c477c141113a49f7b27245a1e"
+      "sha256": "sha256:2647905d3e4954b7a7e362a60890f0114a5773f94ceab089fd6b66756b3b7dfa"
     },
     {
       "path": "islands/verdict.release_confirmed.sql",
-      "sha256": "sha256:27a4327da0e28de5aedff10be76b726b96d16588d3d0c6419e7b40911768cb97"
+      "sha256": "sha256:74653a71e75bec2b4f977619f25f5f62341b2517ca3fe441dd968756f8e11455"
     }
   ],
   "tests": [],
@@ -189,7 +189,7 @@
       "executor": "native",
       "invocation": "sql-text",
       "file": "islands/price_differences.rows.sql",
-      "sha256": "sha256:8242affb2c600e197f69b99c2a3b565bf8ee11040e0a337a5d404ce549bb19ad",
+      "sha256": "sha256:a70f7cc61b44eaee70a2248df817b005031c499d65fa00c30c8fdb2a1a960ee7",
       "connections": [
         "TTR_CONN_ERP"
       ],
@@ -200,7 +200,7 @@
         {
           "port": "rows",
           "file": "islands/price_differences.rows.sql",
-          "sha256": "sha256:8242affb2c600e197f69b99c2a3b565bf8ee11040e0a337a5d404ce549bb19ad",
+          "sha256": "sha256:a70f7cc61b44eaee70a2248df817b005031c499d65fa00c30c8fdb2a1a960ee7",
           "columns": [
             {
               "name": "order_number",
@@ -283,7 +283,7 @@
       "executor": "native",
       "invocation": "sql-text",
       "file": "islands/verdict.hold_sales.sql",
-      "sha256": "sha256:57d058769a0e1c53bd293e4e455eeac129ae7f9914c7fe314433b93833dd5530",
+      "sha256": "sha256:0c4e9546852727ee12ff35bfa9e96676fe7f52f68a346d474c1554488b1a3ee5",
       "connections": [
         "TTR_CONN_ERP"
       ],
@@ -296,7 +296,7 @@
         {
           "port": "hold_sales",
           "file": "islands/verdict.hold_sales.sql",
-          "sha256": "sha256:57d058769a0e1c53bd293e4e455eeac129ae7f9914c7fe314433b93833dd5530",
+          "sha256": "sha256:0c4e9546852727ee12ff35bfa9e96676fe7f52f68a346d474c1554488b1a3ee5",
           "columns": [
             {
               "name": "order_number",
@@ -357,7 +357,7 @@
         {
           "port": "hold_ar",
           "file": "islands/verdict.hold_ar.sql",
-          "sha256": "sha256:05adf9508ac49f88a7735f65108a82f6f04d6febeab01b5aa5c31a91bb0863ea",
+          "sha256": "sha256:a060df80448b19aea60e55b95ad3471f93d67a43db110d107378440449a2b9d5",
           "columns": [
             {
               "name": "order_number",
@@ -418,7 +418,7 @@
         {
           "port": "release_confirmed",
           "file": "islands/verdict.release_confirmed.sql",
-          "sha256": "sha256:27a4327da0e28de5aedff10be76b726b96d16588d3d0c6419e7b40911768cb97",
+          "sha256": "sha256:74653a71e75bec2b4f977619f25f5f62341b2517ca3fe441dd968756f8e11455",
           "columns": [
             {
               "name": "order_number",
@@ -480,7 +480,7 @@
         {
           "port": "release",
           "file": "islands/verdict.release.sql",
-          "sha256": "sha256:d0794903f967f2cba2fc28f2621a090b38ee4f9c477c141113a49f7b27245a1e",
+          "sha256": "sha256:2647905d3e4954b7a7e362a60890f0114a5773f94ceab089fd6b66756b3b7dfa",
           "columns": [
             {
               "name": "order_number",
@@ -542,7 +542,7 @@
         {
           "port": "hold_sales.shortfall",
           "file": "islands/verdict.hold_sales.shortfall.sql",
-          "sha256": "sha256:f0cb48584dd41f268f2d1f75a4bd78e915b447d5c02cb41595f307ade5506ac3",
+          "sha256": "sha256:2149dc28fb8f05cbf2a3c64286e929705695ac36dbdd3d81fe43860b83238f34",
           "columns": [
             {
               "name": "order_number",
@@ -591,7 +591,7 @@
         {
           "port": "hold_sales.price_differences",
           "file": "islands/verdict.hold_sales.price_differences.sql",
-          "sha256": "sha256:733cb8d40c786b0361e0017d3cbcd8a3112c07d675441567f4bc75d632901879",
+          "sha256": "sha256:546f7cbe38b86bca644f4695527c871f73c59e84b05a4146bad0a98ec1f3f2fd",
           "columns": [
             {
               "name": "order_number",
@@ -632,7 +632,7 @@
         {
           "port": "hold_ar.overdue",
           "file": "islands/verdict.hold_ar.overdue.sql",
-          "sha256": "sha256:9703f0ede7ae8c048864d5eb3c2608c988acb615f4688157986c304015714a77",
+          "sha256": "sha256:3f37fc51803fe190905d4f858fcf72464477b0301fe27e72fd295b7b9eb1f3e6",
           "columns": [
             {
               "name": "order_number",
@@ -832,7 +832,7 @@
       "er.entity.warehouse_outage"
     ],
     "fingerprints": {
-      "text": "sha256:91278cac2be9779175f8fb46eca92de0b35a409eebace3530846753aeb460dca",
+      "text": "sha256:80537eff0b933f7b933eaa4b5dbc9884e2e1e46c544510921d68595e3690ce0c",
       "values": "sha256:54e165c4463646ed8b9ae490dc1a830b34e76dda883caa0f3df407699c7ae888",
       "labels": "sha256:6aa94fba0ef0314beede87d32e062b0609600edd009eaf46cecb58260e9bf713"
     },

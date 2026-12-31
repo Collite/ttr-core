@@ -204,6 +204,11 @@ enum class TtrpDiagnosticId(
         "TTRP-PRS-010",
         "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`",
     ),
+    PRS_011(
+        "TTRP-PRS-011",
+        "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values " +
+            "alone: `select(customer) -> distinct()`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----
@@ -243,6 +248,25 @@ enum class TtrpDiagnosticId(
     SQL_013("TTRP-SQL-013", "spell the ON condition explicitly"),
     SQL_014("TTRP-SQL-014", "add ORDER BY before LIMIT (deterministic results, A4/Q9)"),
     SQL_015("TTRP-SQL-015", null), // generic TTR-SQL syntax error (grammar reject, no curated form)
+    SQL_016(
+        "TTRP-SQL-016",
+        "in a recipe: name it in WITH cte AS (SELECT a + b AS k …) and group by k; instead of a position, its column",
+    ),
+    SQL_017(
+        "TTRP-SQL-017",
+        "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column",
+    ),
+    SQL_019(
+        "TTRP-SQL-019",
+        "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n",
+    ),
+    SQL_020("TTRP-SQL-020", "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"),
+    SQL_022(
+        "TTRP-SQL-022",
+        "in a recipe: select each under a name of its own: a.k AS k_a, b.k AS k_b; GROUP BY stays as it is",
+    ),
+    SQL_023("TTRP-SQL-023", "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"),
+    SQL_024("TTRP-SQL-024", "in a recipe: add the column to the SELECT"),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(
@@ -261,6 +285,8 @@ enum class TtrpDiagnosticId(
     PD_008("TTRP-PD-008", "single default-out in fragments — branch in a canonical container"),
     PD_009("TTRP-PD-009", "add .sort() before .limit() (deterministic results, A4/Q9)"), // S15 mirror
     PD_010("TTRP-PD-010", null), // generic TTR-pandas syntax error (grammar reject, no curated form)
+    PD_011("TTRP-PD-011", "in a recipe: name it in .calc(k: a - b) first and write by: k"),
+    PD_012("TTRP-PD-012", "in a recipe: write .sort(by: n, dir: desc); empty values stand last"),
 
     // ---- TTR-B dialect ids (B) — messages + suggested sentences come from the skin's reject table
     // (ttrb/rejects.<lang>.yaml, AG B6); the enum carries the English default suggestion.
@@ -312,6 +338,17 @@ enum class TtrpDiagnosticId(
     EXP_001(
         "TTRP-EXP-001",
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
+    ),
+    EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
+    EXP_003(
+        "TTRP-EXP-003",
+        "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable",
+    ),
+    EXP_004("TTRP-EXP-004", "name the value: select(short = a - b)"),
+    EXP_005("TTRP-EXP-005", "in a recipe: name a column that this table has, or the table that has the column"),
+    EXP_006(
+        "TTRP-EXP-006",
+        "two columns need two names: n = count(line_id), select(left.customer, asked_by = right.customer), in SQL COUNT(l.line_id) AS n",
     ),
     TYP_001(
         "TTRP-TYP-001",
@@ -812,6 +849,27 @@ enum class TtrpDiagnosticId(
         "TTRP-WF-032",
         "compare it with `unknown` alone, or let a recipe ask the call and its rule set read the template's name",
     ),
+
+    // ---- golden cases of recipes, workflows and LLM calls, `tests/*.yaml` with `piece:` ----
+    CASE_001(
+        "TTRP-CASE-001",
+        "a case file is `piece: { kind: …, name: … }` and `cases:`, each case what the service answered for a run, with a name",
+    ),
+    CASE_002(
+        "TTRP-CASE-002",
+        "name a piece of this project, and put the file into `tests/` beside the text that defines it",
+    ),
+    CASE_003(
+        "TTRP-CASE-003",
+        "write the path of the step, as `per_block[0]/released/release`: rounds are counted from 0, a branch is not written",
+    ),
+    CASE_004(
+        "TTRP-CASE-004",
+        "write how the write ended: `Returned`, `Refused`, `NotSent`, `NoAnswer` or `TargetError`, with the fields it has",
+    ),
+    CASE_005("TTRP-CASE-005", "write the columns, the parameters and the items as the model has them"),
+    CASE_006("TTRP-CASE-006", "give one of the files another name: a bundle holds both in one folder"),
+    CASE_007("TTRP-CASE-007", "look whether the case still shows what it was made for, and take a new one if not"),
     CN_001(
         "TTRP-CN-001",
         "a conceptual-model form (`exists … involving …`, `count(<Concept> involving …)`, `this`, `in <call>`, " +

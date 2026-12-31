@@ -307,6 +307,26 @@
       "suggestedAlternative": "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)"
     },
     {
+      "id": "TTRP-EXP-002",
+      "suggestedAlternative": "sort takes columns only — name the value first: calc { k \u003d a - b } -\u003e sort(k)"
+    },
+    {
+      "id": "TTRP-EXP-003",
+      "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right. or its variable"
+    },
+    {
+      "id": "TTRP-EXP-004",
+      "suggestedAlternative": "name the value: select(short \u003d a - b)"
+    },
+    {
+      "id": "TTRP-EXP-005",
+      "suggestedAlternative": "in a recipe: name a column that this table has, or the table that has the column"
+    },
+    {
+      "id": "TTRP-EXP-006",
+      "suggestedAlternative": "two columns need two names: n \u003d count(line_id), select(left.customer, asked_by \u003d right.customer), in SQL COUNT(l.line_id) AS n"
+    },
+    {
       "id": "TTRP-TYP-001",
       "suggestedAlternative": "add an explicit cast(x as \u003ctype\u003e) — there is no implicit coercion across type kinds (B-T5/Q9-4)"
     },

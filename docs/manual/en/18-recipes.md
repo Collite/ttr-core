@@ -154,6 +154,25 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - The recipe's time functions take named arguments: `age(since: obligation.created_at)`,
   `working_days(between: due, and: :as_of)`. Every other function is called positionally (`TTRP-PRS-008`).
 - A SQL island reads the same forms: `:as_of - days(365)`, `:as_of - :return_window`.
+- **`GROUP BY` and `ORDER BY` in a SQL island take columns only.** An expression, a function, an aggregate and a position (`GROUP BY 1`) are
+  refused with `TTRP-SQL-016` and `-017`. Give the expression a name first, in a `WITH` for the grouping and in the `SELECT` for the order:
+  `WITH named AS (SELECT upper(o.channel) AS channel FROM er.entity.order o) SELECT channel, count(*) AS n FROM named GROUP BY channel ORDER BY n LIMIT 10`.
+- **`ORDER BY` in a SQL island sorts upwards, with `DESC` downwards, and empty values stand last in both.** The largest ten are
+  `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
+  give out with `-024`.
+- **A column of a join belongs to its table.** Where two joined tables have a column of one name, say whose it is: `r.customer` by the alias
+  in SQL, elsewhere `left.customer` or `right.customer` of the last join, or `requests.customer` by the variable. The name alone is refused
+  with `TTRP-EXP-003`, unless an inner or a left join makes the two equal (`ON r.order_number = l.order_number`), and so is a word that fits
+  two of them, as `left.` does after a second join. A table that has no such column is refused with `TTRP-EXP-005` where another one has it.
+  A join by a relation is refused in the same way where two joined tables have its column: write its condition out. An action is the one
+  place that takes such a name, for the left table's; give the other one a name of its own in a `select` before.
+  Only `latest(by: day)` takes the name alone: the `day` that the last join brought; its `per:` says whose it is.
+- **A variable that is joined twice means the last one.** Give a column of the first one a name of its own before the second join:
+  `-> join(right: who, …) -> calc(of_line = who.email) -> join(right: who, …) -> calc(of_request = who.email)`.
+  `group_by:` in the flow form takes no table: give the column a name of its own in a `calc` first. TTR-pandas does: `by: right.customer`.
+- **Two selected or grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer,
+  r.customer`. Without the names it is refused with `TTRP-SQL-022`, and so is `HAVING customer > 10` over the two. `HAVING` reads the grouped
+  columns and the aggregates; a column of a table that is not grouped is refused with `TTRP-SQL-023`.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -222,22 +241,32 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-007` | a nested recipe, a `target` role without a body, `because:`/`reason:` mistakes, a header written twice, a switch without routes, a route named `all`/`none`, an `out` port on a decision |
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
-| `TTRP-REC-004` | the candidates do not project the key |
+| `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |
 | `TTRP-REC-010` | a set-level context without a `window` (a warning; an error under an on-event program), a `window` grouping by a column its rows lack, a decision whose switch reads rows not keyed |
 | `TTRP-REC-011` | a batch program's schedule does not cover whole windows |
 | `TTRP-REC-012` | a program with `port: key` runs a set-level recipe |
 | `TTRP-REC-020` | a `:name` that is neither a parameter nor a value the run binds |
-| `TTRP-REC-021` | `parameters:` names a `def parameter` the imports lack, or one no island uses (a warning) |
+| `TTRP-REC-021` | `parameters:` names a `def parameter` the imports lack, one that several packages of the imports define, one without a value or without one of the [seven types](19-automation.md#parameters), or one no island uses (a warning) |
 | `TTRP-REC-050` | a snapshot measure summed across its snapshot dates without `latest` (a warning) |
 | `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |
 | `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
-| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound; a query behind an entity that cannot be read |
+| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound or bound to one of another type; a query behind an entity that cannot be read |
 | `TTRP-REC-106` | a given context with a body, without the key, with a column of a type that a recipe does not take (`time` among them), or read by something other than a rule set |
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
+| `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
+| `TTRP-SQL-019`, `-020` | `NULLS FIRST` or `OFFSET` in a SQL island |
+| `TTRP-SQL-022` | two columns with one name in a `SELECT` or a `GROUP BY` of a SQL island that the `SELECT` does not name apart, or that name alone in `HAVING` |
+| `TTRP-SQL-023` | a grouped `SELECT` or a `HAVING` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
+| `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
+| `TTRP-EXP-002`, `-004` | an expression as a key of `sort`, or without a name in a `select` |
+| `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
+| `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
+| `TTRP-EXP-006` | two columns of one name in a `select`, a `calc` or a grouping, or an aggregate that is called like another column of it |
+| `TTRP-PD-011`, `-012` | in a TTR-pandas island, a `by:` that is something else than a column; an order that a recipe has not (`nulls: first`) |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle
@@ -250,8 +279,17 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 - `uses` — every rule set, shared context, LLM call and list the recipe names, each with its own fingerprint. None of
   them is part of the recipe's.
 - `files` — every file of the folder with its `sha256`.
+- `tests` — the recipe's [golden cases](23-projects.md#golden-cases-of-recipes-workflows-and-llm-calls), the golden sets of its LLM calls, and every other YAML file in `tests/` beside
+  the document that is no case of another piece.
 - `recipe.decision` — the rule sets, the engine, whether there is an explanation, and the mode of each table. A rule set has
   `lists`: for each input that is an item of a closed list, the name of the list.
+  Its `table` is what it decides by, as its author would write it: the inputs, the named values, the columns, the mode, each row
+  with its number, its cells, its route, the reason with its `{fills}` and the values it sets, and `otherwise` for the `else`.
+  Nested, shortened and named cells are written out, and `-` is a cell that always passes. An `if` has `form: "if"`, no columns
+  and a row for each branch, with the condition as its one cell. The number of a row is the one that the explanation of a decision
+  gives; find the row by it and not by the text, for the explanation can write the condition of an `if` with more brackets. The rule
+  set's own fingerprint covers the table, so it is in no other one. It covers more than the table: the schemas of the sets and the
+  rule sets that this one uses too, so it can change while the table stays.
 - `recipe.roles.contexts[].shared`, `recipe.given`, `recipe.llmCalls` — the three forms above. An LLM call has the JSON schema
   its answer must fit: a template list's has the template `unknown` beside those of the model, without parameters, and every
   parameter may be null. A type is `text`, `int`, `decimal`, `date`, `timestamp` or `bool`: `smallint` and `long` are `int`,
@@ -272,6 +310,10 @@ matching row; `recipe.verdictSchema` of the manifest gives its name and its colu
 | `as_of`, `verdict_reason` | the instant the run read the data as of; the route's `because:` |
 | the named values | what the rule sets `set` |
 | `parameters_fp`, `run_as`, `written_at` | the fingerprint of the parameters, the identity of the run, the time of the row |
+
+Each column has a type that holds every value the recipe can write. A whole number that a rule set `set`s is a `bigint`, and so is a
+key over a column that the model has as `bigint` or `long`; over an `int`, `smallint` or `tinyint` column it is an `int`. A number
+with a point is a `decimal` without digits.
 
 A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
 a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with

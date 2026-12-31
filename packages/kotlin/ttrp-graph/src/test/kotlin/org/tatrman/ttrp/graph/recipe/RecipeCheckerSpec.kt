@@ -67,7 +67,9 @@ class RecipeCheckerSpec :
         }
 
         "REC-004 — the candidates do not project the key" {
-            ids("rec-004-no-key.ttrp") shouldContainExactly listOf(TtrpDiagnosticId.REC_004)
+            // The two joins of what follows name the key as a column of the candidates, too.
+            ids("rec-004-no-key.ttrp") shouldContainExactly
+                listOf(TtrpDiagnosticId.REC_004, TtrpDiagnosticId.EXP_005, TtrpDiagnosticId.EXP_005)
         }
 
         "REC-005 — the candidates filter on the key" {

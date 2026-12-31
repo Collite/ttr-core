@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttr.semantics
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -41,6 +42,14 @@ class AutomationValidatorSpec :
                 )
             AutomationValidator.validate(listOf(missing)).single { it.message.contains("by") }.code shouldBe
                 "ttr/automation-missing-property"
+        }
+
+        // The words themselves are in `operations/cases.json`, for the TypeScript twin too.
+        "a reader behind the checks names a word that is no type of a parameter" {
+            ParameterType.entries.forEach { ParameterType.checked(it.word) shouldBe it }
+            for (word in listOf("bigint", "Decimal", null)) {
+                shouldThrow<IllegalStateException> { ParameterType.checked(word) }.message!! shouldContain "`$word`"
+            }
         }
 
         fun hartland(): List<ParseResult> =

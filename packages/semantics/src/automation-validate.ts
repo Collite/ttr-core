@@ -223,6 +223,8 @@ class Index {
   readonly roles = new Set<string>();
   readonly queries = new Set<string>();
   readonly clients = new Set<string>();
+  /** Each `def parameter` with the packages of the files that define it, sorted, where a file says its package. */
+  readonly parameterPackages = new Map<string, readonly string[]>();
 
   constructor(docs: readonly Document[]) {
     for (const doc of docs) {
@@ -257,6 +259,11 @@ class Index {
             let m = this.autos.get(def.kind);
             if (!m) this.autos.set(def.kind, (m = new Map()));
             m.set(def.name, def);
+            const declared = doc.packageDecl?.name;
+            if (def.kind === 'parameter' && declared !== undefined) {
+              const packages = this.parameterPackages.get(def.name) ?? [];
+              if (!packages.includes(declared)) this.parameterPackages.set(def.name, [...packages, declared].sort());
+            }
             break;
           }
           case 'role':
@@ -648,7 +655,10 @@ class Ctx {
     } else if (!this.recipes.has(v.path)) this.unknownRef(what, 'recipe', 'recipe', v.path, v.source);
   }
 
-  /** `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. */
+  /**
+   * `review: { <route>: <parameter> }`: each names a decimal parameter whose value is a rate 0…1. It is named without a
+   * package, so one that several packages define is an error.
+   */
   private review(what: string, v: AutoValue): void {
     if (v.kind !== 'autoObject' || v.entries.length === 0) {
       this.shape(what, 'review', '`{ <route>: <parameter> }`', v);
@@ -666,6 +676,15 @@ class Ctx {
       const parameter = this.ix.autos.get('parameter')?.get(name);
       if (!parameter) {
         this.unknownRef(what, key, 'parameter', name, e.value.source);
+        continue;
+      }
+      const packages = this.ix.parameterPackages.get(name) ?? [];
+      if (packages.length > 1) {
+        this.report(
+          'ttr/automation-invalid-value',
+          `${what}: \`${key}:\` names parameter '${name}', which several packages define: ${packages.join(', ')}`,
+          e.value.source,
+        );
         continue;
       }
       const rate = entry(parameter, 'value');
