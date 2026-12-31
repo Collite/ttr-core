@@ -280,6 +280,14 @@ class TtrpChecker(
             programSchemas[s.name] = columnsOf(s.columns, diags)
         }
 
+        // ---- a container's name is the name of its script and of the files that it writes and reads ----
+        val seenContainerNames = mutableSetOf<String>()
+        for (c in doc.statements.filterIsInstance<ContainerDecl>()) {
+            if (!seenContainerNames.add(c.name)) {
+                diags += diag(TtrpDiagnosticId.CTL_007, "a second container is called `${c.name}`", c.location)
+            }
+        }
+
         val rewrites = mutableListOf<ErRewrite>()
         val varSchema = mutableMapOf<String, List<Column>?>()
         val schemasByScope = mutableMapOf<String, MutableMap<String, List<Column>?>>()

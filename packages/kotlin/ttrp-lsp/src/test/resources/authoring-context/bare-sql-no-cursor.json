@@ -134,6 +134,10 @@
       "suggestedAlternative": "this is a reserved port name (in, out, err, rejects, true, false, else) — rename the declared port (S10)"
     },
     {
+      "id": "TTRP-CTL-007",
+      "suggestedAlternative": "give each container a name of its own"
+    },
+    {
       "id": "TTRP-PRS-001"
     },
     {
@@ -313,6 +317,10 @@
     {
       "id": "TTRP-MOV-004",
       "suggestedAlternative": "this engine has no read relation to the loaded storage — load it in a container targeting a capable engine (T6-e)"
+    },
+    {
+      "id": "TTRP-MOV-005",
+      "suggestedAlternative": "rows go from a container on a database to one on Polars, and from an SQL text to a flow form on the same database; read a table with an SQL text on its own database, and write all other steps into one container"
     }
   ]
 }

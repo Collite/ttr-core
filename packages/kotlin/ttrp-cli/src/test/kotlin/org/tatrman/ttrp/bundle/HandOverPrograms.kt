@@ -1,0 +1,151 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.bundle
+
+import org.tatrman.ttr.metadata.fixtures.MetadataFixtures
+import org.tatrman.ttrp.project.TtrpManifest
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.nio.file.StandardCopyOption
+
+/** Programs whose containers hand rows to each other, over the accounts of `hero_seed.sql` and `sales_2026.csv`. */
+object HandOverPrograms {
+    private const val Q = "\"\"\""
+
+    /** An SQL text on PostgreSQL: the accounts 1, 2 and 3 are active, 4 is closed. */
+    fun accounts(
+        name: String,
+        status: String,
+    ) = """
+        container $name target erp_pg ${Q}sql
+            select account_id, branch_code, region from erp.accounts where status = '$status'
+        $Q
+        """.trimIndent()
+
+    /** A flow form on PostgreSQL: six of the seven sales have an amount above zero. */
+    fun sales(name: String) =
+        """
+        container $name(out part) target erp_pg {
+            raw  = load(files.sales_2026, schema: sales_csv)
+            part = filter(raw, amount > 0)
+        }
+        """.trimIndent()
+
+    /** A container on Polars that shows [select] of its input `t`. */
+    fun shows(
+        name: String,
+        select: String = "t.account_id FROM t",
+    ) = """
+        container $name(in t, out found) target polars ${Q}sql
+            SELECT $select
+        $Q
+        """.trimIndent()
+
+    /** Two containers whose inputs have one name and other rows. */
+    val twoSources =
+        listOf(
+            accounts("active", "ACTIVE"),
+            accounts("closed", "CLOSED"),
+            shows("a"),
+            shows("b"),
+            "active -> a.t\nclosed -> b.t\na.found -> display(a)\nb.found -> display(b)",
+        ).joinToString("\n\n")
+
+    /** The rows of a container in the flow form are counted. */
+    val flowForm =
+        listOf(
+            sales("first"),
+            shows("second", "COUNT(*) AS n FROM t a"),
+            "first.part -> second.t\nsecond.found -> display(second)",
+        ).joinToString("\n\n")
+
+    /** An SQL text and a flow form feed one container, and the flow form another one as well. */
+    val bothForms =
+        listOf(
+            accounts("active", "ACTIVE"),
+            sales("sold"),
+            """
+            container both(in t, in u, out found) target polars {
+                j     = join(left: t, right: u, on: left.account_id = right.customer, type: inner)
+                found = j -> select(account_id, amount)
+            }
+            """.trimIndent(),
+            shows("numbered", "COUNT(*) AS n FROM t a"),
+            "active -> both.t\nsold.part -> both.u\nsold.part -> numbered.t\n" +
+                "both.found -> display(both)\nnumbered.found -> display(numbered)",
+        ).joinToString("\n\n")
+
+    /** One output feeds two inputs. */
+    val oneSource =
+        listOf(
+            accounts("active", "ACTIVE"),
+            shows("a"),
+            shows("b"),
+            "active -> a.t\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)",
+        ).joinToString("\n\n")
+
+    /** Two containers store an output of one name; the second has an input that is called like it. */
+    val twoStores =
+        listOf(
+            accounts("active", "ACTIVE"),
+            """
+            container left_part(out kept) target polars {
+                raw  = load(files.sales_2026, schema: sales_csv)
+                kept = filter(raw, region = "north")
+            }
+            """.trimIndent(),
+            """
+            container right_part(in t, out kept) target polars {
+                kept = filter(t, region = "south")
+            }
+            """.trimIndent(),
+            "active -> right_part.t\nleft_part.kept -> store(files.north)\nright_part.kept -> store(files.south)",
+        ).joinToString("\n\n")
+
+    /** A container on Polars loads a table of the database, which nobody hands over. Another one's input has its name. */
+    val ownTable =
+        listOf(
+            accounts("active", "ACTIVE"),
+            "container a(in accounts, out found) target polars {\n    found = filter(accounts, region = \"south\")\n}",
+            "container b(in t, out found, out all) target polars {\n" +
+                "    found = filter(t, region = \"south\")\n    all = load(erp.accounts)\n}",
+            "active -> a.accounts\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)\nb.all -> display(all)",
+        ).joinToString("\n\n")
+
+    fun build(program: String): BundleAssembler.BundleResult {
+        val built =
+            BundleAssembler("1.0.0").build(
+                source = "uses world \"acme.worlds.dev\"\n\n$program\n",
+                fileName = "hand-over.ttrp",
+                pipelineManifest =
+                    TtrpManifest(world = "acme.worlds.dev", manifestDir = MetadataFixtures.erpProjectRoot()),
+                modelsRoot = MetadataFixtures.erpModelsRoot(),
+                outDir = Files.createTempDirectory("ttrp-hand-over"),
+            )
+        val files = Files.createDirectories(built.dir.resolve("files"))
+        Files.copy(
+            Paths.get("src/test/resources/fixtures/sales_2026.csv"),
+            files.resolve("sales_2026.csv"),
+            StandardCopyOption.REPLACE_EXISTING,
+        )
+        return built
+    }
+
+    /** The files of `staging/` that the scripts of the bundle [dir] write and read, each with its script. */
+    class Staged(
+        dir: Path,
+    ) {
+        val scripts: Map<String, String> =
+            listOf("islands", "transfers")
+                .flatMap { folder ->
+                    Files.list(dir.resolve(folder)).use { files -> files.sorted().toList() }
+                }.associate { "${it.fileName}" to Files.readString(it) }
+
+        private fun named(pattern: Regex): List<Pair<String, String>> =
+            scripts.flatMap { (script, text) -> pattern.findAll(text).map { script to it.groupValues[1] } }
+
+        /** `write_ipc("staging/…")` of Polars, `_write_ipc(…, "staging/…")` of a script on PostgreSQL. */
+        val written = named(Regex("write_ipc\\((?:[^\\n]*, )?\"(staging/[^\"]+)\""))
+        val read = named(Regex("read_ipc\\(\"(staging/[^\"]+)\""))
+    }
+}

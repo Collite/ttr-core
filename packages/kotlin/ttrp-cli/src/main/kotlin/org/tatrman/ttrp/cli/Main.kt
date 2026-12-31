@@ -910,10 +910,11 @@ object TtrpCli {
                 fileName = abs.toString(),
                 manifestDiagnostics = manifestResult.diagnostics,
             )
-        for (d in report.diagnostics.sortedWith(compareBy({ it.location.line }, { it.location.column }))) {
+        val findings = report.diagnostics + TtrpPipeline.handOvers(report)
+        for (d in findings.sortedWith(compareBy({ it.location.line }, { it.location.column }))) {
             out(d.render())
             d.suggestedAlternative?.let { out("  ↳ suggested: $it") }
         }
-        return if (report.errors.any { it.severity == Severity.ERROR }) 1 else 0
+        return if (findings.any { it.severity == Severity.ERROR }) 1 else 0
     }
 }

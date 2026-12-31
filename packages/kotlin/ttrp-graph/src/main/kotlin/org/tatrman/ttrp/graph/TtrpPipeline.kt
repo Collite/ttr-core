@@ -16,6 +16,7 @@ import org.tatrman.ttrp.graph.collapse.ContainerCollapse
 import org.tatrman.ttrp.graph.collapse.ExecutionGraph
 import org.tatrman.ttrp.graph.explain.ExplainRenderer
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.movement.HandOver
 import org.tatrman.ttrp.graph.movement.MdReadHoist
 import org.tatrman.ttrp.graph.movement.MovementSynthesizer
 import org.tatrman.ttrp.graph.rewrite.AppliedRewrite
@@ -64,7 +65,10 @@ class TtrpPipeline(
         source: String,
         fileName: String,
         initialDiagnostics: List<TtrpDiagnostic> = emptyList(),
-    ): TtrpChecker.Report = checker.check(source, fileName, initialDiagnostics)
+    ): TtrpChecker.Report {
+        val report = checker.check(source, fileName, initialDiagnostics)
+        return report.copy(diagnostics = report.diagnostics + handOvers(report, manifests))
+    }
 
     data class ExplainOutput(
         val text: String,
@@ -343,6 +347,8 @@ class TtrpPipeline(
         val moved = MovementSynthesizer(bound, staging.staging?.qname?.name).synthesize(hoisted)
         val inv = InvocationBindingResolver(bound).resolve(moved.graph)
         diags += inv.diagnostics
+        // A recipe's containers become one script, so nothing is handed over between them.
+        if (recipeModel == null) diags += HandOver.missing(hoisted, bound, inv, report.modelIndex)
         val exec = ContainerCollapse(inv).collapse(moved.graph)
 
         val ok = diags.none { it.severity == Severity.ERROR }
@@ -393,5 +399,26 @@ class TtrpPipeline(
         }
         val text = ExplainRenderer.render(fileName, plan.graph, plan.exec, plan.rewrites, plan.bound)
         return ExplainOutput(text, plan.diagnostics, ok = plan.ok)
+    }
+
+    companion object {
+        /**
+         * The arrows of a program whose rows nobody would hand over ([HandOver.missing]), for a check that makes no
+         * plan: of one file, and in the editor. The plan asks again, with the engines that it has chosen itself.
+         */
+        fun handOvers(
+            report: TtrpChecker.Report,
+            manifests: ManifestSource = ClasspathManifestSource(),
+        ): List<TtrpDiagnostic> {
+            val world = report.world ?: return emptyList()
+            val program =
+                report.document.statements.none {
+                    it is org.tatrman.ttrp.ast.RecipeDecl || it is org.tatrman.ttrp.ast.WorkflowDecl
+                }
+            if (!program || report.errors.isNotEmpty()) return emptyList()
+            val bound = WorldBinder(manifests).bind(world)
+            val graph = GraphBuilder().build(report).graph
+            return HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
+        }
     }
 }

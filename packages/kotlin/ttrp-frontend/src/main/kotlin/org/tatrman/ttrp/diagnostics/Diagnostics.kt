@@ -43,6 +43,7 @@ enum class TtrpDiagnosticId(
         "TTRP-CTL-006",
         "this is a reserved port name (in, out, err, rejects, true, false, else) — rename the declared port (S10)",
     ),
+    CTL_007("TTRP-CTL-007", "give each container a name of its own"),
 
     // ---- RJ-P1 rejects producer diagnostics (contracts §9). Row codes TTRP-RJ-0xx are
     // string literals sourced from the validity YAMLs (not enum ids); these are the
@@ -559,6 +560,11 @@ enum class TtrpDiagnosticId(
     MOV_004(
         "TTRP-MOV-004",
         "this engine has no read relation to the loaded storage — load it in a container targeting a capable engine (T6-e)",
+    ),
+    MOV_005(
+        "TTRP-MOV-005",
+        "rows go from a container on a database to one on Polars, and from an SQL text to a flow form on the same " +
+            "database; read a table with an SQL text on its own database, and write all other steps into one container",
     ),
 
     // ---- Stage 5.2 `.ttrl` view-state pair-integrity ids (LAY) ----

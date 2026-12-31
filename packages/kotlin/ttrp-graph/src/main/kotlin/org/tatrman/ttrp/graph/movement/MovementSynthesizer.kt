@@ -24,6 +24,8 @@ data class MovementResult(
  * (B-T9 engine-crossing pattern). Staging = Stage-2.2 resolution; per-edge `via`
  * override wins (recorded on the [Transfer]). Arrow-IPC format is recorded (codegen is
  * P3). Idempotent: an edge already wrapped in authored Store/Load is not double-wrapped.
+ *
+ * A container that writes its rows itself ([HandOver.Way.ITSELF]) needs no transfer. Its edge stays as it is.
  */
 class MovementSynthesizer(
     private val bound: BoundWorld,
@@ -35,11 +37,8 @@ class MovementSynthesizer(
         val crossings = g.edges.filter { isCrossEngine(g, it) }
         for ((i, edge) in crossings.withIndex()) {
             val fromContainer = container(g, edge.from.nodeId) ?: continue
-            // The staged-Arrow file token is the DESTINATION container IN port: the consuming island
-            // reads its IN port as `staging/<port>.arrow` (PolarsGraphEmitter / PG adbc), so the
-            // producing transfer must write the same path. (Previously the staging *storage* name
-            // `stage` was used, which never matched the consumer — a latent bug, unexercised while
-            // the live conform was skipped.) `stagingName` still gates feasibility in StagingResolver.
+            // The input that the rows are for. With its container it gives the file its name ([HandOver.input]).
+            // `stagingName` still gates feasibility in StagingResolver.
             val boundary = edge.to.port
             val stem = "x$i"
             val storeId = "$stem~store"
@@ -80,6 +79,7 @@ class MovementSynthesizer(
         val eb = g.containers[b]?.target ?: return false
         // Already a synthesized Store/Transfer/Load boundary ⇒ not a raw crossing.
         if (g.nodes[e.from.nodeId] is Transfer || g.nodes[e.to.nodeId] is Load) return false
+        if (HandOver.way(g, bound, e) == HandOver.Way.ITSELF) return false
         return bound.engines[ea]?.manifest?.type != bound.engines[eb]?.manifest?.type
     }
 

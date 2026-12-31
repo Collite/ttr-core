@@ -57,6 +57,34 @@ class TtrpCheckCliSpec :
             out shouldContain "↳ suggested:"
         }
 
+        "check of one file refuses an arrow for which nobody hands the rows over, once and at its place" {
+            val program =
+                """
+                uses world "acme.worlds.dev"
+
+                container one(out part) target polars {
+                    part = load(files.sales_2026, schema: sales_csv)
+                }
+
+                container two(in t, out found) target polars {
+                    found = filter(t, amount > 0)
+                }
+
+                one.part -> two.t
+                two.found -> display(found)
+                """.trimIndent()
+            val project = Files.createTempDirectory("ttrp-check")
+            Files.writeString(project.resolve("modeler.toml"), "[ttrp]\nworld = \"acme.worlds.dev\"\n")
+            val file = Files.writeString(project.resolve("between.ttrp"), program)
+            val lines = mutableListOf<String>()
+            val code = TtrpCli.runCheck(file, { lines += it }, modelsRootOverride = models)
+            withClue(lines.joinToString("\n")) {
+                code shouldBe 1
+                lines.count { "TTRP-MOV-005" in it } shouldBe 1
+                lines.single { "TTRP-MOV-005" in it } shouldContain "between.ttrp:11:"
+            }
+        }
+
         "dispatch rejects a non-check subcommand" {
             val lines = mutableListOf<String>()
             TtrpCli.dispatch(arrayOf("build"), { lines += it }) shouldBe 2

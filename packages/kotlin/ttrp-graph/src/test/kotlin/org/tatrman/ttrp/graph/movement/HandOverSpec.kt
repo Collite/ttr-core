@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.graph.movement
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import org.tatrman.ttr.metadata.fixtures.MetadataFixtures
+import org.tatrman.ttrp.diagnostics.Severity
+import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.project.TtrpManifest
+import java.nio.file.Files
+import java.nio.file.Path
+
+/**
+ * Which containers can hand rows to which. Three ways work: an SQL text on PostgreSQL and then Polars, a flow form on
+ * PostgreSQL and then Polars, and an SQL text and then a flow form on the same PostgreSQL. For every other way nobody
+ * writes the rows, so the plan refuses it, at the arrow.
+ */
+class HandOverSpec :
+    FunSpec({
+        /** The shared project with a second PostgreSQL, `dw_pg`, which has the tables of `erp` too where [twin]. */
+        fun project(twin: Boolean): Path {
+            val from = MetadataFixtures.erpModelsRoot()
+            val to = Files.createTempDirectory("ttrp-hand-over").resolve("models")
+            Files.walk(from).use { paths ->
+                paths.forEach { p ->
+                    val target = to.resolve(from.relativize(p).toString())
+                    if (Files.isDirectory(p)) Files.createDirectories(target) else Files.copy(p, target)
+                }
+            }
+            val world = to.resolve("acme/worlds/world.ttrm")
+            val text = Files.readString(world)
+            val polars = "    def engine polars "
+            check(text.contains(polars)) { "the shared world has no engine `polars`" }
+            val second =
+                "    def engine dw_pg   { extends: pg_base, version: \"16.2\" }\n" +
+                    if (twin) "    def storage dw_db   { type: postgres, via: dw_pg, hosts: [erp] }\n" else ""
+            Files.writeString(world, text.replace(polars, second + polars))
+            return to
+        }
+
+        val alone by lazy { project(twin = false) }
+        val twins by lazy { project(twin = true) }
+
+        fun plan(
+            program: String,
+            models: Path = alone,
+        ) = TtrpPipeline(TtrpManifest(world = "acme.worlds.dev", manifestDir = models.parent), models)
+            .plan("uses world \"acme.worlds.dev\"\n\n$program\n", "hand-over.ttrp")
+
+        fun errors(
+            program: String,
+            models: Path = alone,
+        ) = plan(program, models).diagnostics.filter { it.severity == Severity.ERROR }
+
+        /** The one error of [program]. */
+        fun theError(program: String): TtrpDiagnostic {
+            val found = errors(program)
+            withClue(found.joinToString("\n") { it.render() }) { found.size shouldBe 1 }
+            return found.single()
+        }
+
+        val q = "\"\"\""
+
+        /** A container `first` that makes the rows. */
+        fun first(
+            form: String,
+            engine: String,
+        ) = when (form) {
+            "sql" ->
+                "container first(out part) target $engine ${q}sql\n" +
+                    "    select account_id, branch_code, region from erp.accounts where status = 'ACTIVE'\n$q"
+            else ->
+                "container first(out part) target $engine {\n" +
+                    "    raw  = load(files.sales_2026, schema: sales_csv)\n" +
+                    "    part = filter(raw, amount > 0)\n}"
+        }
+
+        /** A container `second` that reads them. */
+        fun second(
+            form: String,
+            engine: String,
+        ) = when (form) {
+            "sql" ->
+                "container second(in accounts, out found) target $engine ${q}sql\n" +
+                    "    select a.region from accounts a\n$q"
+            else ->
+                "container second(in accounts, out found) target $engine {\n" +
+                    "    found = filter(accounts, region is not null)\n}"
+        }
+
+        fun program(
+            from: Pair<String, String>,
+            to: Pair<String, String>,
+        ) = "${first(from.first, from.second)}\n\n${second(to.first, to.second)}\n\n" +
+            "first.part -> second.accounts\nsecond.found -> display(found)"
+
+        val works =
+            listOf(
+                ("sql" to "erp_pg") to ("flow" to "polars"),
+                ("sql" to "erp_pg") to ("sql" to "polars"),
+                ("flow" to "erp_pg") to ("flow" to "polars"),
+                ("flow" to "erp_pg") to ("sql" to "polars"),
+                ("sql" to "erp_pg") to ("flow" to "erp_pg"),
+            )
+
+        val nobody =
+            listOf(
+                ("flow" to "polars") to ("flow" to "polars"),
+                ("flow" to "polars") to ("sql" to "polars"),
+                ("flow" to "polars") to ("flow" to "erp_pg"),
+                ("flow" to "polars") to ("sql" to "erp_pg"),
+                ("flow" to "erp_pg") to ("flow" to "erp_pg"),
+                ("flow" to "erp_pg") to ("sql" to "erp_pg"),
+                ("sql" to "erp_pg") to ("sql" to "erp_pg"),
+                ("sql" to "dw_pg") to ("flow" to "erp_pg"),
+                ("flow" to "dw_pg") to ("flow" to "erp_pg"),
+            )
+
+        for ((from, to) in works) {
+            test("${from.first} on ${from.second}, then ${to.first} on ${to.second}, is planned") {
+                errors(program(from, to)).shouldBeEmpty()
+            }
+        }
+
+        for ((from, to) in nobody) {
+            test("${from.first} on ${from.second}, then ${to.first} on ${to.second}, is refused at the arrow") {
+                val text = program(from, to)
+                val error = theError(text)
+                withClue(error.render()) {
+                    error.id shouldBe TtrpDiagnosticId.MOV_005
+                    // Two lines stand above the program.
+                    error.location.line shouldBe text.lines().indexOf("first.part -> second.accounts") + 3
+                    error.message shouldContain "`first`"
+                    error.message shouldContain "`second.accounts`"
+                }
+            }
+        }
+
+        /** A load outside every container that feeds the input [input] of `second`. */
+        fun loaded(
+            load: String,
+            input: String,
+            form: String,
+            engine: String,
+        ) = "acc = $load\n\n${second(form, engine).replace("accounts", input)}\n\n" +
+            "acc -> second.$input\nsecond.found -> display(found)"
+
+        val table = "load(erp.accounts)"
+        val file = "load(files.sales_2026, schema: sales_csv)"
+        val byStorage = "load(erp_db.accounts, schema: { account_id: string, region: string })"
+        val outside =
+            listOf(
+                loaded(table, "orders", "sql", "erp_pg"),
+                loaded(file, "accounts", "sql", "erp_pg"),
+                loaded(file, "accounts", "flow", "erp_pg"),
+                // A file is no table of the database, also where the input has its name.
+                loaded(file, "sales_2026", "sql", "erp_pg"),
+                loaded("load(files.accounts)", "accounts", "sql", "erp_pg"),
+                // The table is in the database of `erp_pg`.
+                loaded(table, "accounts", "sql", "dw_pg"),
+                loaded(table, "accounts", "flow", "dw_pg"),
+                loaded(byStorage, "accounts", "sql", "dw_pg"),
+            )
+
+        for (text in outside) {
+            val arrow = text.lines().single { it.startsWith("acc ->") }
+            test("${text.lines().first()}, then ${text.lines()[2].substringAfter("target ")}, $arrow, is refused") {
+                val error = theError(text)
+                withClue(error.render()) {
+                    error.id shouldBe TtrpDiagnosticId.MOV_005
+                    error.location.line shouldBe text.lines().indexOf(arrow) + 3
+                    error.message shouldContain "`${arrow.substringAfter("-> ")}`"
+                }
+            }
+        }
+
+        test("before a container on Polars a load passes, for the run says which file is missing") {
+            errors(loaded(file, "accounts", "sql", "polars")).shouldBeEmpty()
+            errors(loaded(table, "accounts", "flow", "polars")).shouldBeEmpty()
+        }
+
+        test("a step outside every container hands nothing to a container") {
+            val steps = "acc = $file -> filter(amount > 0)\n\n${second("flow", "polars")}\n\n"
+            val error = theError("${steps}acc -> second.accounts\nsecond.found -> display(found)")
+            error.id shouldBe TtrpDiagnosticId.MOV_005
+        }
+
+        test("on a database an input that is called like the table is the table") {
+            errors(loaded(table, "accounts", "sql", "erp_pg")).shouldBeEmpty()
+            errors(loaded(table, "accounts", "flow", "erp_pg")).shouldBeEmpty()
+            errors(loaded(byStorage, "accounts", "sql", "erp_pg")).shouldBeEmpty()
+            // The entity `customer` is the table `customers`.
+            val entity = loaded("load(customer)", "customers", "sql", "erp_pg")
+            errors("import erp.er.*\n\n$entity").shouldBeEmpty()
+        }
+
+        test("a table that two databases have is read in either") {
+            for (engine in listOf("erp_pg", "dw_pg")) {
+                withClue(engine) { errors(loaded(table, "accounts", "sql", engine), twins).shouldBeEmpty() }
+            }
+        }
+
+        test("every arrow that nobody serves is named") {
+            val text =
+                first("flow", "polars") +
+                    "\n\ncontainer second(in t, in u, out found) target polars {\n    found = union(t, u)\n}\n\n" +
+                    "first.part -> second.t\nfirst.part -> second.u\nsecond.found -> display(found)"
+            errors(text).map { it.id }.toSet() shouldBe setOf(TtrpDiagnosticId.MOV_005)
+            errors(text).map { it.location.line }.distinct().size shouldBe 2
+        }
+
+        test("an input that no arrow leads to is no way between two containers") {
+            errors("${second("flow", "polars")}\n\nsecond.found -> display(found)").shouldBeEmpty()
+        }
+
+        test("two containers of one name are refused at the second") {
+            val twice = first("flow", "polars")
+            val text = "$twice\n\n$twice\n\nfirst.part -> display(part)"
+            val error = theError(text)
+            withClue(error.render()) {
+                error.id shouldBe TtrpDiagnosticId.CTL_007
+                error.location.line shouldBe text.lines().lastIndexOf(twice.lines().first()) + 3
+                error.message shouldContain "`first`"
+            }
+        }
+
+        test("a container that writes its rows itself needs no transfer, and still runs first") {
+            val exec = plan(program("flow" to "erp_pg", "flow" to "polars")).exec!!
+            exec.transfers.shouldBeEmpty()
+            val names = exec.islands.associate { it.id to it.name }
+            exec.waves.map { wave -> wave.map { names[it] ?: it } } shouldBe listOf(listOf("first"), listOf("second"))
+        }
+
+        test("an SQL text is read by a transfer, one for each input that it feeds") {
+            val text =
+                "${first("sql", "erp_pg")}\n\n${second("flow", "polars")}\n\n" +
+                    second("flow", "polars").replace("second", "third") +
+                    "\n\nfirst.part -> second.accounts\nfirst.part -> third.accounts\n" +
+                    "second.found -> display(a)\nthird.found -> display(b)"
+            errors(text).shouldBeEmpty()
+            plan(text).exec!!.transfers.size shouldBe 2
+        }
+
+        test("the explanation names the hand-over, with and without a transfer") {
+            fun movement(form: String): String {
+                val text = "uses world \"acme.worlds.dev\"\n\n${program(form to "erp_pg", "flow" to "polars")}\n"
+                val manifest = TtrpManifest(world = "acme.worlds.dev", manifestDir = alone.parent)
+                return TtrpPipeline(manifest, alone).explain(text, "hand-over.ttrp").text
+            }
+            movement("sql") shouldContain "first -> second  via=accounts"
+            movement("flow") shouldContain "first -> second  via=accounts"
+        }
+    })

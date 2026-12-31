@@ -44,8 +44,8 @@ class RejectsBundleTest :
         test("the PG island exports the rejects port to its own Arrow sink (3.2.4)") {
             val result = build()
             val script = Files.readString(result.dir.resolve("islands/returns_ingest.py"))
-            // one execute + fetch per port, incl. the rejects terminal → staging/rejects.arrow.
-            script shouldContain "staging/rejects.arrow"
+            // one execute + fetch per port, incl. the rejects terminal.
+            script shouldContain "staging/returns_ingest.out.rejects.arrow"
             script shouldContain "_ttrp_reject_code"
             script shouldContain "out/clean_result.arrow"
         }
@@ -68,7 +68,7 @@ class RejectsBundleTest :
             s.processedPorts shouldContainAll listOf("clean", "bad")
             // the single Polars island script sinks all three ports, rejects included.
             val script = Files.readString(result.dir.resolve("islands/returns_ingest.py"))
-            script shouldContain "staging/rejects.arrow"
+            script shouldContain "staging/returns_ingest.out.rejects.arrow"
             script shouldContain "_ttrp_reject_code"
             script shouldContain "pl.all().exclude("
         }
@@ -94,7 +94,7 @@ class RejectsBundleTest :
             s.processedPorts shouldContainAll listOf("result", "low")
             // The Polars crunch island emits the guard mask, the reject frame, and counts.json.
             val script = Files.readString(result.dir.resolve("islands/crunch.py"))
-            script shouldContain "staging/rejects.arrow"
+            script shouldContain "staging/crunch.out.rejects.arrow"
             script shouldContain "_ttrp_reject_code"
             script shouldContain "with open(\"counts.json\", \"w\")"
         }
