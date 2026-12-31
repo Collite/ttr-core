@@ -254,6 +254,9 @@ not concerned.
 - **Numbers that are written in the text,** where no column stands beside them: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`.
 - **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
 
+**A condition with a backslash could look for another text.** In a flow form on PostgreSQL, `region = "C:\new"` asked for a line break in place of
+`\n`, and `\t`, `\b` and `\x41` changed as well. So it was in an SQL text that feeds a flow form on the same database. A backslash stays one now.
+
 A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
 
 Now every whole number gets 64 bits where it enters a script. What moves with it:
@@ -261,7 +264,6 @@ Now every whole number gets 64 bits where it enters a script. What moves with it
 - **A display or a stored output can have another type:** `int64` where it was `int32`, `int16` or `uint32`. The values are the same but for those above.
 - **The script that hands the rows of a PostgreSQL text to Polars** asks through the driver itself, as a flow form on PostgreSQL does. It needs
   `adbc-driver-postgresql` and `pyarrow`, as before.
-- **A backslash in an SQL text** of a script on PostgreSQL stays one. `'a\nb'` had a line break until now where the text became a temporary table.
 - **The lowest version of Polars** that the manifests name is 1.42.1, the oldest one that the scripts are tried with. They said `>=1`.
 
 A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
