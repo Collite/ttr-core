@@ -212,7 +212,7 @@ internal class PolarsSides(
     private fun nameIn(e: Expression): String? =
         when (e) {
             is ColumnRef -> e.column
-            is FunctionCall -> e.args.firstOrNull()?.takeIf { e.function.name != "nullif" }?.let { nameIn(it) }
+            is FunctionCall -> if (e.function.name == "nullif") null else e.args.firstOrNull()?.let { nameIn(it) }
             is CaseWhen -> e.branches.firstOrNull()?.let { nameIn(it.second) }
             is Cast -> nameIn(e.expr)
             is InList -> nameIn(e.expr)
@@ -357,7 +357,8 @@ internal class PolarsSides(
 
     /**
      * [column] of the table [word] behind a [node] that gives this name a value anew. The name alone meant the first
-     * table's column, so for that one it is the new value. The column of a later table is still there as a copy.
+     * table's column, so for that one it is the new value. The column of a later table is still there as a copy, if it
+     * is not the new value itself.
      */
     private fun overwritten(
         word: String,
@@ -369,9 +370,10 @@ internal class PolarsSides(
         val input = step.inputVars[0]
         if (has(column, input) == false) return null
         val copy = find(word, column, input, operand, everyCopy = true) ?: return null
-        if (copy == Other || !isFirst(copy, column)) return copy
-        val wanted = find(word, column, input, operand) ?: return null
-        return under(column, wanted, step, plainOf(node).filter { it.first == column }.map { it.second })
+        val wanted = find(word, column, input, operand)
+        if (copy == Other || wanted == null) return copy
+        val now = under(column, wanted, step, plainOf(node).filter { it.first == column }.map { it.second })
+        return if (now == Own(column) || isFirst(copy, column)) now else copy
     }
 
     /** Whether [place] is of the first table, in the order of the text, that has the [column]. */
