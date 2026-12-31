@@ -127,10 +127,9 @@ class SidesOnPolarsTest :
         }
 
         test("a semi join, a distinct and a select keep the tables of the join before them") {
-            joined(
-                "c = o -> filter(order_id > 0)\n" +
-                    "j -> join(right: c, kind: semi, on: b.order_id = right.status) -> select(b.email)",
-            ).shouldGiveInAnyOrder("ann", "bob", "cid")
+            val semi = "c = o -> filter(order_id > 0)\nj -> join(right: c, kind: semi, on: b.order_id = right.status)"
+            joined("$semi -> select(b.email)").shouldGiveInAnyOrder("ann", "bob", "cid")
+            joined(semi)?.let { it.size shouldBe 3 }
             joined("j -> distinct() -> select(right.email)").shouldGiveInAnyOrder("ann", "bob", "cid", "dee")
             joined("j -> select(left.order_id, right.email) -> filter(right.email = \"dee@example.com\")")
                 .shouldGive("3/dee")
