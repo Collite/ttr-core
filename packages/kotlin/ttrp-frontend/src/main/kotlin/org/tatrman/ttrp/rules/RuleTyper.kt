@@ -7,6 +7,7 @@ import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.Digits
 import org.tatrman.ttrp.expr.ExprText
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
@@ -288,14 +289,14 @@ class RuleTyper(
         }
         val a = args[0].type ?: RuleType.INT
         val b = args[1].type ?: RuleType.INT
-        val scale = { t: RuleType -> t.column.scale ?: 0 }
+        val digits = listOf(a, b).map { it.column.scale ?: 0 }
         val type =
             when {
                 a == RuleType.FLOAT || b == RuleType.FLOAT -> RuleType.FLOAT
                 op == "/" -> RuleType.decimal(RuleType.QUOTIENT_SCALE)
                 a == RuleType.INT && b == RuleType.INT -> RuleType.INT
-                op == "*" -> RuleType.decimal(minOf(scale(a) + scale(b), RuleType.MAX_SCALE))
-                else -> RuleType.decimal(maxOf(scale(a), scale(b)))
+                op == "*" -> RuleType.decimal(minOf(Digits.together(digits) ?: 0, RuleType.MAX_SCALE))
+                else -> RuleType.decimal(Digits.most(digits) ?: 0)
             }
         return RuleExpr.Op(op, args, type)
     }

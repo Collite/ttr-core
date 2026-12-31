@@ -41,7 +41,10 @@ sealed class TtrpType(
     data class Decimal(
         val precision: Int? = null,
         val scale: Int? = null,
-    ) : TtrpType("decimal")
+    ) : TtrpType("decimal") {
+        /** The digits after the point, null where nobody says them. `decimal(12)` says that it has none. */
+        val digits: Int? get() = scale ?: precision?.let { 0 }
+    }
 
     object Bool : TtrpType("bool")
 
@@ -83,7 +86,7 @@ sealed class TtrpType(
         /**
          * Normalizes a surface type spelling (S23) to its canonical [TtrpType],
          * collapsing aliases. Unknown spellings become a [Named] custom type (the
-         * grammar's `id` case). [precision]/[scale] apply only to `decimal`.
+         * grammar's `id` case). [precision]/[scale] apply only to `decimal`, which `numeric` is another name of.
          */
         fun parse(
             spelling: String,
@@ -95,7 +98,7 @@ sealed class TtrpType(
                 "float" -> Float
                 "double" -> Double
                 "number" -> Number
-                "decimal" -> Decimal(precision, scale)
+                "decimal", "numeric" -> Decimal(precision, scale)
                 "bool", "boolean" -> Bool
                 "char", "varchar", "string", "text" -> Str
                 "date" -> Date

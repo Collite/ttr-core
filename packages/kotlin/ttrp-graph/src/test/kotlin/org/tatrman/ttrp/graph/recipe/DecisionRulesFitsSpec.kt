@@ -47,11 +47,15 @@ class DecisionRulesFitsSpec :
             fits("nvarchar", RuleType.TEXT) shouldBe true
         }
 
-        "a numeric fits nowhere, for its name does not say how many digits it has; a decimal is taken at its word" {
-            for (input in listOf(RuleType.INT, RuleType.decimal(2), RuleType.decimal(10), RuleType.FLOAT)) {
-                withClue("$input") { fits("numeric", input) shouldBe false }
+        "a numeric is a decimal, and one whose digits the model does not say is taken at its word" {
+            for (type in listOf("decimal", "numeric")) {
+                withClue(type) {
+                    fits(type, RuleType.decimal(2)) shouldBe true
+                    fits(type, RuleType.decimal(10)) shouldBe true
+                    fits(type, RuleType.FLOAT) shouldBe true
+                    fits(type, RuleType.INT) shouldBe false
+                }
             }
-            fits("decimal", RuleType.decimal(2)) shouldBe true
         }
 
         "a type that no column has fits nowhere" {

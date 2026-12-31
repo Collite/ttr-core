@@ -106,7 +106,7 @@ class RecipeChecker(
                 is IslandForm.Llm ->
                     llmCalls().firstOrNull { it.qname.name == form.call }?.let { call ->
                         keyColumns.zip(recipe.key).associate { (k, path) ->
-                            k to attribute(path.text)?.type?.let { TtrpType.parse(it) }
+                            k to attribute(path.text)?.let { TtrpType.parse(it.type, it.length, it.precision) }
                         } +
                             call.returns
                                 ?.fields
@@ -192,6 +192,7 @@ class RecipeChecker(
                 name = name,
                 keyAttributes = recipe.key.map { it.text },
                 keyColumns = keyColumns,
+                computedKeys = computedKeys(candidatesId?.let { container(it) }, rows, keyColumns),
                 candidates = recipe.candidates.firstOrNull()?.name,
                 candidateKind = recipe.candidates.firstOrNull()?.let(::roleKind),
                 contexts = contexts,
@@ -263,7 +264,7 @@ class RecipeChecker(
                 parameterDecls =
                     recipe.parameters.map { p ->
                         val decl = model?.parameterInScope(p.text, imports)
-                        ParameterInfo(p.text, decl?.type, decl?.value?.let { autoValueText(it) })
+                        ParameterInfo(p.text, decl?.type, decl?.value?.let { autoValueText(it) }, decl?.scale)
                     },
             )
         return Result(recipeModel, diags.toList())
@@ -513,8 +514,7 @@ class RecipeChecker(
             val wanted =
                 entity.attributes
                     .firstOrNull { it.qname.name.substringAfterLast('.') == key }
-                    ?.type
-                    ?.let { TtrpType.parse(it) }
+                    ?.let { TtrpType.parse(it.type, it.length, it.precision) }
             val given = candidatesRow[column]
             val message =
                 when {
@@ -1102,7 +1102,7 @@ class RecipeChecker(
             ?.findRowSchemas(name.removePrefix("schema."), imports)
             ?.firstOrNull()
             ?.columns
-            ?.associate { it.name to TtrpType.parse(it.type) }
+            ?.associate { it.name to TtrpType.parse(it.type, it.length, it.precision) }
 
     /** An opaque island's declared out row: `foreign … schema s`, `turn … answer s`, a `call`'s service response. */
     private fun declaredRow(form: IslandForm): Row? =
@@ -1156,6 +1156,17 @@ class RecipeChecker(
         rows: RecipeRows,
         c: Container,
     ): Row? = outPort(c)?.let { rows.of(PortRef(c.id, it)) }
+
+    /** The [keys] that are no column of a table in the row of the candidates [c]: what they are, the checks alone say. */
+    private fun computedKeys(
+        c: Container?,
+        rows: RecipeRows,
+        keys: List<String>,
+    ): Row {
+        val row = c?.let { outRow(rows, it) } ?: return emptyMap()
+        val origin = outOrigin(rows, c).orEmpty()
+        return row.filterKeys { it in keys && it !in origin }
+    }
 
     private fun outOrigin(
         rows: RecipeRows,

@@ -13,6 +13,7 @@ import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.Digits
 import org.tatrman.ttrp.expr.DurationLiteral
 import org.tatrman.ttrp.expr.DurationParam
 import org.tatrman.ttrp.expr.DurationUnit
@@ -24,6 +25,8 @@ import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
+import org.tatrman.ttrp.expr.catalog.BuiltinCatalog
+import org.tatrman.ttrp.expr.catalog.ReturnTypeRule
 import org.tatrman.ttrp.graph.build.GraphBuilder
 import org.tatrman.ttrp.graph.model.Aggregate
 import org.tatrman.ttrp.graph.model.Calc
@@ -39,6 +42,7 @@ import org.tatrman.ttrp.graph.model.RecipeGraph
 import org.tatrman.ttrp.graph.model.Select
 import org.tatrman.ttrp.graph.model.Sort
 import org.tatrman.ttrp.graph.model.TimeSugar
+import org.tatrman.ttrp.resolve.ColumnType
 import org.tatrman.ttrp.resolve.ImportScope
 import org.tatrman.ttrp.resolve.TtrpChecker
 
@@ -329,10 +333,8 @@ class RecipeTime(
             }
             is CaseWhen -> {
                 e.branches.forEach { (c, _) -> type(c, row, origin) }
-                val values =
-                    e.branches.map { type(it.second, row, origin) } +
-                        listOfNotNull(e.elseExpr?.let { type(it, row, origin) })
-                values.firstOrNull { it != RecipeType.UNKNOWN } ?: RecipeType.UNKNOWN
+                val values = e.branches.map { it.second } + listOfNotNull(e.elseExpr)
+                oneOf(values, values.map { type(it, row, origin) })
             }
             is InList -> {
                 type(e.expr, row, origin)
@@ -357,8 +359,9 @@ class RecipeTime(
             when (e.function.name) {
                 "count" -> TtrpType.Integer
                 "min", "max" -> arg
-                "sum" -> arg?.takeIf { it.kind == TtrpType.Kind.NUMERIC }
-                "avg" -> arg?.takeIf { it.kind == TtrpType.Kind.NUMERIC }?.let { TtrpType.Decimal() }
+                // It has the digits of its column, and more before the point than the column says.
+                "sum" -> arg?.takeIf { isNumber(it) }?.let { if (digitsOf(it) == 0) it else commonNumber(listOf(it)) }
+                "avg" -> arg?.takeIf { isNumber(it) }?.let { TtrpType.Decimal() }
                 else -> null
             },
         )
@@ -381,7 +384,13 @@ class RecipeTime(
                     )
                     RecipeType.UNKNOWN
                 } else {
-                    numeric(args)
+                    numeric(args) { digits ->
+                        when (e.function) {
+                            CatalogId.MUL -> Digits.together(digits)
+                            CatalogId.NEG -> digits.single()
+                            else -> null
+                        }
+                    }
                 }
             CatalogId.EQ, CatalogId.NEQ, CatalogId.LT, CatalogId.LTE, CatalogId.GT, CatalogId.GTE -> {
                 // A duration compares with a count in its unit (`days_open > :inbound_close`, 17 §4.2) — never with a
@@ -415,25 +424,59 @@ class RecipeTime(
                         if (args.any { it is RecipeType.Duration }) {
                             err(TtrpDiagnosticId.TYP_001, "`${e.function.name}` takes no duration", e.location)
                         }
-                        args.firstOrNull() ?: RecipeType.UNKNOWN
+                        rounded(e, args.firstOrNull() ?: RecipeType.UNKNOWN)
                     }
-                    "coalesce", "abs", "greatest", "least", "nullif" ->
-                        args.firstOrNull { it != RecipeType.UNKNOWN }
-                            ?: RecipeType.UNKNOWN
+                    "coalesce", "greatest", "least" -> oneOf(e.args, args)
+                    "abs", "nullif" -> args.firstOrNull { it != RecipeType.UNKNOWN } ?: RecipeType.UNKNOWN
                     else -> {
                         args.firstOrNull { it is RecipeType.Duration }?.let {
                             err(TtrpDiagnosticId.TYP_001, "`${e.function.name}` takes no duration", e.location)
                         }
-                        RecipeType.UNKNOWN
+                        RecipeType.Scalar(catalogued(e))
                     }
                 }
         }
     }
 
-    private fun numeric(args: List<RecipeType>): RecipeType {
-        val types = args.map { (it as? RecipeType.Scalar)?.type }
-        if (types.any { it == null || it.kind != TtrpType.Kind.NUMERIC }) return RecipeType.UNKNOWN
-        return RecipeType.Scalar(if (types.all { it is TtrpType.Integer }) TtrpType.Integer else TtrpType.Decimal())
+    /** The type that the catalogue gives every value of the function; null for one that nobody knows. */
+    private fun catalogued(e: FunctionCall): TtrpType? =
+        BuiltinCatalog
+            .resolve(e.function.name)
+            .map { (it.returnType as? ReturnTypeRule.Fixed)?.type }
+            .distinct()
+            .singleOrNull()
+
+    /** What is computed of the numbers [args]; [digits] says how many a decimal has after the point. */
+    private fun numeric(
+        args: List<RecipeType>,
+        digits: (List<Int?>) -> Int?,
+    ): RecipeType {
+        val types = args.map { (it as? RecipeType.Scalar)?.type ?: return RecipeType.UNKNOWN }
+        if (!types.all { isNumber(it) }) return RecipeType.UNKNOWN
+        wholeNumber(types)?.let { return RecipeType.Scalar(it) }
+        return RecipeType.Scalar(decimal(digits(types.map { digitsOf(it) })))
+    }
+
+    /** `round(x)`, `round(x, 2)` and `ceil(x)`: the number that is written says the digits. */
+    private fun rounded(
+        e: FunctionCall,
+        value: RecipeType,
+    ): RecipeType {
+        if ((value as? RecipeType.Scalar)?.type?.let { ColumnType.plain(it) } !is TtrpType.Decimal) return value
+        val places = e.args.getOrNull(1) ?: return RecipeType.Scalar(decimal(0))
+        val written = (places as? Literal)?.value as? LiteralValue.Num
+        return RecipeType.Scalar(decimal(written?.raw?.toIntOrNull()))
+    }
+
+    /** The type of a value that is one of [types]: the first that is known, and of numbers what holds them all. */
+    private fun oneOf(
+        values: List<Expression>,
+        types: List<RecipeType>,
+    ): RecipeType {
+        val first = types.firstOrNull { it != RecipeType.UNKNOWN } ?: return RecipeType.UNKNOWN
+        if ((first as? RecipeType.Scalar)?.type?.let { isNumber(it) } != true) return first
+        val written = types.filterIndexed { i, _ -> (values[i] as? Literal)?.value != LiteralValue.Null }
+        return RecipeType.Scalar(commonNumber(written.map { (it as? RecipeType.Scalar)?.type }))
     }
 
     /** `working_days(between: a, and: b)` · `age(since: t)` — integers over dates. */
@@ -529,7 +572,7 @@ class RecipeTime(
                 err(TtrpDiagnosticId.TYP_001, "`${e.function.name}` on ${ta.canonical} and ${tb.canonical}", e.location)
                 RecipeType.UNKNOWN
             }
-            else -> numeric(args)
+            else -> numeric(args) { Digits.most(it) }
         }
     }
 
@@ -613,7 +656,7 @@ class RecipeTime(
             ParameterType.DAYS -> RecipeType.Duration(DurationUnit.DAYS)
             ParameterType.WORKING_DAYS -> RecipeType.Duration(DurationUnit.WORKING_DAYS)
             ParameterType.DECIMAL, ParameterType.INT, ParameterType.TEXT, ParameterType.DATE, ParameterType.BOOL ->
-                RecipeType.Scalar(type.bound())
+                RecipeType.Scalar(type.bound(p.scale))
         }
 
     // ---- the sugar ops -----------------------------------------------------------------------------------
@@ -892,7 +935,8 @@ class RecipeTime(
     private fun literalType(v: LiteralValue): TtrpType? =
         when (v) {
             is LiteralValue.Str -> TtrpType.Str
-            is LiteralValue.Num -> if ('.' in v.raw) TtrpType.Decimal() else TtrpType.Integer
+            is LiteralValue.Num ->
+                if ('.' in v.raw) decimal(v.raw.toBigDecimalOrNull()?.scale()) else TtrpType.Integer
             is LiteralValue.Bool -> TtrpType.Bool
             LiteralValue.Null -> null
         }
@@ -923,5 +967,40 @@ class RecipeTime(
 
         /** A [dateArithmetic] kind: a date ± an integer number of days. */
         const val DAYS = "days"
+
+        private val BIGINT = TtrpType.Named("bigint")
+
+        private fun isNumber(t: TtrpType): Boolean = ColumnType.plain(t).kind == TtrpType.Kind.NUMERIC
+
+        /** The digits after the point of a number of the type [t], null where nobody can know them. */
+        private fun digitsOf(t: TtrpType): Int? =
+            when (val plain = ColumnType.plain(t)) {
+                TtrpType.Integer -> 0
+                is TtrpType.Decimal -> plain.digits
+                else -> null
+            }
+
+        /** A computed decimal: its [digits], and as many before the point as there may be. */
+        private fun decimal(digits: Int?): TtrpType =
+            TtrpType.Decimal(scale = digits?.coerceIn(0, ColumnType.MAX_DECIMAL_PRECISION))
+
+        /** The whole number that holds every one of [types]; null where one of them is none. */
+        private fun wholeNumber(types: List<TtrpType>): TtrpType? =
+            when {
+                types.any { ColumnType.plain(it) != TtrpType.Integer } -> null
+                types.any { ColumnType.of(it)?.kind == ColumnType.Kind.BIGINT } -> BIGINT
+                else -> TtrpType.Integer
+            }
+
+        /**
+         * The type of a value that is one of several numbers. A null in [types] is one that is not known, and then the
+         * digits of a decimal are not known either. A float in the first place is a float, as it was.
+         */
+        fun commonNumber(types: List<TtrpType?>): TtrpType {
+            val known = types.filterNotNull()
+            wholeNumber(known)?.let { return it }
+            known.firstOrNull()?.takeIf { ColumnType.plain(it) == TtrpType.Float }?.let { return it }
+            return decimal(Digits.most(types.map { t -> t?.let { digitsOf(it) } }))
+        }
     }
 }

@@ -248,8 +248,8 @@ class ModelIndex(
             }
 
     /**
-     * Why no recipe can take [parameter]: its type or its value is missing, or the type is none that a parameter has.
-     * The checks of the model say it too, as with [templateError].
+     * Why no recipe can take [parameter]: its type or its value is missing, the type is none that a parameter has, or
+     * the value does not fit it. The checks of the model say it too, as with [templateError].
      */
     fun parameterError(parameter: AutomationParameter): String? {
         val what = "the parameter `${parameter.qname.name}`"
@@ -259,8 +259,11 @@ class ModelIndex(
             ParameterType.of(type) == null ->
                 "$what is `$type`, and the type of a parameter is one of " +
                     ParameterType.entries.joinToString(", ") { "`${it.word}`" }
-            parameter.value == null -> "$what has no value"
-            else -> null
+            else ->
+                when (val value = parameter.value) {
+                    null -> "$what has no value"
+                    else -> AutomationValidator.parameterValueError(type, value)?.let { "$what: $it" }
+                }
         }
     }
 

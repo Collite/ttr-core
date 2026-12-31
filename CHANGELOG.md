@@ -57,6 +57,25 @@ What else is right now:
 - `TTRP-SQL-024`: an `ORDER BY` of a column that the `SELECT` does not give out.
 - `TTRP-PD-011`, `-012`: in TTR-pandas, a key that is an expression, and an order that a recipe has not.
 
+### Changed — a rule set refuses a decimal that it would have to round (after grammar 0.23.4)
+
+- **A decimal with more digits after the point than the input of a rule set has is an error,** `TTRP-REC-103`. It was rounded without a
+  word, so 100.004 against a limit of 100 was no longer above it. The message says both types. Write `round(x, 2)` in the recipe, or give
+  the input more digits. That goes for a column of a table, an attribute of an entity, a column of a given set and a computed value.
+- **A computed value has the digits that a rule set's own expressions give it,** by the same rule: a product has those of both factors.
+  A column for which the model gives no digits, a quotient and an average have none. They are taken at their word, as every decimal was
+  before.
+- **`numeric` is `decimal`,** also in `CAST(x AS numeric(12,4))`. It was refused by rule sets and LLM calls, and such a cast lost its
+  digits: its statement cast to the type without them. A `money` key beside a `decimal` one is one key now.
+- **An `int` parameter of an LLM call takes whole numbers alone** (`TTRP-REC-107`). A `decimal` or a `float` column was taken there too.
+- **A `because:` prints a decimal with the digits that it has,** also a computed one and one from a table. It had four places there, so
+  `{share}` can read `0.50` where it read `0.5000`. Where nobody can know the digits it still has four.
+- **A key that the candidates compute from a `bigint` is `bigint`** in the generated catalog and in `recipe.verdictSchema`: `id * 10`,
+  `coalesce(a, id)`. It was `int`. **A key by a function that nobody knows is an error** that asks for a cast. It was `text`.
+- **`ttrp build x.ttrp` refuses a parameter whose value does not fit its type,** such as `type: int, value: 1.5` (`TTRP-REC-021`), in
+  the words that the build of the whole project has.
+- `DbColumn` in `ttr-metadata` has `length` and `precision`, as `Attribute` has them.
+
 ### Changed — a recipe that is built alone refuses a parameter that has none of the seven types (after grammar 0.23.4)
 
 - **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`

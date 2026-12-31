@@ -273,30 +273,12 @@ object AutomationValidator {
             val value = def.body["value"]
             if (value == null) {
                 missing(what, "value", def.source)
-            } else if (type != null &&
-                type in PARAMETER_TYPES &&
-                (
-                    !valueFits(type, value) ||
-                        (type != "decimal" && value is AutoValue.Num && value.raw != kotlin.math.floor(value.raw))
-                )
-            ) {
-                report(
-                    "ttr/automation-invalid-value",
-                    "$what: value ${render(value)} does not fit its type '$type'",
-                    value.source,
-                )
+            } else {
+                parameterValueError(type, value)?.let {
+                    report("ttr/automation-invalid-value", "$what: $it", value.source)
+                }
             }
         }
-
-        private fun valueFits(
-            type: String,
-            v: AutoValue,
-        ): Boolean =
-            when (type) {
-                "decimal", "int", "days", "working_days" -> v is AutoValue.Num
-                "bool" -> v is AutoValue.Bool
-                else -> v is AutoValue.Str
-            }
 
         private fun action(
             def: AutomationDef,
@@ -1077,6 +1059,26 @@ object AutomationValidator {
     /** `block_in`, also written `schema.block_in`. */
     internal fun schemaName(v: AutoValue.Id): String =
         if (v.parts.size == 2 && v.parts[0] == "schema") v.parts[1] else v.ref.path
+
+    /**
+     * Why a parameter of the [type] cannot have the [value]: `value "x" does not fit its type 'int'`. Null where it
+     * can, and where [type] is none that a parameter has, which is an error of its own.
+     */
+    fun parameterValueError(
+        type: String?,
+        value: AutoValue,
+    ): String? {
+        val fits =
+            when (ParameterType.of(type)) {
+                null -> true
+                ParameterType.DECIMAL -> value is AutoValue.Num
+                ParameterType.INT, ParameterType.DAYS, ParameterType.WORKING_DAYS ->
+                    value is AutoValue.Num && value.raw == kotlin.math.floor(value.raw)
+                ParameterType.BOOL -> value is AutoValue.Bool
+                ParameterType.TEXT, ParameterType.DATE -> value is AutoValue.Str
+            }
+        return if (fits) null else "value ${render(value)} does not fit its type '$type'"
+    }
 
     /** A value as written (for messages and the grant triple key). */
     fun render(v: AutoValue): String =

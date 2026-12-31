@@ -88,7 +88,7 @@ object SwitchLowering {
             graph.edges.firstOrNull { it.kind == EdgeKind.DATA && it.to == PortRef(swId, PortNames.IN) }?.from
                 ?: return Result(graph, emptyList())
         val row = model.routeRow.orEmpty()
-        val paramTypes = model.parameterDecls.associate { it.name to ParameterType.checked(it.type).bound() }
+        val paramTypes = model.parameterDecls.associate { it.name to ParameterType.checked(it.type).bound(it.scale) }
         val loc = sw.location
         val diags = mutableListOf<TtrpDiagnostic>()
         for (reserved in listOf(ROUTE, VERDICT_REASON).filter { it in row }) {
@@ -249,11 +249,11 @@ object SwitchLowering {
         return pieces.reduce { a, b -> FunctionCall(CONCAT, listOf(a, b), loc) }
     }
 
-    /** The places a decimal (of no declared scale) or a float prints with in a `because:` fill (⚑AU-C-9). */
+    /** The places a float, or a decimal whose digits nobody knows, prints with in a `because:` fill (⚑AU-C-9). */
     const val FILL_SCALE = 4
 
     /**
-     * A fill's text, the same on every engine (review-119 M3, ⚑AU-C-9): text as is; a decimal at its declared scale
+     * A fill's text, the same on every engine (review-119 M3, ⚑AU-C-9): text as is; a decimal with its digits
      * (else [FILL_SCALE] places) and a float at [FILL_SCALE] — an engine prints a quotient's digits its own way
      * (Postgres NUMERIC 20, DuckDB DOUBLE 16); an integer, a date, a timestamp, a boolean cast to text.
      */
@@ -266,7 +266,7 @@ object SwitchLowering {
             TtrpType.Str -> value
             is TtrpType.Decimal ->
                 Cast(
-                    Cast(value, TtrpType.Decimal(38, type.scale ?: FILL_SCALE), loc),
+                    Cast(value, TtrpType.Decimal(38, type.digits ?: FILL_SCALE), loc),
                     TtrpType.Str,
                     loc,
                 )

@@ -887,7 +887,13 @@ class TtrpChecker(
         ctx: Ctx,
     ): List<Column>? =
         when (obj) {
-            is DbTable -> modelIndex!!.tableColumns(obj).map { Column(it.first, TtrpType.parse(it.second)) }
+            is DbTable ->
+                obj.columns.map {
+                    Column(
+                        it.qname.name.substringAfterLast('.'),
+                        TtrpType.parse(it.dataType, it.length, it.precision),
+                    )
+                }
             is Entity -> {
                 ctx.pendingEntity = obj
                 // er entity → db table via er2db (E-d early rewrite, mandatory provenance).
@@ -936,7 +942,7 @@ class TtrpChecker(
                 modelIndex.attributesOf(obj).map {
                     val name = it.qname.name.substringAfterLast('.')
                     val expression = if (modelIndex.isExpression(it)) "${obj.qname.name}.$name" else null
-                    Column(name, TtrpType.parse(it.type), expression)
+                    Column(name, TtrpType.parse(it.type, it.length, it.precision), expression)
                 }
             }
             else -> null
@@ -1523,7 +1529,8 @@ class TtrpChecker(
     ): List<Column> =
         columns.map { c ->
             val spelling = c.type.substringBefore('(')
-            val t = TtrpType.parse(spelling)
+            val written = c.type.substringAfter('(', "").substringBefore(')').split(',').map { it.trim().toIntOrNull() }
+            val t = TtrpType.parse(spelling, written.getOrNull(0), written.getOrNull(1))
             // A closed list's column is text (TTRP 0.8); the rule set checker reads which list it is.
             if (spelling.startsWith("closed_list.")) return@map Column(c.name, TtrpType.Str)
             if (t is TtrpType.Named) {

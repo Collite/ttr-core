@@ -173,14 +173,13 @@ internal class LlmCalls(
         return out
     }
 
-    /** A parameter has one of six plain types. A column whose type only a model writes is an `int` if it is whole. */
+    /** A parameter has one of six plain types. An `int` takes whole numbers alone, for any other would be cut. */
     private fun fits(
         given: TtrpType?,
         wanted: TtrpType,
     ): Boolean {
         val from = ColumnType.plain(given ?: return false)
-        val cut = given is TtrpType.Named && wanted == TtrpType.Integer && from != TtrpType.Integer
-        return from.kind == wanted.kind && !cut
+        return if (wanted == TtrpType.Integer) from == wanted else from.kind == wanted.kind
     }
 
     /** What [rules] reads of the answers of [contexts]. */

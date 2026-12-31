@@ -37,11 +37,18 @@ A value is `text`, `int` (or `bigint`, `smallint`), `decimal(p,s)`, `money`, `fl
 `closed_list.<name>`. The schema of a set is a `def schema` of the same document, or a row schema of the model that the
 document's imports bring into scope.
 
-What is given has to fit. An `int` takes a whole number of any width. A `decimal` takes a whole number, and `money` or `smallmoney`
-where it has four digits after the point or more: `money` fits `decimal(19,4)` and not `decimal(19,2)`. A `float` takes every number
-but a `numeric`; it holds whole numbers exactly up to 2^53 (9 007 199 254 740 992). A `decimal` column of the model is taken at its
-word: its digits are not compared, and a value that has more of them after the point than the input is rounded to the input's. A
-`numeric` column fits no input; cast it in the text that reads it.
+What is given has to fit. An `int` takes a whole number of any width. A `float` takes every number; it holds whole numbers exactly up
+to 2^53 (9 007 199 254 740 992). A `decimal` takes a whole number, and a decimal with as many digits after the point as it has or
+fewer. One with more is an error (`TTRP-REC-103`), because its value could be rounded: a column that the model has as `decimal` with
+`length: 14, precision: 4` does not fit `decimal(12,2)`, and neither does `money`, which has four digits. Write `round(amount, 2)` in
+the text that reads it, or give the input more digits. `numeric` is another word for `decimal`.
+
+A computed value has digits too: a sum or a difference as many as the longer of the two, a product those of both together,
+`round(x, 2)` two, and `coalesce`, `CASE`, `greatest` and `least` as many as the longest of their values. **Where nobody can know the
+digits, the value is taken at its word** and is rounded to the digits of the input: a `decimal` column for which the model gives no
+`precision`, a quotient, an average, and whatever is computed from one of these. Round it yourself to say how.
+
+Digits before the point are not compared. A value with more of them than the input has ends the whole statement with an error.
 
 **A missing input refuses.** When the data has no row for an input declared as one value, the candidate gets no route: it
 is refused with `missing_input` and the input's name. A row with an empty field is something else, a *missing value*, and

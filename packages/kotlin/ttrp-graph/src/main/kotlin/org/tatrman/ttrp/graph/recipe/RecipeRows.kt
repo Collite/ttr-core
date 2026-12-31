@@ -184,7 +184,7 @@ class RecipeRows(
                 }
             is Aggregate -> aggregate(node)
             is Join -> join(node)
-            is Union -> input(node.id, "in1")
+            is Union -> union(node)
             is Intersect, is Except -> input(node.id, "in1")
             else -> null
         }
@@ -226,6 +226,16 @@ class RecipeRows(
         val right = input(node.id, PortNames.RIGHT)
         if (left == null || right == null) return null
         return right + left
+    }
+
+    /** The row of the first input. A decimal has as many digits as its column has in any of them. */
+    private fun union(node: Union): Row? {
+        val first = input(node.id, "in1") ?: return null
+        val others = (2..node.arity).map { input(node.id, "in$it")?.values?.toList() }
+        return first.entries.withIndex().associate { (i, column) ->
+            val all = listOf(column.value) + others.map { it?.getOrNull(i) }
+            column.key to if (column.value is TtrpType.Decimal) RecipeTime.commonNumber(all) else column.value
+        }
     }
 
     // ---- the sides of a join ----------------------------------------------------------------------------------

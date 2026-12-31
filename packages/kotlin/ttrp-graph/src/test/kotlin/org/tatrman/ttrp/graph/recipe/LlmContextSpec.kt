@@ -166,7 +166,7 @@ class LlmContextSpec :
             for ((column, parameter) in taken) {
                 withClue("$column, $parameter") { found(column, parameter).map { it.message }.shouldBeEmpty() }
             }
-            val others = listOf("money" to "int", "real" to "int", "numeric" to "int", "nvarchar" to "int")
+            val others = listOf("money", "real", "decimal", "float", "nvarchar").map { it to "int" }
             for ((column, parameter) in others) {
                 withClue("$column, $parameter") {
                     val refused = found(column, parameter).single()
@@ -174,6 +174,8 @@ class LlmContextSpec :
                     refused.message shouldBe "`value` is `$parameter`, and `remarks.value` is $column"
                 }
             }
+            found("numeric", "int").single().message shouldBe "`value` is `int`, and `remarks.value` is decimal"
+            found("numeric", "decimal").map { it.message }.shouldBeEmpty()
         }
 
         "a parameter bound to a column that is not there, and to something that is no column" {
