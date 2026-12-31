@@ -233,7 +233,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-060` | an island writes (`INSERT`, `UPDATE`, `DELETE`, `MERGE`, `store`) — a recipe only reads |
 | `TTRP-REC-070` | a decision declares an island of its own |
 | `TTRP-REC-100…104` | a rule-set decision: an unknown rule set, an input that is missing, unknown or of another type |
-| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound; a query behind an entity that cannot be read |
+| `TTRP-REC-105` | a shared context: no such query, no entity or several on it, a key column not bound or bound to one of another type; a query behind an entity that cannot be read |
 | `TTRP-REC-106` | a given context with a body, without the key, with a column of a type that a recipe does not take (`time` among them), or read by something other than a rule set |
 | `TTRP-REC-107` | an LLM call: unknown, a parameter not bound, unknown or of another type, a key of a type that a recipe does not take, or a template with a parameter that no template takes |
 | `TTRP-REC-108` | a free-text answer read by a rule set |

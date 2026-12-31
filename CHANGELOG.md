@@ -6,7 +6,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Changed — a verdict's columns hold every value, and a rule set reads every number of a model
+### Changed — a verdict's columns hold every value, and a rule set reads whole numbers of every width
 
 **Before you build with this version: a verdict table that stands already has to be widened.** Its columns for whole numbers go from
 `int` to `bigint`, and `automation` refuses a bundle that changes the type of a column in a table, unless it is a version that widens
@@ -17,9 +17,15 @@ one by itself. Its changelog says which. The bundle before stays served.
 - **A key of the type `number`, `money`, `smallmoney` or `real` is `decimal` there, `bit` is `bool`, `datetime2` and `smalldatetime`
   are `timestamp`.** They were `text`: a verdict table with such a key has to be made anew.
 - **A key of a type that no column has is an error,** `TTRP-REC-004`; `time` too. It was `text`.
-- **A rule set reads `bigint`, `long`, `smallint` and `tinyint` where it reads `int`,** and `money`, `smallmoney`, `numeric` and `real`
-  where no digit is lost. They were refused, with `TTRP-REC-103`. So was a `bigint` column for an `int` parameter of an LLM call.
-- **The key of a given set may be a whole number of another width than the candidates'** (`TTRP-REC-106` before).
+- **A rule set reads `bigint`, `long`, `smallint` and `tinyint` where it reads `int`,** `money` and `smallmoney` where it reads a
+  `decimal` with four digits after the point or more, `real` where it reads a `float`, and `nvarchar`, `bit` and `datetime2` where it
+  reads a `text`, a `bool` and a `timestamp`. They were refused, with `TTRP-REC-103`. An LLM call takes them for its parameters too, for
+  an `int` only the whole numbers (`TTRP-REC-107` before). A `numeric` is refused by both, as before.
+- **A key may be a whole number of another width than the candidates',** in a given set (`TTRP-REC-106` before) and in the query of a
+  shared context (`TTRP-REC-105` before). So may two names of one type be, for example `text` beside `nvarchar`, `bool` beside `bit`
+  and `timestamp` beside `datetime2`.
+- **Such a key beside a text or a number with a point is an error now,** for example `bigint` beside `nvarchar` or `money`. Two types
+  that only a model writes were taken for the same key, whatever they were.
 - No fingerprint moves, so nothing has to be approved again.
 
 ### Changed — four texts that built and did something else are errors now

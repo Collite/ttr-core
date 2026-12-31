@@ -5,9 +5,9 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
-import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import java.nio.file.Files
 
@@ -20,11 +20,13 @@ class VerdictTypesSpec :
         val stock = "recipes/release_stock_block"
         val er = "hartland/model/er.ttrm"
         val operations = "hartland/automation/operations.ttrm"
-        val key = "def attribute block_id { type: int, isKey: true }"
+        val keyAttribute = "def attribute block_id { type: int, isKey: true }"
+
+        fun recipeKey(type: String) = Triple(er, keyAttribute, keyAttribute.replace("int", type))
 
         /** The verdict's columns in the manifest, after the generated catalog was seen to say the same. */
         fun verdict(b: BundleAssembler.BundleResult): Map<String, String> {
-            val schema = b.manifest.recipe!!.verdictSchema!!
+            val schema = b.manifest.recipe!!.verdictSchema
             val catalog = Files.readString(b.dir.resolve("catalog/${schema.entity}.ttrm"))
             return schema.columns.associate { c ->
                 catalog shouldContain Regex("def attribute ${c.name} \\{ type: ${c.type}[ ,]")
@@ -35,15 +37,16 @@ class VerdictTypesSpec :
         fun refused(build: () -> Unit) =
             shouldThrow<BundleAssembler.BundleRefused> { build() }.diagnostics.map { it.id to it.message }
 
-        fun keyed(type: String) =
-            HeroProject.build(stock, Triple(er, key, "def attribute block_id { type: $type, isKey: true }"))
+        fun keyed(type: String) = HeroProject.build(stock, recipeKey(type))
 
-        /** The recipe over a set that is handed to it, with a key of the type [key] and a quantity of [quantity]. */
+        /** The recipe over a set that is handed to it, by the types of the set's two columns and of its own key. */
         fun given(
             key: String = "int",
             quantity: String = "int",
+            candidates: String = "int",
         ) = HeroProject.build(
             stock,
+            recipeKey(candidates),
             Triple(
                 "hartland/$stock.ttrp",
                 Files
@@ -133,17 +136,27 @@ class VerdictTypesSpec :
             for (type in listOf("bigint", "long", "int", "smallint", "tinyint")) {
                 withClue(type) { verdict(given(quantity = type)).getValue("pieces_short") shouldBe "bigint" }
             }
-            refused { given(quantity = "money") }.map { it.first } shouldContainExactly
-                listOf(TtrpDiagnosticId.REC_103)
-            refused { given(quantity = "text") }.map { it.first } shouldContainExactly
-                listOf(TtrpDiagnosticId.REC_103)
+            for (type in listOf("money", "real", "numeric", "text")) {
+                withClue(type) {
+                    val said = refused { given(quantity = type) }.single()
+                    said.first shouldBe TtrpDiagnosticId.REC_103
+                    said.second shouldContain "is int, and it is given "
+                    said.second shouldNotContain "("
+                }
+            }
         }
 
         "whole numbers of two widths are the same key, and a text beside one is not" {
             for (type in listOf("bigint", "long", "int", "smallint")) {
                 withClue(type) { verdict(given(key = type)).getValue("block_id") shouldBe "int" }
             }
-            refused { given(key = "text") }.map { it.first } shouldContain TtrpDiagnosticId.REC_106
-            refused { given(key = "money") }.map { it.first } shouldContain TtrpDiagnosticId.REC_106
+            verdict(given(key = "int", candidates = "bigint")).getValue("block_id") shouldBe "bigint"
+            val others = listOf("text" to "int", "money" to "int", "real" to "int", "nvarchar" to "bigint")
+            for ((type, candidates) in others) {
+                withClue("$type beside $candidates") {
+                    refused { given(key = type, candidates = candidates) }.map { it.first } shouldContain
+                        TtrpDiagnosticId.REC_106
+                }
+            }
         }
     })

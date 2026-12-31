@@ -37,9 +37,11 @@ A value is `text`, `int` (or `bigint`, `smallint`), `decimal(p,s)`, `money`, `fl
 `closed_list.<name>`. The schema of a set is a `def schema` of the same document, or a row schema of the model that the
 document's imports bring into scope.
 
-What is given has to fit without losing a digit. An `int` takes a whole number of any width, and so do `decimal` and `float`; a
-`float` holds whole numbers exactly up to 2^53 (9 007 199 254 740 992). A `decimal` takes another one with as many digits after the
-point or fewer: `money` has four, so it fits `decimal(19,4)` and not `decimal(19,2)`. A `real` fits `float`.
+What is given has to fit. An `int` takes a whole number of any width. A `decimal` takes a whole number, and `money` or `smallmoney`
+where it has four digits after the point or more: `money` fits `decimal(19,4)` and not `decimal(19,2)`. A `float` takes every number
+but a `numeric`; it holds whole numbers exactly up to 2^53 (9 007 199 254 740 992). A `decimal` column of the model is taken at its
+word: its digits are not compared, and a value that has more of them after the point than the input is rounded to the input's. A
+`numeric` column fits no input; cast it in the text that reads it.
 
 **A missing input refuses.** When the data has no row for an input declared as one value, the candidate gets no route: it
 is refused with `missing_input` and the input's name. A row with an empty field is something else, a *missing value*, and

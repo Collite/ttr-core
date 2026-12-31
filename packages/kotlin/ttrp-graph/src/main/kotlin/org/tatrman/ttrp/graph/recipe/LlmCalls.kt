@@ -163,7 +163,8 @@ internal class LlmCalls(
                     )
                 !fits(row[value.column], wanted) ->
                     fail(
-                        "`$name` is `$type`, and `$port.${value.column}` is ${row[value.column] ?: "of no known type"}",
+                        "`$name` is `$type`, and `$port.${value.column}` is " +
+                            (row[value.column]?.let { ColumnType.spelled(it) } ?: "of no known type"),
                         arg.location,
                     )
                 else -> out[name] = value.column
@@ -172,13 +173,15 @@ internal class LlmCalls(
         return out
     }
 
+    /** A parameter has one of six plain types. A column whose type only a model writes is an `int` if it is whole. */
     private fun fits(
         given: TtrpType?,
-        wanted: TtrpType?,
-    ): Boolean =
-        given != null &&
-            wanted != null &&
-            ColumnType.plain(given).kind == ColumnType.plain(wanted).kind
+        wanted: TtrpType,
+    ): Boolean {
+        val from = ColumnType.plain(given ?: return false)
+        val cut = given is TtrpType.Named && wanted == TtrpType.Integer && from != TtrpType.Integer
+        return from.kind == wanted.kind && !cut
+    }
 
     /** What [rules] reads of the answers of [contexts]. */
     fun decided(

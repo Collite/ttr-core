@@ -351,7 +351,10 @@ internal class DecisionRules(
         wanted: RuleType,
         given: TtrpType?,
         at: SourceLocation,
-    ) = wrong("$what is $wanted, and it is given ${given?.toString() ?: "a value whose type is not known"}", at)
+    ): RecipeRuleInput? {
+        val type = given?.let { ColumnType.spelled(it) } ?: "a value whose type is not known"
+        return wrong("$what is $wanted, and it is given $type", at)
+    }
 
     /** [hint] is null where the message itself says what to write. */
     private fun wrong(
