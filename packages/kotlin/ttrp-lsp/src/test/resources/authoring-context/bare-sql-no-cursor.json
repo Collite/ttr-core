@@ -173,10 +173,6 @@
       "suggestedAlternative": "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)"
     },
     {
-      "id": "TTRP-EXP-002",
-      "suggestedAlternative": "sort takes columns only — name the value first: calc { k \u003d a - b } -\u003e sort(k)"
-    },
-    {
       "id": "TTRP-EXP-003",
       "suggestedAlternative": "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right."
     },

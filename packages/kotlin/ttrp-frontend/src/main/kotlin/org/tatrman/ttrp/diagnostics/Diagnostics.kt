@@ -339,7 +339,6 @@ enum class TtrpDiagnosticId(
         "TTRP-EXP-001",
         "only input columns are in scope inside op expressions — variables never resolve here (C3-a-iv)",
     ),
-    EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
     EXP_003("TTRP-EXP-003", "in a recipe: say whose it is — in SQL by the alias of its table, elsewhere by left. or right."),
     TYP_001(
         "TTRP-TYP-001",

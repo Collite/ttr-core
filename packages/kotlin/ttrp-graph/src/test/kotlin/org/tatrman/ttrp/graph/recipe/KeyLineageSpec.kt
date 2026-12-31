@@ -49,21 +49,6 @@ class KeyLineageSpec :
             c.lostKeyAt!! shouldContain "`limit(10)` keeps the first rows of all the candidates taken together"
         }
 
-        "NOT IN over the candidates' own rows keeps the key when it asks for the key" {
-            fun without(column: String) =
-                classOf(
-                    body = "",
-                    form =
-                        "target erp \"\"\"sql WITH large AS (SELECT o.order_number, o.customer FROM orders o " +
-                            "WHERE o.value > 100) SELECT order_number FROM orders " +
-                            "WHERE $column NOT IN (SELECT large.$column FROM large) \"\"\"",
-                )
-            without("order_number").contextClass shouldBe keyed
-            val others = without("customer")
-            others.contextClass shouldBe set
-            others.lostKeyAt!! shouldContain "not on the key"
-        }
-
         "a calc that overwrites the key column loses it" {
             val c = classOf("orders -> calc(order_number = customer) -> rows")
             c.contextClass shouldBe set

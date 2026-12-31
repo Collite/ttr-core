@@ -551,7 +551,6 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
     ): List<Column>? {
         refuseExpressions(op, prevOut, ctx, scope)
-        if (op.name == "sort") refuseSortKeys(op, ctx)
         return when (op.name) {
             "load" -> resolveLoad(op, ctx, scope).also { cols -> if (cols != null) ctx.loadSchemas[op.location] = cols }
             "store" -> {
@@ -574,19 +573,6 @@ class TtrpChecker(
                 inputOf(op, prevOut, scope)
             }
             else -> inputOf(op, prevOut, scope)
-        }
-    }
-
-    /** A `sort` holds its keys by name, so a key that is no column would be left out of it without a word. */
-    private fun refuseSortKeys(
-        op: OpCall,
-        ctx: Ctx,
-    ) {
-        for (arg in op.args) {
-            val key = (arg.value as? ExprArg)?.expr ?: continue
-            if (key !is ColumnRef) {
-                ctx.diags += diag(TtrpDiagnosticId.EXP_002, "a `sort` key is a column, not an expression", key.location)
-            }
         }
     }
 
