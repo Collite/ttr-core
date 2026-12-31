@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.polars
 
 import org.tatrman.ttrp.emit.core.RejectSites
 import org.tatrman.ttrp.emit.core.SsaNames
+import org.tatrman.ttrp.emit.sql.readForAnother
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.Display
@@ -39,6 +40,8 @@ class PolarsGraphEmitter(
     ): Boolean = container.portMapping[portName]?.port == "rejects"
 
     fun steps(container: Container): List<PolarsStep> {
+        // An SQL or a TTR-pandas text has all that it says in its steps only where it was read for them.
+        if (container.verbatimFragment?.compiled == false) container.readForAnother()
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         val ordered = topoOrder(container, members)
         val names = SsaNames.assign(ordered)

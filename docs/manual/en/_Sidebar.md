@@ -29,6 +29,7 @@
 - [Automation](19-automation.md)
 - [Projects](23-projects.md)
 - [A piece in YAML](24-pieces-in-yaml.md)
+- [Engines and targets](25-engines-and-targets.md)
 
 **Tooling**
 - [VS Code experience](13-vscode.md)

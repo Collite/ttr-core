@@ -274,7 +274,10 @@ class GraphBuilder {
                 }
             }
             // A decomposed fragment still records its raw interior (C2-f) for hover / round-trip.
-            val fragmentSource = (body as? FragmentBody)?.let { FragmentSource(it.tag, it.sourceText) }
+            val fragmentSource =
+                (body as? FragmentBody)?.let {
+                    FragmentSource(it.tag, it.sourceText, compiled = it.decomposition?.compiled == true)
+                }
             // The single default DATA out maps to the final internal value when no explicit `<out> = …`
             // assignment bound it — UNIFORMLY for a canonical FlowBody and a decomposed fragment, so
             // bare ≡ embedded ≡ canonical graphs match no matter which surface named the terminal (T6.3.5).

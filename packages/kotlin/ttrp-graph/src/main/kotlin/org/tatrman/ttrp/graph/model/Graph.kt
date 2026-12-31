@@ -14,6 +14,8 @@ import org.tatrman.ttrp.resolve.Provenance
 data class FragmentSource(
     val tag: String,
     val sourceText: String,
+    /** Whether the members of the container are the text as a statement or a script needs it that is made from them. */
+    val compiled: Boolean = false,
 ) {
     /**
      * True when the interior is ENGINE text an emitter may run as written (`"""sql`, `"""pandas`). A TTR-B

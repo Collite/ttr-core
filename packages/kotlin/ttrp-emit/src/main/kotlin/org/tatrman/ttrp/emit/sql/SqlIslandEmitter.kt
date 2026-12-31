@@ -90,7 +90,7 @@ class SqlIslandEmitter(
         graph: TtrpGraph,
     ): Map<String, SqlEmitResult> {
         val container = graph.containers[island.id]
-        container?.verbatimFragment?.let {
+        container?.databaseText()?.let {
             return mapOf(
                 island.name to SqlEmitResult(it.sourceText.trim(), emptyMap()),
             )

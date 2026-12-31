@@ -38,9 +38,11 @@ jobs:
         with:
           version: '0.14.0'
           python-version: '3.13.9'
-      # Package list MUST mirror the executor-type manifest
-      # (packages/kotlin/ttrp-graph/src/main/resources/ttrp/manifests/bash.json — polars + adbc).
-      - run: pip install "polars>=1.0" adbc-driver-postgresql pyarrow
+      # `polars` is the package that the executor-type manifest names
+      # (packages/kotlin/ttrp-graph/src/main/resources/ttrp/manifests/bash.json); a package that is added there MUST be
+      # added here. Its version here is the lowest that the comparison of two engines ran with. The other two are not in
+      # the manifest: the scripts read and write PostgreSQL with them.
+      - run: pip install "polars>=1.42" adbc-driver-postgresql pyarrow
       - run: psql "postgresql://postgres:ttrp@localhost:5432/ttrp" -f packages/kotlin/ttrp-conform/src/test/resources/seed/hero_seed.sql
       - name: ttrp-conform suite (offline comparator/invoker) + live A4 proof (HeroConformLiveTest)
         # The live A4 proof (HeroConformLiveTest) lives in ttrp-cli — it needs PlacementVariants
@@ -78,6 +80,21 @@ jobs:
                           missing.append(f"{spec}: {engine}: {name}")
           assert not missing, "cases that did not run or did not pass:\n" + "\n".join(sorted(missing))
           print(f"PASS: {sum(map(len, passed.values()))} cases, {pairs} of them the same case on PostgreSQL or in Polars; none skipped")
+          PYTEST
+      - name: Verify every text of the two-engine comparison ran on DuckDB and in Polars
+        run: |
+          python3 - <<'PYTEST'
+          import pathlib
+          import xml.etree.ElementTree as ET
+          files = list(pathlib.Path("packages/kotlin/ttrp-cli/build/test-results/test").glob("TEST-*.TwoEnginesSpec.xml"))
+          assert len(files) == 1, f"expected one report, found {len(files)}"
+          cases = list(ET.parse(files[0]).getroot().iter("testcase"))
+          bad = [c.get("name") for c in cases if any(c.find(tag) is not None for tag in ("skipped", "failure", "error"))]
+          assert not bad, "texts that did not run or did not pass:\n" + "\n".join(sorted(bad))
+          for language in ("sql", "pandas", "flow"):
+              assert any(c.get("name").startswith(f"{language}: ") for c in cases), f"no text in {language}"
+          assert len(cases) > 120, f"only {len(cases)} texts"
+          print(f"PASS: {len(cases)} cases of the two-engine comparison; none skipped")
           PYTEST
       - name: Row-write translator PostgreSQL cases
         run: ./gradlew :packages:kotlin:ttr-translator:test --tests 'org.tatrman.translator.codec.sql.RowWriteUnparserSpec'
