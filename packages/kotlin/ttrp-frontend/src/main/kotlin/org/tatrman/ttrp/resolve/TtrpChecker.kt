@@ -30,6 +30,7 @@ import org.tatrman.ttrp.ast.UsesWorld
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.dialect.sql.SqlOperands
 import org.tatrman.ttrp.expr.Column
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.ExpressionTypechecker
@@ -621,7 +622,7 @@ class TtrpChecker(
             // Behind a join with a port the rows are unknown, and a reference in SQL still says which table it means.
             // In a text that reads one table, its alias is no side of a join.
             val columns =
-                ctx.refOperands[ref.location]?.let { scope[it] }
+                ctx.refOperands[ref.location]?.let { scope[SqlOperands.variable(it)] }
                     ?: ref.port?.let { ports[it] }
                     ?: input
             val named = columns.filter { it.name == ref.column }
@@ -1235,7 +1236,8 @@ class TtrpChecker(
                 is org.tatrman.ttrp.ast.GroupByEntry ->
                     entry.keys.forEach { key ->
                         val source = entry.sources[key]
-                        val rows = source?.let { ctx.refOperands[it.location] }?.let { scope[it] } ?: input
+                        val operand = source?.let { ctx.refOperands[it.location] }
+                        val rows = operand?.let { scope[SqlOperands.variable(it)] } ?: input
                         val t = rows?.firstOrNull { it.name == (source?.column ?: key) }?.type ?: TtrpType.Str
                         out += Column(key, t)
                     }

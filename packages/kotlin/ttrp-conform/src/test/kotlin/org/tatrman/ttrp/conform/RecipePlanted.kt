@@ -82,6 +82,12 @@ object RecipePlanted {
         return PostgresRecipeEngine(server, user, password, database, fixtures)
     }
 
+    /** `COUNT(*)`. Polars has none yet and counts [column], never empty in the sample, so the rows are the same. */
+    fun count(
+        engine: String,
+        column: String,
+    ): String = if (engine == "polars") "COUNT($column)" else "COUNT(*)"
+
     /** [run]'s outputs as rows (column → value), every statement having run. */
     fun rows(run: RecipeConform.EngineRun): Map<String, List<Map<String, Any?>>> {
         if (run.failures.isNotEmpty()) {

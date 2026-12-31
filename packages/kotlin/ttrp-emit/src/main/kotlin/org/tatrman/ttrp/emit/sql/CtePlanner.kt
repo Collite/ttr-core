@@ -45,6 +45,12 @@ data class EmitColumn(
      * until it passes one. A `latest`'s bare date reads the column of its base that entered at the join the checker named.
      */
     val entry: String? = null,
+    /**
+     * The operand of a join in SQL that the column came in with ([org.tatrman.ttrp.graph.model.TtrpGraph.refOperands]);
+     * null until it passes a join. One name, where [qualifiers] keeps each that the column ever had: in `v JOIN late`,
+     * with `late` made from `v`, the columns of both answer to `v`, and `v.customer` means the first one's.
+     */
+    val operand: String? = null,
 )
 
 /** Where a node's input comes from: a real base table, or an upstream node's CTE. */

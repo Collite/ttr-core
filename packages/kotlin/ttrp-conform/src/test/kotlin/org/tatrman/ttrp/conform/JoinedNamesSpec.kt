@@ -4,6 +4,7 @@ package org.tatrman.ttrp.conform
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.shouldBe
 
 /**
  * Joined tables that have a column of one name with different values: a statement groups, sorts and joins by the column
@@ -99,6 +100,8 @@ class JoinedNamesSpec :
         fun <T> counts(values: Collection<T>): List<Pair<T, Int>> = values.groupingBy { it }.eachCount().toList()
 
         for (engine in engines) {
+            val count = RecipePlanted.count(engine, "l.line_id")
+
             test("$engine: rows are grouped by the column that is named") {
                 on(engine) { rowsOf ->
                     for (from in froms) {
@@ -107,7 +110,7 @@ class JoinedNamesSpec :
                                 val rows =
                                     rowsOf(
                                         sql(
-                                            "SELECT $table.customer, COUNT(*) AS n\nFROM $from\n" +
+                                            "SELECT $table.customer, $count AS n\nFROM $from\n" +
                                                 "WHERE l.state = 'received'\nGROUP BY $table.customer",
                                         ),
                                     )
@@ -126,7 +129,7 @@ class JoinedNamesSpec :
                             val rows =
                                 rowsOf(
                                     sql(
-                                        "SELECT l.customer AS of_line, r.customer AS of_request, COUNT(*) AS n\n" +
+                                        "SELECT l.customer AS of_line, r.customer AS of_request, $count AS n\n" +
                                             "FROM $from\nWHERE l.state = 'received'\nGROUP BY l.customer, r.customer",
                                     ),
                                 )
@@ -144,7 +147,7 @@ class JoinedNamesSpec :
                         withClue(from) {
                             rowsOf(
                                 sql(
-                                    "SELECT r.customer, COUNT(*) AS n\nFROM $from\nWHERE l.state = 'received'\n" +
+                                    "SELECT r.customer, $count AS n\nFROM $from\nWHERE l.state = 'received'\n" +
                                         "GROUP BY r.customer HAVING r.customer > 10",
                                 ),
                             ).map { it.int("customer") to it.int("n") } shouldContainExactlyInAnyOrder listOf(20 to 1)
@@ -160,7 +163,7 @@ class JoinedNamesSpec :
                                 sql(
                                     "WITH a AS (SELECT l.customer, r.customer AS buyer FROM $from\n" +
                                         "WHERE l.state = 'received')\n" +
-                                        "SELECT a.buyer, COUNT(*) AS n\n" +
+                                        "SELECT a.buyer, ${RecipePlanted.count(engine, "a.customer")} AS n\n" +
                                         "FROM a JOIN er.entity.customer c ON c.sk = a.customer\nGROUP BY a.buyer",
                                 ),
                             ).map { it.int("buyer") to it.int("n") } shouldContainExactlyInAnyOrder
@@ -241,11 +244,95 @@ class JoinedNamesSpec :
                             for ((alias, table) in mapOf("a" to 'l', "b" to 'r')) {
                                 val rows =
                                     rowsOf(
-                                        sql("SELECT $alias.email, COUNT(*) AS n\nFROM $twice\nGROUP BY $alias.email"),
+                                        sql("SELECT $alias.email, $count AS n\nFROM $twice\nGROUP BY $alias.email"),
                                     )
                                 rows.map { it["email"] to it.int("n") } shouldContainExactlyInAnyOrder
                                     counts(customers.getValue(table).values.map { mail(it) })
                             }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: a WITH beside the relation that it is made from is a table of its own") {
+                val made =
+                    "WITH v AS (SELECT l.line_id, l.customer FROM er.entity.return_request_line l\n" +
+                        "WHERE l.state = 'received'),\n" +
+                        "late AS (SELECT v.line_id, v.customer FROM v WHERE v.line_id >= 905)\n"
+                on(engine) { rowsOf ->
+                    for (from in listOf(
+                        "v LEFT JOIN late ON late.line_id = v.line_id",
+                        "late RIGHT JOIN v ON v.line_id = late.line_id",
+                    )) {
+                        withClue(from) {
+                            val both =
+                                rowsOf(
+                                    sql(
+                                        "${made}SELECT v.line_id, v.customer, late.line_id AS late_line,\n" +
+                                            "late.customer AS late_customer FROM $from",
+                                    ),
+                                )
+                            both.map { row ->
+                                listOf("line_id", "customer", "late_line", "late_customer").map { row.int(it) }
+                            } shouldContainExactlyInAnyOrder
+                                lines.map {
+                                    val late = it >= 905
+                                    val customer = customer('l', it)
+                                    listOf(it, customer, it.takeIf { late }, customer.takeIf { late })
+                                }
+                            rowsOf(sql("${made}SELECT v.line_id FROM $from WHERE v.customer = 50"))
+                                .map { it.int("line_id") } shouldContainExactlyInAnyOrder
+                                lines.filter { customer('l', it) == 50 }
+                            rowsOf(sql("${made}SELECT v.line_id FROM $from WHERE late.line_id IS NULL"))
+                                .map { it.int("line_id") } shouldContainExactlyInAnyOrder lines.filter { it < 905 }
+                        }
+                    }
+                }
+            }
+
+            test("$engine: one WITH that is joined twice is two tables") {
+                val v =
+                    "WITH v AS (SELECT l.line_id, l.customer FROM er.entity.return_request_line l\n" +
+                        "WHERE l.state = 'received')\n"
+                val pairs =
+                    lines.flatMap { x -> lines.filter { customer('l', it) == customer('l', x) }.map { x to it } }
+                on(engine) { rowsOf ->
+                    for (text in listOf(
+                        "SELECT p.line_id AS x, s.line_id AS y FROM v p JOIN v s ON s.customer = p.customer",
+                        "SELECT v.line_id AS x, s.line_id AS y FROM v JOIN v s ON s.customer = v.customer",
+                        "SELECT p.line_id AS x, t.line_id AS y FROM v p JOIN v s ON s.customer = p.customer\n" +
+                            "JOIN v t ON t.line_id = s.line_id",
+                    )) {
+                        withClue(text) {
+                            rowsOf(sql(v + text)).map { it.int("x") to it.int("y") } shouldContainExactlyInAnyOrder
+                                pairs
+                        }
+                    }
+                }
+            }
+
+            test("$engine: a column with a name of its own in a WITH is grouped, sorted and joined by that name") {
+                on(engine) { rowsOf ->
+                    for (from in froms) {
+                        val named =
+                            "WITH j AS (SELECT l.line_id, l.customer, r.customer AS buyer FROM $from\n" +
+                                "WHERE l.state = 'received')\n"
+                        val buyers = customers.getValue('r')
+                        withClue(from) {
+                            val n = RecipePlanted.count(engine, "line_id")
+                            rowsOf(sql("${named}SELECT buyer, $n AS n FROM j GROUP BY buyer ORDER BY buyer LIMIT 1"))
+                                .map { it.int("buyer") to it.int("n") } shouldBe
+                                counts(buyers.values).sortedBy { it.first }.take(1)
+                            rowsOf(sql("${named}SELECT line_id FROM j ORDER BY buyer, line_id LIMIT 6"))
+                                .map { it.int("line_id") } shouldContainExactlyInAnyOrder
+                                buyers.entries.sortedWith(compareBy({ it.value }, { it.key })).take(6).map { it.key }
+                            rowsOf(
+                                sql(
+                                    "${named}SELECT j.line_id, c.email\n" +
+                                        "FROM j JOIN er.entity.customer c ON c.sk = j.buyer",
+                                ),
+                            ).map { it.int("line_id") to it["email"] } shouldContainExactlyInAnyOrder
+                                buyers.map { it.key to mail(it.value) }
                         }
                     }
                 }

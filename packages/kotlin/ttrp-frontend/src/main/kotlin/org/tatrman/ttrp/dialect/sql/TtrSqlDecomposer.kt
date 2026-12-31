@@ -185,6 +185,7 @@ class TtrSqlDecomposer(
             } else {
                 // Left-deep join chain. For a single join (the hero) no intermediate name is needed.
                 var leftName = operandRef(base.first, loc.of(from.fromItem()))
+                val named = mutableListOf(leftName)
                 operands[base.first] = leftName
                 base.second?.let { operands[it] = leftName }
                 // Every table (and alias) joined so far is a column source of the NEXT join's left input — so a
@@ -195,13 +196,16 @@ class TtrSqlDecomposer(
                     val rightItem = fromItemName(jc.fromItem())
                     noteExternal(rightItem.first)
                     val rightName = operandRef(rightItem.first, loc.of(jc.fromItem()))
-                    operands[rightItem.first] = rightName
-                    rightItem.second?.let { operands[it] = rightName }
+                    val operand = SqlOperands.next(rightName, named).also { named += it }
+                    // Beside an alias of its own, a name that is there already stays the earlier one's: `a JOIN a s`.
+                    val byName = rightItem.second == null || rightItem.first !in joinedSoFar
+                    if (byName) operands[rightItem.first] = operand
+                    rightItem.second?.let { operands[it] = operand }
                     val ap = mutableMapOf<String, String>()
                     // qualifiers for THIS join's ON: first operand → left, joined → right (C2-b-ii).
                     joinedSoFar.forEach { ap[it] = "left" }
                     ap[leftName] = "left"
-                    ap[rightItem.first] = "right"
+                    if (byName) ap[rightItem.first] = "right"
                     rightItem.second?.let { ap[it] = "right" }
                     joinedSoFar.addAll(listOfNotNull(rightItem.first, rightItem.second))
                     val before = exprFolder.qualifiers.keys.toSet()
@@ -759,7 +763,7 @@ class TtrSqlDecomposer(
 
     private fun isCte(name: String): Boolean = name in cteNames
 
-    private fun synthName(): String = "_sq${synth++}"
+    private fun synthName(): String = "${SqlOperands.SYNTHETIC}${synth++}"
 
     private fun drainPre(): List<Statement> {
         val p = pre.toList()
