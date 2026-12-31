@@ -711,6 +711,7 @@ class BundleAssembler(
         // graph.mdStaging tells the renderer where each hoisted MD read's staged scalar lives (S4-B4).
         return PolarsIslandEmitter(
             graph.mdStaging,
+            ofSql = container.fragment?.tag == "sql",
         ).emit(island.name, steps, rejects, emitter.partitions(container)).text
     }
 

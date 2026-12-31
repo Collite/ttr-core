@@ -38,9 +38,11 @@ class PolarsExprRenderer(
     private val column: (ColumnRef) -> String = { it.column },
     private val bindings: String? = null,
     private val exact: Boolean = false,
+    /** Whether the text is SQL that a database would run as it is: its `CONCAT` leaves an empty value out. */
+    private val ofSql: Boolean = false,
 ) {
     /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
-    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true) }
+    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql = ofSql) }
 
     fun render(e: Expression): String =
         when (e) {
@@ -149,7 +151,7 @@ class PolarsExprRenderer(
             "neg" -> "(-${a[0]})"
             "nullif" -> "pl.when(${a[0]} == ${a[1]}).then(None).otherwise(${a[0]})"
             "coalesce" -> "pl.coalesce([${a.joinToString(", ")}])"
-            "concat" -> "pl.concat_str([${a.joinToString(", ")}])"
+            "concat" -> "pl.concat_str([${a.joinToString(", ")}]${if (ofSql) ", ignore_nulls=True" else ""})"
             "ceil" -> "${a[0]}.ceil()"
             "abs" -> "${a[0]}.abs()"
             "lower" -> "${a[0]}.str.to_lowercase()"

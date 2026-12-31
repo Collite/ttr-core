@@ -86,13 +86,14 @@ data class PolarsPartition(
  * Emits a Polars island as a straight-line Python script — one statement per node, SSA names
  * carried as variable names, mirroring the canonical text (E-c γ). A generated inline prelude
  * (only the helpers the program needs) is prepended by [PreludeGenerator]; the script is
- * dependency-free beyond `polars` itself (F-c).
+ * dependency-free beyond `polars` itself (F-c). [ofSql] says that the steps are those of an SQL text.
  */
 class PolarsIslandEmitter(
     mdStaging: Map<org.tatrman.ttrp.ast.SourceLocation, org.tatrman.ttrp.graph.model.MdStageRef> = emptyMap(),
     bindings: String? = null,
+    ofSql: Boolean = false,
 ) {
-    private val expr = PolarsExprRenderer(mdStaging, bindings = bindings)
+    private val expr = PolarsExprRenderer(mdStaging, bindings = bindings, ofSql = ofSql)
 
     companion object {
         /**
