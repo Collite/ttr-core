@@ -30,6 +30,43 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
   it has one table of a name. A target without a package, and a table in a file without one, are read as before.
 - `Model.sharedNames` in `ttr-metadata` is new: the packages that define a table, a view or a query of one name.
 
+### Added — golden cases of recipes, workflows and LLM calls
+
+- **A file `tests/*.yaml` that begins with `piece:` holds, in YAML or in JSON, the cases of a recipe or a workflow, or the golden set of a
+  `def llm_call`.** `ttrp build` holds each case against the piece and names the file and the line of what does not fit: a step, a
+  column, the outcome of a write (`TTRP-CASE-001` to `-007`). `CaseFile` in `ttrp-emit` reads such a file for other programs too.
+- **A workflow's bundle has its cases now,** unchanged, in `tests/`, with their checksums in the manifest. No fingerprint moves.
+- **`ttrp checks` asks an `automation` service to run the cases of a branch** and keeps its answer. It ends with 0, 1 or 2.
+- **Changed for recipes:** a file with `piece:` goes only into the bundle of its own piece, where every YAML file of `tests/` went
+  before. A file without it still does. `ttrp test` runs the cases of rule sets as before, and says of the others that the
+  service runs them.
+
+### Fixed — a workflow whose LLM call names a list that does not exist
+
+- **It is refused, and the build of the whole project says the file and the line.** Before, `ttrp build` ended with a stack trace.
+
+### Changed — a verdict's columns hold every value, and a rule set reads whole numbers of every width
+
+**Before you build with this version: a verdict table that stands already has to be widened.** Its columns for whole numbers go from
+`int` to `bigint`, and `automation` refuses a bundle that changes the type of a column in a table, unless it is a version that widens
+one by itself. Its changelog says which. The bundle before stays served.
+
+- **A whole number that a rule set sets is `bigint` in the generated catalog and in `recipe.verdictSchema`,** and so is a key over a
+  column that the model has as `bigint` or `long`. They were `int`, so the service could not write a value above 2 147 483 647.
+- **A key of the type `number`, `money`, `smallmoney` or `real` is `decimal` there, `bit` is `bool`, `datetime2` and `smalldatetime`
+  are `timestamp`.** They were `text`: a verdict table with such a key has to be made anew.
+- **A key of a type that no column has is an error,** `TTRP-REC-004`; `time` too. It was `text`.
+- **A rule set reads `bigint`, `long`, `smallint` and `tinyint` where it reads `int`,** `money` and `smallmoney` where it reads a
+  `decimal` with four digits after the point or more, `real` where it reads a `float`, and `nvarchar`, `bit` and `datetime2` where it
+  reads a `text`, a `bool` and a `timestamp`. They were refused, with `TTRP-REC-103`. An LLM call takes them for its parameters too, for
+  an `int` only the whole numbers (`TTRP-REC-107` before). A `numeric` is refused by both, as before.
+- **A key may be a whole number of another width than the candidates',** in a given set (`TTRP-REC-106` before) and in the query of a
+  shared context (`TTRP-REC-105` before). So may two names of one type be, for example `text` beside `nvarchar`, `bool` beside `bit`
+  and `timestamp` beside `datetime2`.
+- **Such a key beside a text or a number with a point is an error now,** for example `bigint` beside `nvarchar` or `money`. Two types
+  that only a model writes were taken for the same key, whatever they were.
+- No fingerprint moves, so nothing has to be approved again.
+
 ### Changed — four texts that built and did something else are errors now
 
 - **A workflow that compares the answer of a template with the template's name is refused** (`TTRP-WF-032`). The step holds the
@@ -65,6 +102,15 @@ of the schema.** `schemaVersion` stays 5.
   fingerprint does.
 - **A type that is none of a column's is an error there and no `text`:** `TTRP-REC-106` for a column of a given schema,
   `TTRP-REC-107` for the key of a recipe with an LLM call. `time` is refused too, as a rule set and a workflow refuse it.
+
+### Added — a rule set's table in the manifest of a recipe
+
+- **`recipe.decision.ruleSets[].table` has what the rule set decides by:** its inputs, named values, columns, mode and rows, with the
+  cells, the route, the reason and the values of each, in the language's own spelling
+  ([Recipes, The bundle](docs/manual/en/18-recipes.md#the-bundle)). A reader of the bundle can show a rule set without its text.
+- No fingerprint changes by it, and `schemaVersion` stays 5. The service `automation` takes the field without an update.
+- The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
+  `RunManifest` of an earlier version, has to update first.
 
 ### Fixed — a binding may write the package of what it binds
 

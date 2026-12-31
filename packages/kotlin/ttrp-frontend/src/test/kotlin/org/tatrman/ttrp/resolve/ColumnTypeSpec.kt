@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.resolve
 
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.nulls.shouldBeNull
 import io.kotest.matchers.shouldBe
@@ -72,6 +73,46 @@ class ColumnTypeSpec :
             ColumnType.of(TtrpType.Str)!!.kind shouldBe Kind.TEXT
             ColumnType.of(TtrpType.Decimal(12, 2)) shouldBe ColumnType(Kind.DECIMAL, precision = 12, scale = 2)
             ColumnType.of(TtrpType.Named("bigint"))!!.kind shouldBe Kind.BIGINT
+        }
+
+        "the types whose values can be the same key" {
+            fun same(
+                a: String,
+                b: String,
+            ) = ColumnType.sameKey(TtrpType.parse(a), TtrpType.parse(b)).also {
+                withClue("$b beside $a") { ColumnType.sameKey(TtrpType.parse(b), TtrpType.parse(a)) shouldBe it }
+            }
+            val pairs =
+                listOf(
+                    "int" to "bigint",
+                    "smallint" to "long",
+                    "tinyint" to "bigint",
+                    "text" to "nvarchar",
+                    "bool" to "bit",
+                    "timestamp" to "datetime2",
+                    "date" to "smalldatetime",
+                    // as it was: a number with a point beside another, both written by a model alone or neither
+                    "int" to "decimal",
+                    "float" to "decimal",
+                    "money" to "numeric",
+                    "real" to "smallmoney",
+                )
+            for ((a, b) in pairs) withClue("$a beside $b") { same(a, b) shouldBe true }
+            val others =
+                listOf(
+                    "int" to "money",
+                    "int" to "real",
+                    "int" to "numeric",
+                    "bigint" to "money",
+                    "bigint" to "decimal",
+                    "bigint" to "nvarchar",
+                    "bigint" to "closed_list.kinds",
+                    "int" to "text",
+                    "money" to "decimal",
+                    "date" to "bigint",
+                    "time" to "datetime2",
+                )
+            for ((a, b) in others) withClue("$a beside $b") { same(a, b) shouldBe false }
         }
 
         "accepts: text takes any scalar; numerics widen from integers; timestamps take either kind" {
