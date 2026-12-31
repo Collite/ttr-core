@@ -8,6 +8,10 @@ import org.tatrman.ttr.metadata.model.AutomationLlmCall
 import org.tatrman.ttr.metadata.model.AutomationTemplateList
 import org.tatrman.ttr.metadata.model.LlmFieldClass
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import java.math.BigDecimal
+import java.time.DateTimeException
+import java.time.LocalDate
+import java.time.OffsetDateTime
 
 /** What is wrong with a case, by the line of its file; a warning when it can still be run. */
 data class CaseFinding(
@@ -39,6 +43,9 @@ object CaseChecks {
     /** The two names of an answer that is a template. */
     private const val TEMPLATE = "template"
     private const val PARAMS = "params"
+
+    /** A number as JSON has it: `+5`, `05` and `.5` are none. */
+    private val NUMBER = Regex("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?")
 
     fun check(
         file: CaseFile.Runs,
@@ -496,11 +503,61 @@ object CaseChecks {
         (given.fields.keys - wanted.keys).firstOrNull()?.let {
             return at(given, it) to "the template `$chosen` has no parameter `$it`; it has ${list(wanted.keys)}"
         }
-        return (wanted.keys - given.fields.keys).firstOrNull()?.let {
-            at(answer, PARAMS) to
+        (wanted.keys - given.fields.keys).firstOrNull()?.let {
+            return at(answer, PARAMS) to
                 "the template `$chosen` has `$it` too; write `$it: null` where the text does not give it"
         }
+        for ((param, type) in wanted) {
+            val form = missed(type, given.fields.getValue(param), json = text != null) ?: continue
+            return at(given, param) to "`$param` of the template `$chosen` is `$type`: $form, or `null`"
+        }
+        return null
     }
+
+    /**
+     * What a template's parameter of [type] is written like, where [value] is none; null where it is one. The service
+     * reads an answer by the same rule, and takes a decimal of 38 digits at most. In YAML a day or a time needs no
+     * quotes, in [json] it does.
+     */
+    private fun missed(
+        type: String,
+        value: CaseValue,
+        json: Boolean,
+    ): String? {
+        if (value is CaseValue.Null) return null
+        val said = value as? CaseValue.Text
+        val number = said?.takeIf { !it.quoted && NUMBER.matches(it.text) }?.text
+        val text = said?.takeIf { it.quoted || !json }?.text
+        val (right, form) =
+            when (type) {
+                "int" ->
+                    (number != null && reads { BigDecimal(number).longValueExact() }) to
+                        "a whole number of 64 bits at most, without quotes"
+                "decimal" -> (number != null && reads { BigDecimal(number) }) to "a number without quotes"
+                "bool" -> isFlag(value) to "`true` or `false` without quotes"
+                "date" ->
+                    (text != null && reads { LocalDate.parse(text) }) to
+                        "a day that exists, such as `\"2026-12-30\"`"
+                "timestamp" ->
+                    (text != null && reads { OffsetDateTime.parse(text) }) to
+                        "a time with its offset, such as `\"2026-12-30T08:00:00Z\"`"
+                // The check of the list says that no template takes it.
+                else -> return null
+            }
+        return if (right) null else form
+    }
+
+    private fun reads(read: () -> Any): Boolean =
+        try {
+            read()
+            true
+        } catch (_: ArithmeticException) {
+            false
+        } catch (_: NumberFormatException) {
+            false
+        } catch (_: DateTimeException) {
+            false
+        }
 
     /** The object that [text] is in JSON; null when it is none. */
     private fun json(text: String): CaseValue.Fields? =
