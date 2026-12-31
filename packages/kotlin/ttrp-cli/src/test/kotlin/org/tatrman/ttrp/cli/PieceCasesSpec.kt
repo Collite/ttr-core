@@ -122,6 +122,44 @@ class PieceCasesSpec :
             }
         }
 
+        "a case that the service wrote is taken unchanged, with a name in front of it" {
+            ModelProject.with {
+                write("hartland/automation/change_each.ttrm", served("change_each.ttrm"))
+                write("hartland/workflows/change_each.ttrp", served("change_each.ttrp"))
+                val state = servedCases("recipe", "still_blocked", "by_key", "all")
+                val changes = servedCases("workflow", "change_each", "in_a_loop")
+                write("$RECIPES/state.yaml", state)
+                write("$WORKFLOWS/changes.yaml", changes)
+                val r = build()
+                r.ends(0)
+                // The service's bundles are of an earlier compiler, so a fingerprint may differ.
+                // The names of the reads do not.
+                r.output shouldNotContain "has no read"
+                for ((piece, file, text) in listOf(
+                    Triple("still_blocked", "tests/state.yaml", state),
+                    Triple("change_each", "tests/changes.yaml", changes),
+                )) {
+                    manifest(piece).tests() shouldContainExactly listOf(file)
+                    manifest(piece).sums()[file] shouldBe sum(text)
+                    Files.readString(bundles.resolve("$piece.bundle/$file")) shouldBe text
+                }
+                // Each of them was looked through: a slip in it is found.
+                for ((file, text, before, after, id) in listOf(
+                    listOf("$RECIPES/state.yaml", state, "order_number", "order_nr", "005"),
+                    listOf("$WORKFLOWS/changes.yaml", changes, "for_each_1[1]/typed", "for_each_1[1]/type", "003"),
+                )) {
+                    write(file, text.replace("\"$before\":", "\"$after\":").also { it shouldNotBeSame text })
+                    val wrong = build()
+                    withClue("$after\n${wrong.output}") {
+                        wrong.statusCode shouldBe 1
+                        wrong.output shouldContain "TTRP-CASE-$id"
+                        wrong.output shouldContain "`$after`"
+                    }
+                    write(file, text)
+                }
+            }
+        }
+
         "what a case cannot be, by its file and its line" {
             fun CharSequence.line(part: String) = lineSequence().indexOfFirst { part in it } + 1
             ModelProject.with {
@@ -553,6 +591,14 @@ private fun blocked(decision: String = "payment: { reads: {} }") =
 /** A model text or a document that only some of the cases need. */
 private fun served(name: String): String =
     checkNotNull(PieceCasesSpec::class.java.getResource("/fixtures/service-cases/$name")) { name }.readText()
+
+/** Cases as the service answered them, `<piece>_<case>.json`, in one file; a person adds the head and the names. */
+private fun servedCases(
+    kind: String,
+    piece: String,
+    vararg cases: String,
+) = "piece: { kind: $kind, name: $piece }\ncases:\n" +
+    cases.joinToString("") { "  - {\"name\":\"$it\"," + served("${piece}_$it.json").trim().removePrefix("{") + "\n" }
 
 private fun state(read: String) =
     """
