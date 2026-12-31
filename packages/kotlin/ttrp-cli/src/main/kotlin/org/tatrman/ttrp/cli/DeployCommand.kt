@@ -124,6 +124,9 @@ class DeployCommand : CliktCommand(name = "deploy") {
                 } catch (e: IllegalArgumentException) {
                     echo("ttr deploy: build failed — ${e.message}", err = true)
                     throw ProgramResult(2)
+                } catch (e: java.io.IOException) {
+                    echo("ttr deploy: build failed — ${refusal(e)}", err = true)
+                    throw ProgramResult(DISK)
                 }
             }
             else -> {

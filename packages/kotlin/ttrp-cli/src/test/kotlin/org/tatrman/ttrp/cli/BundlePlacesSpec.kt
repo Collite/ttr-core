@@ -299,6 +299,27 @@ class BundlePlacesSpec :
                 }
             }
         }
+
+        "run and deploy say it in words when the disk refuses" {
+            Sample.program { source, dir, _ ->
+                val envelope = Files.writeString(dir.resolve("envelope.json"), "{\"name\": \"notify\", \"version\": 1}")
+                val rights = Files.getPosixFilePermissions(source.parent)
+                Files.setPosixFilePermissions(source.parent, PosixFilePermissions.fromString("r-xr-xr-x"))
+                try {
+                    val deploy = listOf("deploy", "$source", "--envelope", "$envelope")
+                    for (command in listOf(
+                        listOf("run", "$source"),
+                        deploy + listOf("--door", "http://127.0.0.1:1", "--dry-run"),
+                    )) {
+                        val r = TtrpCommand().subcommands(RunCommand(), DeployCommand()).test(command)
+                        r.ends(3)
+                        r.output shouldContain "no permission"
+                    }
+                } finally {
+                    Files.setPosixFilePermissions(source.parent, rights)
+                }
+            }
+        }
     }) {
     /** A document in a directory of its own, and the places of its bundles in the directory that is built into. */
     private object Sample {

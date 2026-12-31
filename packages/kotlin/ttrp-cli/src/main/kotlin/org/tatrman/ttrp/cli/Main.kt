@@ -337,6 +337,9 @@ class RunCommand : CliktCommand(name = "run") {
                     } catch (e: PlaceTaken) {
                         echo("ttrp run: ${e.message}", err = true)
                         throw ProgramResult(2)
+                    } catch (e: java.io.IOException) {
+                        echo("ttrp run: ${refusal(e)}", err = true)
+                        throw ProgramResult(DISK)
                     }
                 }
                 else -> {

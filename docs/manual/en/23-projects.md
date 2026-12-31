@@ -31,8 +31,16 @@ files that you had put into a bundle from that directory.
 - A build, also that of one document, replaces earlier bundles, which it knows by their `manifest.json`, and nothing else. A
   link, a file or another directory at the place of a bundle stops the build before it writes a bundle.
 - A file of the earlier bundle that the new one does not have is gone. A file that the `manifest.json` of the earlier bundle
-  does not name, such as an input that you put there or what a run left, is taken along, and the build names it. A link is
-  not taken along, and is named too.
+  does not name, such as an input that you put there, is taken along, and the build names it. So is what a run left in
+  `logs/`, `out/` and `staging/`, without being named. Where the new bundle has a file of that name, the new one stands. A
+  link is not taken along, and is named too.
+- When a file that the build takes along changes while it is at work, or something else comes to the place of a bundle, the
+  build stops, leaves what is there and says so. Build again.
+- When an earlier bundle has to go back to its place and cannot, the message names the directory that has it. The build does
+  not delete that one.
+- The folder of a bundle is a new one after each build. A shell that is in it has to enter it again. So do not build a
+  program while it runs in its bundle: the run can lose its directory and end with an error. In the editor such a build is
+  refused while a run that was started there is at work.
 - `--out` cannot be inside a directory of the model: the next check would read the bundles as model texts.
 
 The model is read from `models/` and from the directories that the `modeler.toml` names:

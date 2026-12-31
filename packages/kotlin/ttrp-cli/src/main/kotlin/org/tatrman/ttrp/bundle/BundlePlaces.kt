@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.IOException
+import java.io.UncheckedIOException
 import java.nio.file.FileVisitResult
 import java.nio.file.Files
 import java.nio.file.LinkOption
@@ -13,6 +14,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.nio.file.attribute.FileTime
 
 /** Something that is no bundle stands at the place of one. The message says what, and nothing was replaced. */
 class PlaceTaken(
@@ -20,14 +22,29 @@ class PlaceTaken(
 ) : IllegalArgumentException(message)
 
 /**
+ * The bundles did not come to their places, and the message says why. Where an earlier one could not go back to its
+ * place, the message names the directory that has it, and [stays] is true: that directory is not deleted.
+ */
+class NotPlaced(
+    message: String,
+    val stays: Boolean = false,
+    cause: Throwable? = null,
+) : IOException(message, cause)
+
+/**
  * How a bundle comes to its place, for every command that leaves one there: it is written into a directory aside, on
  * the same disk. When it is complete, the earlier one is moved out of the place and the new one into it. So the place
  * never holds a part of a bundle; between the two moves it holds none, and both are in the directory aside.
  *
  * A file that the earlier bundle's manifest does not name is somebody's own, or what a run left. It is taken along.
+ * When such a file has changed since, or somebody else has put something at the place, nothing is replaced: two builds
+ * of one place lose no file that is nowhere else.
  */
 object BundlePlaces {
     private const val MANIFEST = "manifest.json"
+
+    /** What a run of a program makes anew each time. It is taken along, and no build needs to name it. */
+    private val OF_A_RUN = setOf("logs", "out", "staging")
 
     /** A bundle that was written aside, and its [place] in the directory of the bundles. */
     class Made(
@@ -42,10 +59,17 @@ object BundlePlaces {
     fun build(
         out: Path,
         write: (Path) -> List<BundleAssembler.BundleResult>,
+    ): List<BundleAssembler.BundleResult> = build(out, ::rename, write)
+
+    /** [rename] moves a directory or a file on one disk. A test does something else beside it. */
+    internal fun build(
+        out: Path,
+        rename: (from: Path, to: Path) -> Unit,
+        write: (Path) -> List<BundleAssembler.BundleResult>,
     ): List<BundleAssembler.BundleResult> =
         aside(out) { work ->
             val new = Files.createDirectory(work.resolve("new"))
-            put(out, write(new).map { Made(it, new.relativize(it.dir)) }, work)
+            put(out, write(new).map { Made(it, new.relativize(it.dir)) }, work, rename)
         }
 
     /** [build] for one bundle. */
@@ -68,20 +92,31 @@ object BundlePlaces {
         out: Path,
         made: List<Made>,
         work: Path,
+    ): List<BundleAssembler.BundleResult> = put(out, made, work, ::rename)
+
+    private fun put(
+        out: Path,
+        made: List<Made>,
+        work: Path,
+        rename: (from: Path, to: Path) -> Unit,
     ): List<BundleAssembler.BundleResult> {
         val target = Files.createDirectories(real(out))
-        val moves =
-            made.flatMap { m ->
-                val place = target.resolve(m.place).also(::replaceable)
-                val record = m.bundle.record?.let { Move(it, place.resolveSibling(it.fileName).also(::writable)) }
-                listOfNotNull(Move(m.bundle.dir, place), record)
-            }
+        for (m in made) {
+            val place = target.resolve(m.place).also(::replaceable)
+            m.bundle.record?.let { writable(place.resolveSibling(it.fileName)) }
+        }
         val earlier = made.map { takeAlong(target.resolve(it.place), it.bundle.dir) }
-        install(moves, Files.createDirectory(work.resolve("replaced")))
-        return made.zip(earlier) { m, (files, links) ->
+        val moves =
+            made.zip(earlier).flatMap { (m, taken) ->
+                val place = target.resolve(m.place)
+                val record = m.bundle.record?.let { Move(it, place.resolveSibling(it.fileName), ::isFile) }
+                listOfNotNull(Move(m.bundle.dir, place) { unnamed(it) == taken.seen }, record)
+            }
+        install(moves, Files.createDirectory(work.resolve("replaced")), rename)
+        return made.zip(earlier) { m, taken ->
             val place = out.resolve(m.place)
             val record = m.bundle.record?.let { place.resolveSibling(it.fileName) }
-            m.bundle.copy(dir = place, record = record, kept = files, links = links)
+            m.bundle.copy(dir = place, record = record, kept = taken.files, links = taken.links)
         }
     }
 
@@ -94,29 +129,61 @@ object BundlePlaces {
                 paths.joinToString(", ", what)
             }
 
+    /** A file or a link that no manifest names, as it was seen. */
+    private data class Unnamed(
+        val isLink: Boolean,
+        val size: Long,
+        val changed: FileTime,
+    )
+
+    /** What is below [place], or [place] itself, and is not named by the manifest of a bundle there. */
+    private fun unnamed(place: Path): Map<Path, Unnamed> {
+        if (!Files.exists(place, LinkOption.NOFOLLOW_LINKS)) return emptyMap()
+        val own = if (isBundle(place)) named(manifest(place)) + MANIFEST else emptySet()
+        try {
+            return Files.walk(place).use { all ->
+                all
+                    .toList()
+                    .filter { isFile(it) || Files.isSymbolicLink(it) }
+                    .filter { "${place.relativize(it)}".replace('\\', '/') !in own }
+                    .associate { place.relativize(it) to seen(it) }
+            }
+        } catch (e: UncheckedIOException) {
+            throw checkNotNull(e.cause)
+        }
+    }
+
+    private fun seen(path: Path): Unnamed {
+        val attributes = attributes(path)
+        return Unnamed(attributes.isSymbolicLink, attributes.size(), attributes.lastModifiedTime())
+    }
+
+    private fun attributes(path: Path): BasicFileAttributes =
+        Files.readAttributes(path, BasicFileAttributes::class.java, LinkOption.NOFOLLOW_LINKS)
+
+    /** What was [seen] at a place before anything was copied, and what to name of it. */
+    private class Taken(
+        val seen: Map<Path, Unnamed>,
+        val files: List<String>,
+        val links: List<String>,
+    )
+
     /**
-     * Copies into [new] each file of the bundle at [place] that its manifest does not name and [new] has not. A link is
-     * not taken along. Returns the paths of the files, and those of the links. A directory of files that [new] has not
-     * is named once, for all that is in it.
+     * Copies into [new] each file at [place] that no manifest names and [new] has not. A link is not taken along. A
+     * directory of files that [new] has not is named once, for all that is in it, and what a run left is not named.
      */
     private fun takeAlong(
         place: Path,
         new: Path,
-    ): Pair<List<String>, List<String>> {
-        if (!isBundle(place)) return emptyList<String>() to emptyList()
-        val own = named(manifest(place)) + MANIFEST
+    ): Taken {
+        val seen = unnamed(place)
         val (links, files) =
-            Files.walk(place).use { all ->
-                all
-                    .filter { Files.isRegularFile(it, LinkOption.NOFOLLOW_LINKS) || Files.isSymbolicLink(it) }
-                    .map { place.relativize(it) }
-                    .filter { "$it".replace('\\', '/') !in own && !Files.isRegularFile(new.resolve(it)) }
-                    .sorted()
-                    .toList()
-                    .partition { Files.isSymbolicLink(place.resolve(it)) }
-            }
+            seen.keys
+                .filter { !Files.isRegularFile(new.resolve(it)) }
+                .sorted()
+                .partition { seen.getValue(it).isLink }
         val names =
-            files.map { file ->
+            files.filter { it.nameCount == 1 || "${it.getName(0)}" !in OF_A_RUN }.map { file ->
                 val top = file.getName(0)
                 if (file.nameCount > 1 && !Files.exists(new.resolve(top))) "$top/" else "$file"
             }
@@ -124,7 +191,7 @@ object BundlePlaces {
             Files.createDirectories(new.resolve(file).parent)
             Files.copy(place.resolve(file), new.resolve(file), StandardCopyOption.COPY_ATTRIBUTES)
         }
-        return names.distinct() to links.map { "$it" }
+        return Taken(seen, names.distinct(), links.map { "$it" })
     }
 
     /** The files that [manifest] names: by path, or in a list since version 5. */
@@ -135,16 +202,24 @@ object BundlePlaces {
             else -> emptySet()
         }
 
-    /** Runs [action] in [directory], which is gone afterwards. */
+    /** Runs [action] in [directory], which is gone afterwards, unless it has the only copy of an earlier bundle. */
     fun <T> inDirectory(
         directory: Path,
         action: (Path) -> T,
-    ): T =
+    ): T {
+        var stays = false
         try {
-            action(directory)
+            return action(directory)
+        } catch (e: NotPlaced) {
+            stays = e.stays
+            throw e
         } finally {
-            remove(directory)
+            if (!stays) {
+                remove(directory)
+                if (Files.exists(directory)) System.err.println("ttrp: $directory cannot be deleted; no build needs it")
+            }
         }
+    }
 
     /** Where [path] is, links resolved as far as it exists. */
     fun real(path: Path): Path {
@@ -156,7 +231,11 @@ object BundlePlaces {
     private class Move(
         val from: Path,
         val to: Path,
+        /** Whether what was moved out of [to] is what the build has seen there. */
+        val isAsSeen: (Path) -> Boolean,
     )
+
+    private fun isFile(path: Path) = Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)
 
     /** A build replaces an earlier bundle or an empty directory, and nothing else that someone put there. */
     private fun replaceable(place: Path) {
@@ -173,7 +252,7 @@ object BundlePlaces {
 
     /** The record of a compile stands beside the bundle, a plain file. */
     private fun writable(place: Path) {
-        if (Files.exists(place, LinkOption.NOFOLLOW_LINKS) && !Files.isRegularFile(place, LinkOption.NOFOLLOW_LINKS)) {
+        if (Files.exists(place, LinkOption.NOFOLLOW_LINKS) && !isFile(place)) {
             throw taken(place, "no file")
         }
     }
@@ -201,25 +280,59 @@ object BundlePlaces {
     private fun install(
         moves: List<Move>,
         replaced: Path,
+        rename: (from: Path, to: Path) -> Unit,
     ) {
-        val begun = mutableListOf<Pair<Path, Path>>()
+        val begun = mutableListOf<Begun>()
         try {
             moves.forEachIndexed { i, move ->
-                val old = replaced.resolve("$i")
                 Files.createDirectories(move.to.parent)
+                val step = Begun(move.to, replaced.resolve("$i"), attributes(move.from).fileKey()).also { begun += it }
                 if (Files.exists(move.to, LinkOption.NOFOLLOW_LINKS)) {
-                    Files.move(move.to, old, StandardCopyOption.ATOMIC_MOVE)
+                    rename(move.to, step.old)
+                    if (!move.isAsSeen(step.old)) {
+                        throw NotPlaced("${move.to} has changed while the build was at work, so it stays; build again")
+                    }
                 }
-                begun += move.to to old
-                Files.move(move.from, move.to, StandardCopyOption.ATOMIC_MOVE)
+                rename(move.from, move.to)
+                step.isPut = true
             }
-        } catch (e: IOException) {
-            for ((place, old) in begun) {
-                remove(place)
-                if (Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, place)
-            }
-            throw e
+        } catch (e: Exception) {
+            // Each by itself: one that cannot go back does not keep the others from it.
+            val away = begun.filterNot(Begun::back)
+            if (away.isEmpty()) throw e
+            val where = away.joinToString("; ") { "what stood at ${it.place} is now ${it.old}, and could not go back" }
+            throw NotPlaced("${e.message}; $where", stays = true, cause = e)
         }
+    }
+
+    /** A move into [place] that was begun; [old] is where the earlier one goes. */
+    private class Begun(
+        val place: Path,
+        val old: Path,
+        /** What the file system knows the new one by, wherever it is; null when it knows none. */
+        private val key: Any?,
+    ) {
+        var isPut = false
+
+        /** Whether the earlier one, if there was one, is at its place again. What somebody else has put there stays. */
+        fun back(): Boolean =
+            try {
+                // Moved and not deleted, for there may be something in it that cannot be.
+                if (isPut && isOurs()) Files.move(place, old.resolveSibling("${old.fileName}-new"))
+                if (Files.exists(old, LinkOption.NOFOLLOW_LINKS)) Files.move(old, place)
+                true
+            } catch (_: IOException) {
+                !Files.exists(old, LinkOption.NOFOLLOW_LINKS)
+            }
+
+        private fun isOurs() = Files.exists(place, LinkOption.NOFOLLOW_LINKS) && attributes(place).fileKey() == key
+    }
+
+    private fun rename(
+        from: Path,
+        to: Path,
+    ) {
+        Files.move(from, to, StandardCopyOption.ATOMIC_MOVE)
     }
 
     /** Removes [path] and what is below it. A link goes, and what it names stays. */
@@ -243,7 +356,7 @@ object BundlePlaces {
                     exc: IOException?,
                 ): FileVisitResult = gone(dir)
 
-                // What cannot be removed stays: the bundles are in their places by then.
+                // What cannot be removed stays, and is named by whoever asked.
                 private fun gone(file: Path): FileVisitResult {
                     runCatching { Files.deleteIfExists(file) }
                     return FileVisitResult.CONTINUE
