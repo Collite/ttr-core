@@ -3501,6 +3501,11 @@
       "suggestedAlternative": "a line that starts with a name continues with `=` or `->`; an import is `import <package>`"
     },
     {
+      "id": "TTRP-PRS-014",
+      "area": "PRS",
+      "suggestedAlternative": "an operation reads the arguments of its form and no other; conditions are joined with `and`"
+    },
+    {
       "id": "TTRP-FRG-001",
       "area": "FRG",
       "suggestedAlternative": "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"

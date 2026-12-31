@@ -25,7 +25,8 @@ import org.tatrman.ttrp.recipe.RecipeContainers
  * place. The recipe's own check says it of a recipe.
  *
  * A step after an arrow has the table before the arrow too. So a union does not name that one again, and a join does
- * not name another one on its left: the rows before the arrow would be read by nobody. A `load` reads none.
+ * not name another one on its left: the rows before the arrow would be read by nobody. A `load` and a `values` read
+ * none.
  */
 internal object SetOperations {
     /** Each operation with what SQL calls it. */
@@ -105,23 +106,27 @@ internal object SetOperations {
                 if (op !is OpCall) return@mapNotNull null
                 val first = (before as? DottedRef)?.parts?.joinToString(".")
                 when (op.name) {
-                    "load" -> loadAfter(op, first)
+                    "load", "values" -> sourceAfter(op, first)
                     in TWO_SIDED -> otherLeft(op, first)
                     else -> null
                 }
             }
         }
 
-    private fun loadAfter(
+    private fun sourceAfter(
         op: OpCall,
         first: String?,
     ): TtrpDiagnostic =
         error(
             TtrpDiagnosticId.PRS_003,
-            "`load` does not read ${rows(first)}",
+            "`${op.name}` does not read ${rows(first)}",
             op.location,
-            "begin a chain with the `load`; " +
-                "for the rows of both tables put it in the brackets of a `join` or a `union`",
+            "begin a chain with the `${op.name}`" +
+                if (op.name == "load") {
+                    "; for the rows of both tables put it in the brackets of a `join` or a `union`"
+                } else {
+                    ""
+                },
         )
 
     /** The name before the arrow may stand on the left again: that is the same table. */

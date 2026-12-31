@@ -217,6 +217,10 @@ enum class TtrpDiagnosticId(
         "TTRP-PRS-013",
         "a line that starts with a name continues with `=` or `->`; an import is `import <package>`",
     ),
+    PRS_014(
+        "TTRP-PRS-014",
+        "an operation reads the arguments of its form and no other; conditions are joined with `and`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----

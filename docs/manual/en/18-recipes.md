@@ -185,6 +185,10 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   context of its own. For an `intersect` join with `kind: semi`, in SQL `IN (SELECT …)`. For an `except` join with `kind: anti`. In SQL that is
   `NOT IN (SELECT …)` where the inner column is never NULL: one NULL in it, and no row comes out. Such a join keeps rows that are there twice,
   which an `intersect` and an `except` give once.
+- **A step reads the arguments of its form and no other.** One too many, a name that the step does not have, and a kind of join that there
+  is not are refused with `TTRP-PRS-014`: `filter(a > 1, b > 2)` is `filter(a > 1 and b > 2)`, and `join(right: t, how: left, …)` is
+  `join(right: t, kind: left, …)`. So is a word that is no step, a step with nothing in it, and
+  a `join` without `on:`. A join of each row with each is `kind: cross`.
 - **In the brackets of a step a table is a variable, an input, or a port of one** (`b.true` of a `branch`). A table that is named in full has
   to be loaded there: `join(right: load(er.entity.customer), …)`. `join(right: er.entity.customer, …)` is refused with `TTRP-RES-001`, and so
   is every other name that is found nowhere, also at the start of a chain and at its end.
@@ -295,6 +299,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
 | `TTRP-PRS-012` | the line `package <name>` after another line, a second time, inside a block, without a name, with a word of the model's language in it, or in a document without a recipe; on a Markdown page another package than the first lines name |
 | `TTRP-PRS-013` | a name alone at the top of a document, or several on one line, as `imports hartland.model` for `import hartland.model`; also one left over behind a statement |
+| `TTRP-PRS-014` | an argument that the step does not read: a second condition of a `filter`, an unknown name, one given twice, a kind of join that there is not; a word that is no step; a step with nothing in it; a `join` without `on:` |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
 | `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |

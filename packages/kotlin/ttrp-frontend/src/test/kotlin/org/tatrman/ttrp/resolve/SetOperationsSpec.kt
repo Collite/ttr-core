@@ -119,6 +119,8 @@ class SetOperationsSpec :
                 told(said(flow("a -> filter(n > 1) -> load(erp.accounts) -> o"))) shouldBe
                     listOf("`load` does not read the rows before the arrow" to way)
                 said(flow("a -> union(load(erp.accounts)) -> o")).shouldBeEmpty()
+                told(said(flow("a -> values() -> o"))) shouldBe
+                    listOf("`values` does not read `a`" to "begin a chain with the `values`")
             }
         }
     })

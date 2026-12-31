@@ -755,10 +755,11 @@ class GraphBuilder {
 
         private fun exprArgs(op: OpCall): List<Expression> = op.args.mapNotNull { (it.value as? ExprArg)?.expr }
 
-        private fun firstNumberArg(op: OpCall): Long? {
-            val lit = (firstUnnamed(op)?.value as? ExprArg)?.expr as? Literal ?: return null
-            return (lit.value as? LiteralValue.Num)?.raw?.toLongOrNull()
-        }
+        /** The count of a limit. At the head of a chain its table stands before it, `limit(orders, 5)`. */
+        private fun firstNumberArg(op: OpCall): Long? =
+            unnamedArgs(op).firstNotNullOfOrNull { arg ->
+                (((arg.value as? ExprArg)?.expr as? Literal)?.value as? LiteralValue.Num)?.raw?.toLongOrNull()
+            }
 
         // ---- ports / diagnostics ----
 
