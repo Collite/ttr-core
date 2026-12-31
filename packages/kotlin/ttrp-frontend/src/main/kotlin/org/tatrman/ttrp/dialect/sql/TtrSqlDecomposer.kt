@@ -49,8 +49,8 @@ class TtrSqlDecomposer(
     private val schemas: Map<String, List<String>> = emptyMap(),
     /** The text runs as a statement made from its graph: see [TtrSql.decompose]. */
     private val compiled: Boolean = false,
-    /** Each SELECT gives out the columns that it names and no other: see [TtrSql.decompose]. */
-    private val ownColumns: Boolean = false,
+    /** The [compiled] text is a program's and no recipe's: see [TtrSql.decompose]. */
+    private val ofProgram: Boolean = false,
 ) {
     private val exprFolder = TtrSqlExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
@@ -286,7 +286,7 @@ class TtrSqlDecomposer(
             }
             // DISTINCT and a set operation compare whole rows, so those have the selected columns and no other.
             val combined = (core.parent as? P.QueryExpressionContext)?.setOp().orEmpty().isNotEmpty()
-            val whole = ownColumns || core.DISTINCT() != null || combined
+            val whole = ofProgram || core.DISTINCT() != null || combined
             if (compiled) projectOverGroups(core.selectList(), aliasPort, keys, operands, whole)?.let { elems += it }
             projectedByAggregate = true
         }
@@ -541,7 +541,7 @@ class TtrSqlDecomposer(
                         ColumnRef(null, name, loc.of(ob)),
                         loc.of(ob),
                         descending = compiled && key.DESC() != null,
-                        written = column.takeIf { !compiled && name == it.column }?.let { writtenKey(it, tables) },
+                        written = column.takeIf { (!compiled || ofProgram) && name == it.column }?.let { writtenKey(it, tables) },
                     )
                 }
             }
