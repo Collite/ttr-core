@@ -96,6 +96,9 @@ class PolarsIslandEmitter(
     private val expr = PolarsExprRenderer(mdStaging, bindings = bindings, ofSql = ofSql)
 
     companion object {
+        /** What Polars calls a value that begins with a constant and has no name. */
+        private const val LITERAL = "literal"
+
         /**
          * Write Arrow IPC at the oldest compat level so string columns are `large_string` (utf8),
          * not Polars' default `string_view` — the latter is a newer Arrow type the conform reader
@@ -248,11 +251,12 @@ class PolarsIslandEmitter(
                 n.aliases.getOrNull(i)?.let { "$body.alias(${quote(it)})" } ?: body
             }
         if (!n.passthrough) {
-            oneNameTwice(n)?.let { name ->
+            val names = n.columns.mapIndexed { i, c -> n.aliases.getOrNull(i) ?: PolarsSides.nameIn(c) ?: LITERAL }
+            twice(names)?.let { name ->
                 unsupported(
                     n,
                     "two columns of a result would have the name `$name` in Polars, where a value without a name has " +
-                        "that of its first column",
+                        "that of its first column or is called `$LITERAL`",
                     "give each a name of its own: SELECT order_id, order_id + 1 AS next_id",
                 )
             }
@@ -275,15 +279,14 @@ class PolarsIslandEmitter(
         input: String,
         computed: List<String>,
     ): String {
-        val names = n.columns.indices.map { quote(n.aliases.getOrNull(it) ?: "literal") }
+        val names = n.columns.indices.map { quote(n.aliases.getOrNull(it) ?: LITERAL) }
         return "$input.with_columns([${computed.joinToString(", ")}]).select([${names.joinToString(", ")}])"
     }
 
     private fun named(name: String) = ".alias(${quote(name)})"
 
-    private fun oneNameTwice(n: Project): String? =
-        n.columns
-            .mapIndexedNotNull { i, c -> n.aliases.getOrNull(i) ?: PolarsSides.nameIn(c) }
+    private fun twice(names: List<String>): String? =
+        names
             .filter { it != "*" }
             .groupingBy { it }
             .eachCount()
@@ -300,6 +303,14 @@ class PolarsIslandEmitter(
         input: String,
     ): String {
         if (n.distinctAllColumns) return "$input.unique(maintain_order=True)"
+        twice(n.groupBy + n.aggregations.map { it.name })?.let { name ->
+            unsupported(
+                n,
+                "two columns of the groups would have the name `$name` in Polars, where a key keeps its name and an " +
+                    "aggregate without one has that of its function",
+                "give each a name of its own: SELECT SUM(amount) AS total",
+            )
+        }
         val keys =
             n.groupBy.joinToString(", ") { key ->
                 val read = n.source(key).column
