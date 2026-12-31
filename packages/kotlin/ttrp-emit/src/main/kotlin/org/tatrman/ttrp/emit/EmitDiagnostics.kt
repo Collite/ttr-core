@@ -31,6 +31,9 @@ enum class EmitDiagnosticId(
     /** Internal invariant: a node kind unsupported for this engine reached emit. */
     UNSUPPORTED_NODE("TTRP-EMT-006", "node kind cannot be emitted for this engine"),
 
+    /** A column that the text names by its table, where the script could read only another table's by that name. */
+    OTHER_TABLE("TTRP-EMT-007", "a column is named by its table, and the script would read another table's"),
+
     /** DialectRegistry: unknown engine type / version. */
     UNKNOWN_ENGINE("TTRP-WLD-002", "unknown engine type or version"),
 

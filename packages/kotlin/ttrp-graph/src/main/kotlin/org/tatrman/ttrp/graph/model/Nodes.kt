@@ -217,6 +217,8 @@ data class Sort(
     val descending: Set<Int> = emptySet(),
     /** The reference of a key that the text writes with its side (`sort(right.customer)`), by its position. */
     val sources: Map<Int, ColumnRef> = emptyMap(),
+    /** The reference of a key that a SQL text writes with its table ([org.tatrman.ttrp.ast.ExprArg.written]). */
+    val written: Map<Int, ColumnRef> = emptyMap(),
 ) : Node {
     override fun ports() = unaryDataPorts()
 }

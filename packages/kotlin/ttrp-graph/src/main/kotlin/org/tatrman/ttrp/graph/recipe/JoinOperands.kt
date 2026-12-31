@@ -72,7 +72,8 @@ class JoinOperands(
      * The operands of the chain of joins that ends in [join], in the order of the text, as the decomposition of a
      * TTR-SQL text names them ([SqlOperands]): the variable or the IN port that each is read from. More than two where
      * the left side is a join of the same chain, whose columns have their operands. Exchanged inputs ([Join.exchanged])
-     * are given as the text has them.
+     * are given as the text has them. So a caller that pairs them with the join's ports has to turn them round. No
+     * recipe has such a join: only the capability rewrites of a program exchange inputs.
      */
     fun of(join: Join): List<String?> {
         val ports = listOf(PortNames.LEFT, PortNames.RIGHT)

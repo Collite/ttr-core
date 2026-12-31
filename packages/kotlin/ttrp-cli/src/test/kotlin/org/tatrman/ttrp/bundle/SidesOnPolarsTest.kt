@@ -1,11 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
+import org.tatrman.ttrp.emit.EmitDiagnosticId
+import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.project.TtrpManifestReader
 import java.nio.file.Files
 
@@ -23,21 +28,33 @@ class SidesOnPolarsTest :
         val manifest = TtrpManifestReader.resolve(project).manifest
         val q = "\"\"\""
 
-        /** Runs [program] and gives the rows of its display `found`, each as its values with a slash between them. */
-        fun rowsOf(program: String): List<String>? {
+        fun build(program: String) =
+            BundleAssembler("1.0.0").build(
+                source = "uses world \"shop.worlds.local\"\n\n$program\nreview.found -> display(found)\n",
+                fileName = "sides.ttrp",
+                pipelineManifest = manifest,
+                modelsRoot = manifest.modelsRoot(),
+                outDir = Files.createTempDirectory("ttrp-sides"),
+            )
+
+        /** The build of [program] ends with an error that names the column as the text has [written] it. */
+        fun refused(
+            program: String,
+            written: String,
+        ) = withClue(program) {
+            val e = shouldThrow<TtrpEmitException> { build(program) }
+            e.id shouldBe EmitDiagnosticId.OTHER_TABLE
+            e.message!! shouldContain written
+        }
+
+        /** What [program] writes for its display `found`, or null where there is no Polars. */
+        fun result(program: String): IslandRun.ArrowFile? {
             IslandRun.polarsMissing()?.let { why ->
                 check(System.getenv("TTRP_CONFORM_POLARS") != "1") { why }
                 System.err.println("SKIP: $why")
                 return null
             }
-            val r =
-                BundleAssembler("1.0.0").build(
-                    source = "uses world \"shop.worlds.local\"\n\n$program\nreview.found -> display(found)\n",
-                    fileName = "sides.ttrp",
-                    pipelineManifest = manifest,
-                    modelsRoot = manifest.modelsRoot(),
-                    outDir = Files.createTempDirectory("ttrp-sides"),
-                )
+            val r = build(program)
             // What the transfer before the island does: the port `o` has the orders of the file.
             val stage = r.dir.resolve("stage.py")
             Files.writeString(
@@ -58,8 +75,14 @@ class SidesOnPolarsTest :
             val found = IslandRun.read(r.dir, listOf("out/found.arrow")).getValue("out/found.arrow")
             // What the script needs to tell two columns apart is no part of a result.
             for ((name, _) in found.fields) name shouldNotContain "_ttrp"
-            return found.rows.map { row -> row.values.joinToString("/") { it?.substringBefore("@") ?: "-" } }
+            return found
         }
+
+        /** The rows of [result], each as its values with a slash between them. */
+        fun rowsOf(program: String): List<String>? =
+            result(program)?.rows?.map { row ->
+                row.values.joinToString("/") { it?.substringBefore("@") ?: "-" }
+            }
 
         /** Without Polars there are no rows to compare. */
         fun List<String>?.shouldGive(vararg rows: String) {
@@ -71,12 +94,11 @@ class SidesOnPolarsTest :
         }
 
         /** The orders [few] as `a` beside those whose status is their number, `b`. */
-        fun joined(
+        fun program(
             then: String,
             few: String = "order_id < 4",
             kind: String = "inner",
-        ) = rowsOf(
-            """
+        ) = """
             container review(out found) target pl {
                 o = load(files.orders, schema: orders_csv)
                 a = o -> filter($few)
@@ -84,8 +106,13 @@ class SidesOnPolarsTest :
                 j = a -> join(right: b, kind: $kind, on: left.order_id = right.status)
                 $then -> found
             }
-            """.trimIndent(),
-        )
+            """.trimIndent()
+
+        fun joined(
+            then: String,
+            few: String = "order_id < 4",
+            kind: String = "inner",
+        ) = rowsOf(program(then, few, kind))
 
         val both = "calc { l = left.email  r = right.email } -> select(l, r)"
 
@@ -152,14 +179,72 @@ class SidesOnPolarsTest :
             ).shouldGive("6")
         }
 
+        test("a value that a calc computes under a name leaves the other table's column of that name as it was") {
+            val then = "j -> calc { status = coalesce(left.status, 0) } -> select(order_id, right.status)"
+            joined(then).shouldGiveInAnyOrder("1/1", "1/1", "2/2", "3/3")
+            // The orders 1 to 4 have the status 1, 2, 1 and 3; the last one has no partner.
+            val right = "j -> calc { status = coalesce(left.status, 0) } -> select(right.order_id, right.status)"
+            joined(right, few = "order_id < 3", kind = "right").shouldGiveInAnyOrder("1/1", "2/2", "3/1", "4/3")
+            // For the first table the name means the new value, whatever the kind of the join is.
+            val left = "j -> calc { status = coalesce(left.status, 0) } -> select(right.order_id, left.status)"
+            joined(left, few = "order_id < 3", kind = "right").shouldGiveInAnyOrder("1/1", "2/2", "3/1", "4/0")
+            joined("j -> calc { total = left.order_id * 10 } -> filter(right.total > 20) -> select(left.order_id)")
+                .shouldGive("3")
+        }
+
+        test("a right join finds its key in the table that the condition names, also where both sides have it") {
+            joined(
+                "c = b -> filter(order_id > 0)\n" +
+                    "j -> join(right: c, kind: right, on: b.order_id = right.status) " +
+                    "-> calc { x = a.email  z = right.email } -> select(x, z)",
+            ).shouldGiveInAnyOrder("ann/ann", "ann/cid", "bob/bob", "ann/dee")
+        }
+
+        test("a condition that compares two columns of one side stops the build") {
+            val one = "a -> join(right: b, kind: inner, on: left.order_id = left.status) -> select(left.order_id)"
+            shouldThrow<TtrpEmitException> { build(program(one)) }.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
+        }
+
+        test("a word whose column is gone, while another table's has its name, stops the build") {
+            val halves = "early = j -> filter(right.order_id < 3)\nlate = j -> filter(right.order_id > 2)\n"
+            val semi = "a -> join(right: b, kind: semi, on: left.order_id = right.status)"
+            for ((then, written) in mapOf(
+                "j -> select(left.email, right.order_id) -> filter(right.email is null)" to "`right.email`",
+                "j -> aggregate { group_by: left.email  n = count(right.order_id) } -> filter(b.email is null)" to
+                    "`b.email`",
+                "j -> calc { email = right.email } -> filter(left.email is null)" to "`left.email`",
+                "${halves}union(early, late) -> filter(right.email is null)" to "`right.email`",
+                "$semi -> select(right.email)" to "`right.email`",
+            )) {
+                refused(program(then), written)
+            }
+        }
+
+        test("a word is no reason to refuse where the name fits one column only") {
+            joined("j -> aggregate { total = sum(right.order_id) } -> filter(right.total > 5) -> select(total)")
+                .shouldGive("10")
+            joined("a -> filter(left.order_id > 2) -> select(order_id)").shouldGive("3")
+            joined("j -> select(email = right.email, left.order_id) -> filter(right.email = \"dee@example.com\")")
+                .shouldGive("dee/3")
+            joined(
+                "early = j -> filter(right.order_id < 3)\nlate = j -> filter(right.order_id > 2)\n" +
+                    "union(early, late) -> filter(a.order_id = 2) -> select(order_id)",
+            ).shouldGive("2")
+            val same = "j -> calc { email = left.email } -> filter(left.email = \"cid@example.com\")"
+            joined("$same -> select(right.email)").shouldGive("dee")
+        }
+
         /** A fragment over the port `o`, which has the orders. */
+        fun inFragment(
+            language: String,
+            text: String,
+        ) = "raw = load(files.orders, schema: orders_csv)\n\n" +
+            "container review(in o, out found) target pl $q$language\n$text\n$q\n\nraw -> review.o"
+
         fun fragment(
             language: String,
             text: String,
-        ) = rowsOf(
-            "raw = load(files.orders, schema: orders_csv)\n\n" +
-                "container review(in o, out found) target pl $q$language\n$text\n$q\n\nraw -> review.o",
-        )
+        ) = rowsOf(inFragment(language, text))
 
         test("TTR-SQL reads the table of the alias, also in a condition, a later ON, a grouping and a sort") {
             val pair = "FROM o a JOIN o b ON a.order_id = b.status"
@@ -171,6 +256,40 @@ class SidesOnPolarsTest :
                 .shouldGiveInAnyOrder("ann", "cid")
             fragment("sql", "SELECT a.email AS l, c.email AS r\n$pair\nLEFT JOIN o c ON b.order_id = c.status")
                 .shouldGiveInAnyOrder("ann/ann", "ann/cid", "ann/dee", "bob/bob", "cid/-")
+        }
+
+        test("in TTR-SQL a value without an alias has the name of its column") {
+            val pair = "FROM o a JOIN o b ON a.order_id = b.status"
+            val upper = "SELECT a.order_id, UPPER(b.email) $pair"
+            val written = result(inFragment("sql", upper))
+            if (written != null) written.fields.map { (name, _) -> name } shouldBe listOf("order_id", "email")
+            fragment("sql", upper).shouldGiveInAnyOrder("1/ANN", "1/CID", "2/BOB", "3/DEE")
+        }
+
+        test("in TTR-SQL a right join after a join finds its key") {
+            val three =
+                "FROM o a JOIN o b ON a.order_id = b.status\n" +
+                    "RIGHT JOIN o c ON b.order_id = c.status\nWHERE c.order_id > 0"
+            fragment("sql", "SELECT a.email AS x, b.email AS y, c.email AS z\n$three")
+                .shouldGiveInAnyOrder("ann/ann/ann", "ann/ann/cid", "bob/bob/bob", "ann/cid/dee")
+        }
+
+        test("in TTR-SQL an order by a column of a table that is not selected, and a table's star, stop the build") {
+            val pair = "FROM o a JOIN o b ON a.order_id = b.status"
+            for ((text, written) in mapOf(
+                "SELECT a.email, a.order_id\n$pair\nORDER BY b.email" to "`b.email`",
+                "SELECT a.email, COUNT(b.order_id) AS n\n$pair\nGROUP BY a.email\nORDER BY b.email" to "`b.email`",
+                "SELECT b.*\n$pair" to "`b.*`",
+            )) {
+                refused(inFragment("sql", text), written)
+            }
+            fragment("sql", "SELECT *\n$pair\nWHERE b.order_id > 1\nORDER BY b.email\nLIMIT 1")
+                ?.let { it.single() shouldStartWith "2/bob/" }
+            fragment("sql", "SELECT b.email, a.order_id\n$pair\nORDER BY b.email")
+                .shouldGive("ann/1", "bob/2", "cid/1", "dee/3")
+            fragment("sql", "SELECT a.*\nFROM o a WHERE a.order_id IN (SELECT status FROM o)")
+                ?.let { it.size shouldBe 3 }
+            fragment("sql", "SELECT a.email AS email FROM o a ORDER BY a.email").shouldGive("ann", "bob", "cid", "dee")
         }
 
         test("TTR-pandas groups and sorts by the side that is named") {

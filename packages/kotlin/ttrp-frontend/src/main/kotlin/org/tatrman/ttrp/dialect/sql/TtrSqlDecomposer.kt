@@ -89,6 +89,9 @@ class TtrSqlDecomposer(
     /** The scope of the SELECT that was read last; null for one with a `*` and for `VALUES`. */
     private var scope: SelectScope? = null
 
+    /** The operands of the SELECT that was read last, by table and alias. */
+    private var tables: Map<String, String> = emptyMap()
+
     /** A `GROUP BY` item: the reference, the operand it names, and the name its column has after the grouping. */
     private class GroupKey(
         val ref: ColumnRef,
@@ -126,6 +129,7 @@ class TtrSqlDecomposer(
         var elems = decomposeCore(cores[0])
         // The items of a set operation have no table; its rows are named as in the first SELECT.
         val sorted = scope.takeIf { cores.size == 1 }
+        val named = tables.takeIf { cores.size == 1 }.orEmpty()
         // Set-ops: left-fold. `union` collapses consecutive UNIONs; intersect/except are binary.
         val ops = qe.setOp()
         for (i in ops.indices) {
@@ -150,7 +154,7 @@ class TtrSqlDecomposer(
                     if (once) opCall("distinct", emptyList(), null, loc.of(ops[i])) else null,
                 )
         }
-        qe.orderByClause()?.let { elems = elems + sortElem(it, sorted) }
+        qe.orderByClause()?.let { elems = elems + sortElem(it, sorted, named) }
         qe.limitClause()?.let { elems = elems + limitElem(it) }
         return Chain(elems, loc.of(qe))
     }
@@ -159,6 +163,7 @@ class TtrSqlDecomposer(
         when (core) {
             is P.ValuesQueryContext -> {
                 scope = null
+                tables = emptyMap()
                 listOf(opCall("values", emptyList(), null, loc.of(core)))
             }
             is P.SelectQueryContext -> decomposeSelect(core)
@@ -293,6 +298,7 @@ class TtrSqlDecomposer(
         noteOperands()
         // The groups of a program have the names of their keys, not those that the SELECT gives them.
         scope = if (compiled || !projectedByAggregate) scopeOf(core.selectList(), aliasPort, operands) else null
+        tables = operands.toMap()
 
         // DISTINCT → distinct.
         if (core.DISTINCT() != null) elems += opCall("distinct", emptyList(), null, loc.of(core))
@@ -521,6 +527,7 @@ class TtrSqlDecomposer(
     private fun sortElem(
         ob: P.OrderByClauseContext,
         scope: SelectScope?,
+        tables: Map<String, String>,
     ): ChainElem {
         val keys =
             ob.sortKey().mapNotNull { key ->
@@ -528,10 +535,25 @@ class TtrSqlDecomposer(
                 // `ASC` and `NULLS LAST` say what every emitter does anyway.
                 key.FIRST()?.let { lost += TtrpDiagnosticId.SQL_019 to placeOf(key.NULLS().symbol, it.symbol) }
                 column?.let { sortName(it, scope) }?.let { name ->
-                    ExprArg(ColumnRef(null, name, loc.of(ob)), loc.of(ob), descending = compiled && key.DESC() != null)
+                    ExprArg(
+                        ColumnRef(null, name, loc.of(ob)),
+                        loc.of(ob),
+                        descending = compiled && key.DESC() != null,
+                        written = column.takeIf { !compiled && name == it.column }?.let { writtenKey(it, tables) },
+                    )
                 }
             }
         return opCall("sort", keys.map { Arg(null, it, loc.of(ob)) }, null, loc.of(ob))
+    }
+
+    /** The key [ref] with the word that the text has for its table, and its operand noted; null where it has none. */
+    private fun writtenKey(
+        ref: ColumnRef,
+        tables: Map<String, String>,
+    ): ColumnRef? {
+        val word = exprFolder.qualifiers[ref.location] ?: return null
+        refOperands[ref.location] = tables[word] ?: return null
+        return ref.copy(port = word)
     }
 
     /**
