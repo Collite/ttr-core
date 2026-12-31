@@ -39,10 +39,14 @@ no program on a database but the two kinds that are named at the end.
 - **These gave other rows, or ended in an error, and are right now:** `ORDER BY … DESC` and `dir: desc`, which sorted upwards, `COUNT(*)`, `SUM(DISTINCT x)`,
   `NOT IN` with an empty value, `ROUND` of a half, `DISTINCT` and `UNION` over groups, `GROUP BY` a column that is not selected or has another
   name in the result, a value beside an aggregate, `UNION` of a `SELECT` with other names, and a cast to `bigint`, which gave a text.
-- **A cast to a whole number rounds, and it cut the digits off:** `CAST(120.5 AS int)` is 121 now and was 120. A decimal and a text round a half
-  away from zero, a float to the even number, as in a database. The script of such a program has a small function for it in its head.
+- **A cast to a number rounds as in a database:** `CAST(120.5 AS int)` is 121 now and was 120, for the digits were cut off, and so is
+  `CAST(120.5 AS decimal(12, 0))`. A half goes away from zero, only a float that is cast to a whole number goes to the even one. The script of
+  such a program has a small function for it in its head.
   **A recipe's own cast is not changed:** where `ttrp conform` compares a recipe in Polars too, Polars still cuts the digits off, and the
   comparison shows a difference to the databases. That is no fault of the recipe; the databases round.
+- **A result can have more rows:** a `SELECT` of constants alone, `SELECT 1 AS n FROM o`, gives a row for each row of `o`. It gave one.
+- **A result can have a column less:** `SELECT COUNT(x) AS n FROM o GROUP BY k` gives out `n` alone. It gave `k` too. Whoever reads `k` from it
+  has to select it. A recipe's rows have `k` as before.
 - **What may break: what the script cannot do is refused,** with the place and what to write. The check refuses `GROUP BY` and `ORDER BY` an
   expression or a position, `ORDER BY` a column that is not selected, `NULLS FIRST`, `OFFSET` and two result columns of one name. The build
   refuses `IN (SELECT …)` beside another condition, `EXISTS`, `INTERSECT`, `EXCEPT`, a `CROSS JOIN` with an `ON`, a join without a

@@ -47,8 +47,10 @@ The build refuses these:
   not say `NULLS LAST`. Write it, and all of them give one order.
 - **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
   `2.5` with `CAST(a AS decimal(19, 2)) / b`.
-- **A cast to a whole number rounds:** a decimal and a text round a half away from zero, `120.5` to `121`, and a float rounds it to the even
-  number, `120.5` to `120`. That is so in Polars, DuckDB and PostgreSQL, but PostgreSQL refuses a text with a point.
+- **A cast to a number rounds a half** away from zero, `120.5` to `121`. Only a float that is cast to a whole number goes to the even one,
+  `120.5` to `120`. That is so in Polars as in DuckDB.
+- **A float can be a little less than its digits say.** `1.005` with two digits is `1.01` in Polars, which goes by the digits, and `1.00` in
+  DuckDB, both for `ROUND` and for `CAST`. Cast the values to a decimal before you compute with them.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.
 - **A `UNION` of columns of different types** ends the run with an error in Polars. A database may find a common type. Cast both to one.
 

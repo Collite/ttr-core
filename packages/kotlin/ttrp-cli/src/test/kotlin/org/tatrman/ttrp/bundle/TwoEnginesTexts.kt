@@ -125,16 +125,24 @@ object TwoEnginesTexts {
                     "CAST(CAST(0 - a.amount AS varchar) AS decimal(12, 0)) AS m FROM o a",
             ),
             same(
-                "CAST of a float that has no exact half",
+                "CAST and ROUND of a float with three digits to two",
                 "SELECT CAST(a.order_id * 2675 / 1000 AS decimal(12, 2)) AS k, " +
-                    "CAST(0 - a.order_id * 1005 / 1000 AS decimal(12, 2)) AS m FROM o a",
+                    "ROUND(0 - a.order_id * 2675 / 1000, 2) AS m FROM o a",
             ),
-            same(
-                "ROUND of a float that has no exact half",
-                "SELECT ROUND(a.order_id * 2675 / 1000, 2) AS k, ROUND(0 - a.order_id * 1005 / 1000, 2) AS m FROM o a",
+            // As a float, 1.005 is a little less than its digits say. DuckDB rounds it down, Polars goes by the digits.
+            TwoEnginesText(
+                "CAST and ROUND of a float that is less than a half",
+                "SELECT CAST(a.order_id * 1005 / 1000 AS decimal(12, 2)) AS k, " +
+                    "ROUND(0 - a.order_id * 1005 / 1000, 2) AS m FROM o a",
+                onDatabase =
+                    "SELECT CAST(CAST(a.order_id * 1005 / 1000 AS varchar) AS decimal(12, 2)) AS k, " +
+                        "CAST(CAST(0 - a.order_id * 1005 / 1000 AS varchar) AS decimal(12, 2)) AS m FROM o a",
             ),
             fails("CAST of a decimal that is too long", "SELECT CAST(a.amount AS decimal(5, 2)) AS k FROM o a"),
-            fails("CAST of a float that is too long", "SELECT CAST(a.order_id / 2 * 1000 AS decimal(5, 2)) AS k FROM o a"),
+            fails(
+                "CAST of a float that is too long",
+                "SELECT CAST(a.order_id / 2 * 1000 AS decimal(5, 2)) AS k FROM o a",
+            ),
             fails(
                 "CAST of a text that is too long",
                 "SELECT CAST(CAST(a.amount AS varchar) AS decimal(5, 2)) AS k FROM o a",
