@@ -1,0 +1,174 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.conform
+
+import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.string.shouldContain
+import org.tatrman.ttrp.emit.TtrpEmitException
+
+/**
+ * A recipe's SQL runs as a statement made from its graph. For the forms here that statement gives the rows that the
+ * database gives for the text itself.
+ */
+class RecipeSqlRowsSpec :
+    FunSpec({
+        val q = "\"\"\""
+
+        fun recipe(body: String): String =
+            """
+            uses world "hartland.worlds.demo"
+            import hartland.*
+            import hartland.automation.*
+            recipe {
+                key: order.order_number
+                candidates orders(out rows) target erp ${q}sql
+                    SELECT o.order_number FROM er.entity.order o
+                $q
+                context found(out rows) target erp BODY
+                decision verdict(in orders) { orders -> switch { release: true } }
+            }
+            """.trimIndent().replace("BODY", body)
+
+        fun sql(text: String) = recipe("${q}sql\n$text\n$q")
+
+        val engines =
+            buildList {
+                add("duckdb")
+                if (RecipePolars.enabled) add("polars")
+                if (RecipePlanted.pgEnabled) add("pg")
+            }
+
+        /** The [columns] of the context in [source] on [engine], and the rows that the database gives for [plain]. */
+        fun same(
+            engine: String,
+            columns: List<String>,
+            source: String,
+            plain: String,
+        ) {
+            val database =
+                if (engine == "pg") {
+                    RecipePlanted.pgEngine("ttrp_sql_rows")
+                } else {
+                    DuckDbRecipeEngine(RecipePlanted.scripts)
+                }
+            database.use {
+                val plan = RecipePlanted.planSource(source, "sql_rows.ttrp")
+                val run =
+                    if (engine == "polars") {
+                        RecipePolars.run(it.connection, plan, RecipePlanted.AS_OF)
+                    } else {
+                        RecipeConform().runOn(it, plan, RecipePlanted.AS_OF)
+                    }
+                val rows = RecipePlanted.rows(run).getValue("found.rows")
+                val asked =
+                    it.connection.createStatement().use { statement ->
+                        statement.executeQuery(plain).use { rs ->
+                            buildList {
+                                while (rs.next()) add((1..columns.size).map { i -> rs.getObject(i)?.toString() })
+                            }
+                        }
+                    }
+                withClue(plain) {
+                    asked.shouldNotBeEmpty()
+                    rows.map { row -> columns.map { c -> row.getValue(c)?.toString() } } shouldContainExactlyInAnyOrder
+                        asked
+                }
+            }
+        }
+
+        val lines = "er.entity.return_request_line"
+        val joined = "$lines l JOIN er.entity.return_request r ON r.request_number = l.request_number"
+        val joinedTables = "return_request_line JOIN return_request ON rr_request_number = rl_request_number"
+
+        test("DISTINCT over two columns of one name is an error, for one of them would be lost") {
+            val plan = RecipePlanted.planSource(sql("SELECT DISTINCT l.state, r.state FROM $joined"), "sql_rows.ttrp")
+            DuckDbRecipeEngine(RecipePlanted.scripts).use {
+                shouldThrow<TtrpEmitException> { RecipeConform().runOn(it, plan, RecipePlanted.AS_OF) }
+                    .message
+                    .orEmpty() shouldContain "have the name 'state'"
+            }
+        }
+
+        for (engine in engines) {
+            test("$engine: DISTINCT gives each row once, with its columns") {
+                same(
+                    engine,
+                    listOf("customer"),
+                    sql("SELECT DISTINCT o.customer FROM er.entity.order o"),
+                    "SELECT DISTINCT so_customer_sk FROM sales_order",
+                )
+                same(
+                    engine,
+                    listOf("customer", "state"),
+                    sql("SELECT DISTINCT o.customer, o.state FROM er.entity.order o WHERE o.order_number < 9"),
+                    "SELECT DISTINCT so_customer_sk, so_state FROM sales_order WHERE so_order_number < 9",
+                )
+            }
+
+            test("$engine: DISTINCT takes empty values as one") {
+                same(
+                    engine,
+                    listOf("requested_variant"),
+                    sql("SELECT DISTINCT l.requested_variant FROM $lines l"),
+                    "SELECT DISTINCT rl_requested_variant_sk FROM return_request_line",
+                )
+            }
+
+            test("$engine: DISTINCT after a join, by the names that the SELECT gives") {
+                same(
+                    engine,
+                    listOf("item", "buyer"),
+                    sql("SELECT DISTINCT l.item, r.customer AS buyer FROM $joined"),
+                    "SELECT DISTINCT rl_item_sk, rr_customer_sk FROM $joinedTables",
+                )
+                same(
+                    engine,
+                    listOf("of_line", "of_request"),
+                    sql("SELECT DISTINCT l.state AS of_line, r.state AS of_request FROM $joined"),
+                    "SELECT DISTINCT rl_state, rr_state FROM $joinedTables",
+                )
+            }
+
+            test("$engine: DISTINCT in a WITH, and before a LIMIT") {
+                same(
+                    engine,
+                    listOf("n"),
+                    sql(
+                        "WITH states AS (SELECT DISTINCT o.customer, o.state FROM er.entity.order o)\n" +
+                            "SELECT COUNT(*) AS n FROM states",
+                    ),
+                    "SELECT COUNT(*) FROM (SELECT DISTINCT so_customer_sk, so_state FROM sales_order) AS states",
+                )
+                same(
+                    engine,
+                    listOf("customer"),
+                    sql("SELECT DISTINCT o.customer FROM er.entity.order o ORDER BY customer LIMIT 2"),
+                    "SELECT DISTINCT so_customer_sk FROM sales_order ORDER BY so_customer_sk LIMIT 2",
+                )
+            }
+
+            test("$engine: `distinct()` gives each row once, with its columns") {
+                same(
+                    engine,
+                    listOf("customer", "state"),
+                    recipe("{\n load(er.entity.order) -> select(customer, state) -> distinct() -> rows\n}"),
+                    "SELECT DISTINCT so_customer_sk, so_state FROM sales_order",
+                )
+            }
+
+            test("$engine: COUNT(DISTINCT …) counts each value once") {
+                same(
+                    engine,
+                    listOf("state", "customers", "orders"),
+                    sql(
+                        "SELECT o.state, COUNT(DISTINCT o.customer) AS customers, COUNT(o.customer) AS orders\n" +
+                            "FROM er.entity.order o GROUP BY o.state",
+                    ),
+                    "SELECT so_state, COUNT(DISTINCT so_customer_sk), COUNT(*) FROM sales_order GROUP BY 1",
+                )
+            }
+        }
+    })

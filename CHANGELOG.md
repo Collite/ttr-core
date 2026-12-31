@@ -88,6 +88,17 @@ of the schema.** `schemaVersion` stays 5.
 - The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
   `RunManifest` of an earlier version, has to update first.
 
+### Fixed — DISTINCT and UNION lost a word on the way to the statement
+
+A recipe's SQL, and every program written in the flow form, runs as a statement made from its graph. A program's own SQL on a database
+runs as it is written, so there both were right.
+
+- **`SELECT DISTINCT` and `distinct()` give each row once, with its columns.** The statement had none of the columns: it gave one row with a
+  column `dummy`, and in Polars a table without columns. Where the columns are not known the build stops.
+- **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.
+- A text without these words keeps its statement and its fingerprints. A recipe with one of them has another statement, so it has to be
+  approved anew.
+
 ### Fixed — a recipe that groups or sorts by an expression, or sorts downwards, is an error now
 
 - **`GROUP BY` and `ORDER BY` in the SQL of a recipe take columns only** (`TTRP-SQL-016`, `TTRP-SQL-017`). Anything else was left out of the
