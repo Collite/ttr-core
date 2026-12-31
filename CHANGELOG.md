@@ -31,9 +31,17 @@ refused now with `TTRP-PRS-014`, its place and what to write.
 - **A `join` without `on:`.** A recipe joined each row with each. Write the condition, or `kind: cross` where each with each is meant.
 - **A `limit` without a whole number,** as `limit(n: 5)`. A database gave every row: write `limit(5)`. `limit(orders, 5)`, with its table in the
   brackets, had no number either and is right now.
-- **A step with nothing in it.** `select()` gave no column of the table: write the columns, or leave the step out.
+- **A step inside another one.** `orders -> union(filter(late, value > 100))` gave no row of `late`. Give the inner one a line of its own,
+  `big = late -> filter(value > 100)`, and write `union(big)`. A `load(…)` may still stand where a table stands; a second table in it,
+  `load(a, b)`, was not read and is refused.
+- **Braces that a step does not read.** `select(customer) { n = count(id) }` gave no `n`: write `aggregate { group by customer  n = count(id) }`.
+- **A `select()` or a `project()` with nothing in it.** It gave no column of the table: write the columns, or leave the step out.
 
-**One stops although its rows were right,** for the name was not read: for `filter(where: a > 1)` write `filter(a > 1)`.
+**Some stop although their rows were right,** for they had something that was not read, or nothing at all:
+
+- `filter(where: a > 1)` and `branch(where: a > 1)`: write the condition without a name.
+- `sort()` and `calc()` with nothing in them: leave them out.
+- `store(t, mode: …)`: write `store(t)`.
 
 **A recipe whose header has `key = …`** is refused too. It was read as a step called `recipe`, and nothing said so: write `key: …`.
 

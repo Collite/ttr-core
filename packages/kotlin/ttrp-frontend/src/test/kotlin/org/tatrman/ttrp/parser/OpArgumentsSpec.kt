@@ -7,6 +7,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.expr.catalog.BuiltinCatalog
 
 /** An argument that an operation does not read is refused, at its place. */
 class OpArgumentsSpec :
@@ -19,7 +20,12 @@ class OpArgumentsSpec :
                 .filter { it.id == TtrpDiagnosticId.PRS_014 }
                 .map { it.message to text.substring(it.location.offsetStart, it.location.offsetEnd) }
 
-        fun said(chain: String) = refused("container c(in a, in b, out o) target polars {\n    $chain -> o\n}\n")
+        fun inFlow(chain: String) = "container c(in a, in b, out o) target polars {\n    $chain -> o\n}\n"
+
+        fun said(chain: String) = refused(inFlow(chain))
+
+        /** Every error, so that a text that does not parse is not taken for a right one. */
+        fun anything(chain: String) = TtrpParser.parseString(inFlow(chain), "args.ttrp").diagnostics.map { it.render() }
 
         test("what was left out without a word is refused, with its place") {
             val texts =
@@ -77,6 +83,98 @@ class OpArgumentsSpec :
                 )
             assertSoftly { for ((text, words) in texts) withClue(text) { said(text) shouldBe listOf(words) } }
             said("a -> join(right: b, kind: cross)").shouldBeEmpty()
+        }
+
+        test("a step inside another one is refused, wherever it stands") {
+            val on = "on: left.n = right.n"
+            val texts =
+                mapOf(
+                    "a -> union(filter(b, n > 1))" to ("`filter` stands inside `union`" to "filter(b, n > 1)"),
+                    "union(a, limit(b, 5))" to ("`limit` stands inside `union`" to "limit(b, 5)"),
+                    "a -> intersect(filter(b, n > 1))" to ("`filter` stands inside `intersect`" to "filter(b, n > 1)"),
+                    "except(left: a, right: sort(b, n))" to ("`sort` stands inside `except`" to "sort(b, n)"),
+                    "a -> join(right: filter(b, n > 1), $on)" to
+                        ("`filter` stands inside `join`" to "filter(b, n > 1)"),
+                    "join(left: limit(a, 5), right: b, $on)" to ("`limit` stands inside `join`" to "limit(a, 5)"),
+                    "filter(filter(a, n > 1), m > 2)" to ("`filter` stands inside `filter`" to "filter(a, n > 1)"),
+                    "aggregate(filter(a, n > 1)) { k = count(m) }" to
+                        ("`filter` stands inside `aggregate`" to "filter(a, n > 1)"),
+                    "a -> filter(n > 1 and limit(b, 5))" to ("`limit` stands inside `filter`" to "limit(b, 5)"),
+                    "a -> filter(load(files.x))" to ("`load` stands inside `filter`" to "load(files.x)"),
+                    "a -> aggregate { k = count(limit(b, 5)) }" to
+                        ("`limit` stands inside `aggregate`" to "limit(b, 5)"),
+                    "a -> calc(x = limit(b, 5))" to ("`limit` stands inside `calc`" to "limit(b, 5)"),
+                    "a -> display(filter(b, n > 1))" to ("`filter` stands inside `display`" to "filter(b, n > 1)"),
+                    "a -> union(load(filter(files.x, n > 1)))" to
+                        ("`filter` stands inside `load`" to "filter(files.x, n > 1)"),
+                )
+            assertSoftly { for ((text, words) in texts) withClue(text) { said(text) shouldBe listOf(words) } }
+        }
+
+        test("a function, a column or a table with the name of a step is none") {
+            val steps =
+                listOf("load", "store", "display", "filter", "branch", "join", "aggregate", "calc", "union") +
+                    listOf("intersect", "except", "sort", "select", "project", "limit", "latest", "within") +
+                    listOf("distinct", "switch", "values", "pivot")
+            assertSoftly {
+                for (step in steps) {
+                    withClue(step) {
+                        // A function of this name would have to go on in a condition.
+                        BuiltinCatalog.resolve(step).shouldBeEmpty()
+                        anything("a -> filter($step > 5) -> sort($step) -> select(n, $step)").shouldBeEmpty()
+                        anything("a -> calc(x = $step + 1) -> aggregate { k = sum($step) }").shouldBeEmpty()
+                        anything("a -> union($step)").shouldBeEmpty()
+                        anything("a -> join(right: $step, on: left.$step = right.n)").shouldBeEmpty()
+                    }
+                }
+                val texts =
+                    listOf(
+                        "a -> filter(within(day, last: days(30)))",
+                        "a -> filter(n > 1 and not within(day, from: :lo, to: :hi))",
+                        "a -> calc(x = left(n, 3), y = rank(m))",
+                        "a -> aggregate { k = count(distinct n) }",
+                        "a -> aggregate { k = count(distinct (n)) }",
+                    )
+                for (text in texts) withClue(text) { anything(text).shouldBeEmpty() }
+                said("a -> union(within(b, day, last: days(30)))") shouldBe
+                    listOf("`within` stands inside `union`" to "within(b, day, last: days(30))")
+            }
+        }
+
+        test("a `load` in the brackets reads what any other reads, and a table is a name") {
+            val on = "on: left.n = right.n"
+            val texts =
+                mapOf(
+                    "a -> union(load(files.x, files.y))" to ("`load` does not read this" to "files.y"),
+                    "a -> join(right: load(files.x, files.y), $on)" to ("`load` does not read this" to "files.y"),
+                    "filter(load(files.x, files.y), n > 1)" to ("`load` does not read this" to "files.y"),
+                    "a -> union(b, 5)" to ("`union` does not read this" to "5"),
+                    "a -> except(right: 5)" to ("`except` does not read this" to "right: 5"),
+                    "a -> sort(relation r)" to ("`sort` does not read this" to "relation r"),
+                )
+            assertSoftly { for ((text, words) in texts) withClue(text) { said(text) shouldBe listOf(words) } }
+            val right =
+                listOf(
+                    "a -> union(load(files.x))",
+                    "a -> join(right: load(files.x, schema: s), $on)",
+                    "filter(load(files.x), n > 1)",
+                    "a -> except(b)",
+                )
+            assertSoftly { for (text in right) withClue(text) { said(text).shouldBeEmpty() } }
+        }
+
+        test("in a recipe an aggregate in the braces of a step that reads none is refused here") {
+            val recipe =
+                """
+                recipe {
+                    key: order.order_number
+                    candidates orders(out rows) target erp {
+                        load(er.entity.order) -> select(customer) { n = count(order_number) } -> rows
+                    }
+                    decision verdict(in orders) { orders -> switch { release: true } }
+                }
+                """.trimIndent()
+            refused(recipe) shouldBe listOf("`select` does not read this" to "n = count(order_number)")
         }
 
         test("what another check tells is not told twice") {

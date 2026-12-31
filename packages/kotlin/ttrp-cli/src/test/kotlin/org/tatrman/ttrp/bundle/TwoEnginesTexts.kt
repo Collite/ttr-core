@@ -818,6 +818,12 @@ object TwoEnginesTexts {
                 "flow",
                 refused = "`fliter` is no operation",
             ),
+            TwoEnginesText(
+                "a filter inside a union",
+                "o -> union(filter(l, status > 1)) -> found",
+                "flow",
+                refused = "`filter` stands inside `union`",
+            ),
             flow(
                 "a filter with its table in the brackets",
                 "filter(o, status > 1) -> found",

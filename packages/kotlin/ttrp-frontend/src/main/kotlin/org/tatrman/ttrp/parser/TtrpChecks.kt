@@ -494,7 +494,7 @@ internal object TtrpChecks {
         chain.elements.forEachIndexed { i, elem ->
             if (elem is OpCall) {
                 checkOpCall(elem, out, inRecipe)
-                out += OpArguments.check(elem, isFirst = i == 0)
+                out += OpArguments.check(elem, isFirst = i == 0, inRecipe)
                 if (elem.name == "distinct") checkDistinct(elem, isFirst = i == 0, out)
             }
         }
