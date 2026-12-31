@@ -441,6 +441,18 @@ class JoinedNamesSpec :
                                 expected.toList()
                         }
                     }
+                    // The key of the right side is empty where a line has no partner, by its side as by its variable.
+                    for (key in listOf("right.line_id", "late.line_id")) {
+                        withClue(key) {
+                            joined("filter($key is null) -> select(line_id)")
+                                .map { it.int("line_id") } shouldContainExactlyInAnyOrder own.keys.filter { it < 905 }
+                            joined("calc(chosen = $key) -> select(line_id, chosen)")
+                                .map { it.int("line_id") to it.int("chosen") } shouldContainExactlyInAnyOrder
+                                own.keys.map { line -> line to line.takeIf { it >= 905 } }
+                            joined("sort($key) -> limit(3) -> select(line_id)")
+                                .map { it.int("line_id") } shouldContainExactlyInAnyOrder listOf(905, 906, 907)
+                        }
+                    }
                     joined("sort(v.line_id) -> limit(3) -> select(line_id)")
                         .map { it.int("line_id") } shouldContainExactlyInAnyOrder listOf(901, 902, 903)
                     joined(

@@ -91,6 +91,7 @@ class SqlGraphEmitter(
         val members = container.memberIds.mapNotNull { graph.nodes[it] }.map { logical(it) }
         qualifiedRefs = qualifiedRefsOf(members)
         keyRefs = keyRefsOf(members)
+        rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
         val ordered = topoOrder(transforms)
         val cteNames = SsaNames.assign(ordered)
@@ -131,6 +132,7 @@ class SqlGraphEmitter(
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         qualifiedRefs = qualifiedRefsOf(members)
         keyRefs = keyRefsOf(members)
+        rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
         val terminal = transforms.firstOrNull { it.id == nodeId } ?: return null
         val ordered = topoOrder(transforms)
@@ -157,7 +159,7 @@ class SqlGraphEmitter(
         val operand: Boolean,
     )
 
-    /** What [r] says of its table, where it does not name it by a side. */
+    /** What [r] says of its table beside a side, which says it by its place ([rightRefs]). */
     private fun readOf(r: ColumnRef): Read? =
         graph.refOperands[r.location]?.let { Read(it, r.column, operand = true) }
             ?: r.port?.takeIf { !ownSide(r) }?.let { Read(it, r.column, operand = false) }
@@ -216,6 +218,31 @@ class SqlGraphEmitter(
         }
 
     private fun ownSide(r: ColumnRef) = r.port == PortNames.LEFT || r.port == PortNames.RIGHT
+
+    /** Per join, the columns that a node after it reads as its right side's (`right.sk`), up to the next join. */
+    private var rightRefs: Map<String, Set<String>> = emptyMap()
+
+    private fun rightRefsOf(members: List<Node>): Map<String, Set<String>> =
+        members
+            .filter { it !is Join }
+            .flatMap { n ->
+                val read = NodeExpressions.of(n).flatMap { NodeExpressions.walk(it) }.filterIsInstance<ColumnRef>()
+                (read + sourcesOf(n))
+                    .filter { it.port == PortNames.RIGHT && it.location !in graph.refOperands }
+                    .mapNotNull { r -> joinBefore(n)?.let { it.id to r.column } }
+            }.groupBy({ it.first }, { it.second })
+            .mapValues { it.value.toSet() }
+
+    /** The join whose sides `left.` and `right.` are at [node]: the last one of the text before it. */
+    private fun joinBefore(node: Node): Join? {
+        var at = PortRef(node.id, PortNames.IN)
+        while (true) {
+            val from = graph.edges.firstOrNull { it.kind == EdgeKind.DATA && it.to == at }?.from ?: return null
+            val before = graph.nodes[from.nodeId] ?: return null
+            if (before is Join && !lowered(before)) return before
+            at = PortRef(before.id, if (before is Join) PortNames.LEFT else PortNames.IN)
+        }
+    }
 
     /**
      * The name in [cols] of the column that [r] reads as a key: the one of the table its text names, else its own
@@ -428,7 +455,8 @@ class SqlGraphEmitter(
      * is NULL where the left one is not, so `s.item IS NULL` must read the right one.
      *
      * A later condition and a group key ([keyRefs]) read the left column just as well after an inner join that equates
-     * the two under one name; the join drops the right one then, as it does without a reader.
+     * the two under one name; the join drops the right one then, as it does without a reader. So does `right.x`
+     * ([rightRefs]), which names its join by its place.
      */
     private fun joinKeep(
         join: Join,
@@ -447,10 +475,14 @@ class SqlGraphEmitter(
         val readAsKey = after(keyRefs)
         val same = if (join.type == JoinType.INNER) equatedByName(join, left) else emptySet()
         val row = left + right
+        val bySide = rightRefs[join.id].orEmpty()
         return right
             .filter { c ->
                 c.name in keys &&
-                    (read.any { c.answers(it, row) } || (c.name !in same && readAsKey.any { c.answers(it, row) }))
+                    (
+                        read.any { c.answers(it, row) } ||
+                            (c.name !in same && (c.base in bySide || readAsKey.any { c.answers(it, row) }))
+                    )
             }.map { it.name }
             .toSet()
     }
