@@ -249,6 +249,8 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
 | `TTRP-SQL-018` to `-020` | `DESC`, `NULLS FIRST` or `OFFSET` in a SQL island |
 | `TTRP-SQL-021` | a `SELECT DISTINCT` over a `GROUP BY` in a SQL island that leaves a grouped column out |
+| `TTRP-EXP-002`, `-004` | an expression as a key of `sort`, or without a name in a `select` |
+| `TTRP-EXP-006` | an aggregate that is called like a grouped column or another aggregate |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle

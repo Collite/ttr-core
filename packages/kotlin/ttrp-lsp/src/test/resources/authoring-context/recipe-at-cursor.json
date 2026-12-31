@@ -3809,6 +3809,11 @@
       "suggestedAlternative": "name the value: select(short \u003d a - b)"
     },
     {
+      "id": "TTRP-EXP-006",
+      "area": "EXP",
+      "suggestedAlternative": "two columns of a grouping need two names: n \u003d count(line_id), in SQL COUNT(l.line_id) AS n"
+    },
+    {
       "id": "TTRP-TYP-001",
       "area": "TYP",
       "suggestedAlternative": "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)"

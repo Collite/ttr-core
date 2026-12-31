@@ -341,6 +341,10 @@ enum class TtrpDiagnosticId(
     ),
     EXP_002("TTRP-EXP-002", "sort takes columns only — name the value first: calc { k = a - b } -> sort(k)"),
     EXP_004("TTRP-EXP-004", "name the value: select(short = a - b)"),
+    EXP_006(
+        "TTRP-EXP-006",
+        "two columns of a grouping need two names: n = count(line_id), in SQL COUNT(l.line_id) AS n",
+    ),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

@@ -183,6 +183,7 @@ class RecipeTime(
             when (node) {
                 is TimeSugar -> sugar(node, row, origin)
                 is Aggregate -> {
+                    namedTwice(node)
                     node.aggregations.forEach { type(it.value, row, origin) }
                     node.having?.let { type(it, row, origin) }
                     semiAdditive(node)
@@ -203,6 +204,16 @@ class RecipeTime(
             val origin = rows.inputOrigin(sw)
         }
         return diags.toList()
+    }
+
+    /** Refuses an aggregate that is called like a grouped column or another aggregate: a row holds a name once. */
+    private fun namedTwice(node: Aggregate) {
+        val taken = node.groupBy.toMutableSet()
+        for (made in node.aggregations) {
+            if (taken.add(made.name)) continue
+            val other = if (made.name in node.groupBy) "a grouped column" else "another aggregate"
+            err(TtrpDiagnosticId.EXP_006, "an aggregate and $other are both called `${made.name}`", made.value.location)
+        }
     }
 
     // ---- expressions ------------------------------------------------------------------------------------
