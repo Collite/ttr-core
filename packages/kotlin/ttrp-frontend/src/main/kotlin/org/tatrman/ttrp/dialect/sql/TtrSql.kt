@@ -30,12 +30,18 @@ import org.tatrman.ttrp.parser.generated.TTRSqlParser
 object TtrSql {
     val rejectTable: RejectTable = RejectTable.load("/rejects/ttr-sql.rejects.toml")
 
+    /**
+     * [compiled]: the text will run as a statement made from its graph (a recipe's) and not as it is written (a
+     * program's). What the graph does not hold is refused then: a `GROUP BY` or `ORDER BY` item that is no column,
+     * `DESC`, `NULLS FIRST` and `OFFSET`.
+     */
     fun decompose(
         sourceText: String,
         interior: SourceLocation,
         outPort: String?,
         schemas: Map<String, List<String>> = emptyMap(),
         loc: TtrSqlLoc = TtrSqlLoc(interior),
+        compiled: Boolean = false,
     ): FragmentDecomposition {
         val diags = mutableListOf<TtrpDiagnostic>()
 
@@ -103,7 +109,22 @@ object TtrSql {
         // 3) Decompose.
         val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas).decompose(tree, outPort)
         diags += orderedLimitCheck(result.statements)
+        if (compiled) result.lost.mapTo(diags) { (id, at) -> reject(id, at) }
         return FragmentDecomposition(result.statements, diags, result.derivedInPorts, refOperands = result.refOperands)
+    }
+
+    private fun reject(
+        id: TtrpDiagnosticId,
+        at: SourceLocation,
+    ): TtrpDiagnostic {
+        val entry = rejectTable.entry(id.id)
+        return TtrpDiagnostic(
+            id = id,
+            severity = Severity.ERROR,
+            message = entry.message,
+            location = at,
+            suggestedAlternative = entry.suggest,
+        )
     }
 
     /**
@@ -119,15 +140,7 @@ object TtrSql {
             for (elem in chain.elements) {
                 if (elem is OpCall && elem.name == "sort") sawSort = true
                 if (elem is OpCall && elem.name == "limit" && !sawSort) {
-                    val entry = rejectTable.entry("TTRP-SQL-014")
-                    out +=
-                        TtrpDiagnostic(
-                            id = TtrpDiagnosticId.SQL_014,
-                            severity = Severity.ERROR,
-                            message = entry.message,
-                            location = elem.location,
-                            suggestedAlternative = entry.suggest,
-                        )
+                    out += reject(TtrpDiagnosticId.SQL_014, elem.location)
                 }
             }
         }

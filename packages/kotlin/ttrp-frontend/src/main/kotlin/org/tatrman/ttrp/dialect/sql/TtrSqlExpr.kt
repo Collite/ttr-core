@@ -93,14 +93,16 @@ class TtrSqlExpr(
                 val x = addExpr(ctx.addExpr(0), ap)
                 val lo = addExpr(ctx.addExpr(1), ap)
                 val hi = addExpr(ctx.addExpr(2), ap)
-                FunctionCall(
-                    CatalogId.AND,
-                    listOf(
-                        FunctionCall(CatalogId.GTE, listOf(x, lo), loc.of(ctx)),
-                        FunctionCall(CatalogId.LTE, listOf(x, hi), loc.of(ctx)),
-                    ),
-                    loc.of(ctx),
-                )
+                val range =
+                    FunctionCall(
+                        CatalogId.AND,
+                        listOf(
+                            FunctionCall(CatalogId.GTE, listOf(x, lo), loc.of(ctx)),
+                            FunctionCall(CatalogId.LTE, listOf(x, hi), loc.of(ctx)),
+                        ),
+                        loc.of(ctx),
+                    )
+                if (ctx.NOT() != null) FunctionCall(CatalogId.NOT, listOf(range), loc.of(ctx)) else range
             }
             is P.BarePredicateContext -> addExpr(ctx.addExpr(), ap)
             else -> error("unhandled predicate: ${ctx::class.simpleName}")

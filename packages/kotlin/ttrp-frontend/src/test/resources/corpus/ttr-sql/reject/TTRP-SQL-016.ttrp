@@ -1,0 +1,8 @@
+// expect: TTRP-SQL-016
+recipe {
+    key: order.order_number
+    candidates orders(out rows) target erp_pg """sql
+SELECT upper(channel) AS channel, COUNT(*) AS n FROM sales GROUP BY upper(channel)
+"""
+    decision d(in orders) { orders -> switch { yes: true } }
+}

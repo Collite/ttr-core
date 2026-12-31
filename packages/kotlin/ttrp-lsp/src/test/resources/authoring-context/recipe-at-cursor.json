@@ -3486,6 +3486,11 @@
       "suggestedAlternative": "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`"
     },
     {
+      "id": "TTRP-PRS-011",
+      "area": "PRS",
+      "suggestedAlternative": "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values alone: `select(customer) -> distinct()`"
+    },
+    {
       "id": "TTRP-FRG-001",
       "area": "FRG",
       "suggestedAlternative": "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"
@@ -3583,6 +3588,36 @@
     {
       "id": "TTRP-SQL-015",
       "area": "SQL"
+    },
+    {
+      "id": "TTRP-SQL-016",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name it in WITH cte AS (SELECT a + b AS k …) and group by k; instead of a position, its column"
+    },
+    {
+      "id": "TTRP-SQL-017",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column"
+    },
+    {
+      "id": "TTRP-SQL-018",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k"
+    },
+    {
+      "id": "TTRP-SQL-019",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n"
+    },
+    {
+      "id": "TTRP-SQL-020",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
+    },
+    {
+      "id": "TTRP-SQL-021",
+      "area": "SQL",
+      "suggestedAlternative": "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g"
     },
     {
       "id": "TTRP-PD-001",

@@ -204,6 +204,11 @@ enum class TtrpDiagnosticId(
         "TTRP-PRS-010",
         "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`",
     ),
+    PRS_011(
+        "TTRP-PRS-011",
+        "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values " +
+            "alone: `select(customer) -> distinct()`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----
@@ -243,6 +248,27 @@ enum class TtrpDiagnosticId(
     SQL_013("TTRP-SQL-013", "spell the ON condition explicitly"),
     SQL_014("TTRP-SQL-014", "add ORDER BY before LIMIT (deterministic results, A4/Q9)"),
     SQL_015("TTRP-SQL-015", null), // generic TTR-SQL syntax error (grammar reject, no curated form)
+    SQL_016(
+        "TTRP-SQL-016",
+        "in a recipe: name it in WITH cte AS (SELECT a + b AS k …) and group by k; instead of a position, its column",
+    ),
+    SQL_017(
+        "TTRP-SQL-017",
+        "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column",
+    ),
+    SQL_018(
+        "TTRP-SQL-018",
+        "in a recipe: name the negative in the SELECT (-n AS k; for a date :as_of - d AS k) and write ORDER BY k",
+    ),
+    SQL_019(
+        "TTRP-SQL-019",
+        "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n",
+    ),
+    SQL_020("TTRP-SQL-020", "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"),
+    SQL_021(
+        "TTRP-SQL-021",
+        "in a recipe: group in WITH g AS (SELECT a, COUNT(*) AS n … GROUP BY a) and write SELECT DISTINCT n FROM g",
+    ),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(

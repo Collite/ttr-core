@@ -154,6 +154,14 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - The recipe's time functions take named arguments: `age(since: obligation.created_at)`,
   `working_days(between: due, and: :as_of)`. Every other function is called positionally (`TTRP-PRS-008`).
 - A SQL island reads the same forms: `:as_of - days(365)`, `:as_of - :return_window`.
+- **`GROUP BY` and `ORDER BY` in a SQL island take columns only.** An expression, a function, an aggregate and a position (`GROUP BY 1`) are
+  refused with `TTRP-SQL-016` and `-017`. Give the expression a name first, in a `WITH` for the grouping and in the `SELECT` for the order:
+  `WITH named AS (SELECT upper(o.channel) AS channel FROM er.entity.order o) SELECT channel, count(*) AS n FROM named GROUP BY channel ORDER BY n LIMIT 10`.
+- **`SELECT DISTINCT` over a `GROUP BY` in a SQL island selects every grouped column,** or it is refused with `TTRP-SQL-021`. To leave one out,
+  group in a `WITH`: `WITH g AS (SELECT o.customer, count(*) AS n FROM er.entity.order o GROUP BY o.customer) SELECT DISTINCT g.n FROM g`.
+- **`ORDER BY` in a SQL island sorts upwards, with empty values last.** `DESC` is refused with `TTRP-SQL-018`, `NULLS FIRST` with `-019` and
+  `OFFSET` with `-020`. For the largest ten, sort by the negative, as in the island above with `-count(*) AS k` and `ORDER BY k LIMIT 10`.
+  For the newest ten, sort by the days since then: `:as_of - o.placed_date AS age` and `ORDER BY age`. A text has no negative.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
@@ -239,6 +247,9 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-REC-108` | a free-text answer read by a rule set |
 | `TTRP-REC-109` | `write_may_follow_typing: true` on an answer that is not an item of a closed list |
 | `TTRP-RES-005` | an entity that nobody has bound, or whose [binding](08-mapping.md) names no table, view, query or column of the model; also one that is read only through a query, and then the message says by which |
+| `TTRP-SQL-016`, `-017` | a `GROUP BY` or an `ORDER BY` in a SQL island by something else than a column |
+| `TTRP-SQL-018` to `-020` | `DESC`, `NULLS FIRST` or `OFFSET` in a SQL island |
+| `TTRP-SQL-021` | a `SELECT DISTINCT` over a `GROUP BY` in a SQL island that leaves a grouped column out |
 | `TTRP-CUT-024`, `-025` | an `actions` block; a `turn` island |
 
 ## The bundle
