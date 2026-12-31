@@ -150,14 +150,14 @@ class PhysicalIndex(
                     entry.name to
                         when (val v = entry.value) {
                             is BindingColumnBareId -> v.id.path
-                            is BindingColumnObject -> targetName(inlineColumnEntries(v)["column"])
+                            is BindingColumnObject -> columnName(inlineColumnEntries(v))
                         }
                 }
             for (attr in def.attributes) {
                 val name =
                     when (val binding = attr.binding) {
                         is BindingPropertyBareId -> binding.id.path
-                        is BindingPropertyBlock -> targetRef(binding.target)
+                        is BindingPropertyBlock -> columnRef(binding.target)
                         else -> columns[attr.name]
                     } ?: attr.name
                 attributeColumns["$entity.${attr.name}"] = name.substringAfterLast('.')
@@ -173,7 +173,7 @@ class PhysicalIndex(
                         ?.path
                         ?.let { resolve(doc, it) }
                         ?.takeIf { it.kind == "attribute" } ?: continue
-                val path = targetRef(def.target) ?: continue
+                val path = columnRef(def.target) ?: continue
                 attributeColumns[attr.qname] = path.substringAfterLast('.')
                 // An explicit attribute mapping replaces the identity/inline convention.
                 erAttrToColumn.remove(attr.qname)?.forEach { columnToErAttr[it]?.remove(attr.qname) }
@@ -304,6 +304,13 @@ internal fun text(value: PropertyValue?): String? =
             }
         }
         ?: id(value)
+
+/** What the binding of an attribute leads to; null for none and for an expression. */
+private fun columnRef(target: TargetValue?): String? =
+    targetRef(target) ?: (target as? TargetObjectValue)?.let { columnName(it.obj.entries) }
+
+private fun columnName(entries: Map<String, PropertyValue>): String? =
+    entries["column"]?.let { targetName(it) ?: NO_NAME }
 
 internal fun targetRef(target: TargetValue?): String? =
     when (target) {

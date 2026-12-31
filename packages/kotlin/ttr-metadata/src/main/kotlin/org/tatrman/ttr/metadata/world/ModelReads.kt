@@ -92,8 +92,11 @@ class ModelReads(
     /**
      * Each entity that the text of [query] reads, or that of a query behind it, with the query that reads it. This is
      * for whoever refuses what such an entity lacks. So only a name after `from` or `join` counts, and none of the
-     * text's own `with`; the second name of a list with commas is not found. A fingerprint takes [of], which may have
-     * one too many.
+     * text's own `with`. A fingerprint takes [of], which may have one too many.
+     *
+     * It goes by words. The second name of a list with commas is not found, nor the first one behind a bracket,
+     * `from (order join customer on …)`. And one is found that is no relation: in `extract(year from status)` and its
+     * like, and in a literal that has the words.
      */
     fun readers(query: Query): List<Pair<Query, Entity>> {
         val found = mutableListOf<Pair<Query, Entity>>()
@@ -488,14 +491,18 @@ class ModelReads(
         fun has(name: String): Boolean =
             if (WORD.matches(name)) fold(name) in words else text.contains(name, ignoreCase = true)
 
-        /** [name] stands where a relation is read, and is no `with` of the text itself; under [catalog] if one is given. */
+        /**
+         * [name] stands where a relation is read, and is no `with` of the text itself; under [catalog] if one is given.
+         * What stands after `is distinct from` is a value.
+         */
         fun reads(
             name: String,
             catalog: String?,
         ): Boolean {
             val written = "[\"`\\[]?${Regex.escape(name)}[\"`\\]]?(?![\\p{L}\\p{N}_])"
             val before = if (catalog == null) "(?:(?:$ER)?$ENTITY)?" else part(catalog) + part("[\\p{L}\\p{N}_]+")
-            return Regex("\\b(?:from|join)\\s+$before$written", RegexOption.IGNORE_CASE).containsMatchIn(plain) &&
+            val read = "(?:(?<!\\bdistinct\\s{1,99})\\bfrom|\\bjoin)\\s+$before$written"
+            return Regex(read, RegexOption.IGNORE_CASE).containsMatchIn(plain) &&
                 !Regex("$written\\s*(?:\\([^()]*\\)\\s*)?as\\s*\\(", RegexOption.IGNORE_CASE).containsMatchIn(plain)
         }
 

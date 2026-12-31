@@ -204,6 +204,9 @@ class EntitiesBehindQueriesSpec :
             shouldNotThrowAny {
                 HeroProject.build(workflow, toml, unbound("state", "code"), asks("er.entity.order_block"))
             }
+            // a value after `from`, which is no relation
+            val distinct = "er.entity.order_block b join er.entity.order_block c on c.block_type is distinct from state"
+            shouldNotThrowAny { HeroProject.build(workflow, toml, unbound("state", "code"), asks(distinct)) }
             val named =
                 "with hold as (select block_id, block_type, order_number, state from er.entity.order_block) " +
                     "select"

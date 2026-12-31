@@ -11,6 +11,9 @@ internal fun inlineColumnEntries(value: BindingColumnObject): Map<String, Proper
         else -> mapOf("column" to target)
     }
 
+/** The column of a target that is no name. No column has it, so the attribute does not get that of its own name. */
+internal const val NO_NAME = "<no name>"
+
 private const val PART = "[a-zA-Z_\\u00C0-\\u024F][a-zA-Z0-9_\\u00C0-\\u024F]*"
 private val NAME = Regex("$PART(?:\\.$PART)*")
 
