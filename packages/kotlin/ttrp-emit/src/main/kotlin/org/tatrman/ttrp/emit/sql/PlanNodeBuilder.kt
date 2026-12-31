@@ -39,6 +39,7 @@ import org.tatrman.ttrp.graph.model.Join
 import org.tatrman.ttrp.graph.model.JoinType
 import org.tatrman.ttrp.graph.model.Limit
 import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Sort
@@ -461,10 +462,11 @@ class PlanNodeBuilder(
                 location = node.location,
             )
         val on = node.on ?: unsupported("has no condition")
-        val keys =
-            JoinDedup.rightEquiKeys(on)?.takeIf { it.isNotEmpty() }?.toList() ?: unsupported("is not an equi-join")
-        val leftCols = columnsOf(inputs[0], 0) ?: unsupported("has an input of unknown row type")
         val anti = node.type == JoinType.ANTI
+        // What is left of an anti join met nothing, so a row that meets two keys is no trouble: any condition will do.
+        val read = if (anti) rightColumns(on) else JoinDedup.rightEquiKeys(on)
+        val keys = read?.takeIf { it.isNotEmpty() }?.toList() ?: unsupported("is not an equi-join")
+        val leftCols = columnsOf(inputs[0], 0) ?: unsupported("has an input of unknown row type")
         val distinctKeys =
             AggregateNode.newBuilder().setInput(inputs[1]).apply {
                 keys.forEach { addGroupKeys(PbColumnRef.newBuilder().setName(it)) }
@@ -515,6 +517,15 @@ class PlanNodeBuilder(
         }
         return PlanNode.newBuilder().setProject(project).build()
     }
+
+    /** The columns of the right input that [on] reads. */
+    private fun rightColumns(on: Expression): Set<String> =
+        NodeExpressions
+            .walk(on)
+            .filterIsInstance<ColumnRef>()
+            .filter { it.port == PortNames.RIGHT }
+            .map { it.column }
+            .toSet()
 
     /** Input [i]'s column names: the scan's own, else the caller-supplied [knownInputColumns] (nested plans). */
     private fun columnsOf(

@@ -409,7 +409,8 @@ class TtrSqlDecomposer(
                 // `x NOT IN` and an outer `NOT (x IN …)` both negate; either one alone ⇒ ANTI (XOR).
                 val type = if (unwrapped.negated != (pred.NOT() != null)) "anti" else "semi"
                 // `x IN (SELECT y …)` carries a real correlation `left.x = right.y` (unlike EXISTS).
-                val on = inCorrelation(pred, subQ, ap)
+                val equal = inCorrelation(pred, subQ, ap)
+                val on = if (compiled && type == "anti") equal?.let(::orEmpty) else equal
                 listOf(semiAntiJoin(leftName, sub, type, on, loc.of(pred)))
             }
             else -> null
@@ -442,7 +443,7 @@ class TtrSqlDecomposer(
         pred: P.InPredicateContext,
         subQ: P.QueryExpressionContext,
         ap: Map<String, String>,
-    ): Expression? {
+    ): FunctionCall? {
         val lhs = exprFolder.foldAdd(pred.addExpr(), ap) as? ColumnRef ?: return null
         val rightCol = singleOutputColumn(subQ) ?: return null
         return FunctionCall(
@@ -454,6 +455,15 @@ class TtrSqlDecomposer(
             lhs.location,
         )
     }
+
+    /**
+     * The condition by which a recipe's `x NOT IN (SELECT y …)` leaves a row out: [equal], `x = y`, or one of the two
+     * is empty. An empty `y` leaves out every row and an empty `x` its own, unless the subquery has no row at all.
+     */
+    private fun orEmpty(equal: FunctionCall): Expression =
+        equal.args.fold(equal as Expression) { condition, side ->
+            FunctionCall(CatalogId.OR, listOf(condition, IsNull(side, negated = false, side.location)), equal.location)
+        }
 
     /** The single projected column of a `SELECT col FROM …` subquery, or null if it isn't one. */
     private fun singleOutputColumn(qe: P.QueryExpressionContext): String? {
