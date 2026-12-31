@@ -12,8 +12,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 `int` to `bigint`, and `automation` refuses a bundle that changes the type of a column in a table, unless it is a version that widens
 one by itself. Its changelog says which. The bundle before stays served.
 
-- **A whole number that a rule set sets is `bigint` in the generated catalog and in `recipe.verdictSchema`,** and so is a key that the
-  model has as `bigint` or `long`. They were `int`, so the service could not write a value above 2 147 483 647.
+- **A whole number that a rule set sets is `bigint` in the generated catalog and in `recipe.verdictSchema`,** and so is a key over a
+  column that the model has as `bigint` or `long`. They were `int`, so the service could not write a value above 2 147 483 647.
 - **A key of the type `number`, `money`, `smallmoney` or `real` is `decimal` there, `bit` is `bool`, `datetime2` and `smalldatetime`
   are `timestamp`.** They were `text`: a verdict table with such a key has to be made anew.
 - **A key of a type that no column has is an error,** `TTRP-REC-004`; `time` too. It was `text`.

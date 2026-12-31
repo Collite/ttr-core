@@ -274,8 +274,8 @@ matching row; `recipe.verdictSchema` of the manifest gives its name and its colu
 | `parameters_fp`, `run_as`, `written_at` | the fingerprint of the parameters, the identity of the run, the time of the row |
 
 Each column has a type that holds every value the recipe can write. A whole number that a rule set `set`s is a `bigint`, and so is a
-key that the model has as `bigint` or `long`; an `int`, `smallint` or `tinyint` key is an `int`. A number with a point is a `decimal`
-without digits.
+key over a column that the model has as `bigint` or `long`; over an `int`, `smallint` or `tinyint` column it is an `int`. A number
+with a point is a `decimal` without digits.
 
 A key column or a named value cannot have one of these names (`TTRP-REC-000`), and a key column cannot be named `context`: a row of
 a route's `detail:` names its context in a column of that name. In a recipe that names a rule set a key column cannot be named `because` or begin with

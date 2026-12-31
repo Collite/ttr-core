@@ -19,10 +19,19 @@ class VerdictTypesSpec :
     StringSpec({
         val stock = "recipes/release_stock_block"
         val er = "hartland/model/er.ttrm"
+        val db = "hartland/model/db.ttrm"
         val operations = "hartland/automation/operations.ttrm"
         val keyAttribute = "def attribute block_id { type: int, isKey: true }"
+        val keyColumn = "def column ob_block_id { type: int, isKey: true }"
 
-        fun recipeKey(type: String) = Triple(er, keyAttribute, keyAttribute.replace("int", type))
+        /** The key as an attribute of [type] over a column of [column]: a model has the same type for both. */
+        fun recipeKey(
+            type: String,
+            column: String = type,
+        ) = arrayOf(
+            Triple(er, keyAttribute, keyAttribute.replace("int", type)),
+            Triple(db, keyColumn, keyColumn.replace("int", column)),
+        )
 
         /** The verdict's columns in the manifest, after the generated catalog was seen to say the same. */
         fun verdict(b: BundleAssembler.BundleResult): Map<String, String> {
@@ -37,7 +46,10 @@ class VerdictTypesSpec :
         fun refused(build: () -> Unit) =
             shouldThrow<BundleAssembler.BundleRefused> { build() }.diagnostics.map { it.id to it.message }
 
-        fun keyed(type: String) = HeroProject.build(stock, recipeKey(type))
+        fun keyed(
+            type: String,
+            column: String = type,
+        ) = HeroProject.build(stock, *recipeKey(type, column))
 
         /** The recipe over a set that is handed to it, by the types of the set's two columns and of its own key. */
         fun given(
@@ -46,7 +58,7 @@ class VerdictTypesSpec :
             candidates: String = "int",
         ) = HeroProject.build(
             stock,
-            recipeKey(candidates),
+            *recipeKey(candidates),
             Triple(
                 "hartland/$stock.ttrp",
                 Files
@@ -91,6 +103,11 @@ class VerdictTypesSpec :
             ).forEach { (type, said) -> withClue(type) { verdict(keyed(type)).getValue("block_id") shouldBe said } }
         }
 
+        "where the attribute and its column have two types, the key has the column's, for its values are written" {
+            verdict(keyed("int", column = "bigint")).getValue("block_id") shouldBe "bigint"
+            verdict(keyed("bigint", column = "int")).getValue("block_id") shouldBe "int"
+        }
+
         "a whole number that a rule set sets has 64 bits, and so has its column" {
             val columns = verdict(HeroProject.build(stock))
             columns.getValue("lines_missing") shouldBe "bigint"
@@ -126,7 +143,7 @@ class VerdictTypesSpec :
         "a key of a type that no column has is an error that names it" {
             for (type in listOf("time", "object", "geography")) {
                 withClue(type) {
-                    refused { keyed(type) }.map { it.second } shouldContain
+                    refused { keyed(type, column = "int") }.map { it.second } shouldContain
                         "the key `block_id` has the type `$type`, which a recipe does not take"
                 }
             }

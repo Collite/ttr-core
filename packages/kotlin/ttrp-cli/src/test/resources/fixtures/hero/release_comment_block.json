@@ -46,7 +46,7 @@
     },
     {
       "path": "catalog/release_comment_block_verdict.ttrm",
-      "sha256": "sha256:8bfa222d8c8c8c4b063f3b918738d81e3f3d99a02bd12ad5ad97c232ea5a3723"
+      "sha256": "sha256:6ac50cc6d9d81df7b0807b4796378699f740cf27cfa8ea3ca0fd22f93ed0a8b8"
     },
     {
       "path": "islands/blocks.blocks.sql",
@@ -313,7 +313,7 @@
         },
         {
           "name": "remarks_read",
-          "type": "int"
+          "type": "bigint"
         },
         {
           "name": "parameters_fp",
