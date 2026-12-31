@@ -6,6 +6,22 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — the target of a binding may stand in quotes, and one that leads nowhere is refused
+
+- **A column, a view and a query in quotes are found,** `target: { column: "shop.db.dbo.CUSTOMER.EMAIL" }`, and a table in quotes with its
+  kind, `"shop.db.dbo.table.CUSTOMER"`. They were lost without a word: the attribute led to no column. `ttr import-pdm` writes every target
+  so, and the profile of a YAML dialect may. In canonical YAML it is a plain text after `table:`, `view:`, `query:` or `column:`.
+- **Whoever takes this version of `ttr-metadata` finds these columns too,** so a service that serves such a model can answer more than before.
+  A model without a target in quotes is read as it was.
+- **A text that cannot be a name is an error of the load,** `ttr/binding-target-name`, with the line: an empty part, a blank, a hyphen or a
+  digit in front. So is a value that is no text.
+- **`ttrp build` refuses a recipe that reads an entity whose binding names no table, view, query or column of the model** (`TTRP-RES-005`).
+  It does so for the entities behind a query too, with the way there, "`open_invoices` reads `invoice`", and there also for an entity without
+  a binding. Before, the statement failed in the service. A column is compared letter by letter, as the statement does, and only
+  where the model has the table with its columns. The saved query of a workflow is checked in the same way, for the names after `from`
+  and `join`.
+- No fingerprint moves, except that of a piece which reads an entity with a target in quotes.
+
 ### Changed — a recipe that is built alone refuses a parameter that has none of the seven types
 
 - **`ttrp build x.ttrp` refuses a recipe with a parameter whose type is not `decimal`, `int`, `text`, `date`, `days`, `working_days`

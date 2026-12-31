@@ -92,11 +92,20 @@ def er2db_relation order_customer {
 
 A name in a binding may have its package in front, `shop.er.entity.customer` or `shop.db.dbo.CUSTOMER`, and the package may have several parts, `shop.model.er.entity.customer`. The first two parts of such a package must not be the name of a schema, such as `db` or `er`. Both spellings bind the same thing. The binding of an entity counts for the entity of the package that it writes.
 
+A target may stand in quotes, `{ column: "db.dbo.CUSTOMER.EMAIL" }`. It is the same name as without them. A text that cannot be a name, because a part is empty, has a blank or a hyphen in it or begins with a digit, is an error of the load (`ttr/binding-target-name`), at the line of the target.
+
 When a program or a recipe reads an entity, its bindings must be clear. It is an error if
 
 - a binding means the entity or one of its attributes and does not lead to it, such as `bank.er.entity.customer` in a project without a package `bank`;
 - two bindings give the entity, or one of its attributes, two different targets. One table with two different `whereFilter`s is two targets;
 - a target is written with a package, and the table, the view or the query of that name is another package's, such as `bank.db.dbo.CUSTOMER` for the `CUSTOMER` of the package `shop`. The message names both packages.
+
+A recipe is also refused (`TTRP-RES-005`) if
+
+- the target of an entity names no table, view or query of the model;
+- an attribute is bound to a column that the table or the view does not have. The last part of the name counts, and `EMAIL` and `email` are two names. Nothing is said about a table without `columns:` or about a query.
+
+This holds for the entities that a recipe reads through a query too, and for those in the saved query of a workflow: there an entity without any binding is refused as well. The message names the way, "`open_invoices` reads `invoice`".
 
 The model has one table of a name. If two packages declare `db.dbo.CUSTOMER`, it keeps the one that is read last, and a binding that writes the package of the other is an error that says so. Give one of the two another name.
 
