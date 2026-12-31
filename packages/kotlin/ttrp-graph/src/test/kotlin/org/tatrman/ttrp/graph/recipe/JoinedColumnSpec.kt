@@ -44,7 +44,7 @@ class JoinedColumnSpec :
                 ).joinToString(",\n  ") + " ]\n}\n"
         }
 
-        // `code` is a text, a whole number or a time of day; only the `day` of `named_number` leads to the calendar.
+        // `code` is a text, a whole number, a time of day or a date; only the `day` of `named_number` leads to the calendar.
         val entities =
             "package hartland\nmodel er\n\n" +
                 entity("named_text", "invoice.status", "text", "{ type: decimal, length: 12, precision: 2 }") +
@@ -56,6 +56,7 @@ class JoinedColumnSpec :
                     key = "code",
                 ) +
                 entity("named_time", "invoice.due", "time", "{ type: decimal, length: 12, precision: 2 }") +
+                entity("named_date", "invoice.due", "date", "{ type: decimal, length: 12, precision: 2 }") +
                 "def relation named_number_day { from: er.entity.named_number, to: er.entity.date_dim, " +
                 "cardinality: { from: \"0..*\", to: \"1\" }, " +
                 "join: [{ from: er.entity.named_number.day, to: er.entity.date_dim.sk }] }\n" +
@@ -440,6 +441,22 @@ class JoinedColumnSpec :
                         for (date in listOf(dated, "numbers.day")) of(date).shouldBeEmpty()
                         for (date in listOf(other, "texts.day")) of(date) shouldBe listOf(TtrpDiagnosticId.TYP_001)
                     }
+                }
+            }
+        }
+
+        "a `within` takes a date and refuses a number of the same name, whichever side they are on" {
+            for ((left, right) in listOf("dates" to "numbers", "numbers" to "dates")) {
+                fun of(date: String) =
+                    ids(
+                        "{\n numbers = load(er.entity.named_number)\n dates = load(er.entity.named_date)\n" +
+                            " $left -> join(right: $right, kind: inner, on: left.order_number = right.order_number)" +
+                            " -> within($date, last: days(3)) -> calc(chosen = 0) -> orders\n}",
+                    )
+                val (dated, other) = if (left == "dates") "left.code" to "right.code" else "right.code" to "left.code"
+                withClue("$right on the right") {
+                    for (date in listOf(dated, "dates.code")) of(date).shouldBeEmpty()
+                    for (date in listOf(other, "numbers.code")) of(date) shouldBe listOf(TtrpDiagnosticId.TYP_001)
                 }
             }
         }
