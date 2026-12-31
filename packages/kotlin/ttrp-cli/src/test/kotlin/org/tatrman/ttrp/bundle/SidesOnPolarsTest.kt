@@ -295,13 +295,15 @@ class SidesOnPolarsTest :
 
         test("in TTR-SQL an order by a column of a table that is not selected, and a table's star, stop the build") {
             val pair = "FROM o a JOIN o b ON a.order_id = b.status"
-            for ((text, written) in mapOf(
-                "SELECT a.email, a.order_id\n$pair\nORDER BY b.email" to "`b.email`",
-                "SELECT a.email, COUNT(b.order_id) AS n\n$pair\nGROUP BY a.email\nORDER BY b.email" to "`b.email`",
-                "SELECT b.*\n$pair" to "`b.*`",
+            // The check says it, before there is a script that could read the column of the other table.
+            for (text in listOf(
+                "SELECT a.email, a.order_id\n$pair\nORDER BY b.email",
+                "SELECT a.email, COUNT(b.order_id) AS n\n$pair\nGROUP BY a.email\nORDER BY b.email",
             )) {
-                refused(inFragment("sql", text), written)
+                val e = shouldThrow<BundleAssembler.BundleRefused> { build(inFragment("sql", text)) }
+                e.diagnostics.map { it.id.id } shouldBe listOf("TTRP-SQL-024")
             }
+            refused(inFragment("sql", "SELECT b.*\n$pair"), "`b.*`")
             fragment("sql", "SELECT *\n$pair\nWHERE b.order_id > 1\nORDER BY b.email\nLIMIT 1")
                 ?.let { it.single() shouldStartWith "2/bob/" }
             fragment("sql", "SELECT b.email, a.order_id\n$pair\nORDER BY b.email")
