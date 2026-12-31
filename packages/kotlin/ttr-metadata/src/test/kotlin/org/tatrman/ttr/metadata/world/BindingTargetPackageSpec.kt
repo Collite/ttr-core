@@ -45,7 +45,10 @@ class BindingTargetPackageSpec :
             ) = root.resolve("$file.ttrm").writeText(pkg?.let { "package $it\n" }.orEmpty() + body + "\n")
             try {
                 // The files are read in the order of their names.
-                for ((pkg, body) in relations) text("db_${pkg ?: "none"}", pkg, "model db schema dbo\n\n$body")
+                for ((pkg, body) in relations) {
+                    val whole = if (body.startsWith("model ")) body else "model db schema dbo\n\n$body"
+                    text("db_${pkg ?: "none"}", pkg, whole)
+                }
                 text("er", "shop", "model er\n\ndef entity sale { attributes: [def attribute note { type: text }] }")
                 text(
                     "binding",
@@ -76,15 +79,15 @@ class BindingTargetPackageSpec :
                 names.target((attribute as AttributeMappingTarget.Column).qname).whole()
         }
 
-        fun LoadResult.check() {
-            val model = model.shouldNotBeNull()
-            val sale: Entity =
-                model.schemas.values
-                    .filterIsInstance<ErSchema>()
-                    .flatMap { it.entities.values }
-                    .single()
-            EntityBindings(model).check(sale)
-        }
+        fun LoadResult.sale(): Entity =
+            model
+                .shouldNotBeNull()
+                .schemas.values
+                .filterIsInstance<ErSchema>()
+                .flatMap { it.entities.values }
+                .single()
+
+        fun LoadResult.check() = EntityBindings(model.shouldNotBeNull()).check(sale())
 
         for ((kind, body, name) in listOf(
             Triple("table", table, "t_sale"),
@@ -120,6 +123,32 @@ class BindingTargetPackageSpec :
                             }
                         }
                     }
+                }
+            }
+        }
+
+        "a query is found by its package too, and not by its last name alone" {
+            val query = "model er\n\ndef query big { sourceText: \"\"\"sql\nSELECT 'x' AS o_note\n\"\"\" }"
+
+            fun bound(target: String) = shop(mapOf("stock" to query), "query: $target", "db.dbo.big.o_note")
+
+            fun LoadResult.queries(): List<String> {
+                val names = EntityBindings(model.shouldNotBeNull())
+                return names.queriesOf(sale()).map { it.qname.dotted() }
+            }
+            for (front in listOf("", "stock.")) {
+                withClue(front) {
+                    val loaded = bound("${front}er.query.big")
+                    loaded.queries() shouldBe listOf("er.query.big")
+                    loaded.check()
+                }
+            }
+            for (pkg in listOf("shop", "bank", "stock.west")) {
+                withClue(pkg) {
+                    val loaded = bound("$pkg.er.query.big")
+                    loaded.queries().shouldBeEmpty()
+                    val said = shouldThrow<IllegalArgumentException> { loaded.check() }.message
+                    for (part in listOf("'sale_map'", "$pkg.er.query.big", "'stock'")) said shouldContain part
                 }
             }
         }

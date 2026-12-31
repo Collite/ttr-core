@@ -1278,11 +1278,11 @@
     "file": "world",
     "replace": "released: sample_released",
     "by": "released: parameter.sample_released",
-    "beside": "package acme.other\nmodel automation\n\ndef parameter sample_released { type: decimal, value: 0.1 }\n",
+    "beside": "package acme.about\nmodel automation\n\ndef parameter sample_released { type: decimal, value: 0.1 }\n",
     "expect": [
       [
         "ttr/automation-invalid-value",
-        "deployment 'release_order': `review.released:` names parameter 'sample_released', which several packages define: acme.automation, acme.other"
+        "deployment 'release_order': `review.released:` names parameter 'sample_released', which several packages define: acme.about, acme.automation"
       ]
     ]
   },

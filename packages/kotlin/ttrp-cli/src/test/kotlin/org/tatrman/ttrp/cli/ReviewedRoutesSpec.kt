@@ -254,6 +254,30 @@ class ReviewedRoutesSpec :
             }
         }
 
+        "a workflow that decides itself has its own routes and those of what it runs" {
+            fun ModelProject.releaseAndLook(vararg routes: String) {
+                workflow(
+                    "release_and_look",
+                    "def schema release_and_look_in  { order: int, other_block: int }\n" +
+                        "def schema release_and_look_out { outcome: text }\n",
+                    """
+                    |    there := decide still_blocked(block_id: request.other_block)
+                    |    one := do release_order(order: request.order)
+                    |    return { outcome: one.outcome }
+                    """.trimMargin(),
+                )
+                world("release", more = deployment("workflow", "release_and_look", *routes))
+            }
+            ModelProject.with {
+                releaseAndLook("active", "release")
+                isClean()
+            }
+            ModelProject.with {
+                releaseAndLook("released")
+                refuses("release_and_look", "released", listOf("active") + ofTheHero)
+            }
+        }
+
         "a workflow that decides nothing has no route to review, and the error says so" {
             ModelProject.with {
                 world("release", more = deployment("workflow", "format_release", "handed_over"))
@@ -266,7 +290,10 @@ class ReviewedRoutesSpec :
 
         "a deployment whose piece has an error of its own gets no second one, and the others are checked" {
             ModelProject.with {
-                world("released", more = deployment("recipe", "still_blocked", "keep"))
+                // `release_order` runs the workflow that asks the broken recipe: two steps below its deployment.
+                val more =
+                    deployment("recipe", "still_blocked", "keep") + deployment("workflow", "release_order", "released")
+                world("released", more = more)
                 change(ModelProject.PAYMENT, "tolerance: :invoice_tolerance", "tolerance: :invoice_allowance")
                 val found = errors()
                 withClue(found.joinToString("\n") { it.render() }) {
