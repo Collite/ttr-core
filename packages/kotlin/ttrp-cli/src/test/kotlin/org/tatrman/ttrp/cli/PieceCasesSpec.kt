@@ -455,6 +455,8 @@ class PieceCasesSpec :
                     listOf(text("change_quantity", "\"quantity\":\"771\""), "quantity", "int", "771"),
                     listOf(text("change_price", "\"price\":\"77.10\""), "price", "decimal", "77.10"),
                     listOf(text("change_day", "\"day\":20270229,\"before_noon\":null"), "day", "date", "20270229"),
+                    // A day, but no text of JSON.
+                    listOf(text("change_day", "\"day\":2027-12-30,\"before_noon\":null"), "day", "date", "2027-12-30"),
                     listOf(text("change_hour", "\"at\":\"2027-12-30T08:00\""), "at", "timestamp", "2027-12-30"),
                 )) {
                     write("$CALLS/changes.yaml", change(wrong))
