@@ -128,6 +128,14 @@ class TableNamesSpec :
             }
         }
 
+        test("a chain does not lead into another container; that is written beside them") {
+            flow("accounts -> other.x").map { it.message to it.suggestedAlternative } shouldBe
+                listOf(
+                    "`other.x` is no output of `c`" to
+                        "its outputs are `o`; beside the containers write `c.o -> other.x`",
+                )
+        }
+
         test("the place is that of the name") {
             val at = flow("i -> join(right: erp.accounts, $on) -> o").single().location
             at.line shouldBe 7
@@ -175,5 +183,24 @@ class TableNamesSpec :
                         "write the full name of the table, such as `er.entity.order`, " +
                         "or take it in through an input: `in somewhere`",
                 )
+        }
+
+        test("a load with its schema stands in the brackets, and nowhere inside a condition") {
+            val load = "load(files.sales_2026, schema: sales_csv)"
+
+            fun errors(body: String) =
+                ResolutionFixtures
+                    .checker()
+                    .check("container c(in i, out o) target polars {\n$body\n}\n", "names.ttrp")
+                    .errors
+                    .map { it.message }
+            assertSoftly {
+                for (text in listOf("i -> join(right: $load, $on) -> o", "i -> union($load) -> o")) {
+                    withClue(text) { errors(text).shouldBeEmpty() }
+                }
+                for (text in listOf("i -> filter(amount > $load) -> o", "i -> union(load(files.sales_2026)) -> o")) {
+                    withClue(text) { errors(text).size shouldBe 1 }
+                }
+            }
         }
     })

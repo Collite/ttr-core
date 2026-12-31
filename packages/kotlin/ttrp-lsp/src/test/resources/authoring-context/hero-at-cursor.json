@@ -427,6 +427,10 @@
       "suggestedAlternative": "no engine in the world supports this function — bind it, rewrite it, or add a capable engine (T5-b)"
     },
     {
+      "id": "TTRP-CAP-006",
+      "suggestedAlternative": "on a database write the container in SQL; in a recipe give each table of a union a context of its own"
+    },
+    {
       "id": "TTRP-CAP-101"
     },
     {

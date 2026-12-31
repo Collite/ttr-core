@@ -713,13 +713,18 @@ internal class TtrpWalker(
                     .keys
             // A rule set takes its inputs by name; which name is one, the rule set checker knows.
             val mayBeRuleSet = inRules && name !in RuleTyper.FUNCTIONS && SummaryKind.of(name) == null
-            if ((ctx.idPart().isEmpty() && name !in NAMED_ARGUMENT_FUNCTIONS && !mayBeRuleSet) || dup.isNotEmpty()) {
+            // `join(right: load(files.x, schema: s), …)`: a step, written where a call stands. It has this one name.
+            val load = name == "load"
+            val named = name in NAMED_ARGUMENT_FUNCTIONS || (load && names.all { it == null || it == "schema" })
+            if ((ctx.idPart().isEmpty() && !named && !mayBeRuleSet) || dup.isNotEmpty()) {
                 diagnostics +=
                     TtrpDiagnostic(
                         TtrpDiagnosticId.PRS_008,
                         Severity.ERROR,
                         if (dup.isNotEmpty()) {
                             "`$name(…)` names `${dup.first()}` twice"
+                        } else if (load) {
+                            "`load(…)` takes `schema:` and no other name"
                         } else {
                             "`$name(…)` takes positional arguments — only ${NAMED_ARGUMENT_FUNCTIONS.joinToString(
                                 ", ",

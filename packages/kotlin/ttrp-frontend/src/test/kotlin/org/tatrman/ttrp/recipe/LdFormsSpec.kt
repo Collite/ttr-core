@@ -40,6 +40,29 @@ class LdFormsSpec :
             ((join.args.first { it.name == "right" }.value as ExprArg).expr as ColumnRef).column shouldBe "_ld0"
         }
 
+        "a `load` written as an argument keeps its `schema:`" {
+            val join = "join(right: LOAD, kind: inner, on: left.k = right.k)"
+            for (step in listOf(join, "union(LOAD)", "union(b, LOAD)")) {
+                val doc = desugared("x = a -> " + step.replace("LOAD", "load(files.lines, schema: lines_csv)"))
+                val load = (doc.statements.first() as Assignment).chain.elements.single() as OpCall
+                load.args.map { it.name } shouldContainExactly listOf(null, "schema")
+                ((load.args[1].value as ExprArg).expr as ColumnRef).column shouldBe "lines_csv"
+            }
+        }
+
+        "`schema:` is the only name of such a `load`" {
+            fun found(args: String) =
+                TtrpParser
+                    .parseString("x = a -> union(load($args))\n", "f.ttrp")
+                    .diagnostics
+                    .map { it.id.id to it.message }
+            found("files.lines, schema: lines_csv") shouldContainExactly emptyList()
+            found("files.lines, shcema: lines_csv") shouldContainExactly
+                listOf("TTRP-PRS-008" to "`load(…)` takes `schema:` and no other name")
+            found("files.lines, schema: a, schema: b") shouldContainExactly
+                listOf("TTRP-PRS-008" to "`load(…)` names `schema` twice")
+        }
+
         "`calc(a = e, …)` is `calc { a = e, … }`" {
             val calc = ops("x = a -> calc(n = coalesce(n, 0), m = n + 1)")[0]
             calc.args shouldBe emptyList()
