@@ -4,12 +4,14 @@ package org.tatrman.ttrp.yaml
 
 import org.tatrman.ttrp.ast.FragmentDecomposition
 import org.tatrman.ttrp.ast.RecipeDecl
+import org.tatrman.ttrp.ast.RuleCell
 import org.tatrman.ttrp.ast.RulesDecl
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.Statement
 import org.tatrman.ttrp.ast.Trivia
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.ast.WorkflowDecl
+import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.parser.TtrpParser
 
 /**
@@ -26,6 +28,12 @@ object PiecePrinter {
         if (pieces > 1) throw NotPrintable("the file holds $pieces pieces, and a YAML file holds one")
         return checked(document, PieceFiles.YAML) { PieceYaml.write(it) }
     }
+
+    /** An expression, as a piece is printed with it. */
+    fun expression(e: Expression): String = Spelling.expression(e)
+
+    /** A cell of a rule set's table; `-` for one that always passes. */
+    fun cell(c: RuleCell): String = Spelling.cell(c)
 
     private fun isPiece(s: Statement) = s is RulesDecl || s is RecipeDecl || s is WorkflowDecl
 

@@ -208,6 +208,9 @@ other in a circle, and one with `mode: all` cannot be used, since it has no one 
 Every rule set has a fingerprint over its text, the schemas it names and every rule set it uses. Layout and comments do
 not change it.
 
+The manifest of a recipe has the table of each rule set that decides in it, beside the fingerprint: `recipe.decision.ruleSets[].table`
+([the bundle](18-recipes.md#the-bundle)).
+
 The project is the directory of `modeler.toml` and everything below it. Without that file it is the document's own
 directory.
 
