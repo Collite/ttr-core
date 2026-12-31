@@ -204,6 +204,11 @@ enum class TtrpDiagnosticId(
         "TTRP-PRS-010",
         "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`",
     ),
+    PRS_011(
+        "TTRP-PRS-011",
+        "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values " +
+            "alone: `select(customer) -> distinct()`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----

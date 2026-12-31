@@ -3486,6 +3486,11 @@
       "suggestedAlternative": "write a workflow, a recipe or a rule set once in a project: as `<name>.ttrp` or as `<name>.ttrp.yaml`"
     },
     {
+      "id": "TTRP-PRS-011",
+      "area": "PRS",
+      "suggestedAlternative": "one row for each value of a column: `aggregate { group by customer, largest = max(amount) }`; the values alone: `select(customer) -> distinct()`"
+    },
+    {
       "id": "TTRP-FRG-001",
       "area": "FRG",
       "suggestedAlternative": "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"

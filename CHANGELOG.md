@@ -96,10 +96,15 @@ Polars. A program's own SQL on a database runs as it is written, so there these 
 - **`x NOT BETWEEN a AND b` keeps its `NOT`, in TTR-SQL and in TTR-pandas.** It was read as `BETWEEN`: a recipe, or a program
   in Polars, took exactly the rows that its text leaves out, and left out those that it asks for.
 - **`SELECT DISTINCT` and `distinct()` give each row once, with its columns.** The statement had none of the columns: it gave one row with a
-  column `dummy`, and in Polars a table without columns. Where the columns are not known the build stops.
+  column `dummy`, and in Polars a table without columns. Where the columns are not known, or two of them have one
+  name, the build stops.
+- **A column written to `distinct` is an error now** (`TTRP-PRS-011`): `distinct(customer)` left the column out without a word. For
+  one row for each customer write `aggregate { group by customer, largest = max(amount) }`; for the values alone,
+  `select(customer) -> distinct()`.
 - **`UNION` in TTR-SQL gives each row once where it runs in Polars.** It kept every row, as `UNION ALL` does.
-- A text without these words keeps its statement and its fingerprints. A recipe with one of them has another statement, so it has to be
-  approved anew.
+- **Still open:** a `SELECT DISTINCT` over a `GROUP BY` also compares the keys that it does not select, so a row may come twice.
+- A text without these words keeps its statement and its fingerprints. A recipe with a `DISTINCT` or a `NOT BETWEEN` has another statement,
+  so it has to be approved anew.
 
 ### Fixed — a recipe that groups or sorts by an expression, or sorts downwards, is an error now
 

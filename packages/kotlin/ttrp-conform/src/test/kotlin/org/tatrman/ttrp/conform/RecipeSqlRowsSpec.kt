@@ -159,6 +159,18 @@ class RecipeSqlRowsSpec :
                 )
             }
 
+            test("$engine: one row for each value of a column, as TTRP-PRS-011 says to write it") {
+                same(
+                    engine,
+                    listOf("customer", "largest"),
+                    recipe(
+                        "{\n load(er.entity.order)\n" +
+                            "   -> aggregate { group by customer, largest = max(order_number) } -> rows\n}",
+                    ),
+                    "SELECT so_customer_sk, MAX(so_order_number) FROM sales_order GROUP BY 1",
+                )
+            }
+
             test("$engine: COUNT(DISTINCT …) counts each value once") {
                 same(
                     engine,
