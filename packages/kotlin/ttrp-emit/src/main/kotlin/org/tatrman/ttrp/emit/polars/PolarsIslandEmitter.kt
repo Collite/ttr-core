@@ -48,7 +48,9 @@ sealed interface PolarsSource {
  *
  * [copies] and [bare] keep the side of a column ([PolarsSides]): by the position of a join's input the columns that are
  * read later, each with the name of its copy, and the positions of the inputs whose copies end here. [suffix] is what a
- * join after a join adds to a name that both of its inputs have.
+ * join after a join adds to a name that both of its inputs have. A `union` puts its inputs together by the position of
+ * their columns: [names] has, by the position of an input that names them in another way than the first one, each
+ * column with the name that it has there.
  */
 data class PolarsStep(
     val varName: String,
@@ -59,6 +61,7 @@ data class PolarsStep(
     val copies: Map<Int, Map<String, String>> = emptyMap(),
     val bare: Set<Int> = emptySet(),
     val suffix: String? = null,
+    val names: Map<Int, List<Pair<String, String>>> = emptyMap(),
 )
 
 data class PolarsEmitResult(
@@ -161,7 +164,12 @@ class PolarsIslandEmitter(
         val v = step.varName
         val ins =
             step.inputVars.mapIndexed { i, input ->
-                if (i in step.bare) "$input.select(pl.all().exclude(\"^${PolarsSides.COPY}.*\$\"))" else input
+                val names = step.names[i]?.joinToString(", ") { (own, first) -> "pl.col(${quote(own)})${named(first)}" }
+                when {
+                    names != null -> "$input.select([$names])"
+                    i in step.bare -> "$input.select(pl.all().exclude(\"^${PolarsSides.COPY}.*\$\"))"
+                    else -> input
+                }
             }
         if (ins.isEmpty() && step.node is Project) {
             unsupported(step.node, "a SELECT without a FROM has no rows to read in Polars")
@@ -256,6 +264,8 @@ class PolarsIslandEmitter(
         val dropsFlags = hasGuard && !computesValidityFlag(n)
         return if (dropsFlags) "$withColumns.select(pl.all().exclude(\"^_ttrp_v[0-9]+\$\"))" else withColumns
     }
+
+    private fun named(name: String) = ".alias(${quote(name)})"
 
     private fun oneNameTwice(n: Project): String? =
         n.columns

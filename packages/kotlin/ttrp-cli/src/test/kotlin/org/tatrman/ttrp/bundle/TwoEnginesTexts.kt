@@ -48,6 +48,11 @@ object TwoEnginesTexts {
         sorted: Boolean = false,
     ) = TwoEnginesText(name, text, "pandas", sorted, onDatabase = onDatabase)
 
+    private fun unread(
+        name: String,
+        text: String,
+    ) = TwoEnginesText(name, text, "pandas", refused = "TTR-pandas: the method does not read this")
+
     private val selects =
         listOf(
             same("SELECT *", "SELECT * FROM l"),
@@ -77,7 +82,31 @@ object TwoEnginesTexts {
             same("CAST of a decimal to a whole number", "SELECT CAST(a.amount AS int) AS k FROM o a"),
             same("CAST of a quotient to a whole number", "SELECT CAST(a.order_id / 2 AS int) AS k FROM o a"),
             same("ROUND to a digit", "SELECT ROUND(a.amount / 3, 1) AS k FROM o a"),
-            same("ROUND of a half", "SELECT ROUND(a.amount) AS k, ROUND(a.order_id / 2) AS m FROM o a"),
+            same("ROUND of a half, a decimal", "SELECT ROUND(a.amount) AS k, ROUND(a.amount + 1) AS m FROM o a"),
+            same(
+                "ROUND of a half below zero, a decimal",
+                "SELECT ROUND(0 - a.amount) AS k, ROUND(-1 - a.amount) AS m FROM o a",
+            ),
+            same(
+                "ROUND of a half, a float",
+                "SELECT ROUND(a.order_id / 2) AS k, ROUND(0 - a.order_id / 2) AS m FROM o a",
+            ),
+            same(
+                "CAST of a half to a decimal, a decimal",
+                "SELECT CAST(a.amount AS decimal(12, 0)) AS k, CAST(a.amount + 1 AS decimal(12, 0)) AS m FROM o a",
+            ),
+            same(
+                "CAST of a half below zero to a decimal, a decimal",
+                "SELECT CAST(0 - a.amount AS decimal(12, 0)) AS k, CAST(-1 - a.amount AS decimal(12, 0)) AS m FROM o a",
+            ),
+            same(
+                "CAST of a half to a decimal, a float",
+                "SELECT CAST(a.order_id / 2 AS decimal(12, 0)) AS k, " +
+                    "CAST(0 - a.order_id / 2 AS decimal(12, 0)) AS m FROM o a",
+            ),
+            same("CAST to bigint", "SELECT CAST(a.status AS bigint) + 1 AS k FROM o a"),
+            refused("CAST to a decimal without digits", "SELECT CAST(a.amount AS decimal) AS k FROM o a", "its digits"),
+            refused("CAST to an unknown type", "SELECT CAST(a.email AS uuid) AS k FROM o a", "a cast to `uuid`"),
             refused("ROUND to digits from a column", "SELECT ROUND(a.amount, a.status) AS k FROM o a", "round takes"),
         )
 
@@ -310,6 +339,11 @@ object TwoEnginesTexts {
             same("UNION ALL of groups", "$COUNTS UNION ALL $OTHER_COUNTS"),
             same("UNION of groups", "$COUNTS UNION $OTHER_COUNTS"),
             same("UNION with other names", "SELECT a.status AS n FROM o a UNION ALL SELECT b.order_id AS m FROM l b"),
+            same(
+                "UNION with the names the other way round",
+                "SELECT a.order_id AS n, a.status AS m FROM o a\n" +
+                    "UNION ALL SELECT b.order_id AS m, b.status AS n FROM l b",
+            ),
             refused("INTERSECT", "SELECT a.status AS n FROM o a INTERSECT SELECT b.status AS n FROM l b", "INTERSECT"),
             refused("EXCEPT", "SELECT a.status AS n FROM o a EXCEPT SELECT b.status AS n FROM l b", "EXCEPT"),
         )
@@ -361,6 +395,16 @@ object TwoEnginesTexts {
                 "o.aggregate(by: status, n: count(order_id))",
                 "SELECT status, COUNT(order_id) AS n FROM o GROUP BY status",
             ),
+            pandas(
+                "a left join",
+                "o.join(right: l, type: left, on: left.order_id == right.status).select(left.email, right.order_id)",
+                "SELECT a.email, b.order_id FROM o a LEFT JOIN l b ON b.status = a.order_id",
+            ),
+            unread("a kind of join by another word", "o.join(right: l, kind: left, on: left.order_id == right.status)"),
+            unread("a kind of join that is none", "o.join(right: l, type: outer, on: left.order_id == right.status)"),
+            unread("a select with a new name", "o.select(order_id, twice: order_id * 2)"),
+            unread("a limit with an offset", "o.sort(by: order_id).limit(2, offset: 1)"),
+            unread("a filter with two conditions", "o.filter(order_id > 1, status > 1)"),
             TwoEnginesText(
                 "sort with the empty values first",
                 "o.sort(by: amount, nulls: first).select(order_id, amount)",

@@ -11,8 +11,11 @@ import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.project.TtrpManifestReader
 import java.nio.file.Files
 
-/** A database runs a text as it is written, so it can run SQL only: the build refuses a TTR-pandas text for it. */
-class PandasOnDatabaseTest :
+/**
+ * A database runs a text as it is written, so it can run SQL only: the build refuses a TTR-pandas text for it. And a
+ * text is built only for the engine that it was checked for.
+ */
+class TextForItsEngineTest :
     FunSpec({
         val project = ActionDisplayBundleTest.locate("packages/kotlin/ttrp-frontend/src/test/resources/display")
         val manifest = TtrpManifestReader.resolve(project).manifest
@@ -44,6 +47,33 @@ class PandasOnDatabaseTest :
                 e.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
                 e.detail shouldContain "the text of `review` is `pandas` and its target `$target` is a database"
                 e.detail shouldContain "needs a target of the type `polars`"
+            }
+        }
+
+        /** The build of an SQL text for [written], where the caller moves it to the engine [moved]. */
+        fun moved(
+            written: String,
+            moved: String,
+        ) = shouldThrow<TtrpEmitException> {
+            BundleAssembler("1.0.0").build(
+                source =
+                    "uses world \"shop.worlds.local\"\n\nraw = load(files.orders, schema: orders_csv)\n\n" +
+                        "container review(in o, out found) target $written ${quotes}sql\n" +
+                        "SELECT a.order_id FROM o a\n$quotes\n\nraw -> review.o\nreview.found -> display(found)\n",
+                fileName = "moved.ttrp",
+                pipelineManifest = manifest,
+                modelsRoot = manifest.modelsRoot(),
+                outDir = Files.createTempDirectory("ttrp-moved"),
+                targetOverrides = mapOf("review" to moved),
+            )
+        }
+
+        // This text says the same on both. What another one says may be read in another way, so none is moved.
+        for ((written, moved) in listOf("pg" to "pl", "pl" to "pg")) {
+            test("a text that was checked for `$written` is not built for `$moved`") {
+                val e = moved(written, moved)
+                e.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
+                e.detail shouldContain "the target of `review` was changed to `$moved` after its text was checked"
             }
         }
 

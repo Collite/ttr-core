@@ -23,5 +23,21 @@ internal fun Container.databaseText(): FragmentSource? {
             suggestedAlternative = "take a target of the type `polars`, or write the text in SQL or in the flow form",
         )
     }
+    if (text.compiled) readForAnother()
     return text
 }
+
+/**
+ * Stops the build: the text of this container was checked for the engine that the program names, and its target was
+ * changed since. What the text may say depends on the engine, so nobody has checked it for this one.
+ */
+internal fun Container.readForAnother(): Nothing =
+    throw TtrpEmitException(
+        EmitDiagnosticId.UNSUPPORTED_NODE,
+        detail =
+            "the target of `$label` was changed to `$target` after its text was checked, and a text may say other " +
+                "things on another engine",
+        island = label,
+        location = location,
+        suggestedAlternative = "write `target $target` in the program and build it again",
+    )

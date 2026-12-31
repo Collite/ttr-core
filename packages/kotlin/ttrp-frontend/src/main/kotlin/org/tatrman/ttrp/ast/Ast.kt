@@ -285,6 +285,16 @@ data class FragmentDecomposition(
      */
     val refOperands: Map<SourceLocation, String> = emptyMap(),
     val recipeSwitch: SwitchStmt? = null,
+    /**
+     * Whether this is the reading for a statement or a script that is made from these steps, as a recipe's is. What the
+     * steps do not hold is one of [diagnostics] then. Else an engine runs the text itself.
+     */
+    val compiled: Boolean = false,
+    /**
+     * In a program's container: the [compiled] reading of the same text, with the diagnostics that this one has not.
+     * It takes the place of this one where the container's engine does not run the text itself.
+     */
+    val asSteps: FragmentDecomposition? = null,
 )
 
 /** One TTR-B action's output: the container OUT [port] and the action display [display] it feeds. */

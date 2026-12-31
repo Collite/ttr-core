@@ -17,6 +17,7 @@ import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.MdPath
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.MdStageRef
+import org.tatrman.ttrp.resolve.ColumnType
 
 /**
  * Renders the TTR-P [Expression] IR to a Polars-expression Python string (`pl.col(...)`,
@@ -42,7 +43,7 @@ class PolarsExprRenderer(
             is Literal -> "pl.lit(${literal(e.value)})"
             is IsNull -> "${render(e.expr)}.${if (e.negated) "is_not_null" else "is_null"}()"
             is InList -> if (e.negated) "(~${inList(e)})" else inList(e)
-            is Cast -> "${render(e.expr)}.cast(${polarsType(e.target)})"
+            is Cast -> "${render(e.expr)}.cast(${polarsType(e)})"
             is CaseWhen -> caseWhen(e)
             is FunctionCall -> functionCall(e)
             is AggregateCall -> aggregate(e)
@@ -90,7 +91,9 @@ class PolarsExprRenderer(
                     "a condition has an IN (SELECT …) beside something else or after a join; in Polars it has to be " +
                         "the whole WHERE of a SELECT from one table",
                 location = e.location,
-                suggestedAlternative = "filter by it in a WITH of its own, and read that",
+                suggestedAlternative =
+                    "filter by it in a WITH of its own and read that, or in the flow form " +
+                        "join(right: …, kind: ${if (e.negated) "anti" else "semi"}, on: left.x = right.y)",
             )
         }
         val target = render(e.expr)
@@ -187,17 +190,39 @@ class PolarsExprRenderer(
             LiteralValue.Null -> "None"
         }
 
-    private fun polarsType(t: TtrpType): String =
-        when (t) {
+    private fun polarsType(e: Cast): String =
+        // `bigint` or `money` is the plain type whose values it has.
+        when (val t = ColumnType.plain(e.target)) {
             TtrpType.Integer -> "pl.Int64"
             TtrpType.Float, TtrpType.Double, TtrpType.Number -> "pl.Float64"
             TtrpType.Bool -> "pl.Boolean"
             TtrpType.Str -> "pl.String"
             TtrpType.Date -> "pl.Date"
             TtrpType.Timestamp, TtrpType.Datetime -> "pl.Datetime(\"us\", \"UTC\")"
-            is TtrpType.Decimal -> "pl.Decimal(${t.precision ?: 38}, ${t.scale ?: 0})"
-            else -> "pl.String"
+            is TtrpType.Decimal ->
+                if (t.precision != null) {
+                    "pl.Decimal(${t.precision}, ${t.scale ?: 0})"
+                } else {
+                    noCast(e, "a decimal without its digits", "decimal(19, 2)", "pl.Decimal(38, ${t.scale ?: 0})")
+                }
+            else -> noCast(e, "`${t.canonical}`", "int, float, decimal(19, 2), text, bool or a date", "pl.String")
         }
+
+    private fun noCast(
+        e: Cast,
+        type: String,
+        instead: String,
+        ofRecipe: String,
+    ): String {
+        // A recipe runs in Polars only to be compared with its databases, and there this has always been the type.
+        if (bindings != null) return ofRecipe
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail = "a cast to $type has no form in Polars",
+            location = e.location,
+            suggestedAlternative = "cast to $instead",
+        )
+    }
 
     private fun quote(s: String): String = "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
 

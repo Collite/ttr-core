@@ -92,6 +92,7 @@ internal class PolarsSides(
                 copies = made,
                 bare = if (needsBare(node)) held else emptySet(),
                 suffix = "_right_${step.varName}".takeIf { third },
+                names = if (node is Union) asTheFirst(step) else emptyMap(),
             )
         }
     }
@@ -464,6 +465,39 @@ internal class PolarsSides(
                     node.columns.indices.any { node.aliasOf(it) == column } -> true
                     passesAll(node) -> input(0)
                     else -> false
+                }
+            else -> null
+        }
+    }
+
+    /** The columns of the inputs of a `union` that have other names than those of its first input, by position. */
+    private fun asTheFirst(step: PolarsStep): Map<Int, List<Pair<String, String>>> {
+        val inputs = step.inputVars.map { inOrder(it) }
+        val first = inputs.firstOrNull() ?: return emptyMap()
+        return inputs
+            .withIndex()
+            .filter { (_, own) -> own != null && own != first && own.size == first.size }
+            .associate { (i, own) -> i to own.orEmpty().zip(first) }
+    }
+
+    /** The columns of the frame [at] in their order, or null where nobody knows them here. */
+    private fun inOrder(at: String): List<String>? {
+        val step = byVar[at] ?: return null
+        return when (val node = step.node) {
+            is Filter, is Sort, is Limit, is Union -> inOrder(step.inputVars[0])
+            is Aggregate ->
+                if (node.distinctAllColumns) {
+                    inOrder(step.inputVars[0])
+                } else {
+                    node.groupBy + node.aggregations.map { it.name }
+                }
+            is Project ->
+                if (passesAll(node)) {
+                    null
+                } else {
+                    node.columns.indices.map { i ->
+                        node.aliases.getOrNull(i) ?: nameIn(node.columns[i]) ?: return null
+                    }
                 }
             else -> null
         }

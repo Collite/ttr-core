@@ -104,6 +104,7 @@ class TtrPandasDecomposer(
         val name = methodName(mc)
         val args = mc.argList()?.arg().orEmpty()
         val at = loc.of(mc)
+        noteUnread(name, args)
         return when (name) {
             "select" -> opCall("project", positionalExprs(args).map { arg(null, it, at) }, null, at)
             "calc" -> opCall("calc", emptyList(), ConfigBlock(namedAssignEntries(args), at), at)
@@ -128,6 +129,24 @@ class TtrPandasDecomposer(
         }
     }
 
+    /** The arguments that the method [name] does not read; a sort says it of its own ([sortKeys]). */
+    private fun noteUnread(
+        name: String,
+        args: List<P.ArgContext>,
+    ) {
+        val first = args.firstOrNull { it.name == null }
+        val read: (P.ArgContext) -> Boolean =
+            when (name) {
+                "select", "union" -> { a -> a.name == null }
+                "calc", "aggregate" -> { a -> a.name != null }
+                "filter", "limit", "store", "display" -> { a -> a === first }
+                "join" -> { a -> a.name?.text in setOf("right", "on", "type") }
+                "load" -> { a -> a === first || a.name?.text == "schema" }
+                else -> return
+            }
+        args.filterNot(read).forEach { lost += TtrpDiagnosticId.PD_010 to loc.of(it) }
+    }
+
     private fun joinCall(
         args: List<P.ArgContext>,
         at: SourceLocation,
@@ -138,7 +157,13 @@ class TtrPandasDecomposer(
             when (n) {
                 "right" -> out += arg("right", refOrChain(a, at), at)
                 "on" -> out += arg("on", exprFolder.fold(a.expr()), at)
-                "type" -> out += arg("type", exprFolder.fold(a.expr()), at)
+                "type" -> {
+                    val type = exprFolder.fold(a.expr())
+                    // The graph takes a word that it does not know for an inner join.
+                    val word = (type as? ColumnRef)?.column?.lowercase()
+                    if (word !in JOINS) lost += TtrpDiagnosticId.PD_010 to loc.of(a)
+                    out += arg("type", type, at)
+                }
             }
         }
         // left is the chain receiver (prev) — GraphBuilder's join uses prev when no `left:` arg.
@@ -162,6 +187,7 @@ class TtrPandasDecomposer(
 
     private fun loadCall(lc: P.LoadCallContext): ChainElem {
         val args = lc.argList()?.arg().orEmpty()
+        noteUnread("load", args)
         return loadArgs(args, loc.of(lc))
     }
 
@@ -316,4 +342,8 @@ class TtrPandasDecomposer(
         expr: Expression,
         at: SourceLocation,
     ): Arg = Arg(name, ExprArg(expr, at), at)
+
+    private companion object {
+        val JOINS = setOf("inner", "left", "right", "full", "cross", "semi", "anti")
+    }
 }

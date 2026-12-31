@@ -3,6 +3,7 @@ package org.tatrman.ttrp.dialect
 
 import org.tatrman.ttrp.ast.ContainerDecl
 import org.tatrman.ttrp.ast.FragmentBody
+import org.tatrman.ttrp.ast.FragmentDecomposition
 import org.tatrman.ttrp.ast.PortKind
 import org.tatrman.ttrp.ast.RecipeDecl
 import org.tatrman.ttrp.ast.RoleContainer
@@ -55,7 +56,8 @@ object FragmentDecomposer {
                     val decomp = decompose(stmt, body, parameterAliases, locate, compiled = false)
                     if (decomp != null) {
                         diags += decomp.diagnostics
-                        stmt.copy(body = body.copy(decomposition = decomp))
+                        val steps = decompose(stmt, body, parameterAliases, locate, compiled = true)
+                        stmt.copy(body = body.copy(decomposition = decomp.copy(asSteps = steps?.ofProgram(decomp))))
                     } else {
                         stmt
                     }
@@ -81,6 +83,27 @@ object FragmentDecomposer {
         return role.copy(body = body.copy(decomposition = decomp))
     }
 
+    /**
+     * This reading of a program's text, with the diagnostics that [plain] has not. The table of forms tells an author
+     * what a recipe cannot do; the same is true of a Polars script, and an author of one is told so.
+     */
+    private fun FragmentDecomposition.ofProgram(plain: FragmentDecomposition): FragmentDecomposition? {
+        if (!compiled) return null
+        val own = diagnostics.filter { it !in plain.diagnostics }
+        return copy(
+            diagnostics =
+                own.map {
+                    it.copy(
+                        message = it.message.replace(RECIPE, SCRIPT),
+                        suggestedAlternative = it.suggestedAlternative?.replace(RECIPE, SCRIPT),
+                    )
+                },
+        )
+    }
+
+    private const val RECIPE = "a recipe"
+    private const val SCRIPT = "a Polars program"
+
     /** [compiled]: see [TtrSql.decompose]. */
     private fun decompose(
         decl: ContainerDecl,
@@ -88,7 +111,7 @@ object FragmentDecomposer {
         parameterAliases: Map<String, String>,
         locate: (SourceLocation) -> TtrSqlLoc,
         compiled: Boolean,
-    ): org.tatrman.ttrp.ast.FragmentDecomposition? {
+    ): FragmentDecomposition? {
         val outPort = decl.ports.firstOrNull { it.kind == PortKind.OUT }?.name
         val loc = locate(body.interiorLocation)
         return when (body.tag) {

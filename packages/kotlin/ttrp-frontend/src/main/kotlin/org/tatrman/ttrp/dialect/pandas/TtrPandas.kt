@@ -78,11 +78,20 @@ object TtrPandas {
         if (compiled) {
             result.lost.mapTo(diags) { (id, at) ->
                 val e = rejectTable.entry(id.id)
-                TtrpDiagnostic(id, Severity.ERROR, e.message, at, e.suggest)
+                if (id == TtrpDiagnosticId.PD_010) {
+                    TtrpDiagnostic(id, Severity.ERROR, "${e.message}: the method does not read this", at, ARGUMENTS)
+                } else {
+                    TtrpDiagnostic(id, Severity.ERROR, e.message, at, e.suggest)
+                }
             }
         }
-        return FragmentDecomposition(result.statements, diags, result.derivedInPorts)
+        return FragmentDecomposition(result.statements, diags, result.derivedInPorts, compiled = compiled)
     }
+
+    /** What each method reads, for an argument that it does not. */
+    private const val ARGUMENTS =
+        "write .select(a, b), .calc(n: a + b), .filter(a > 1), .join(right: t, type: left, on: a == b), " +
+            ".aggregate(by: a, n: sum(b)), .sort(by: a, dir: desc), .union(t), .limit(5) or load(t, schema: s)"
 
     /** S15 mirror → `TTRP-PD-009`: a `.limit()` with no governing `.sort()` in its chain. */
     private fun orderedLimitCheck(statements: List<Statement>): List<TtrpDiagnostic> {
