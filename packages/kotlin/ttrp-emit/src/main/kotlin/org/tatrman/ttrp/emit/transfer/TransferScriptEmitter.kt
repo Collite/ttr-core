@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.transfer
 
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
+import org.tatrman.ttrp.emit.core.PythonText
 
 /** RLS egress policy (`[ttrp] rls-egress`, contracts §2). */
 enum class RlsEgress { WARN, ERROR }
@@ -119,5 +120,5 @@ class TransferScriptEmitter {
         )
     }
 
-    private fun q(s: String): String = "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+    private fun q(s: String): String = PythonText.line(s)
 }

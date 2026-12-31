@@ -45,6 +45,30 @@ class TtrSqlLoc internal constructor(
         )
     }
 
+    /** From [first] to the end of [last]. */
+    fun of(
+        first: Token,
+        last: Token,
+    ): SourceLocation {
+        val end = of(last)
+        return of(first).copy(endLine = end.endLine, endColumn = end.endColumn, offsetEnd = end.offsetEnd)
+    }
+
+    /** The character of [token] at [index] of its text. */
+    fun within(
+        token: Token,
+        index: Int,
+    ): SourceLocation {
+        val before = token.text.take(index)
+        val points = { s: String -> s.codePointCount(0, s.length) }
+        val col = if ('\n' in before) 0 else token.charPositionInLine
+        return at(
+            token.line + before.count { it == '\n' },
+            col + points(before.substringAfterLast('\n')),
+            token.startIndex + points(before),
+        )
+    }
+
     /** One character at a local line/column + char index (a lexer error has no token to point at). */
     fun at(
         localLine: Int,

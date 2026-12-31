@@ -137,4 +137,11 @@ class Airflow3DoorCallingTest :
             val ex = shouldThrow<IllegalStateException> { plugin.emit(request(bad)) }
             ex.message!! shouldContain "doorConnection"
         }
+
+        test("the connection's name is one string in the DAG, whatever signs it has") {
+            val instance = doorInstance.replace("airflow_conn_tatrman_door", "door\\n\"a\"")
+            val out = String(plugin.emit(request(instance)).files.getValue("dag.py"))
+            out shouldContain "conn_id=\"door\\\\n\\\"a\\\"\","
+            AirflowPy.assertCompiles(out)
+        }
     })

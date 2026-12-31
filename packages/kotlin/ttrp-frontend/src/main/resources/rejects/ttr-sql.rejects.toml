@@ -4,6 +4,7 @@
 # id 014 is FIXED by S15 (LIMIT/OFFSET on unordered input). Do not renumber it.
 # 015 is the generic TTR-SQL syntax reject (anything outside the C2-b cut with no curated form).
 # 016 to 024 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
+# 025 and 026 are for a program's text alone, for the same reason; 027 is for both.
 
 [[reject]]
 id       = "TTRP-SQL-001"
@@ -179,4 +180,28 @@ form     = "ORDER BY of a column that the SELECT does not give out, in a recipe"
 example  = "SELECT order_number … ORDER BY quantity"
 message  = "a recipe sorts its result, so it sorts only by a column that the SELECT gives out"
 suggest  = "in a recipe: add the column to the SELECT"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-025"
+form     = "a comment inside a comment, in a program"
+example  = "/* one /* two */"
+message  = "a database counts comments inside comments, so it can read this text in another way than it stands here"
+suggest  = "end the first comment before the second one begins"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-026"
+form     = "a no-break space between two words, in a program"
+example  = "FROM sales s\\u00A0WHERE"
+message  = "a database takes a no-break space for a letter of a name, not for a space"
+suggest  = "write an ordinary space"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-027"
+form     = "a letter right behind a number"
+example  = "SELECT 1e5"
+message  = "a number with a letter right behind it is another number for a database, or a name"
+suggest  = "write the number with digits and one point; put a space or AS before a name"
 decision = "C2-b"

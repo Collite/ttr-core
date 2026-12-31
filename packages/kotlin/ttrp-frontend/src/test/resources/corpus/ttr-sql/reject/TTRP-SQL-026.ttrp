@@ -1,0 +1,4 @@
+// expect: TTRP-SQL-026
+container c target erp_pg """sql
+SELECT a FROM sales s
+"""

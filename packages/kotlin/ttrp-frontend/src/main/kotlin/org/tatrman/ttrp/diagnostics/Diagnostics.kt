@@ -280,6 +280,9 @@ enum class TtrpDiagnosticId(
     ),
     SQL_023("TTRP-SQL-023", "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"),
     SQL_024("TTRP-SQL-024", "in a recipe: add the column to the SELECT"),
+    SQL_025("TTRP-SQL-025", "end the first comment before the second one begins"),
+    SQL_026("TTRP-SQL-026", "write an ordinary space"),
+    SQL_027("TTRP-SQL-027", "write the number with digits and one point; put a space or AS before a name"),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(
@@ -780,6 +783,10 @@ enum class TtrpDiagnosticId(
         "TTRP-DSP-005",
         "an action display's column must be a scalar every engine can produce — declare it as text, int, bigint, " +
             "smallint, decimal (precision ≤ 38), float, bool, date, time, datetime or timestamp",
+    ),
+    DSP_006(
+        "TTRP-DSP-006",
+        "write the display's name with letters, digits, spaces and `_ - . , ( )`, with no `.` at its beginning and no `..`",
     ),
 
     // ---- TTRP 0.5 (CN-P2 S2.6, CN-D29): the conceptual-model forms parse anywhere (the grammar stays

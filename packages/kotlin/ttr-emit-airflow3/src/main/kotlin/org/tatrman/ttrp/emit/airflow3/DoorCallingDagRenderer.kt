@@ -20,7 +20,9 @@ internal object DoorCallingDagRenderer {
         // Single-pass substitution: each placeholder is replaced exactly once, left to right, and the inserted
         // value is never re-scanned — so a value that itself contains a placeholder token (e.g. a program named
         // `p__CONN_ID__`) cannot be corrupted by a later pass, unlike a chain of `.replace(...)` calls.
-        val subs = mapOf("__DAG_ID__" to dagId, "__ENVELOPE__" to envelope, "__CONN_ID__" to doorConnection)
+        // The world writes the connection's name, so its signs are escaped; the other two are cleaned names.
+        val connection = doorConnection.replace("\\", "\\\\").replace("\"", "\\\"")
+        val subs = mapOf("__DAG_ID__" to dagId, "__ENVELOPE__" to envelope, "__CONN_ID__" to connection)
         // The lambda form of Regex.replace inserts the returned string verbatim (no group-reference expansion),
         // so a value containing `$` or `\` is substituted literally.
         return Regex("__(?:DAG_ID|ENVELOPE|CONN_ID)__").replace(TEMPLATE) { m -> subs.getValue(m.value) }

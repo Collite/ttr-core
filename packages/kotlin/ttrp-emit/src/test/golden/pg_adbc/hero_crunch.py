@@ -12,6 +12,7 @@ def _write_ipc(_table, _path):
 _conn = _dbapi.connect(os.environ["TTR_CONN_ERP_PG"])
 try:
     _cur = _conn.cursor()
+    _cur.execute("SET standard_conforming_strings = on")
     # temp table: accounts (from SQL)
     _cur.execute("""
 CREATE TEMP TABLE "accounts" AS
@@ -25,7 +26,7 @@ WHERE status = 'ACTIVE'
     # output → out/main_result.arrow
     _cur.execute("""
 WITH "checked_guard" AS (
-  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \t\n\r\f\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \t\n\r\f\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
+  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \\t\\n\\r\\f\\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \\t\\n\\r\\f\\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
   FROM "sales_2026"
 ),
 "checked_branch_t" AS (
@@ -60,7 +61,7 @@ WHERE "total" > 100000
     # output → staging/low.arrow
     _cur.execute("""
 WITH "checked_guard" AS (
-  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \t\n\r\f\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \t\n\r\f\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
+  SELECT "customer", "region", "amount", ("customer" IS NULL OR (btrim("customer", E' \\t\\n\\r\\f\\x0B') ~ '^[+-]?[0-9]+$' AND btrim("customer", E' \\t\\n\\r\\f\\x0B')::numeric BETWEEN -9223372036854775808 AND 9223372036854775807)) AS "_ttrp_v1"
   FROM "sales_2026"
 ),
 "checked_branch_t" AS (
