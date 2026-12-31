@@ -13,7 +13,8 @@ SELECT o.status, COUNT(*) AS n FROM o GROUP BY o.status ORDER BY n DESC
 refuses it for a database (`TTRP-EMT-006`).
 
 **For Polars a script is made from the text.** Either the script gives the columns and rows that a database gives, or the program is
-refused, with the place and what to write instead. Nothing of the text is left out without a word.
+refused, with the place and what to write instead. Where databases differ among themselves, the script goes one way, and the list
+[below](#where-two-engines-differ) says which.
 
 ## What a program on Polars cannot say
 
@@ -37,6 +38,7 @@ The build refuses these:
 | `EXISTS`, `NOT EXISTS` | the same two joins |
 | `INTERSECT`, `EXCEPT` | the same two joins and a `DISTINCT`; an empty value finds no partner in a join |
 | a join on `<`, on `OR`, on an expression or on more than a key | the key in the `ON`, the rest in the `WHERE` of an inner join |
+| a join without a condition, a `CROSS JOIN` with an `ON` | `CROSS JOIN` alone, or a `JOIN` with its `ON` |
 | `HAVING COUNT(*) > 1` | give the count a name in the `SELECT`, and `HAVING n > 1` |
 | a `SELECT` without a `FROM` | read a table, or run the text on a database |
 | a cast to a type that Polars has not, or to `decimal` without its digits | `decimal(19, 2)` and the like |
