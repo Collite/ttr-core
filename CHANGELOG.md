@@ -51,13 +51,15 @@ of the schema.** `schemaVersion` stays 5.
 - The schema file has the field too: whoever checks a manifest against the file of an earlier version, or reads it with
   `RunManifest` of an earlier version, has to update first.
 
-### Fixed — a recipe that groups or sorts by an expression is an error now
+### Fixed — a recipe that groups or sorts by an expression, or sorts downwards, is an error now
 
 - **`GROUP BY` and `ORDER BY` in the SQL of a recipe take columns only** (`TTRP-SQL-016`, `TTRP-SQL-017`). Anything else was left out of the
   compiled statement without a word: an expression, a function, a `CASE`, an aggregate such as `ORDER BY COUNT(*)`, and a position such as
   `GROUP BY 1`. `GROUP BY customer, upper(channel)` grouped by the customer alone, and a `LIMIT` after such an `ORDER BY` took any rows.
-- **Look at your recipes for such a text,** for the results of its bundle were wrong. It does not build any more. Name the expression in a
-  `WITH` and group by that column, or name it in the `SELECT` and sort by that name
+- **`DESC`, `NULLS FIRST` and `OFFSET` were left out in the same way** and are errors too (`TTRP-SQL-018` to `-020`). `ORDER BY value DESC LIMIT 10`
+  took the ten smallest. A recipe sorts upwards, with empty values last; `ASC` and `NULLS LAST` may be written.
+- **Look at your recipes for such a text,** for the results of such a bundle were wrong. It does not build any more. Name the expression in a
+  `WITH` and group by that column, or name it in the `SELECT` and sort by that name. For the largest first, name the negative and sort by it
   ([Recipes, Expressions](docs/manual/en/18-recipes.md#expressions-in-recipes)).
 - Every other recipe compiles to the same statement as before. The SQL of a program runs as it is written, so nothing changes there.
 

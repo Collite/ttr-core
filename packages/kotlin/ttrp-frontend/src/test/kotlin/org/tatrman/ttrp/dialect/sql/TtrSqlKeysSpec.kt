@@ -8,8 +8,9 @@ import io.kotest.matchers.collections.shouldContainExactly
 import org.tatrman.ttrp.parser.TtrpParser
 
 /**
- * A recipe's SQL is compiled from its graph, and the graph groups and sorts by the names of columns. So a `GROUP BY` or
- * `ORDER BY` item that is no column is refused at its place. A program's SQL runs as it is written, so it is not.
+ * A recipe's SQL is compiled from its graph, and the graph groups and sorts by the names of columns, upwards and with
+ * empty values last. So a `GROUP BY` or `ORDER BY` item that is no column is refused at its place, and so are `DESC`,
+ * `NULLS FIRST` and `OFFSET`. A program's SQL runs as it is written, so nothing of it is.
  */
 class TtrSqlKeysSpec :
     StringSpec({
@@ -55,9 +56,8 @@ class TtrSqlKeysSpec :
             }
 
             "a recipe is not sorted by $item" {
-                refused(
-                    recipe("SELECT order_number FROM sales s ORDER BY $item DESC NULLS LAST LIMIT 10"),
-                ) shouldContainExactly listOf("TTRP-SQL-017" to item)
+                refused(recipe("SELECT order_number FROM sales s ORDER BY $item LIMIT 10")) shouldContainExactly
+                    listOf("TTRP-SQL-017" to item)
             }
         }
 
@@ -74,6 +74,34 @@ class TtrSqlKeysSpec :
                 listOf("TTRP-SQL-016" to "upper(channel)", "TTRP-SQL-016" to "2", "TTRP-SQL-017" to "n + 1")
         }
 
+        val sorted = "SELECT order_number, quantity FROM sales ORDER BY"
+
+        "a recipe is not sorted downwards, nor with the empty values first" {
+            refused(recipe("$sorted quantity DESC LIMIT 10")) shouldContainExactly listOf("TTRP-SQL-018" to "DESC")
+            refused(recipe("$sorted quantity NULLS FIRST LIMIT 10")) shouldContainExactly
+                listOf("TTRP-SQL-019" to "NULLS FIRST")
+            refused(
+                recipe("$sorted quantity, order_number desc nulls\n  first, abs(quantity) DESC NULLS LAST LIMIT 10"),
+            ) shouldContainExactly
+                listOf(
+                    "TTRP-SQL-018" to "desc",
+                    "TTRP-SQL-019" to "nulls\n  first",
+                    "TTRP-SQL-017" to "abs(quantity)",
+                    "TTRP-SQL-018" to "DESC",
+                )
+        }
+
+        "a recipe has no OFFSET" {
+            refused(recipe("$sorted quantity LIMIT 10 OFFSET 20")) shouldContainExactly
+                listOf("TTRP-SQL-020" to "OFFSET 20")
+        }
+
+        "what a recipe does anyway may be written out" {
+            for (order in listOf("quantity ASC", "quantity NULLS LAST", "quantity ASC NULLS LAST, order_number asc")) {
+                withClue(order) { refused(recipe("$sorted $order LIMIT 10 OFFSET 0")).shouldBeEmpty() }
+            }
+        }
+
         "in a WITH and in a subquery too" {
             refused(
                 recipe(
@@ -86,6 +114,18 @@ class TtrSqlKeysSpec :
                         "WHERE customer IN (SELECT customer FROM sales GROUP BY customer, abs(quantity))",
                 ),
             ) shouldContainExactly listOf("TTRP-SQL-016" to "abs(quantity)")
+            refused(
+                recipe(
+                    "WITH a AS (SELECT order_number FROM sales ORDER BY order_number DESC LIMIT 10 OFFSET 5)\n" +
+                        "SELECT order_number FROM a",
+                ),
+            ) shouldContainExactly listOf("TTRP-SQL-018" to "DESC", "TTRP-SQL-020" to "OFFSET 5")
+        }
+
+        "on each side of a UNION too" {
+            val side = "SELECT COUNT(*) AS n FROM sales GROUP BY"
+            refused(recipe("$side abs(item) UNION ALL $side abs(customer)")) shouldContainExactly
+                listOf("TTRP-SQL-016" to "abs(item)", "TTRP-SQL-016" to "abs(customer)")
         }
 
         "a column is taken in each way it can be written" {
@@ -97,15 +137,21 @@ class TtrSqlKeysSpec :
             }
         }
 
-        "what the two messages say to write is taken" {
+        "what the messages say to write is taken" {
             refused(
                 recipe(
                     "WITH named AS (SELECT upper(channel) AS channel FROM sales)\n" +
                         "SELECT channel, COUNT(*) AS n FROM named GROUP BY channel",
                 ),
             ).shouldBeEmpty()
+            for (named in listOf("quantity * unit_price AS k", "-quantity AS k")) {
+                refused(recipe("SELECT order_number, $named FROM sales ORDER BY k LIMIT 10")).shouldBeEmpty()
+            }
             refused(
-                recipe("SELECT order_number, quantity * unit_price AS value FROM sales ORDER BY value LIMIT 10"),
+                recipe(
+                    "SELECT order_number, quantity, CASE WHEN quantity IS NULL THEN 0 ELSE 1 END AS k\n" +
+                        "FROM sales ORDER BY k, quantity LIMIT 10",
+                ),
             ).shouldBeEmpty()
         }
 
@@ -116,5 +162,6 @@ class TtrSqlKeysSpec :
                     refused(program("SELECT order_number FROM sales s ORDER BY $item LIMIT 10")).shouldBeEmpty()
                 }
             }
+            refused(program("$sorted quantity DESC NULLS FIRST LIMIT 10 OFFSET 20")).shouldBeEmpty()
         }
     })

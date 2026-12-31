@@ -32,7 +32,8 @@ object TtrSql {
 
     /**
      * [compiled]: the text will run as a statement made from its graph (a recipe's) and not as it is written (a
-     * program's). What the graph cannot hold is refused then: a `GROUP BY` or `ORDER BY` item that is no column.
+     * program's). What the graph does not hold is refused then: a `GROUP BY` or `ORDER BY` item that is no column,
+     * `DESC`, `NULLS FIRST` and `OFFSET`.
      */
     fun decompose(
         sourceText: String,
@@ -108,10 +109,7 @@ object TtrSql {
         // 3) Decompose.
         val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas).decompose(tree, outPort)
         diags += orderedLimitCheck(result.statements)
-        if (compiled) {
-            result.lostGroupKeys.mapTo(diags) { reject(TtrpDiagnosticId.SQL_016, it) }
-            result.lostSortKeys.mapTo(diags) { reject(TtrpDiagnosticId.SQL_017, it) }
-        }
+        if (compiled) result.lost.mapTo(diags) { (id, at) -> reject(id, at) }
         return FragmentDecomposition(result.statements, diags, result.derivedInPorts, refOperands = result.refOperands)
     }
 

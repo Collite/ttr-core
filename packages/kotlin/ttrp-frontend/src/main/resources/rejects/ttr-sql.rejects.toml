@@ -3,7 +3,7 @@
 #
 # id 014 is FIXED by S15 (LIMIT/OFFSET on unordered input). Do not renumber it.
 # 015 is the generic TTR-SQL syntax reject (anything outside the C2-b cut with no curated form).
-# 016 and 017 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
+# 016 to 020 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
 
 [[reject]]
 id       = "TTRP-SQL-001"
@@ -130,7 +130,7 @@ id       = "TTRP-SQL-016"
 form     = "GROUP BY of something else than a column, in a recipe"
 example  = "GROUP BY a + b, GROUP BY 1"
 message  = "a recipe can group by a column only, not by an expression or a position"
-suggest  = "in a recipe: name it in a WITH cte (SELECT a + b AS k …) and group by that column"
+suggest  = "in a recipe: name it in WITH cte AS (SELECT a + b AS k …) and group by k; instead of a position, its column"
 decision = "C2-b"
 
 [[reject]]
@@ -138,5 +138,29 @@ id       = "TTRP-SQL-017"
 form     = "ORDER BY of something else than a column, in a recipe"
 example  = "ORDER BY COUNT(*), ORDER BY 2"
 message  = "a recipe can sort by a column only, not by an expression or a position"
-suggest  = "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n"
+suggest  = "in a recipe: name it in the SELECT (… AS n) and write ORDER BY n; instead of a position, its column"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-018"
+form     = "ORDER BY … DESC, in a recipe"
+example  = "ORDER BY n DESC"
+message  = "a recipe sorts upwards only, not with DESC"
+suggest  = "in a recipe: name the negative in the SELECT (-n AS k) and write ORDER BY k"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-019"
+form     = "ORDER BY … NULLS FIRST, in a recipe"
+example  = "ORDER BY n NULLS FIRST"
+message  = "a recipe sorts empty values last, not with NULLS FIRST"
+suggest  = "in a recipe: name CASE WHEN n IS NULL THEN 0 ELSE 1 END AS k in the SELECT and write ORDER BY k, n"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-020"
+form     = "OFFSET, in a recipe"
+example  = "ORDER BY n LIMIT 10 OFFSET 5"
+message  = "a recipe takes the first rows only, not with OFFSET"
+suggest  = "in a recipe: write LIMIT alone, after an ORDER BY that puts the wanted rows first"
 decision = "C2-b"

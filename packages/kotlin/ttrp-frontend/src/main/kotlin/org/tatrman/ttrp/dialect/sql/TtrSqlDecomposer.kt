@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.dialect.sql
 
+import org.antlr.v4.runtime.Token
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.Assignment
 import org.tatrman.ttrp.ast.Chain
@@ -14,6 +15,7 @@ import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.OpCall
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.Statement
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
@@ -53,16 +55,17 @@ class TtrSqlDecomposer(
         val derivedInPorts: List<String>,
         /** See [org.tatrman.ttrp.ast.FragmentDecomposition.refOperands]. */
         val refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
-        /** `GROUP BY` and `ORDER BY` items that are no column. The statements hold keys by name, so they lack them. */
-        val lostGroupKeys: List<SourceLocation> = emptyList(),
-        val lostSortKeys: List<SourceLocation> = emptyList(),
+        /**
+         * What the statements lack of the text, each with its place and the id that refuses it: a `GROUP BY` or
+         * `ORDER BY` item that is no column, for they hold keys by name, and `DESC`, `NULLS FIRST` and `OFFSET`.
+         */
+        val lost: List<Pair<TtrpDiagnosticId, SourceLocation>> = emptyList(),
     )
 
     /** The operand each post-join qualified column named (AU-core-P2), filled while decomposing. */
     private val refOperands = LinkedHashMap<org.tatrman.ttrp.ast.SourceLocation, String>()
 
-    private val lostGroupKeys = mutableListOf<SourceLocation>()
-    private val lostSortKeys = mutableListOf<SourceLocation>()
+    private val lost = mutableListOf<Pair<TtrpDiagnosticId, SourceLocation>>()
 
     fun decompose(
         program: P.FragmentProgramContext,
@@ -84,7 +87,7 @@ class TtrSqlDecomposer(
             } else {
                 ChainStmt(finalChain, loc.of(program.queryExpression()))
             }
-        return Result(out, derived.toList(), refOperands.toMap(), lostGroupKeys.toList(), lostSortKeys.toList())
+        return Result(out, derived.toList(), refOperands.toMap(), lost.toList())
     }
 
     // ---- query / core ----
@@ -288,7 +291,7 @@ class TtrSqlDecomposer(
     ): ChainElem {
         val entries = mutableListOf<org.tatrman.ttrp.ast.ConfigEntry>()
         val groupKeys =
-            group?.groupItem()?.mapNotNull { keyColumn(it.expr(), ap, lostGroupKeys) }.orEmpty()
+            group?.groupItem()?.mapNotNull { keyColumn(it.expr(), ap, TtrpDiagnosticId.SQL_016) }.orEmpty()
         if (groupKeys.isNotEmpty()) entries += GroupByEntry(groupKeys, loc.of(group!!))
         for (item in list.selectItem()) {
             if (item is P.ExprItemContext) {
@@ -305,7 +308,14 @@ class TtrSqlDecomposer(
     }
 
     private fun sortElem(ob: P.OrderByClauseContext): ChainElem {
-        val keys = ob.sortKey().mapNotNull { keyColumn(it.expr(), emptyMap(), lostSortKeys) }
+        val keys =
+            ob.sortKey().mapNotNull { key ->
+                val column = keyColumn(key.expr(), emptyMap(), TtrpDiagnosticId.SQL_017)
+                // `ASC` and `NULLS LAST` say what every emitter does anyway.
+                key.DESC()?.let { lost += TtrpDiagnosticId.SQL_018 to loc.of(it.symbol) }
+                key.FIRST()?.let { lost += TtrpDiagnosticId.SQL_019 to placeOf(key.NULLS().symbol, it.symbol) }
+                column
+            }
         return opCall(
             "sort",
             keys.map { namedArg(null, ColumnRef(null, it, loc.of(ob)), loc.of(ob)) },
@@ -314,19 +324,30 @@ class TtrSqlDecomposer(
         )
     }
 
-    /** The column that a key names, or null for anything else, whose place goes into [lost]. */
+    private fun placeOf(
+        first: Token,
+        last: Token,
+    ): SourceLocation {
+        val end = loc.of(last)
+        return loc.of(first).copy(endLine = end.endLine, endColumn = end.endColumn, offsetEnd = end.offsetEnd)
+    }
+
+    /** The column that a key names, or null for anything else, which [id] refuses in a recipe. */
     private fun keyColumn(
         key: P.ExprContext,
         ap: Map<String, String>,
-        lost: MutableList<SourceLocation>,
+        id: TtrpDiagnosticId,
     ): String? {
         val column = (exprFolder.fold(key, ap) as? ColumnRef)?.column
-        if (column == null) lost += loc.of(key)
+        if (column == null) lost += id to loc.of(key)
         return column
     }
 
     private fun limitElem(lc: P.LimitClauseContext): ChainElem {
         val n = lc.count.text
+        lc.off?.takeIf { it.text.any { digit -> digit in '1'..'9' } }?.let {
+            lost += TtrpDiagnosticId.SQL_020 to placeOf(lc.OFFSET().symbol, it)
+        }
         return opCall(
             "limit",
             listOf(namedArg(null, Literal(LiteralValue.Num(n), loc.of(lc)), loc.of(lc))),

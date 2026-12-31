@@ -6,11 +6,13 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.ints.shouldBeGreaterThan
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 
 /**
- * A recipe is not grouped or sorted by an expression. What the two messages say to write instead gives the rows that
- * the database gives for the expression itself.
+ * A recipe is not grouped or sorted by an expression, and not sorted downwards or with the empty values first. What the
+ * messages say to write instead gives the rows that the database gives for the refused text itself.
  */
 class NamedKeysSpec :
     FunSpec({
@@ -73,6 +75,49 @@ class NamedKeysSpec :
                     "SELECT so_customer_sk, COUNT(*) FROM sales_order GROUP BY 1 ORDER BY 2 LIMIT 1",
                 )
             rows shouldContainExactly asked
+        }
+
+        test("the negative in the SELECT sorts downwards") {
+            val (rows, asked) =
+                both(
+                    listOf("order_number"),
+                    "SELECT o.order_number, -o.value AS priority FROM er.entity.order o\n" +
+                        "ORDER BY priority, order_number LIMIT 3",
+                    "SELECT so_order_number FROM sales_order ORDER BY so_value DESC, so_order_number LIMIT 3",
+                )
+            rows shouldContainExactly asked
+            rows.first() shouldBe listOf("2")
+            val (most, askedMost) =
+                both(
+                    listOf("customer"),
+                    "SELECT o.customer, -COUNT(*) AS priority FROM er.entity.order o\n" +
+                        "GROUP BY o.customer ORDER BY priority LIMIT 1",
+                    "SELECT so_customer_sk FROM sales_order GROUP BY 1 ORDER BY COUNT(*) DESC LIMIT 1",
+                )
+            most shouldContainExactly askedMost
+        }
+
+        test("the empty values stand last, and first by the named CASE") {
+            fun lines(
+                named: String,
+                order: String,
+            ) = "SELECT l.line_id, l.requested_variant$named FROM er.entity.return_request_line l\n" +
+                "ORDER BY $order, line_id LIMIT 3"
+
+            fun asked(order: String) =
+                "SELECT rl_line_id FROM return_request_line ORDER BY rl_requested_variant_sk $order, rl_line_id LIMIT 3"
+
+            val (last, askedLast) =
+                both(listOf("line_id"), lines("", "requested_variant NULLS LAST"), asked("NULLS LAST"))
+            last shouldContainExactly askedLast
+            val (first, askedFirst) =
+                both(
+                    listOf("line_id"),
+                    lines(", CASE WHEN l.requested_variant IS NULL THEN 0 ELSE 1 END AS k", "k, requested_variant"),
+                    asked("NULLS FIRST"),
+                )
+            first shouldContainExactly askedFirst
+            first shouldNotBe last
         }
 
         test("the expression itself is refused before anything is built") {
