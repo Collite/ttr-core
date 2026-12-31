@@ -426,8 +426,7 @@ class RecipeRows(
     private fun ofOneTable(
         ref: ColumnRef,
         node: Node,
-    ): Boolean =
-        node !is Join && SidedColumn.isSide(ref.port!!) && ref.location !in graph.refOperands && inSql(node)
+    ): Boolean = node !is Join && SidedColumn.isSide(ref.port!!) && ref.location !in graph.refOperands && inSql(node)
 
     private fun inSql(node: Node): Boolean = graph.containerOf(node.id)?.fragment?.tag == "sql"
 

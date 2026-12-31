@@ -367,9 +367,12 @@ class JoinedNamesSpec :
                             rowsOf(sql("${named}SELECT buyer, $n AS n FROM j GROUP BY buyer ORDER BY buyer LIMIT 1"))
                                 .map { it.int("buyer") to it.int("n") } shouldBe
                                 counts(buyers.values).sortedBy { it.first }.take(1)
-                            rowsOf(sql("${named}SELECT line_id FROM j ORDER BY buyer, line_id LIMIT 6"))
+                            rowsOf(sql("${named}SELECT line_id, buyer FROM j ORDER BY buyer, line_id LIMIT 6"))
                                 .map { it.int("line_id") } shouldContainExactlyInAnyOrder
-                                buyers.entries.sortedWith(compareBy({ it.value }, { it.key })).take(6).map { it.key }
+                                buyers.entries
+                                    .sortedWith(compareBy({ it.value }, { it.key }))
+                                    .take(6)
+                                    .map { it.key }
                             rowsOf(
                                 sql(
                                     "${named}SELECT j.line_id, c.email\n" +
@@ -465,6 +468,33 @@ class JoinedNamesSpec :
                 }
             }
 
+            test("$engine: a key of the right side is there by its side, whatever the join and the other key's name") {
+                on(engine) { rowsOf ->
+                    fun chosen(
+                        join: String,
+                        first: String,
+                        second: String,
+                    ) = rowsOf(
+                        recipe(
+                            "{\n v = load(er.entity.return_request_line) -> filter(state = \"received\")\n" +
+                                " late = v -> filter(line_id >= 905)\n $join -> calc(a = $first, b = $second) " +
+                                "-> select(a, b) -> rows\n}",
+                        ),
+                    ).map { it.int("a") to it.int("b") }
+
+                    chosen(
+                        "late -> join(right: v, kind: right, on: left.line_id = right.line_id)",
+                        "right.line_id",
+                        "left.line_id",
+                    ) shouldContainExactlyInAnyOrder lines.map { line -> line to line.takeIf { it >= 905 } }
+                    chosen(
+                        "v -> join(right: load(er.entity.customer), kind: inner, on: left.customer = right.sk)",
+                        "line_id",
+                        "right.sk",
+                    ) shouldContainExactlyInAnyOrder customers.getValue('l').toList()
+                }
+            }
+
             test("$engine: a variable that is joined twice is the last one, and a value kept before is the first one") {
                 on(engine) { rowsOf ->
                     rowsOf(
@@ -555,13 +585,14 @@ class JoinedNamesSpec :
                 on(engine) { rowsOf ->
                     rowsOf(
                         recipe(
-                            "\"\"\"pandas\nlines = load(er.entity.return_request_line).filter(line_id <= 907)\n" +
-                                "requests = load(er.entity.return_request)\n" +
+                            "\"\"\"pandas\nlines = load(return_request_line).filter(line_id <= 907)\n" +
+                                "requests = load(return_request)\n" +
                                 "both = lines.join(right: requests, type: inner, " +
                                 "on: left.request_number == right.request_number)\n" +
                                 "both.aggregate(by: right.customer, n: count(line_id))" +
                                 ".sort(by: n, dir: desc).limit(1)\n\"\"\"",
-                        ),
+                            // An entity is loaded by its bare name there, so the tables are left out of the scope.
+                        ).replace("import hartland.*", "import hartland.er.*"),
                     ).map { it.int("customer") to it.int("n") } shouldBe listOf(10 to 6)
                 }
             }

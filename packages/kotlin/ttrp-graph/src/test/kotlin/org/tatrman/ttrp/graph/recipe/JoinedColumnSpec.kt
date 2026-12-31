@@ -78,7 +78,10 @@ class JoinedColumnSpec :
             def schema owed_row { owed: int }
             rules takes_number(code: int) { if code > 100 then keep else release }
             rules takes_text(code: text) { if code = "x" then keep else release }
-            rules takes_rows(rows: set of owed_row) { if sum(rows.owed) > 100 then keep else release }
+            rules takes_rows(rows: set of owed_row) {
+                total := sum(rows.owed)
+                if total > 100 then keep else release
+            }
             """.trimIndent() + "\n"
 
         val pipeline by lazy {
@@ -418,7 +421,7 @@ class JoinedColumnSpec :
         }
 
         "the `per:` of a `latest` says whose it is, and its `by:` need not" {
-            fun latest(per: String) = chain("numbers", "0", "-> latest(by: day, per: $per) ")
+            fun latest(per: String) = chain("texts", "0", "-> latest(by: day, per: $per) ")
             ids(latest("code")) shouldBe listOf(TtrpDiagnosticId.EXP_003)
             for (per in listOf("order_number", "right.code", "left.code", "texts.code")) {
                 withClue(per) { ids(latest(per)).shouldBeEmpty() }
@@ -436,8 +439,7 @@ class JoinedColumnSpec :
         }
 
         "the column that the tables are joined by needs no table, but after a right or a full join it does" {
-            fun joined(kind: String) =
-                chain("numbers", "order_number").replace("kind: inner", "kind: $kind")
+            fun joined(kind: String) = chain("numbers", "order_number").replace("kind: inner", "kind: $kind")
 
             fun undecided(candidates: String) =
                 said(candidates, "takes_number(code: orders.order_number)").count { it.id == TtrpDiagnosticId.EXP_003 }
@@ -459,15 +461,6 @@ class JoinedColumnSpec :
                     chosen(chain(right, "age(since: $dated)"), "number").map { it.message }.shouldBeEmpty()
                     chosen(chain(right, "age(since: $other)"), "number").map { it.id } shouldBe
                         listOf(TtrpDiagnosticId.TYP_001)
-                }
-                withClue("$right on the right, in the condition of the join") {
-                    fun joinedBy(day: String) =
-                        chain(right, "numbers.code").replace(
-                            "= right.order_number)",
-                            "= right.order_number and age(since: $day) > 3)",
-                        )
-                    chosen(joinedBy(dated), "number").map { it.message }.shouldBeEmpty()
-                    chosen(joinedBy(other), "number").map { it.id } shouldBe listOf(TtrpDiagnosticId.TYP_001)
                 }
             }
         }

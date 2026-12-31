@@ -7,7 +7,6 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.string.shouldContain
-import org.tatrman.ttrp.emit.TtrpEmitException
 
 /**
  * A recipe's SQL runs as a statement made from its graph. For the forms here that statement gives the rows that the
@@ -84,12 +83,9 @@ class RecipeSqlRowsSpec :
         val joinedTables = "return_request_line JOIN return_request ON rr_request_number = rl_request_number"
 
         test("DISTINCT over two columns of one name is an error, for one of them would be lost") {
-            val plan = RecipePlanted.planSource(sql("SELECT DISTINCT l.state, r.state FROM $joined"), "sql_rows.ttrp")
-            DuckDbRecipeEngine(RecipePlanted.scripts).use {
-                shouldThrow<TtrpEmitException> { RecipeConform().runOn(it, plan, RecipePlanted.AS_OF) }
-                    .message
-                    .orEmpty() shouldContain "have the name 'state'"
-            }
+            shouldThrow<AssertionError> {
+                RecipePlanted.planSource(sql("SELECT DISTINCT l.state, r.state FROM $joined"), "sql_rows.ttrp")
+            }.message.orEmpty() shouldContain "SQL_022"
         }
 
         for (engine in engines) {

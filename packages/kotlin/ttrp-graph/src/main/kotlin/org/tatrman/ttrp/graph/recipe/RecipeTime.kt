@@ -221,7 +221,12 @@ class RecipeTime(
                 )
             } else {
                 val what = if (why.written == null) "is a column of two joined tables" else "fits two joined columns"
-                val whose = if (tables.isEmpty()) "" else if (why.written == null) ", $tables" else ", of $tables"
+                val whose =
+                    when {
+                        tables.isEmpty() -> ""
+                        why.written == null -> ", $tables"
+                        else -> ", of $tables"
+                    }
                 err(TtrpDiagnosticId.EXP_003, "$name $what$whose", ref.location)
             }
         }

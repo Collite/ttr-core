@@ -206,7 +206,8 @@ class TtrSqlKeysSpec :
             for (item in listOf("customer", "s.customer", "\"Customer\"", "(customer)", "customer, s.item")) {
                 withClue(item) {
                     refused(recipe("SELECT COUNT(*) AS n FROM sales s GROUP BY $item")).shouldBeEmpty()
-                    refused(recipe("SELECT customer, item FROM sales s ORDER BY $item LIMIT 10")).shouldBeEmpty()
+                    refused(recipe("SELECT customer, \"Customer\", item FROM sales s ORDER BY $item LIMIT 10"))
+                        .shouldBeEmpty()
                 }
             }
         }
