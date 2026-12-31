@@ -95,6 +95,8 @@ class MssqlSqlDialectWithFloatCast(
             writer.setNeedWhitespace(true)
         } else if (call.operator === SqlStdOperatorTable.CONCAT) {
             unparseConcat(writer, call)
+        } else if (call.operator == SqlStdOperatorTable.ROUND && call.operandCount() == 1) {
+            unparseRound(writer, call)
         } else if (call.operator in DATEPART_FUNCTIONS && datepartUnit(call) != null) {
             unparseDatepartCall(writer, call, datepartUnit(call)!!)
         } else if (call.kind == SqlKind.EXTRACT) {
@@ -158,6 +160,18 @@ class MssqlSqlDialectWithFloatCast(
             writer.sep(",")
             operand.unparse(writer, 0, 0)
         }
+        writer.endFunCall(frame)
+    }
+
+    /** `ROUND(x)` → `ROUND(x, 0)`: SQL Server's `ROUND` has no form without the number of digits. */
+    private fun unparseRound(
+        writer: SqlWriter,
+        call: SqlCall,
+    ) {
+        val frame = writer.startFunCall("ROUND")
+        call.operand<SqlNode>(0).unparse(writer, 0, 0)
+        writer.sep(",", true)
+        writer.print(0)
         writer.endFunCall(frame)
     }
 

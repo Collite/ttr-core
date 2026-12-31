@@ -17,6 +17,7 @@ import org.tatrman.ttrp.expr.Digits
 import org.tatrman.ttrp.expr.DurationLiteral
 import org.tatrman.ttrp.expr.DurationParam
 import org.tatrman.ttrp.expr.DurationUnit
+import org.tatrman.ttrp.expr.ExprText
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
@@ -34,6 +35,7 @@ import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.Join
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.PortRef
@@ -384,6 +386,7 @@ class RecipeTime(
                     )
                     RecipeType.UNKNOWN
                 } else {
+                    if (e.function == CatalogId.DIV) wholeDivision(e, args)
                     numeric(args) { digits ->
                         when (e.function) {
                             CatalogId.MUL -> Digits.together(digits)
@@ -437,6 +440,32 @@ class RecipeTime(
                     }
                 }
         }
+    }
+
+    /**
+     * Refuses two whole numbers divided: 7 / 2 is 3 on PostgreSQL and SQL Server and 3.5 on DuckDB, and a recipe may
+     * run on either. A side whose type is not known says nothing, and a quotient that is divided again is said once.
+     */
+    private fun wholeDivision(
+        e: FunctionCall,
+        args: List<RecipeType>,
+    ) {
+        val types = args.map { (it as? RecipeType.Scalar)?.type ?: return }
+        if (wholeNumber(types) == null || e.args.any { (it as? FunctionCall)?.function == CatalogId.DIV }) return
+        // A `between` has its left side twice.
+        if (sink.orEmpty().any { it.id == TtrpDiagnosticId.EXP_008 && it.location == e.location }) return
+        // The alias of a SQL text is kept as a side of a join, so the names stand alone here.
+        val division =
+            NodeExpressions.rewrite(e) { x ->
+                (x as? ColumnRef)?.let { ColumnRef(null, it.column, it.location) }
+            }
+        val whole = types.joinToString(" and ") { ColumnType.spelled(it) }
+        err(
+            TtrpDiagnosticId.EXP_008,
+            "`${ExprText.render(division)}` divides two whole numbers, $whole: " +
+                "7 / 2 is 3 on one engine and 3.5 on another",
+            e.location,
+        )
     }
 
     /** The type that the catalogue gives every value of the function; null for one that nobody knows. */

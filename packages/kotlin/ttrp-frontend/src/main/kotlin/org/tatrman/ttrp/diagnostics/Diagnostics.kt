@@ -362,6 +362,11 @@ enum class TtrpDiagnosticId(
         "TTRP-EXP-007",
         "write the text without the blanks at its end; no value that is read has them, so none would be equal to it",
     ),
+    EXP_008(
+        "TTRP-EXP-008",
+        "in a recipe: make one side a decimal, cast(a as decimal(19, 2)) / b, or in TTR-B, which has no cast, " +
+            "a * 1.0 / b; for a whole number round that and cast it, cast(round(cast(a as decimal(19, 2)) / b) as int)",
+    ),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

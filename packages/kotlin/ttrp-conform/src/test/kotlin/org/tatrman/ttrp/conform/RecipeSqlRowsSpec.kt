@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.conform
 
 import io.kotest.assertions.throwables.shouldThrow
+import io.kotest.assertions.throwables.shouldThrowAny
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
@@ -86,6 +87,27 @@ class RecipeSqlRowsSpec :
             shouldThrow<AssertionError> {
                 RecipePlanted.planSource(sql("SELECT DISTINCT l.state, r.state FROM $joined"), "sql_rows.ttrp")
             }.message.orEmpty() shouldContain "SQL_022"
+        }
+
+        test("a quotient of whole numbers that the checker does not see does not build either") {
+            val orders = "SELECT o.order_number FROM er.entity.order o"
+            val hidden =
+                listOf(
+                    "SELECT l.customer FROM $lines l GROUP BY l.customer HAVING SUM(l.quantity) / COUNT(*) > 2",
+                    "$orders WHERE o.order_number IN (SELECT r.request_number / 2 FROM er.entity.return_request r)",
+                    "WITH v AS ($orders) SELECT v.order_number FROM v " +
+                        "WHERE v.order_number / 2 IN (SELECT r.request_number FROM er.entity.return_request r)",
+                )
+            for (text in hidden) {
+                withClue(text) {
+                    val plan = RecipePlanted.planSource(sql(text), "sql_rows.ttrp")
+                    DuckDbRecipeEngine(RecipePlanted.scripts).use {
+                        shouldThrowAny { RecipeConform().runOn(it, plan, RecipePlanted.AS_OF) }
+                            .message
+                            .orEmpty() shouldContain "TTRP-EMT-"
+                    }
+                }
+            }
         }
 
         for (engine in engines) {
@@ -200,6 +222,45 @@ class RecipeSqlRowsSpec :
                             "FROM er.entity.order o GROUP BY o.state",
                     ),
                     "SELECT so_state, COUNT(DISTINCT so_customer_sk), COUNT(*) FROM sales_order GROUP BY 1",
+                )
+            }
+
+            test("$engine: two whole numbers divide with their digits once one of them is a decimal") {
+                // 7 / 2, 1 / 3 and -7 / 2, made of a column so that no engine has them ready.
+                val zero = "o.order_number - o.order_number"
+                val ways =
+                    listOf<(Int, Int) -> String>(
+                        { a, b -> "CAST($zero + $a AS decimal(19, 2)) / ($zero + $b)" },
+                        { a, b -> "($zero + $a) * 1.0 / ($zero + $b)" },
+                    )
+                for (way in ways) {
+                    val quotients = listOf(way(7, 2), way(1, 3), way(-7, 2))
+                    val thousands = quotients.mapIndexed { i, x -> "CAST(round($x * 1000) AS int) AS thousands_$i" }
+                    val whole = quotients.mapIndexed { i, x -> "CAST(round($x) AS int) AS whole_$i" }
+                    val values = (thousands + whole).joinToString(", ")
+                    same(
+                        engine,
+                        listOf("thousands_0", "thousands_1", "thousands_2", "whole_0", "whole_1", "whole_2"),
+                        sql("SELECT $values FROM er.entity.order o WHERE o.order_number = 1"),
+                        "SELECT 3500, 333, -3500, 4, 0, -4",
+                    )
+                }
+            }
+
+            test("$engine: what TTRP-EXP-008 says to write runs in each language") {
+                val cast = "cast(quantity as decimal(19, 2)) / 2"
+                val halves = "SELECT CAST(rl_quantity AS decimal(19, 2)) / 2 FROM return_request_line"
+                same(engine, listOf("half"), sql("SELECT $cast AS half FROM $lines"), halves)
+                same(engine, listOf("half"), recipe("{ load($lines) -> calc(half = $cast) -> rows }"), halves)
+                // An entity is loaded by its bare name in TTR-pandas, so the tables are left out of the scope.
+                val pandas = recipe("${q}pandas\nload(return_request_line).calc(half: $cast)\n$q")
+                same(engine, listOf("half"), pandas.replace("import hartland.*", "import hartland.er.*"), halves)
+                val sentences = "Load $lines.\nCompute quantity * 1.0 / 2 as half.\nSend that to output rows."
+                same(
+                    engine,
+                    listOf("half"),
+                    recipe("${q}ttrb\n$sentences\n$q"),
+                    "SELECT rl_quantity * 1.0 / 2 FROM return_request_line",
                 )
             }
 
