@@ -397,6 +397,8 @@ class PieceCasesSpec :
                 typedTemplates()
                 for (right in listOf(
                     "{ template: change_quantity, params: { quantity: -5 } }",
+                    // The service reads it as 5.
+                    "{ template: change_quantity, params: { quantity: 5.0 } }",
                     "{ template: change_price, params: { price: 12.50 } }",
                     "{ template: change_price, params: { price: 12 } }",
                     "{ template: change_price, params: { price: null } }",
@@ -404,6 +406,8 @@ class PieceCasesSpec :
                     "{ template: change_day, params: { day: \"2028-02-29\", before_noon: false } }",
                     "{ template: change_day, params: { day: null, before_noon: null } }",
                     "{ template: change_hour, params: { at: \"2026-12-30T08:00:00Z\" } }",
+                    "{ template: change_hour, params: { at: \"2026-12-30T08:00Z\" } }",
+                    "{ template: change_hour, params: { at: 2026-12-30T08:00:00Z } }",
                     "{ template: change_hour, params: { at: \"2026-12-30T08:00:00.123+01:00\" } }",
                     """'{"template":"change_quantity","params":{"quantity":5}}'""",
                     """'{"template":"change_day","params":{"day":"2026-12-30","before_noon":true}}'""",
@@ -432,6 +436,9 @@ class PieceCasesSpec :
                     listOf(params("change_quantity", "quantity: zq"), "quantity", "int", "zq"),
                     listOf(params("change_quantity", "quantity: \"771\""), "quantity", "int", "771"),
                     listOf(params("change_quantity", "quantity: 77.1"), "quantity", "int", "77.1"),
+                    // No number that an answer in JSON can have.
+                    listOf(params("change_quantity", "quantity: 0771"), "quantity", "int", "771"),
+                    listOf(params("change_price", "price: +77.10"), "price", "decimal", "77.10"),
                     listOf(params("change_quantity", "quantity: 77100000000000000000"), "quantity", "int", "771000"),
                     listOf(params("change_quantity", "quantity: true"), "quantity", "int", "true"),
                     listOf(params("change_quantity", "quantity: [ 771 ]"), "quantity", "int", "771"),
