@@ -224,6 +224,11 @@ What else is right now:
   it has one table of a name. A target without a package, and a table in a file without one, are read as before.
 - `Model.sharedNames` in `ttr-metadata` is new: the packages that define a table, a view or a query of one name.
 
+### Fixed — `ttrp checks` says why the service refused (after grammar 0.23.5)
+
+- **The code and the sentence of a refusal are in the message,** such as `the service answered 404: it refused (piece_unknown · …)`. The
+  command looked for them in the wrong place of the answer and said only `it refused`. The exit code is 2 as before.
+
 ### Changed — `ttrp checks` ends with 0 when a branch changed nothing that is checked (after grammar 0.23.4)
 
 - **`ttrp checks` without `--piece` ends with 0 when no piece and no case of the branch differs from `main`'s,** and says `nothing to check`

@@ -193,6 +193,18 @@ class ChecksCommandSpec :
             Service("403").use { s -> s.checks().ends(2) }
         }
 
+        "why the service refused is said, in the form that it has there and in a proxy's" {
+            Service(DONE, start = 404).use { s ->
+                val r = s.checks()
+                r.ends(2)
+                r.output shouldContain "the service answered 404: it refused (piece_unknown · it has the token ***)"
+            }
+            val flat = """{"error":"no_route","message":"nothing is here"}"""
+            Service(DONE, start = 404, refusal = flat).use { s ->
+                s.checks().output shouldContain "it refused (no_route · nothing is here)"
+            }
+        }
+
         "a silent service, and one that is not there" {
             Service("silent").use { s ->
                 val r = s.checks("--timeout", "1")
@@ -324,6 +336,8 @@ private class Service(
     vararg states: String,
     private val start: Int = 202,
     private val id: String = "c-1",
+    private val refusal: String =
+        """{"error":{"code":"piece_unknown","message":"it has the token $SECRET","detail":{}}}""",
 ) : AutoCloseable {
     private val states = states.flatMap { it.split("|") }
     private var next = 0
@@ -348,7 +362,7 @@ private class Service(
         tokens += e.requestHeaders.getFirst("Authorization").orEmpty()
         if (e.requestMethod == "POST") {
             if (start == 302) e.responseHeaders.add("Location", "/automation/checks/elsewhere")
-            return e.send(start, """{"checkId":"$id","message":"it has the token $SECRET"}""")
+            return e.send(start, if (start in 200..299) """{"checkId":"$id"}""" else refusal)
         }
         val state = synchronized(this) { states[minOf(next++, states.lastIndex)] }
         when {

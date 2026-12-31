@@ -255,9 +255,11 @@ class ChecksCommand(
 
     private fun refused(r: HttpResponse<ByteArray>): Nothing {
         val body = json(r.body())
+        // The service has them inside `error`; a proxy before it can have them at the top.
+        val error = body?.get("error") as? JsonObject ?: body
         val said =
             listOf("error", "code", "message", "reason")
-                .mapNotNull { (body?.get(it) as? JsonPrimitive)?.contentOrNull }
+                .mapNotNull { (error?.get(it) as? JsonPrimitive)?.contentOrNull }
                 .distinct()
                 .joinToString(" · ")
         val what =
