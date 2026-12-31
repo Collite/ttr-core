@@ -162,8 +162,8 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   give out with `-024`.
 - **A column of a join belongs to its table.** Where two joined tables have a column of one name, say whose it is: `r.customer` by the alias
   in SQL, `left.customer` or `right.customer` elsewhere. The name alone is refused with `TTRP-EXP-003`, unless an inner or a left join makes
-  the two equal (`ON r.order_number = l.order_number`). The date of a `latest` has [a rule of its own](#time). `group by` outside SQL takes no
-  table: give the column a name of its own in a `calc` first.
+  the two equal (`ON r.order_number = l.order_number`). Only `latest(by: day)` takes the name alone: the `day` that the last join brought.
+  `group by` outside SQL takes no table: give the column a name of its own in a `calc` first.
 - **Two grouped columns of one name need a name each:** `SELECT l.customer AS receiver, r.customer AS buyer … GROUP BY l.customer, r.customer`.
   Without the names it is refused with `TTRP-SQL-022`.
 

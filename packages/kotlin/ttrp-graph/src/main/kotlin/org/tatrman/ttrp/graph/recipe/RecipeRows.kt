@@ -295,14 +295,16 @@ class RecipeRows(
     /**
      * The columns of [right] that [join] makes equal to the one of [left] with their name. After a left join such a
      * column may be empty, and the left one is the one that is meant; after a right or a full join the left one may be
-     * empty as well, so there the name alone never says enough.
+     * empty as well, so there the name alone never says enough. A join by a relation is read in the model's names, as
+     * the rows are; its own condition has the names of the database.
      */
     private fun equated(
         join: Join,
         left: List<SidedColumn>,
         right: List<SidedColumn>,
     ): List<SidedColumn> {
-        val on = join.on?.takeIf { join.type == JoinType.INNER || join.type == JoinType.LEFT } ?: return emptyList()
+        if (join.type != JoinType.INNER && join.type != JoinType.LEFT) return emptyList()
+        val on = graph.logicalJoins[join.id] ?: join.on ?: return emptyList()
         val cols = left + right
 
         fun stands(

@@ -37,7 +37,11 @@ class JoinedNamesSpec :
                     "ON l.request_number = r.request_number $order",
             )
 
-        fun recipe(body: String): String =
+        fun recipe(
+            body: String,
+            ports: String = "out rows",
+            candidates: String = "o.order_number",
+        ): String =
             """
             uses world "hartland.worlds.demo"
             import hartland.*
@@ -45,14 +49,18 @@ class JoinedNamesSpec :
             recipe {
                 key: order.order_number
                 candidates orders(out rows) target erp ${"\"\"\""}sql
-                    SELECT o.order_number FROM er.entity.order o
+                    SELECT $candidates FROM er.entity.order o
                 ${"\"\"\""}
-                context found(out rows) target erp BODY
+                context found($ports) target erp BODY
                 decision verdict(in orders) { orders -> switch { release: true } }
             }
             """.trimIndent().replace("BODY", body)
 
-        fun sql(text: String) = recipe("\"\"\"sql\n$text\n\"\"\"")
+        fun sql(
+            text: String,
+            ports: String = "out rows",
+            candidates: String = "o.order_number",
+        ) = recipe("\"\"\"sql\n$text\n\"\"\"", ports, candidates)
 
         val engines =
             buildList {
@@ -287,6 +295,42 @@ class JoinedNamesSpec :
                                 .map { it.int("line_id") } shouldContainExactlyInAnyOrder lines.filter { it < 905 }
                         }
                     }
+                }
+            }
+
+            test("$engine: a table that is loaded beside a WITH made from it keeps its columns") {
+                on(engine) { rowsOf ->
+                    rowsOf(
+                        sql(
+                            "WITH late AS (SELECT l.line_id, l.customer FROM er.entity.return_request_line l\n" +
+                                "WHERE l.line_id >= 905)\n" +
+                                "SELECT l.line_id, l.customer, late.customer AS late_customer\n" +
+                                "FROM er.entity.return_request_line l LEFT JOIN late ON late.line_id = l.line_id\n" +
+                                "WHERE l.state = 'received'",
+                        ),
+                    ).map { row -> listOf("line_id", "customer", "late_customer").map { row.int(it) } }
+                        .shouldContainExactlyInAnyOrder(
+                            lines.map { listOf(it, customer('l', it), customer('l', it).takeIf { _ -> it >= 905 }) },
+                        )
+                }
+            }
+
+            test("$engine: an input beside a WITH made from it keeps its columns") {
+                on(engine) { rowsOf ->
+                    rowsOf(
+                        sql(
+                            "WITH late AS (SELECT o.order_number, o.customer FROM orders o\n" +
+                                "WHERE o.order_number >= 12)\n" +
+                                "SELECT o.order_number, o.customer, late.customer AS late_customer\n" +
+                                "FROM orders o LEFT JOIN late ON late.order_number = o.order_number\n" +
+                                "WHERE o.order_number IN (11, 12, 14)",
+                            ports = "in orders, out rows",
+                            candidates = "o.order_number, o.customer",
+                        ),
+                    ).map { row -> listOf("order_number", "customer", "late_customer").map { row.int(it) } }
+                        .shouldContainExactlyInAnyOrder(
+                            listOf(listOf(11, 50, null), listOf(12, 20, 20), listOf(14, 10, 10)),
+                        )
                 }
             }
 
