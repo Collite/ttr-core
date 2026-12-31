@@ -40,7 +40,7 @@ jobs:
           python-version: '3.13.9'
       # Package list MUST mirror the executor-type manifest
       # (packages/kotlin/ttrp-graph/src/main/resources/ttrp/manifests/bash.json — polars + adbc).
-      - run: pip install "polars>=1.0" adbc-driver-postgresql pyarrow
+      - run: pip install "polars>=1.42" adbc-driver-postgresql pyarrow
       - run: psql "postgresql://postgres:ttrp@localhost:5432/ttrp" -f packages/kotlin/ttrp-conform/src/test/resources/seed/hero_seed.sql
       - name: ttrp-conform suite (offline comparator/invoker) + live A4 proof (HeroConformLiveTest)
         # The live A4 proof (HeroConformLiveTest) lives in ttrp-cli — it needs PlacementVariants

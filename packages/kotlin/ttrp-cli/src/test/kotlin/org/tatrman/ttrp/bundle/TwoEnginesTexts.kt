@@ -149,9 +149,9 @@ object TwoEnginesTexts {
                 "SELECT CAST(a.order_id * 2675 / 1000 AS decimal(12, 2)) AS k, " +
                     "ROUND(0 - a.order_id * 2675 / 1000, 2) AS m FROM o a",
             ),
-            // As a float, 1.005 is a little less than its digits say. DuckDB rounds it down, Polars goes by the digits.
+            // As a float, 1.005 is less than a half. Polars multiplies by 1 / 1000, and that product is more than one.
             TwoEnginesText(
-                "CAST and ROUND of a float that is less than a half",
+                "CAST and ROUND of a quotient on a half",
                 "SELECT CAST(a.order_id * 1005 / 1000 AS decimal(12, 2)) AS k, " +
                     "ROUND(0 - a.order_id * 1005 / 1000, 2) AS m, " +
                     "ROUND(CAST(a.order_id * 201 AS decimal(19, 2)) / 200, 2) AS n FROM o a",
@@ -160,6 +160,10 @@ object TwoEnginesTexts {
                         "CAST(CAST(0 - a.order_id * 1005 / 1000 AS varchar) AS decimal(12, 2)) AS m, " +
                         "CAST(CAST(CAST(a.order_id * 201 AS decimal(19, 2)) / 200 AS varchar) AS decimal(12, 2)) " +
                         "AS n FROM o a",
+            ),
+            same(
+                "ROUND of a quotient on a half, by a column",
+                "SELECT ROUND(a.order_id * 1005 / (a.order_id * 1000), 2) AS k FROM o a",
             ),
             fails("CAST of a decimal that is too long", "SELECT CAST(a.amount AS decimal(5, 2)) AS k FROM o a"),
             fails(

@@ -13,8 +13,11 @@ SELECT o.status, COUNT(*) AS n FROM o GROUP BY o.status ORDER BY n DESC
 refuses it for a database (`TTRP-EMT-006`).
 
 **For Polars a script is made from the text.** Either the script gives the columns and rows that a database gives, or the program is
-refused, with the place and what to write instead. Where databases differ among themselves, the script goes one way, and the list
-[below](#where-two-engines-differ) says which.
+refused, with the place and what to write instead. The list [below](#where-two-engines-differ) has the exceptions. Where databases differ
+among themselves, the script goes one way. In one case, a sum of 32-bit numbers, the script can be wrong.
+
+The scripts are tried with Polars 1.42.1 and 2.2.0. With an older one a cast can give another last digit, and before 1.30 a `ROUND` ends the
+run with an error.
 
 ## What a program on Polars cannot say
 
@@ -34,29 +37,42 @@ The build refuses these:
 
 | Form | Write instead |
 |---|---|
-| `IN (SELECT …)` beside another condition | `join(right: …, kind: semi, on: …)` in the flow form, `kind: anti` for `NOT IN` |
-| `EXISTS`, `NOT EXISTS` | the same two joins |
+| `IN (SELECT …)` beside another condition, after a join, or on a table with its full name, `FROM erp.orders` | the rest in a `WITH t`, and `FROM t WHERE x IN (SELECT …)` |
+| `IN (SELECT …)` with an expression on one of its sides | a name for the value in a `WITH` |
+| `EXISTS`, `NOT EXISTS` | `join(right: …, kind: semi, on: …)` in the flow form, or `kind: anti` |
 | `INTERSECT`, `EXCEPT` | the same two joins and a `DISTINCT`; an empty value finds no partner in a join |
-| a join on `<`, on `OR`, on an expression or on more than a key | the key in the `ON`, the rest in the `WHERE` of an inner join |
-| a join without a condition, a `CROSS JOIN` with an `ON` | `CROSS JOIN` alone, or a `JOIN` with its `ON` |
+| a join on `<`, on `OR`, on an expression, or with a condition beside its keys | the keys in the `ON`, the rest in the `WHERE` of an inner join |
+| a join without a condition, a `CROSS JOIN` with an `ON` | a `JOIN` with its `ON`; for every row with every row `join(right: …, kind: cross)` in the flow form, or `type: cross` in TTR-pandas. TTR-SQL has no join without an `ON` |
 | `HAVING COUNT(*) > 1` | give the count a name in the `SELECT`, and `HAVING n > 1` |
-| a `SELECT` without a `FROM` | read a table, or run the text on a database |
+| two values without a name that would have the same one, as `SELECT SUM(a), SUM(b)` | a name for each, `AS` |
+| a `SELECT` without a `FROM`, `VALUES` | read a table, or run the text on a database |
+| `ROUND(x, n)` with `n` from a column or below zero | a number from 0 upwards |
+| a function that a script does not have, as `SUBSTRING` | compute it in a container on a database |
 | a cast to a type that Polars has not, or to `decimal` without its digits | `decimal(19, 2)` and the like |
 
 ## Where two engines differ
 
+- **A sum of 32-bit whole numbers can turn negative in Polars.** This is a fault that is still open. A database adds them up as `bigint`, and
+  Polars stays with 32 bits, up to 2,147,483,647. It concerns numbers that are written in the text, `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and
+  an `integer` column that comes from a database. A product `a * b` turns over in the same way. Write `SUM(CAST(n AS bigint))` and
+  `CAST(a AS bigint) * b`.
 - **An empty value in a downward sort stands last** in Polars, as in a recipe and in DuckDB. PostgreSQL puts it first where the text does
   not say `NULLS LAST`. Write it, and all of them give one order.
 - **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
-  `2.5` with `CAST(a AS decimal(19, 2)) / b`.
+  `2.5` with `CAST(a AS decimal(19, 2)) / b`. A recipe may run on either, so it [refuses that division](18-recipes.md#expressions-in-recipes).
+- **A division by zero** gives `inf` in Polars and DuckDB. PostgreSQL ends with an error.
 - **A cast to a number rounds a half** away from zero, `120.5` to `121`. Only a float that is cast to a whole number goes to the even one,
   `120.5` to `120`. That is so in Polars as in DuckDB.
-- **A float can be a little less than its digits say.** `1.005` with two digits is `1.01` in Polars, which goes by the digits, and `1.00` in
-  DuckDB, both for `ROUND` and for `CAST`. A quotient is a float in both of them, whatever you cast before: `201 / 200` with two digits is
-  `1.01` in Polars and in PostgreSQL, and `1.00` in DuckDB.
+- **A quotient on a half can be rounded to either side.** It is a float in Polars and DuckDB, whatever you cast before, and its last bit can
+  differ. `201 / 200` with two digits is `1.01` in Polars and `1.00` in DuckDB, both for `ROUND` and for `CAST`. Where the 200 is a column, it
+  is `1.00` in Polars too. PostgreSQL gives `1.01` for a decimal.
 - **`ROUND` of a float on a half** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`. A decimal goes
   to `3` on all of them.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.
+- **`CONCAT(a, b)` leaves an empty value out** in Polars, as the databases do. `concat(a, b)` in the flow form is empty as soon as
+  one of them is, on every engine.
+- **Texts are sorted by the codes of their characters** in Polars and DuckDB, so `Z` comes before `a`. PostgreSQL sorts them by the locale of the
+  database.
 - **A `UNION` of columns of different types** ends the run with an error in Polars. A database may find a common type. Cast both to one.
 
 ## Another target for a text
