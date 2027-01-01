@@ -92,7 +92,13 @@ object TtrPandas {
                 }
             }
         }
-        return FragmentDecomposition(result.statements, diags, result.derivedInPorts, compiled = compiled)
+        return FragmentDecomposition(
+            result.statements,
+            diags,
+            result.derivedInPorts.keys.toList(),
+            compiled = compiled,
+            inPortPlaces = result.derivedInPorts,
+        )
     }
 
     /** What each method reads, for an argument that it does not. */

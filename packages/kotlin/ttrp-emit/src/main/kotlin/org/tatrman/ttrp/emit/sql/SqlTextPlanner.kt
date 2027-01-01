@@ -257,7 +257,7 @@ class SqlTextPlanner(
         memo.getOrPut(container.id to port) {
             if (!fragmentsAsMembers || container.memberIds.isEmpty()) {
                 container.databaseText(ofRecipe = fragmentsAsMembers)?.let {
-                    return@getOrPut fragmentSource(container, port, it.sourceText)
+                    return@getOrPut fragmentSource(container, port, it.statement)
                 }
             }
             val chain =
@@ -631,7 +631,7 @@ class SqlTextPlanner(
                             "is declared in the world",
                     island = container.label,
                 )
-        inlineSql[name] = text.trim()
+        inlineSql[name] = text
         val registered = tables.getOrPut(INLINE_NS to name) { LinkedHashMap() }
         cols.forEach { registered.putIfAbsent(it.name, it.type) }
         return Built(scan(INLINE_NS, name, cols.map { it.name }), cols)

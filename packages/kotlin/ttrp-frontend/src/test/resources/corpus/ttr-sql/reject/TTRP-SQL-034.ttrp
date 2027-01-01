@@ -1,0 +1,4 @@
+// expect: TTRP-SQL-034
+container c target erp_pg """sql
+SELECT region, count(*) AS n FROM sales GROUP BY rollup(region)
+"""

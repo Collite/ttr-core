@@ -259,11 +259,14 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     this holds for a parameter of the type `text`, `int`, `float`, `bool` or `datetime` that is sent with its type. An empty one that is declared
     `date`, `decimal`, `bigint` or `timestamp` ends with an error there, and so does an empty one that is sent without a type and compared with
     a column that is not a text.
-  - **There, a parameter without a type adds at a `+` beside a number and joins beside a text.** Up to grammar 0.23.6 `cast(quantity + {p} as float)`
+  - **There, a parameter without a type adds at a `+` beside a number and joins beside a text.** Up to grammar 0.23.7 `cast(quantity + {p} as float)`
     could join: 1 and 5 gave 15, without an error. And `quantity < {p}` could count 2.5 as 2. Where the type cannot be told, as in `{p} + {q}`, the
     statement is refused and asks for it. So send the type with every parameter.
   - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `{p} IS NULL OR day = {p}`, which finds the rows
     of that day. `day = COALESCE({p}, day)` finds none, for it compares the time too.
+  - **There, write the number of rows as a number,** `LIMIT 100`. A parameter at the end of the whole statement, `LIMIT {n}`, is not applied yet: the
+    answer has every row, up to the limit that the server sets itself. A later release will apply it. An `OFFSET {skip}` and a `LIMIT {n}` in an
+    inner query are refused with `limit_by_name`, and so is a `?` without a name in these places.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
