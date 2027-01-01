@@ -183,6 +183,8 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **`ORDER BY` in a SQL island sorts upwards, with `DESC` downwards, and empty values stand last in both.** The largest ten are
   `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
   give out with `-024`.
+  The name is the one that the `SELECT` gives out: `SELECT l.line_id, 0 - l.quantity AS quantity FROM … l ORDER BY quantity` puts the largest
+  quantity first.
 - **A recipe has no `union`, `intersect` or `except`,** in SQL neither. Each is refused with `TTRP-CAP-006`. Give each table of a union a
   context of its own. For an `intersect` join with `kind: semi`, in SQL `IN (SELECT …)`. For an `except` join with `kind: anti`. In SQL that is
   `NOT IN (SELECT …)` where the inner column is never NULL: one NULL in it, and no row comes out. Such a join keeps rows that are there twice,

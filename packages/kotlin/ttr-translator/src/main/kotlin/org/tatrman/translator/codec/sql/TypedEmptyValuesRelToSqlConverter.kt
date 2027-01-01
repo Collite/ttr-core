@@ -25,6 +25,7 @@ import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.util.SqlBasicVisitor
+import org.apache.calcite.sql.util.SqlShuttle
 import org.apache.calcite.sql.validate.SqlValidatorUtil
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.translator.dialects.DuckDbSqlDialect
@@ -75,6 +76,11 @@ import java.util.IdentityHashMap
  * `isSortByAlias`, would not do. A key that is not selected has a number past the last column, and a projection that is
  * merged into the sorted statement gives the columns another order while the number stays. MySQL's statements keep the
  * number: its conformance sorts by numbers, so the stock converter does not merge there.
+ *
+ * **The same inside an expression.** `SELECT a - b AS a … ORDER BY abs(a)` is written with `abs(t.a)`. PostgreSQL and
+ * DuckDB take the table's column there without it. MySQL takes the output column, and so did our own reader before
+ * [ColumnFirstValidator][org.tatrman.translator.framework.ColumnFirstValidator]: a query server of that age reads the
+ * text right only with the table in it.
  *
  * Two names that differ in capitals alone are one here. DuckDB, SQL Server and a query server that reads the text do not
  * tell them apart; PostgreSQL does, and its rows are the same with the table written.
@@ -165,7 +171,6 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
 
     /** See "A sort by a name that two columns have" above. A projection over a sort has a say too: it names the output. */
     private fun nameSortKeys(written: SqlImplementor.Result) {
-        if (dialect is MysqlSqlDialect) return
         val select = written.asSelect()
         val keys = select.orderList ?: return
         val table = select.from?.let(SqlValidatorUtil::alias) ?: return
@@ -176,25 +181,31 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
                 .filterNot { it.operand<SqlNode>(0).bareName().equals(it.operand<SqlNode>(1).bareName(), true) }
                 .mapNotNull { it.operand<SqlNode>(1).bareName()?.lowercase() }
                 .toSet()
-        if (keys.none { it.sortedBy().bareName()?.lowercase() in others }) return
-        select.setOrderBy(SqlNodeList(keys.map { it.ofTable(table, others) }, keys.parserPosition))
+        if (others.isEmpty()) return
+        val ofTable =
+            object : SqlShuttle() {
+                // An inner query has names of its own.
+                override fun visit(call: SqlCall): SqlNode? =
+                    if (call.kind.belongsTo(SqlKind.QUERY)) call else super.visit(call)
+
+                override fun visit(id: SqlIdentifier): SqlNode =
+                    if (id.bareName()?.lowercase() in others) {
+                        SqlIdentifier(listOf(table, id.simple), id.parserPosition)
+                    } else {
+                        id
+                    }
+            }
+        val named =
+            keys.map {
+                val staysBare = dialect is MysqlSqlDialect && it.sortedBy().bareName() != null
+                if (staysBare) it else it?.accept(ofTable)
+            }
+        select.setOrderBy(SqlNodeList(named, keys.parserPosition))
     }
 
     /** The key itself, without its direction and the place of its empty values. */
     private fun SqlNode?.sortedBy(): SqlNode? =
         if (this != null && kind in DIRECTIONS) (this as SqlCall).operand<SqlNode>(0).sortedBy() else this
-
-    private fun SqlNode?.ofTable(
-        table: String,
-        names: Set<String>,
-    ): SqlNode? =
-        when {
-            this == null -> null
-            kind in DIRECTIONS ->
-                (this as SqlCall).operator.createCall(parserPosition, operand<SqlNode>(0).ofTable(table, names))
-            bareName()?.lowercase() in names -> SqlIdentifier(listOf(table, bareName()), parserPosition)
-            else -> this
-        }
 
     private fun SqlNode?.bareName(): String? = (this as? SqlIdentifier)?.takeIf { it.isSimple }?.simple
 

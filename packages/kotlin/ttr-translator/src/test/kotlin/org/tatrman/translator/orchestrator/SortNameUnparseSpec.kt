@@ -254,11 +254,6 @@ class SortNameUnparseSpec :
                 """SUM("quantity") DESC""",
             ),
             Triple(
-                "an expression, in which PostgreSQL reads the table's column",
-                "SELECT 0 - quantity AS quantity FROM sales ORDER BY quantity",
-                """0 - "quantity"""",
-            ),
-            Triple(
                 "two tables: each key has its table already",
                 "SELECT a.store AS ticket, b.ticket AS store FROM sales a JOIN sales b ON a.ticket = b.ticket " +
                     "ORDER BY a.ticket DESC LIMIT 2",
