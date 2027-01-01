@@ -19,7 +19,9 @@ import org.apache.calcite.sql.util.SqlShuttle
 import org.apache.calcite.sql.validate.AggregatingScope
 import org.apache.calcite.sql.validate.DelegatingScope
 import org.apache.calcite.sql.validate.SqlValidator
+import org.apache.calcite.sql.validate.SqlValidatorScope
 import org.apache.calcite.util.Litmus
+import org.tatrman.translator.params.UndeclaredParameter
 import java.util.IdentityHashMap
 
 /**
@@ -34,6 +36,8 @@ import java.util.IdentityHashMap
  * After a grouping the table's column may be gone: `SUM(quantity) AS quantity … ORDER BY quantity * 2`. The databases
  * refuse that. We always read it as the output column, and no other reading is left, so it stays. After `SELECT
  * DISTINCT` it is refused, for DuckDB runs that one and sorts by the table's column.
+ *
+ * It also gives a parameter without a declared type its type at a `+`, see [UndeclaredOperands].
  */
 internal class ColumnFirstValidator(
     operators: SqlOperatorTable,
@@ -48,6 +52,34 @@ internal class ColumnFirstValidator(
      */
     private val grouped = IdentityHashMap<SqlSelect, List<SqlNode?>>()
     private val written = IdentityHashMap<SqlSelect, List<SqlNode?>>()
+
+    /** Only for a statement that has a parameter without a declared type. */
+    private var undeclared: UndeclaredOperands? = null
+
+    override fun validate(topNode: SqlNode): SqlNode {
+        if (UndeclaredParameter.isIn(topNode)) undeclared = UndeclaredOperands(this)
+        return super.validate(topNode)
+    }
+
+    // Calcite reaches the operands of a `+` by either of the next two, so each gives the types first.
+
+    override fun deriveType(
+        scope: SqlValidatorScope,
+        expr: SqlNode,
+    ): RelDataType {
+        undeclared?.giveTypes(scope, expr)
+        return super.deriveType(scope, expr)
+    }
+
+    override fun inferUnknownTypes(
+        inferredType: RelDataType,
+        scope: SqlValidatorScope,
+        node: SqlNode,
+    ) {
+        if (undeclared?.isTyped(node) == true) return
+        undeclared?.giveTypes(scope, node)
+        super.inferUnknownTypes(inferredType, scope, node)
+    }
 
     override fun validateGroupClause(select: SqlSelect) {
         if (select.orderList != null) grouped[select] = select.group.orEmpty().map { asWritten(it, select) }

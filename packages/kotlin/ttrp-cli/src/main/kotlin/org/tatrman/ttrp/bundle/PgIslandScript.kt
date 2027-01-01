@@ -69,7 +69,7 @@ object PgIslandScript {
                     val feed =
                         graph.edges.firstOrNull { it.to == PortRef(container.id, p.name) } ?: return@mapNotNull null
                     val frag = graph.containers[feed.from.nodeId]?.verbatimFragment ?: return@mapNotNull null
-                    PgAdbcIslandEmitter.SqlTemp(p.name, frag.sourceText.trim())
+                    PgAdbcIslandEmitter.SqlTemp(p.name, frag.statement)
                 }
 
         val csvTemps =
