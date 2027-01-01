@@ -154,6 +154,16 @@ class SortNameUnparseSpec :
                 """"sales"."quantity" DESC, "sales"."store"""",
             ),
             Triple(
+                "the names differ in capitals alone, which DuckDB and a query server do not tell apart",
+                """SELECT quantity AS "Ticket", ticket AS q FROM sales ORDER BY sales.ticket DESC LIMIT 2""",
+                """"sales"."ticket" DESC""",
+            ),
+            Triple(
+                "a computed value keeps its name but for a capital",
+                """SELECT round(price) AS "Price", ticket FROM sales ORDER BY sales.price, ticket""",
+                """"sales"."price", "ticket"""",
+            ),
+            Triple(
                 "a column has the name of the table",
                 "SELECT ticket AS sales, quantity AS ticket FROM sales ORDER BY sales.ticket DESC LIMIT 2",
                 """"sales"."ticket" DESC""",
@@ -232,6 +242,11 @@ class SortNameUnparseSpec :
                 "a name in capitals, which is another name",
                 """SELECT ticket, quantity AS "TICKET2" FROM sales ORDER BY ticket""",
                 """"ticket"""",
+            ),
+            Triple(
+                "a column under its own name in capitals",
+                """SELECT ticket AS "TICKET", quantity FROM sales ORDER BY sales.ticket DESC LIMIT 2""",
+                """"ticket" DESC""",
             ),
             Triple(
                 "a total by its name",

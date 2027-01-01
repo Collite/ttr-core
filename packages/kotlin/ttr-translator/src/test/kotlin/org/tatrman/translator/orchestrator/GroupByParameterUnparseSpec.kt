@@ -4,6 +4,7 @@ package org.tatrman.translator.orchestrator
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.tatrman.plan.v1.ParameterBinding
 import org.tatrman.plan.v1.QualifiedName
@@ -176,6 +177,26 @@ class GroupByParameterUnparseSpec :
                         FROM [dbo].[store_sales]) AS [t]
                 GROUP BY [s]
                 """.trimIndent()
+        }
+
+        // DuckDB and SQL Server take "Store" and "store" for one column, and a query server that reads the text does too.
+        "two columns whose names differ in capitals alone get two names in the inner statement" {
+            val sql =
+                grouped(
+                    choice,
+                    """SELECT ticket AS "Store", s, SUM(store) AS n FROM v GROUP BY s, ticket ORDER BY ticket""",
+                )
+            written(sql).output shouldBe
+                """
+                SELECT "Store", "s", SUM("store0") AS "n"
+                FROM (SELECT CASE WHEN "quantity" > ? THEN 1 ELSE 0 END AS "s", "ticket" AS "Store", "store" AS "store0"
+                        FROM "store_sales") AS "t"
+                GROUP BY "s", "Store"
+                ORDER BY "Store" NULLS FIRST
+                """.trimIndent()
+            for (dialect in listOf(SqlDialect.DUCKDB, SqlDialect.MSSQL, SqlDialect.MYSQL_MARIADB)) {
+                written(sql, dialect).output.replace(Regex("""[\[\]`]"""), "\"") shouldContain "SUM(\"store0\")"
+            }
         }
 
         "the parameters are bound in the order of the text" {

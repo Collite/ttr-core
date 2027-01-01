@@ -75,6 +75,9 @@ import java.util.IdentityHashMap
  * `isSortByAlias`, would not do. A key that is not selected has a number past the last column, and a projection that is
  * merged into the sorted statement gives the columns another order while the number stays. MySQL's statements keep the
  * number: its conformance sorts by numbers, so the stock converter does not merge there.
+ *
+ * Two names that differ in capitals alone are one here. DuckDB, SQL Server and a query server that reads the text do not
+ * tell them apart; PostgreSQL does, and its rows are the same with the table written.
  */
 class TypedEmptyValuesRelToSqlConverter internal constructor(
     dialect: SqlDialect,
@@ -138,9 +141,24 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
         // The text decides, not the plan: a key that only names a column is written as what that column is below it.
         val columns = written.asSelect().selectList
         if (columns.size != e.rowType.fieldCount || keys.none { hasParameter(columns[it]) }) return written
+        // "S" and "s" are one name for DuckDB, for SQL Server and for a query server that reads the text.
+        val names = SqlValidatorUtil.uniquify(e.rowType.fieldNames, false)
+        written.asSelect().setSelectList(SqlNodeList(columns.zip(names, ::named), columns.parserPosition))
+        val type = e.cluster.typeFactory.createStructType(e.rowType.fieldList.map { it.type }, names)
+        val inner = e.copy(e.traitSet, e.input, e.projects, type)
         val apart = written.subSelect()
         val alias = requireNotNull(SqlValidatorUtil.alias(requireNotNull(apart.from)))
-        return result(apart, listOf(SqlImplementor.Clause.FROM), e, mapOf(alias to e.rowType))
+        return result(apart, listOf(SqlImplementor.Clause.FROM), inner, mapOf(alias to type))
+    }
+
+    /** [column] of a list with the name [name]; it stays as it is where that is its name already. */
+    private fun named(
+        column: SqlNode?,
+        name: String,
+    ): SqlNode? {
+        if (column == null || SqlValidatorUtil.alias(column) == name) return column
+        val value = if (column.kind == SqlKind.AS) (column as SqlCall).operand<SqlNode>(0) else column
+        return SqlStdOperatorTable.AS.createCall(POS, value, SqlIdentifier(name, POS))
     }
 
     override fun visit(e: Sort): SqlImplementor.Result = super.visit(e).also(::nameSortKeys)
@@ -155,10 +173,10 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
             select.selectList
                 .filter { it.kind == SqlKind.AS }
                 .map { it as SqlCall }
-                .filterNot { it.operand<SqlNode>(0).bareName() == it.operand<SqlNode>(1).bareName() }
-                .mapNotNull { it.operand<SqlNode>(1).bareName() }
+                .filterNot { it.operand<SqlNode>(0).bareName().equals(it.operand<SqlNode>(1).bareName(), true) }
+                .mapNotNull { it.operand<SqlNode>(1).bareName()?.lowercase() }
                 .toSet()
-        if (keys.none { it.sortedBy().bareName() in others }) return
+        if (keys.none { it.sortedBy().bareName()?.lowercase() in others }) return
         select.setOrderBy(SqlNodeList(keys.map { it.ofTable(table, others) }, keys.parserPosition))
     }
 
@@ -174,7 +192,7 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
             this == null -> null
             kind in DIRECTIONS ->
                 (this as SqlCall).operator.createCall(parserPosition, operand<SqlNode>(0).ofTable(table, names))
-            bareName() in names -> SqlIdentifier(listOf(table, bareName()), parserPosition)
+            bareName()?.lowercase() in names -> SqlIdentifier(listOf(table, bareName()), parserPosition)
             else -> this
         }
 

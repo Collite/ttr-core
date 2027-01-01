@@ -59,7 +59,8 @@ other rows, without a message. It was so in every version until now.
 - **A statement that sorts by a column which it does not give out,** such as `SELECT round(price) AS price … ORDER BY sales.price`, was concerned too. A
   recipe cannot have one, a question to a query server can.
 
-Now such a key is written with its table, `ORDER BY "sales"."price"`. Polars was right, and MySQL's text stays as it is.
+Now such a key is written with its table, `ORDER BY "sales"."price"`. `"Price"` counts as the same name as `price`. Polars was right, and MySQL's
+text stays as it is.
 
 - **Such a statement gets another text, and a recipe with one another fingerprint,** on PostgreSQL, DuckDB and SQL Server, also where its rows were
   right. Every other sort stays as it is, letter by letter.
