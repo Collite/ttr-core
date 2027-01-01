@@ -19,17 +19,21 @@ import org.apache.calcite.sql.type.ReturnTypes
 import org.apache.calcite.sql.type.SqlTypeCoercionRule
 import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.type.SqlTypeUtil
+import org.tatrman.translator.framework.ImpliedNumericCasts
 import org.tatrman.translator.framework.RelTreeRexShuttle
 
 /**
- * A `CAST` (or, [safe], a `TRY_CAST`) of a plan whose value can be NULL, under an operator of its own from the decode
- * until the plan is written again. So is one of a statement that is read, where the simplifier would drop it
+ * A `CAST` (or, [safe], a `TRY_CAST`) of a plan whose value can be NULL or is an exact number, under an operator of its
+ * own from the decode until the plan is written again. So is one that makes an exact number in a statement that is read
  * ([ofStatement]).
  *
  * Calcite's simplifier drops a nullable cast to the type that its operand has already. That type is the model's and
  * Calcite's own, and the database may have another: PostgreSQL's `SUM` of a BIGINT and its `AVG` are NUMERIC, so
  * `CAST(SUM(x) AS BIGINT) / 2` without the cast is another division. A cast that says it is never NULL stays, but then
  * the simplifier drops the checks for NULL around it. It knows nothing of this operator and leaves both.
+ *
+ * Between exact numbers the operator also tells the author's cast from one that Calcite adds: see
+ * [org.tatrman.translator.framework.ImpliedNumericCasts].
  */
 internal class KeptCast private constructor(
     val safe: Boolean,
@@ -49,26 +53,25 @@ internal class KeptCast private constructor(
             rexBuilder: RexBuilder,
             cast: RexNode,
         ): RexNode {
-            if (cast !is RexCall || cast.kind !in CASTS || !cast.type.isNullable) return cast
+            if (cast !is RexCall || cast.kind !in CASTS) return cast
             val operand = cast.operands[0]
             if (operand is RexLiteral || operand is RexDynamicParam) return cast
-            return kept(rexBuilder, cast)
+            return if (cast.type.isNullable || SqlTypeUtil.isExactNumeric(cast.type)) kept(rexBuilder, cast) else cast
         }
 
         /**
-         * [cast], which the author of a statement wrote around a computed value, under this operator where the value
-         * has the cast's type for Calcite already. The database can have another for it: an average of whole numbers
-         * has decimals.
+         * [cast], which the author of a statement wrote, under this operator where it makes an exact number. The type
+         * of its value is Calcite's, and the database can have another for it: an average of whole numbers has
+         * decimals. So no such cast is needless. One of a text stays apart too: the simplifier makes one cast of
+         * `CAST(CAST(x AS VARCHAR) AS DECIMAL(5, 1))`, and that would be between exact numbers.
          */
         fun ofStatement(
             rexBuilder: RexBuilder,
             cast: RexNode,
-        ): RexNode {
-            if (cast !is RexCall || cast.kind !in CASTS) return cast
-            val operand = cast.operands[0]
-            if (operand is RexLiteral || operand is RexDynamicParam) return cast
-            return if (SqlTypeUtil.equalSansNullability(operand.type, cast.type)) kept(rexBuilder, cast) else cast
-        }
+        ): RexNode = if (SqlTypeUtil.isExactNumeric(cast.type)) of(rexBuilder, cast) else cast
+
+        private fun isBetweenExactNumbers(cast: RexCall): Boolean =
+            SqlTypeUtil.isExactNumeric(cast.type) && SqlTypeUtil.isExactNumeric(cast.operands[0].type)
 
         private fun kept(
             rexBuilder: RexBuilder,
@@ -88,13 +91,17 @@ internal class KeptCast private constructor(
             return (value as? RexInputRef)?.let { input.rowType.fieldNames[it.index] }
         }
 
-        /** [rel] with ordinary casts, as it is written. */
+        /** [rel] with the author's casts as ordinary ones, as it is written, and without those of Calcite's own. */
         fun restore(rel: RelNode): RelNode {
             val rexBuilder = rel.cluster.rexBuilder
             return object : RelTreeRexShuttle() {
                 override fun visitCall(call: RexCall): RexNode {
                     val visited = super.visitCall(call)
-                    val cast = (visited as? RexCall)?.operator as? KeptCast ?: return visited
+                    if (visited !is RexCall) return visited
+                    if (ImpliedNumericCasts.isImplied(visited)) {
+                        return UnwrittenCast.of(rexBuilder, visited.type, visited.operands[0])
+                    }
+                    val cast = visited.operator as? KeptCast ?: return visited
                     val operand = visited.operands[0].let { if (cast.safe) it else withoutLossless(it, visited.type) }
                     return rexBuilder.makeAbstractCast(SqlParserPos.ZERO, visited.type, operand, cast.safe)
                 }
@@ -103,14 +110,15 @@ internal class KeptCast private constructor(
 
         /**
          * What a cast to [target] casts: `x` for a [operand] `CAST(x AS …)` that loses nothing of `x`. It is the
-         * simplifier's own rule for two casts, one in the other, so that their text is the one it always wrote.
+         * simplifier's own rule for two casts, one in the other, so that their text is the one it always wrote. Not
+         * between exact numbers: there the type of `x` can be another in the database.
          */
         private fun withoutLossless(
             operand: RexNode,
             target: RelDataType,
         ): RexNode {
-            if (!RexUtil.isLosslessCast(operand)) return operand
-            val value = (operand as RexCall).operands[0]
+            if (!RexUtil.isLosslessCast(operand) || isBetweenExactNumbers(operand as RexCall)) return operand
+            val value = operand.operands[0]
             val cutsOrPads = operand.type.sqlTypeName == SqlTypeName.CHAR && target.sqlTypeName != SqlTypeName.CHAR
             val castable = SqlTypeCoercionRule.instance().canApplyFrom(value.type.sqlTypeName, target.sqlTypeName)
             return if (castable && !cutsOrPads) value else operand

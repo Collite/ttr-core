@@ -377,18 +377,90 @@
       "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CASE WHEN CAST([quantity] AS BIGINT) IS NOT NULL THEN CAST([quantity] AS BIGINT) ELSE 2.5 END >= [item] AND CASE WHEN CAST([quantity] AS BIGINT) IS NOT NULL THEN CAST([quantity] AS BIGINT) ELSE 2.5 END <= [item]"
     },
     {
-      "id": "known, not repaired: a quotient times 1.0",
-      "question": "SELECT line_id, quantity / 7.0 * 1.0 AS x FROM return_line",
-      "known": "Calcite turns a decimal times one into a cast to the product's type, and that type keeps 7 decimals.",
-      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" / 7.0 AS DECIMAL(19, 7)) AS \"x\" FROM \"return_line\"",
-      "mssql": "SELECT [line_id], CAST([quantity] / 7.0 AS DECIMAL(19, 7)) AS [x] FROM [dbo].[return_line]"
+      "id": "a cast that the author wrote: an average from an inner question, to a decimal",
+      "question": "WITH z AS (SELECT item, AVG(quantity) AS a FROM return_line GROUP BY item) SELECT item, COALESCE(CAST(a AS DECIMAL(12, 2)), 0) AS x FROM z",
+      "postgresql": "SELECT \"item\", CASE WHEN CAST(AVG(\"quantity\") AS DECIMAL(12, 2)) IS NOT NULL THEN CAST(AVG(\"quantity\") AS DECIMAL(12, 2)) ELSE 0 END AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CASE WHEN CAST(AVG([quantity]) AS DECIMAL(12, 2)) IS NOT NULL THEN CAST(AVG([quantity]) AS DECIMAL(12, 2)) ELSE 0 END AS [x] FROM [dbo].[return_line] GROUP BY [item]"
     },
     {
-      "id": "known, not repaired: a product divided by one, compared with itself",
+      "id": "a cast that the author wrote: an average from an inner question, to a whole number",
+      "question": "WITH z AS (SELECT item, AVG(quantity) AS a FROM return_line GROUP BY item) SELECT item, COALESCE(CAST(a AS BIGINT), 0) AS x FROM z",
+      "postgresql": "SELECT \"item\", CASE WHEN CAST(AVG(\"quantity\") AS BIGINT) IS NOT NULL THEN CAST(AVG(\"quantity\") AS BIGINT) ELSE 0 END AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CASE WHEN CAST(AVG([quantity]) AS BIGINT) IS NOT NULL THEN CAST(AVG([quantity]) AS BIGINT) ELSE 0 END AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "a cast that the author wrote: an average from an inner question, in a union",
+      "question": "WITH z AS (SELECT item, AVG(quantity) AS a FROM return_line GROUP BY item) SELECT item, CAST(a AS BIGINT) AS x FROM z UNION ALL SELECT item, 0.5 AS x FROM z",
+      "postgresql": "SELECT \"item\", CAST(AVG(\"quantity\") AS BIGINT) AS \"x\" FROM \"return_line\" GROUP BY \"item\" UNION ALL SELECT \"item\", 0.5 AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CAST(AVG([quantity]) AS BIGINT) AS [x] FROM [dbo].[return_line] GROUP BY [item] UNION ALL SELECT [item], 0.5 AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "a cast that the author wrote: an average that is never empty",
+      "question": "SELECT CAST(COALESCE(AVG(quantity), 0) AS BIGINT) AS x FROM return_line WHERE item = 1",
+      "postgresql": "SELECT CAST(CASE WHEN AVG(\"quantity\") IS NOT NULL THEN AVG(\"quantity\") ELSE 0 END AS BIGINT) AS \"x\" FROM \"return_line\" WHERE \"item\" = 1",
+      "mssql": "SELECT CAST(CASE WHEN AVG([quantity]) IS NOT NULL THEN AVG([quantity]) ELSE 0 END AS BIGINT) AS [x] FROM [dbo].[return_line] WHERE [item] = 1"
+    },
+    {
+      "id": "a cast that the author wrote: an average beside a number with decimals",
+      "question": "SELECT item, COALESCE(CAST(AVG(quantity) AS BIGINT), 0.5) AS x FROM return_line GROUP BY item",
+      "postgresql": "SELECT \"item\", CASE WHEN CAST(AVG(\"quantity\") AS BIGINT) IS NOT NULL THEN CAST(AVG(\"quantity\") AS BIGINT) ELSE 0.5 END AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CASE WHEN CAST(AVG([quantity]) AS BIGINT) IS NOT NULL THEN CAST(AVG([quantity]) AS BIGINT) ELSE 0.5 END AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "a cast that the author wrote: an average in a choice",
+      "question": "SELECT item, CASE WHEN AVG(quantity) IS NOT NULL THEN CAST(AVG(quantity) AS BIGINT) ELSE 0.5 END AS x FROM return_line GROUP BY item",
+      "postgresql": "SELECT \"item\", CASE WHEN AVG(\"quantity\") IS NOT NULL THEN CAST(AVG(\"quantity\") AS BIGINT) ELSE 0.5 END AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CASE WHEN AVG([quantity]) IS NOT NULL THEN CAST(AVG([quantity]) AS BIGINT) ELSE 0.5 END AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "a cast that the author wrote: two casts, to a whole number first",
+      "question": "SELECT item, CAST(CAST(AVG(quantity) AS BIGINT) AS DECIMAL(20, 1)) AS x FROM return_line GROUP BY item",
+      "postgresql": "SELECT \"item\", CAST(CAST(AVG(\"quantity\") AS BIGINT) AS DECIMAL(20, 1)) AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CAST(CAST(AVG([quantity]) AS BIGINT) AS DECIMAL(20, 1)) AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "a cast that the author wrote: two casts, to a whole number and to a text",
+      "question": "SELECT item, CAST(CAST(AVG(quantity) AS BIGINT) AS VARCHAR(20)) AS x FROM return_line GROUP BY item",
+      "postgresql": "SELECT \"item\", CAST(CAST(AVG(\"quantity\") AS BIGINT) AS VARCHAR(20)) AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CAST(CAST(AVG([quantity]) AS BIGINT) AS VARCHAR(20)) AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "a cast that the author wrote: two casts, to a text and to a decimal",
+      "question": "SELECT line_id, CAST(CAST(line_id * 1.25 AS VARCHAR(20)) AS DECIMAL(10, 1)) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(CAST(\"line_id\" * 1.25 AS VARCHAR(20)) AS DECIMAL(10, 1)) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST(CAST([line_id] * 1.25 AS VARCHAR(20)) AS DECIMAL(10, 1)) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a cast that the author wrote: a parameter as the first value",
+      "question": "SELECT line_id, COALESCE(CAST({share} AS DECIMAL(10, 1)), 0) AS x FROM return_line",
+      "share": [0.47],
+      "postgresql": "SELECT \"line_id\", CASE WHEN CAST(? AS DOUBLE PRECISION) IS NOT NULL THEN CAST(? AS DECIMAL(10, 1)) ELSE 0 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN ? IS NOT NULL THEN CAST(? AS DECIMAL(10, 1)) ELSE 0 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a computation by one: a quotient times 1.0",
+      "question": "SELECT line_id, quantity / 7.0 * 1.0 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", \"quantity\" / 7.0 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], [quantity] / 7.0 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a computation by one: a product divided by one, compared with itself",
       "question": "SELECT line_id FROM return_line WHERE quantity * 0.1234567 / 1 = quantity * 0.1234567",
-      "known": "Calcite turns the quotient by one into a cast to 6 decimals. Before, both sides were cut alike, and the rows were right by accident.",
-      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" * 0.1234567 AS DECIMAL(19, 6)) = \"quantity\" * 0.1234567",
-      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CAST([quantity] * 0.1234567 AS DECIMAL(19, 6)) = [quantity] * 0.1234567"
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" * 0.1234567 = \"quantity\" * 0.1234567",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] * 0.1234567 = [quantity] * 0.1234567"
+    },
+    {
+      "id": "a computation by one: a quotient plus 0.0",
+      "question": "SELECT line_id, quantity / 7.0 + 0.0 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", \"quantity\" / 7.0 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], [quantity] / 7.0 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "known, not repaired: an average times 1.0",
+      "question": "SELECT item, AVG(quantity) * 1.0 AS x FROM return_line GROUP BY item",
+      "known": "Calcite takes the average for a whole number and turns the product into a cast to one decimal. The same cast is needed for `quantity * 1.0 / 7`.",
+      "postgresql": "SELECT \"item\", CAST(AVG(\"quantity\") AS DECIMAL(19, 1)) AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CAST(AVG([quantity]) AS DECIMAL(19, 1)) AS [x] FROM [dbo].[return_line] GROUP BY [item]"
     }
   ]
 }

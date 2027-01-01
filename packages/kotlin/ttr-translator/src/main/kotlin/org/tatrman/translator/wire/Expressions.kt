@@ -126,7 +126,7 @@ object Expressions {
         node: RexNode,
         ctx: ResolveContext,
     ): Expression =
-        when (val rex = ImpliedNumericCasts.withoutNeverNull(node)) {
+        when (val rex = ImpliedNumericCasts.written(node)) {
             is RexLiteral ->
                 Expression
                     .newBuilder()

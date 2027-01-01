@@ -14,6 +14,7 @@ import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translator.dialects.Dialects
 import org.tatrman.translator.dialects.DuckDbSqlDialect
 import org.tatrman.translator.wire.KeptCast
+import org.tatrman.translator.wire.UnwrittenCast
 
 /**
  * Unparse a [RelNode] back to dialect-specific SQL.
@@ -117,7 +118,7 @@ object RelToSqlUnparser {
                 is PostgresqlSqlDialect -> CheckedParameterTyping.apply(restored)
                 else -> restored
             }
-        val sqlNode = converter.visitRoot(prepared).asStatement()
+        val sqlNode = UnwrittenCast.leaveOut(converter.visitRoot(prepared).asStatement())
         converter.postgresNameCollision?.let { throw it }
         // A table whose model binds a physical schema is written in it (SB-C5, `[Sales].[ITEM]`,
         // `"Sales"."ITEM"`). An unbound one keeps its handle for SQL Server and MySQL/MariaDB (`[dbo].[ITEM]`);
