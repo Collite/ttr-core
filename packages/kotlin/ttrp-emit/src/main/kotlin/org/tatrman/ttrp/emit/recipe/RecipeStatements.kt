@@ -215,6 +215,7 @@ object RecipeStatements {
                     n in derived -> "datetime"
                     else -> declared[n]?.let { typeTag(it.type) } ?: "text"
                 }
+            // `n in declared` has to go if a recipe can ever get an empty parameter: its checks for NULL would be lost.
             n to PlanParam(i, tag, alwaysSet = n == AS_OF || n in derived || n in declared)
         }
     }
