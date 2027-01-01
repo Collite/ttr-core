@@ -92,7 +92,7 @@ class SqlIslandEmitter(
         val container = graph.containers[island.id]
         container?.databaseText()?.let {
             return mapOf(
-                island.name to SqlEmitResult(it.sourceText.trim(), emptyMap()),
+                island.name to SqlEmitResult(it.statement, emptyMap()),
             )
         }
         requireNotNull(container) { "SQL island '${island.name}' has no container" }

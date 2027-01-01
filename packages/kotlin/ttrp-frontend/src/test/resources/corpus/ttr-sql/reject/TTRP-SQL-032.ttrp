@@ -1,0 +1,4 @@
+// expect: TTRP-SQL-032
+container c target erp_pg """sql
+SELECT region FROM sales WHERE region = :wanted
+"""

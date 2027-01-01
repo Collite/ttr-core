@@ -6,7 +6,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.6)
+### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the saved queries that take a page or a limit from a parameter.** In SQL with parameters these were lost without a message, on every
 database. They end with the code `limit_by_name` now, and the message names the parameter:
@@ -19,6 +19,54 @@ A `?` without a name in these places is refused too. Write a number there. A sav
 
 **Not solved yet:** a `LIMIT {n}` at the end of the whole statement is still lost without a message. The answer then has every row, up to the
 limit that the server sets itself. A later release will apply it.
+
+### Fixed — words that PostgreSQL reads as its own are refused in an SQL text (after grammar 0.23.7)
+
+**Look at the programs with an SQL text on PostgreSQL.** Such a text goes to the database as it is written. Where PostgreSQL has a word of its own, the
+check read a name, and the program gave other rows or values without an error.
+
+**These stop at their next build,** each with its place and with the form to write:
+
+- **`user`, `current_date` and ten more such words as a column or a table** (`TTRP-SQL-028`). `SELECT user` gave the role that asks, not the column. Write
+  `"user"` or `a.user`. **Who meant the value has to change the text too:** `now()` is the time, `CAST(now() AS date)` is the day.
+- **`FROM only accounts`** (`TTRP-SQL-029`). It read `accounts` without the tables that inherit from it.
+- **`SELECT region isnull` and `notnull`** (`TTRP-SQL-030`). They gave true or false, not `region` under another name. Write `IS NULL`.
+- **The name of a table as a value,** `SELECT a FROM accounts a` (`TTRP-SQL-031`). It gave the whole row, where no column has this name.
+- **`ROLLUP` and `CUBE` in a `GROUP BY`** (`TTRP-SQL-034`), on every database. The database added rows with subtotals, of which the check knew nothing.
+  Write one `SELECT` for each total, with `UNION ALL` between them.
+
+**Two more ended with an error of the database,** and `ttrp check` says them now: a parameter that the program does not declare (`TTRP-SQL-032`, on
+every database), and `!=-1` without a space (`TTRP-SQL-033`).
+
+**Also:**
+
+- **A bare file with a table whose name a program cannot write,** such as `program` or `"order-items"`, is refused at the table (`TTRP-FRG-007`).
+- **A finding in a bare file** stands at its own place in the file and is said once. Some were said twice, or at a place of the program around the file.
+- **`Load erp.accounts` in a bare `.ttrb`** works. It did not parse.
+- **The sign U+FEFF** at the beginning or the end of a text, where some editors write it, is taken away.
+- **A place behind an emoji** was one sign too early.
+- **`INTERSECT` comes before `UNION` and `EXCEPT`** in the ports and in the origin of the columns, as in the database. No rows were wrong.
+
+On Polars and in a recipe nothing changes: there `user` is the column of this name. A bundle that is built already runs on as it is. Each word stands on
+[page 25](docs/manual/en/25-engines-and-targets.md#words-that-postgresql-has-for-itself).
+
+### Known limits — questions to a query server, older than this release (after grammar 0.23.6 and translator 0.17.0)
+
+We found four while we tested this release. Translator 0.17.0 has them too, and they are not repaired yet. Recipes are not concerned, for a recipe takes
+no `OVER` and no `UNION`.
+
+**One gives a wrong number without an error:**
+
+- **On PostgreSQL an average of whole numbers over a window,** `AVG(quantity) OVER (…)`, is cut to a whole number: 3 for 3.5. Write
+  `AVG(CAST(quantity AS FLOAT)) OVER (…)`. An `AVG(quantity)` without `OVER` is right, also with `GROUP BY`.
+
+**Three end with an error of the database:**
+
+- **On PostgreSQL an average of a decimal column over a window,** `AVG(price) OVER (…)`, where the sum is too long for the column's type:
+  "numeric field overflow". In a `DECIMAL(7, 2)` that is a sum from 100,000 on. Write `AVG(CAST(price AS FLOAT)) OVER (…)`.
+- **On SQL Server a total over a window without `ORDER BY`,** such as `SUM(quantity) OVER ()` or `COUNT(*) OVER (PARTITION BY store)`: error 10756.
+  A running total, a rank and every other window with an `ORDER BY` are not concerned.
+- **On SQL Server a `UNION` or a `UNION ALL` of three or more parts:** error 156. Two parts are answered.
 
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 
@@ -98,7 +146,8 @@ the decimals off, and the answer was wrong without an error. It was so at least 
 
 Now the translator sends the casts that the text has, and adds none between whole numbers and decimals. A question gives the rows that the database
 gives when it is asked directly. We compared more than 12,000 questions on PostgreSQL, digit for digit; where decimals still differ is named below.
-For SQL Server we read the statements and did not run them.
+On a SQL Server 2022 we ran 265 questions. Three were refused, by the last two of the known limits above. The others gave PostgreSQL's rows but for the
+server's own arithmetic: it cuts most quotients after six digits, so a comparison of two quotients can find other rows.
 
 - **A cast keeps up to 38 digits,** on PostgreSQL, SQL Server and DuckDB.
 - **A column of an answer can have another type:** a decimal with up to 38 digits where it had 19, and with digits after the point where it had none.
@@ -106,7 +155,8 @@ For SQL Server we read the statements and did not run them.
   of up to 15 digits and refuses one with more. Round what goes into it.
 - **Approvals:** a recipe that casts to a decimal with more than 19 digits, `cast(share as decimal(38, 4))`, gets another statement and needs its
   approval again. So does one with two casts, one in the other, where the inner one was left out: `cast(cast(quantity as bigint) as decimal(19, 4))`.
-  And so does one whose SQL text has an `EXISTS` for each row beside a check like `CAST(x + y AS DECIMAL(10, 2)) IS NOT NULL`; its rows stay the same.
+  And so does one whose SQL text has an inner question for each row (`EXISTS`, `IN`, a limit) and a check like
+  `CAST(x + y AS DECIMAL(10, 2)) IS NOT NULL`; its rows stay the same.
   In a `because:` that does not count, for the approval does not cover the text of a reason. None of our samples needs a new one.
 - **Not repaired yet:** an average of whole numbers that is multiplied or divided by `1.0`, or has `0.0` added, loses digits. `AVG(quantity) * 1.0`
   keeps one after the point. Leave the `* 1.0` away. The same goes for `COALESCE(AVG(line_id), 0.5)` of a column that is never empty. A number that
@@ -266,7 +316,8 @@ only where no table has the name, or where a grouping has left nothing else. `"P
 - **A key of a grouping that the `SELECT` does not give out** can be sorted by too: `SELECT SUM(quantity) AS store … GROUP BY CASE WHEN store > 1 …`
   with the same `CASE` in `ORDER BY` was sorted by the total. With a list of `IN` in it, it was refused.
 - A column of `USING` is read in the same way.
-- SQL Server and MySQL are known from the text only. They have not been run.
+- On a SQL Server 2022 we ran 46 statements of this entry and the two before it, and they gave the right rows. MySQL is known from the text only; it has
+  not been run.
 
 ### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
 

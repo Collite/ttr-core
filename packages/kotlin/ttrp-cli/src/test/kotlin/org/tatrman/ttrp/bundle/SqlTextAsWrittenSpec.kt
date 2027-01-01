@@ -125,6 +125,20 @@ class SqlTextAsWrittenSpec :
             Files.readString(script) shouldContain "where region = 'a' -- north\n$Q)"
         }
 
+        // A file begins with this sign where some editors saved it. PostgreSQL takes it for a letter of the first word.
+        for (value in listOf("a", "a\\b")) {
+            test("U+FEFF at the beginning and at the end of an SQL text is taken away: $value") {
+                fun signed(program: String) = program.replace("$sql'$value'", "\uFEFF$sql'$value'\uFEFF ")
+                asked(signed(text(value, "erp_pg")))?.dropLast(1)?.let {
+                    it shouldBe plain(value) + "CREATE TEMP TABLE \"accounts\" AS\n$sql'$value'"
+                }
+                asked(signed(text(value, "polars")))?.let { it shouldBe plain(value) + "$sql'$value'" }
+                val alone = "container own target erp_pg ${Q}sql\n$sql'$value'\n$Q\n\nown -> display(shown)"
+                val file = HandOverPrograms.build(signed(alone)).dir.resolve("islands/own.sql")
+                Files.readString(file) shouldBe (plain(value).map { "$it;\n" } + "$sql'$value'").joinToString("")
+            }
+        }
+
         test("an SQL text with carriage returns alone") {
             val written = "$sql'a'".replace("\n", "\r")
             val program = text("a", "erp_pg").replace("$sql'a'", written)

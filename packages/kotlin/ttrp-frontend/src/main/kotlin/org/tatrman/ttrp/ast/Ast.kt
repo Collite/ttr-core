@@ -295,6 +295,36 @@ data class FragmentDecomposition(
      * It takes the place of this one where the container's engine does not run the text itself.
      */
     val asSteps: FragmentDecomposition? = null,
+    /** Where the text first says each name of [derivedInPorts]. */
+    val inPortPlaces: Map<String, SourceLocation> = emptyMap(),
+    /** TTR-SQL that runs as it is written: where the database reads it otherwise than we do. */
+    val readOtherwise: List<ReadOtherwise> = emptyList(),
+)
+
+/**
+ * A place of an SQL text that a database reads otherwise than we do, and the [diagnostic] that refuses it there. What
+ * the text does not say decides: which engine runs it, what the program declares and which columns a table has.
+ */
+data class ReadOtherwise(
+    val diagnostic: org.tatrman.ttrp.diagnostics.TtrpDiagnostic,
+    /** Only PostgreSQL reads it so. */
+    val postgresOnly: Boolean,
+    /** The place is right where the program declares this parameter. */
+    val parameter: String? = null,
+    /** The place is right where the name is a column after all. */
+    val column: ColumnOfTables? = null,
+)
+
+/** The column [name], in lower case, if one of [tables] has it. */
+data class ColumnOfTables(
+    val name: String,
+    val tables: List<TableInText>,
+)
+
+/** A table of a `FROM`: its [name] as the text has it, and the [location] of the whole item. */
+data class TableInText(
+    val name: String,
+    val location: SourceLocation,
 )
 
 /** One TTR-B action's output: the container OUT [port] and the action display [display] it feeds. */

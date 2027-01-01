@@ -190,6 +190,20 @@ class TtrpPipeline(
         targetOverrides: Map<String, String> = emptyMap(),
         frontendReport: TtrpChecker.Report? = null,
     ): PlanResult {
+        val result = planned(source, fileName, targetOverrides, frontendReport)
+        // What the plan of a bare file finds has the places of the program around it; the check's have the file's.
+        val report = result.frontendReport ?: return result
+        val places = report.barePlaces ?: return result
+        val (checked, later) = result.diagnostics.partition { it in report.diagnostics }
+        return result.copy(diagnostics = (checked + places.of(later)).distinct())
+    }
+
+    private fun planned(
+        source: String,
+        fileName: String,
+        targetOverrides: Map<String, String>,
+        frontendReport: TtrpChecker.Report?,
+    ): PlanResult {
         // MD front-half resolution fires only when the repo carries an [MdModel] (else the seam stays
         // inert). In connected mode [memberCatalog] supplies the member snapshot (S6-B); disconnected
         // (null) leaves MD paths to resolve per R13 (qualified members become deferred coordinates).
@@ -443,8 +457,10 @@ class TtrpPipeline(
             if (!program || report.errors.isNotEmpty()) return emptyList()
             val bound = WorldBinder(manifests).bind(world)
             val graph = GraphBuilder().build(report).graph
-            return OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
-                HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
+            val found =
+                OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
+                    HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
+            return report.barePlaces?.of(found) ?: found
         }
     }
 }
