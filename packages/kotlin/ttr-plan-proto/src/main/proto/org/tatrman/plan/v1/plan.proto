@@ -345,7 +345,13 @@ message LimitOffsetNode {
   PlanNode input = 1;
   optional int64 limit = 2;
   optional int64 offset = 3;
-  reserved 4 to 8;
+  // A limit and an offset that are parameters. Never beside the number of the same clause.
+  // Whoever has the value writes it into `limit` or `offset` and clears the parameter, before
+  // anything reads the number. Whoever runs the plan or writes SQL from it refuses a parameter
+  // that is still here: without it the plan has too many rows, or the wrong ones.
+  ParameterRef limit_parameter = 4;
+  ParameterRef offset_parameter = 5;
+  reserved 6 to 8;
 }
 
 // Values — inline literal rows.
