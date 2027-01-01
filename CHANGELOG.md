@@ -22,8 +22,10 @@ r = filter(k, share > 2)
   also for Polars. Cast the quotient, or make the column a `decimal`.
 - **A column without a type is refused** where a step on PostgreSQL divides it and the other side may be whole too: `TTRP-EXP-010`, in the build, in `ttrp
   check` and in the editor. It happens where the schema of a file has a word for a type that the compiler does not know. Cast the column.
+- **A column that the model calls only `number`** may be a whole number in the database, and then `5 / 2` is 2.5 there too. Where it is a decimal or a
+  float, the quotient is the one that it was.
 - **Nothing changes** where one side has a point, in an SQL text, which the database runs as you wrote it, in a recipe, and on SQL Server, where a step
-  still gives 2.
+  still gives 2. The sum of a `bigint` is an exact decimal on PostgreSQL, so its quotient stays one.
 
 The scripts have to be built again.
 
@@ -33,7 +35,7 @@ The scripts have to be built again.
 2. Both give what Polars gives now: a half goes away from zero, 2.5 to 3. A `float` is rounded as the float that it is, so 130.325 with two digits is
 130.32; as a `decimal` it is 130.33. A `decimal` and a recipe are rounded as before.
 
-A sum of whole numbers in a step has 64 bits for the steps after it, as PostgreSQL adds them up. The scripts have to be built again.
+The scripts have to be built again.
 
 ### Fixed — a container on PostgreSQL reads a loaded table from its own schema (after grammar 0.23.7)
 
