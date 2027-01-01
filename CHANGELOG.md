@@ -91,6 +91,43 @@ Now every whole number gets 64 bits where it enters a script. What moves with it
 A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
 ([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
 
+### Fixed — a grouping by a column that a parameter helps to compute (after grammar 0.23.6 and translator 0.17.0)
+
+`WITH v AS (SELECT l.line_id, CASE WHEN l.quantity > :limit THEN 1 ELSE 0 END AS large FROM …) SELECT v.large, count(v.line_id) AS n FROM v
+GROUP BY v.large` was taken by `check`, and DuckDB, PostgreSQL and SQL Server refused the statement: "column quantity must appear in the GROUP BY
+clause". The expression stood in it twice, each time with a placeholder of its own, and an engine cannot know that the two are one value. Now it
+is computed once, in an inner `SELECT`, and grouped by its name. No run gave wrong rows, and Polars was right.
+
+- **The same holds** for `SELECT DISTINCT`, for `HAVING` and `ORDER BY` with such a key, and for the steps that group on their own: `aggregate`,
+  `latest` with `per:`, `working_days`, and a `join` of `kind: semi` or `anti`.
+- **A query server writes each statement again,** so it needs the new translator too. Until then such a recipe ends there with the error that it had.
+- **A recipe gets another statement, and so another fingerprint,** only if it groups by such a column. Nearly all of these did not run. Two forms
+  did: the parameter alone as the key on PostgreSQL, and a key whose columns are keys of the same grouping too. Every other statement stays as it
+  is, letter by letter, but for those of the next entry.
+
+### Fixed — a sort by a name that another output column has: wrong rows until now (after grammar 0.23.6 and translator 0.17.0)
+
+**Look at the recipes that give a column the name of another column and sort by it.** They got their rows in a wrong order, and with a `LIMIT`
+other rows, without a message. It was so in every version until now.
+
+- **On PostgreSQL** `SELECT l.unit_price AS line_id, l.line_id AS unit_price FROM … ORDER BY line_id DESC LIMIT 2` was enough. The text had
+  `ORDER BY "unit_price"` and meant the table's own column. PostgreSQL takes a bare name there for an output column first, and so it sorted by the
+  line's number.
+- **On DuckDB** that one was right, but not with a next step that puts the columns in another order or leaves one out:
+  `WITH a AS (SELECT l.quantity AS line_id, l.line_id AS quantity, l.item FROM … ORDER BY line_id DESC LIMIT 3) SELECT a.item, a.quantity FROM a`.
+  The text had the number of a column, `ORDER BY 1 DESC`, and the next step moved another column there. With too few columns left it ended with an error.
+- **SQL Server** had the same text as DuckDB. This is known from the text; it has not been run there.
+- **A statement that sorts by a column which it does not give out,** such as `SELECT round(price) AS price … ORDER BY sales.price`, was concerned too. A
+  recipe cannot have one, a question to a query server can.
+
+Now such a key is written with its table, `ORDER BY "sales"."price"`. `"Price"` counts as the same name as `price`. Polars was right, and MySQL's
+text stays as it is.
+
+- **Such a statement gets another text, and a recipe with one another fingerprint,** on PostgreSQL, DuckDB and SQL Server, also where its rows were
+  right. Every other sort stays as it is, letter by letter.
+- **Not repaired yet: an expression in `ORDER BY` with a name that an output column has too,** when a query server reads the text:
+  `SELECT 0 - quantity AS quantity … ORDER BY quantity`. Give the computed column a name that no column of its table has.
+
 ### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
 
 **Look at the programs on Polars that read or compute decimals, amounts above all.** The run ended without an error. It was so in every version
