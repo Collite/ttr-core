@@ -6,6 +6,13 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — an empty parameter can take the type of its column (after grammar 0.23.6)
+
+- **The plan names the type that a parameter gets from what stands beside it.** Where no type is declared, `quantity = {p}` has `unknown:int` as the
+  `result_type` of `{p}`, where it had `unknown:ANY`. A query server can bind an empty value with it. The type that is declared goes first, as before.
+- **No text changes, and no answer.** It is `unknown:ANY` as before in a check (`{p} IS NULL`), in a cast, and for a parameter that stands beside two
+  types. A reader that asks for `unknown:` at the beginning needs no change; one that compares with the whole `unknown:ANY` does.
+
 ### Fixed — a check for an empty value is kept (after grammar 0.23.6)
 
 **Look at the statements that check a parameter or a cast for an empty value.** The check was lost, on every database, and the statement gave wrong
