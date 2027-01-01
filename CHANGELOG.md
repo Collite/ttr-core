@@ -106,6 +106,22 @@ For SQL Server we read the statements and did not run them.
 
 The repair works as soon as the query server has this version. Only a recipe with such a cast has to be built again for it.
 
+### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.6)
+
+**Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
+not know. The number could be joined as a text, and the answer was wrong without an error: `CAST(quantity + {p} AS FLOAT)` with 1 and 5 gave 15, not 6,
+and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in every version that we tried, from 0.14.5 on. A parameter that is sent with its type is not concerned.
+
+- **Beside a number the parameter adds,** also inside `COALESCE`, `NULLIF`, `CASE`, `IIF`, `ISNULL`, `CHOOSE`, `MAX` and `MIN`.
+- **Beside a date it adds days,** in the same way as one that is declared `int`. That is for SQL Server: PostgreSQL has no function of that name and
+  ends with an error, where the date and the number were joined before.
+- **Beside a text it joins,** as before. So does a parameter that is declared `text`, also beside a number.
+- **Where the type cannot be told, the question is refused** and the message names the parameter: `{p} + {q}`, and `r + 1` where `r` is a parameter that
+  an inner question selects. It joined before. Declare the type, `int` or `text`.
+- **Not repaired:** `quantity * {p}` and `quantity / {p}` can still cut off the decimals of a parameter without a type, 2.5 counts as 2. Declare it as `float`.
+
+The repair works as soon as the query server has this version. No recipe has to be built again.
+
 ### Changed — an empty parameter can take the type of its column (after grammar 0.23.6)
 
 - **The plan names the type that a parameter gets from what stands beside it.** Where no type is declared, `quantity = {p}` has `unknown:int` as the
