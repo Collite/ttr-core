@@ -112,6 +112,25 @@ class HandedOverRowsLiveTest :
             shouldEnd(HandOverPrograms.fourfoldOnDatabase, "integer out of range")
         }
 
+        // Names that the scripts make beside these steps: the one of `k` itself, and the parts of a rejection.
+        for (name in listOf("k_1", "k_guard", "k_reject", "j_none", "j_reject")) {
+            test("an input called `$name` keeps its rows beside the steps `k` and `j`") {
+                HandOverPrograms.build(HandOverPrograms.inputBesideSteps(name)).shouldShow(
+                    "odd" to emptyList(),
+                    "none" to emptyList(),
+                    "mine" to listOf("4/east/east"),
+                )
+            }
+
+            test("a file called `$name` keeps its rows beside the steps `k` and `j` on PostgreSQL") {
+                rows(HandOverPrograms.build(HandOverPrograms.fileBesideSteps(name)))?.let {
+                    it shouldBe rows(HandOverPrograms.build(HandOverPrograms.fileBesideSteps("sales_2026")))
+                    it.getValue("mine").map { row -> row.substringBefore('/') }.toSet() shouldBe
+                        setOf("1", "2", " 3 ", "-", "abc", "12x")
+                }
+            }
+        }
+
         test("one output that feeds two inputs has the same rows in both") {
             HandOverPrograms
                 .build(HandOverPrograms.oneSource)

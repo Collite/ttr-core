@@ -47,10 +47,10 @@ class PolarsGraphEmitter(
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         StepInputs.check(graph, container, members)
         val ordered = topoOrder(container, members)
-        val names = SsaNames.assign(ordered)
+        val names = SsaNames.assign(ordered, inputs(container))
 
         // Container IN ports → staged reads. Var name = the port name.
-        val inPorts = container.declaredPorts.filter { it.direction.name == "IN" }.map { it.name }
+        val inPorts = inputs(container)
         val portVar = inPorts.associateWith { it }
 
         val steps = mutableListOf<PolarsStep>()
@@ -123,7 +123,7 @@ class PolarsGraphEmitter(
     fun partitions(container: Container): List<PolarsPartition> {
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         val ordered = topoOrder(container, members)
-        val names = SsaNames.assign(ordered)
+        val names = SsaNames.assign(ordered, inputs(container))
         return RejectSites.of(graph, container).mapNotNull { site ->
             val inVar =
                 if (site.inFrom.nodeId == container.id) site.inFrom.port else names[site.inFrom.nodeId]
@@ -138,6 +138,13 @@ class PolarsGraphEmitter(
             )
         }
     }
+
+    /** The inputs of [container]: each is a variable of the script by its own name, and no step may take it. */
+    private fun inputs(container: Container): Set<String> =
+        container.declaredPorts
+            .filter { it.direction.name == "IN" }
+            .map { it.name }
+            .toSet()
 
     /** Order members by internal DATA edges (Kahn's); container-port inputs count as external. */
     private fun topoOrder(

@@ -155,7 +155,7 @@ class RejectsBeforeTheOutputSpec :
                 "        rows = k.rejects -> filter(status = \"open\") -> select(order_number, invoice_id)\n",
                 "        rows = k.rejects\n",
             )) {
-                refused(withContext("out rows", ready, reads), "TTRP-RJ-101 `k#1` can never reject")
+                refused(withContext("out rows", ready, reads), "TTRP-RJ-101 `k#1` never hands over a rejected row")
             }
         }
 

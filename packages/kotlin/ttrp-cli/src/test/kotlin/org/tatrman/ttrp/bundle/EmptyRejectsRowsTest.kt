@@ -166,7 +166,7 @@ class EmptyRejectsRowsTest :
                         "few.rows -> display(shown)\nfew.rejects -> display(bad)",
                 )
             bundle.diagnostics.map { it.id.id } shouldBe listOf("TTRP-RJ-101")
-            bundle.diagnostics.single().message shouldContain "can never reject"
+            bundle.diagnostics.single().message shouldContain "never hands over a rejected row"
             bundle.manifest.rejectSites.map { it.site } shouldNotContain "k"
         }
     })

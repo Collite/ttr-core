@@ -447,7 +447,7 @@ object RejectElaboration {
                         TtrpDiagnostic(
                             TtrpDiagnosticId.RJ_101,
                             Severity.WARNING,
-                            "`${n.label}` can never reject — the `rejects` wire is dead (empty stream)",
+                            "`${n.label}` never hands over a rejected row — the `rejects` wire is dead (empty stream)",
                             n.location,
                         )
             }

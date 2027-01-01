@@ -96,7 +96,7 @@ class SqlGraphEmitter(
         val transforms = members.filter { it !is Load }
         StepInputs.check(graph, container, transforms)
         val ordered = topoOrder(transforms)
-        val cteNames = SsaNames.assign(ordered)
+        val cteNames = SsaNames.assign(ordered, relations(container))
         val outCols = LinkedHashMap<String, List<EmitColumn>>()
         ordered.forEach { n -> outCols[n.id] = outputColumns(n, container, outCols) }
 
@@ -140,7 +140,7 @@ class SqlGraphEmitter(
         val cone = ancestorsAndSelf(terminal, transforms)
         StepInputs.check(graph, container, transforms.filter { it.id in cone })
         val ordered = topoOrder(transforms)
-        val cteNames = SsaNames.assign(ordered)
+        val cteNames = SsaNames.assign(ordered, relations(container))
         val outCols = LinkedHashMap<String, List<EmitColumn>>()
         ordered.forEach { n -> outCols[n.id] = outputColumns(n, container, outCols) }
         return ordered.filter { it.id in cone }.map { n -> emitNode(n, container, cteNames, outCols) }
@@ -574,6 +574,16 @@ class SqlGraphEmitter(
 
     // --- input resolution -------------------------------------------------------------
 
+    /**
+     * The tables that the statements of [container] read by a bare name: its inputs and what it loads. A part of a
+     * statement with such a name would hide the table from all that comes after it.
+     */
+    private fun relations(container: Container): Set<String> {
+        val inputs = container.declaredPorts.filter { it.direction.name == "IN" }.map { it.name }
+        val loaded = container.memberIds.mapNotNull { graph.nodes[it] as? Load }.map { tableOf(it) }
+        return (inputs + loaded).toSet()
+    }
+
     private fun inputsOf(
         node: Node,
         container: Container,
@@ -686,7 +696,9 @@ class SqlGraphEmitter(
      * its world storage schema.
      */
     private fun loadBaseTable(load: Load): EmitInput.BaseTable =
-        EmitInput.BaseTable(LOCAL_NS, load.source.substringAfterLast('.'), schemaCols(resolveSchemaName(load)))
+        EmitInput.BaseTable(LOCAL_NS, tableOf(load), schemaCols(resolveSchemaName(load)))
+
+    private fun tableOf(load: Load): String = load.source.substringAfterLast('.')
 
     // --- schema propagation -----------------------------------------------------------
 

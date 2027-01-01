@@ -71,6 +71,10 @@ rows = k.rejects -> select(order_number)
   are those that the step reads, and the two of a rejection. The warning stands in `ttrp check`, in the editor and in `ttrp build --json`.
 - **A step that can reject is as it was,** also in a run in which it rejects nothing.
 
+**An input or a loaded file could have the name that a script gives to a step:** `k_1` beside a step `k`, and `k_guard`, `k_reject` or `k_none` where
+somebody reads the rejected rows of `k`. On Polars who read such an input after the step got the rows of the step, without a word. On PostgreSQL it was the
+same with a file, or the build ended with an error. The step gets another name there now. No other script changes by it.
+
 **In a `pandas` text the last value took the place of the first output,** also where this one had a value by name. The display of `north` showed the south
 here:
 
