@@ -12,6 +12,7 @@ import org.tatrman.translator.codec.sql.BareJoinMarker
 import org.tatrman.translator.codec.sql.PostgresTableNameCollision
 import org.tatrman.translator.codec.sql.RelToSqlUnparser
 import org.tatrman.translator.codec.sql.ModelJoinRewriter
+import org.tatrman.translator.codec.sql.SqlValidationError
 import org.tatrman.translator.codec.sql.SqlValidator
 import org.tatrman.translator.codec.sql.StoreDmlUnparser
 import org.tatrman.translator.codec.sql.LimitByName
@@ -212,6 +213,7 @@ class Translator(
         if (textTarget && plan.hasProcedureCall()) {
             return UnparseResult.Failure(ProcedureCalls.NO_TEXT, ProcedureCalls.noTextMessage(plan))
         }
+        if (textTarget) LimitByName.inPlan(plan)?.let { return UnparseResult.Failure(LimitByName.CODE, it) }
         return when (targetLanguage) {
             Language.SQL -> unparseSql(plan, targetDialect, optimize, parameters)
             Language.TRANSFORMATION_DSL -> unparseTransDsl(plan)
@@ -389,9 +391,8 @@ class Translator(
                 null
             }
         val effectiveSql = prepared?.sql ?: preSource
-        LimitByName.refusal(effectiveSql, prepared?.parameterOrder.orEmpty())?.let {
-            return ParseResult.Failure(LimitByName.CODE, it)
-        }
+        val limits = LimitByName.InText.of(effectiveSql, prepared?.parameterOrder.orEmpty())
+        limits.withoutName()?.let { return ParseResult.Failure(LimitByName.CODE, it) }
         // LQ (L-7) — the strict lane gate, on the SQL the validator will see (rails applied, `{name}` → `?`).
         // The detector reads only FROM clauses and leaves saved-query references (`obj.query.<name>`) out of
         // its verdict. NOT_APPLICABLE (no lane names there — the lane may sit in a sub-query or an unfolded
@@ -485,9 +486,27 @@ class Translator(
                 is ValidateResult.Success -> first
                 is ValidateResult.Failure ->
                     if (prepared != null && prepared.parameterOrder.isNotEmpty()) {
-                        val typed = ParameterBridge.prepareSqlForCalcite(preSource, parameters, typed = true)
+                        // No parser takes a cast as a limit, so that `?` stays bare.
+                        val typed =
+                            ParameterBridge.prepareSqlForCalcite(
+                                preSource,
+                                parameters,
+                                typed = true,
+                                bare = limits.places,
+                            )
                         val retry = attempt(schema, typed.sql, listOf(UndeclaredParameter.Marker(typed)))
-                        if ((retry.result as? ValidateResult.Failure)?.error?.asksForType == false) first else retry
+                        val error = (retry.result as? ValidateResult.Failure)?.error
+                        if (error == null || error.asksForType) {
+                            retry
+                        } else {
+                            // Another `?` without a type can hide the limit from the first try; the retry gets as far as that.
+                            val limit =
+                                limits.notTaken(first.result.error.message)
+                                    ?: LimitByName.InText.of(typed.sql, typed.parameterOrder).notTaken(error.message)
+                            limit?.let {
+                                first.copy(result = ValidateResult.Failure(SqlValidationError(LimitByName.CODE, it)))
+                            } ?: first
+                        }
                     } else {
                         first
                     }
@@ -1075,6 +1094,7 @@ class Translator(
         if (ProcedureCalls.nestedIn(plan)) {
             return ParseResult.Failure(ProcedureCalls.NESTED, ProcedureCalls.NESTED_MESSAGE)
         }
+        LimitByName.twice(plan)?.let { return ParseResult.Failure(LimitByName.CODE, it) }
         // Ordered DML has no relational result set: preserve its wire form through both halves.
         if (plan.nodeCase == PlanNode.NodeCase.ROW_WRITES) {
             return if (targetSchema == SchemaCode.DB || targetSchema == SchemaCode.SCHEMA_CODE_UNSPECIFIED) {
