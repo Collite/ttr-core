@@ -62,7 +62,14 @@ class TtrpChecker(
     // unit fixtures that inject a snapshot without a catalog.
     private val memberCatalog: org.tatrman.ttr.md.resolve.MemberCatalog? = null,
     /** A host may reuse an immutable loaded snapshot until the project's model files change. */
-    private val modelIndex: ModelIndex? = ModelRepo.indexOf(modelsRoot, manifest.extraModelRootPaths()),
+    private val modelIndex: ModelIndex? =
+        ModelRepo.indexOf(
+            modelsRoot,
+            manifest.extraModelRootPaths(),
+            org.tatrman.ttrp.project.ProjectModel
+                .schemas(manifest)
+                .first,
+        ),
 ) {
     private val typechecker = ExpressionTypechecker()
 

@@ -6,6 +6,27 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a container on PostgreSQL reads a loaded table from its own schema (after grammar 0.23.7)
+
+**Look at the programs on PostgreSQL that load a table of the model in front of a container.** The container looked for the table by its name alone.
+Where another schema stood first on the search path and had a table of that name, that one was read, and the run ended without an error.
+
+- **A container with steps reads the table from the `db-schema` that `modeler.toml` gives it** under `[schemas.<name>]`, in front of the container and
+  inside it. The search path does not matter any more.
+- **Without a `db-schema`** the name stands alone as before, and `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`).
+- **An SQL text keeps its own words.** The same warning tells it where it reads a loaded table without the schema that the model knows.
+  [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the rules.
+
+**Who has to change something:**
+
+- **Look at `db-schema` in `modeler.toml` before you take this version.** The compiler did not read it until now. It has to be the name of the schema in
+  the database, in its upper and lower case. With a wrong one the run ends with an error that names the schema and the table.
+- **A `[schemas.<name>]` that cannot be read,** such as a `db-schema` that is no text, is an error when a project is checked or built, as it is for
+  the metadata tools. Where some schemas of a project have a `db-schema` and others none, the check of the project gives a notice.
+- **Three forms of a `load` that a step of the same container reads are refused,** with their place: a table without a `db-schema` beside an input or a
+  file of its name, where the step read that one; an entity that stands for a query; and an entity that calls a column otherwise than its table. The
+  last two looked for a table with the name of the entity.
+
 ### Added — a warning of rows that nobody brings (after grammar 0.23.7)
 
 `ttrp check`, the editor and the build warn where a program builds and nobody brings the rows (`TTRP-MOV-007`), at the place of the input or the
@@ -80,9 +101,8 @@ Check, build and run ended without an error, and nobody had written the file:
 - **What runs `after` such a text waits for everybody who asks the database for its rows again:** that script, one that hands the rows to Polars, and a
   container on the same PostgreSQL. Until now `close after prep` could run beside the last two. Where `close` called a function that changes the
   table, they got the rows from after the change, without a word.
-- **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. The database looks for the
-  table by its name alone, so its schema has to be on the search path. Such a table is refused, with its place, beside an input or a file of its
-  name, and so is an entity that stands for a query of the model.
+- **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. An entity that
+  stands for a query of the model is refused there, with its place.
 - **An input that a container on PostgreSQL hands on as it came,** `rows = accounts`, is written now. The build had refused it.
 - **The build looks for the file of each `display` and `store` on PostgreSQL too,** and refuses the program where no script writes it
   (`TTRP-MOV-006`). Until now it did not look at rows that come from a database.

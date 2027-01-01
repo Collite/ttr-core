@@ -471,6 +471,10 @@
     {
       "id": "TTRP-MOV-007",
       "suggestedAlternative": "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the program is right where the input is meant to be the table of that name"
+    },
+    {
+      "id": "TTRP-MOV-008",
+      "suggestedAlternative": "write `db-schema` under `[schemas.<name>]` in `modeler.toml`; a container with steps reads the table from there"
     }
   ]
 }

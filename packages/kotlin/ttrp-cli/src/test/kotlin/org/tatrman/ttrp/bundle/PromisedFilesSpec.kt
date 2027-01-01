@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
@@ -129,20 +130,25 @@ class PromisedFilesSpec :
 
             // The input and the file are temporary tables of the script, and PostgreSQL finds these first.
             test("erp_pg, a table that goes out beside an input or a file of its name is refused at its load, $sink") {
-                val table = "rows = load(erp.accounts)"
-                val beside = few("erp_pg", "in accounts, out rows, out mine", table, "mine = accounts")
-                val input = "${prep}${beside}prep -> few.accounts\n$sink\nfew.mine -> display(mine)"
+                val load = "load(erp.accounts)"
                 val sales = "s = load(files.accounts, schema: sales_csv)"
-                val file =
-                    few("erp_pg", "out rows, out mine", sales, table, "mine = s") + "$sink\nfew.mine -> display(mine)"
-                for ((program, other) in mapOf(input to "an input", file to "a file")) {
-                    val refused = shouldThrow<TtrpEmitException> { HandOverPrograms.build(program) }
-                    program.lines()[refused.location!!.line - 3] shouldContain table
-                    refused.message.orEmpty() shouldContain "`few` has $other `accounts` too"
+                val results = "$sink\nfew.mine -> display(mine)"
+                // Handed on as it came, and read by a step.
+                for (table in listOf(listOf("rows = $load"), listOf("a = $load", "rows = limit(a, 10)"))) {
+                    val body = table.toTypedArray()
+                    val beside = few("erp_pg", "in accounts, out rows, out mine", *body, "mine = accounts")
+                    val input = "${prep}${beside}prep -> few.accounts\n$results"
+                    val file = few("erp_pg", "out rows, out mine", sales, *body, "mine = s") + results
+                    for ((program, other) in mapOf(input to "an input", file to "a file")) {
+                        withClue(program) {
+                            val refused = shouldThrow<TtrpEmitException> { HandOverPrograms.build(program) }
+                            program.lines()[refused.location!!.line - 3] shouldContain load
+                            refused.message.orEmpty() shouldContain "`few` has $other `accounts` too"
+                        }
+                    }
+                    // Before the container a load gives the input no table of its own: the database's is read.
+                    written("$beside$load -> few.accounts\n$results", sink)
                 }
-                // Before the container a load gives the input no table of its own: the database's is read.
-                val same = "${beside}load(erp.accounts) -> few.accounts\n$sink\nfew.mine -> display(mine)"
-                written(same, sink)
             }
 
             test("erp_pg, an input and a file go out beside a step, $sink") {
@@ -195,6 +201,74 @@ class PromisedFilesSpec :
                     written("${prep}${next}prep -> few.accounts\n$sink\nfew.rows -> display(north)", sink)
                 }
             }
+        }
+
+        // Where the schema is known, nothing of the script's own can be taken for the table.
+        test("erp_pg, a table with a schema is named with it, also beside an input or a file of its name") {
+            /** What the script of [program] reads from. */
+            fun read(
+                program: String,
+                project: Path,
+            ): List<String> {
+                val bundle = HandOverPrograms.build(program, project)
+                val script = HandOverPrograms.Staged(bundle.dir).scripts.getValue("few.py")
+                return Regex("\\nFROM (\\S+)").findAll(script).map { it.groupValues[1] }.toList()
+            }
+
+            val table = "rows = load(erp.accounts)"
+            val before = "load(erp.accounts) -> few.accounts\n$shown"
+            val step = few("erp_pg", "in accounts, out rows", "rows = filter(accounts, region is not null)") + before
+            val through = few("erp_pg", "in accounts, out rows", "rows = accounts") + before
+            val inside = few("erp_pg", "out rows", table) + shown
+            val limited = few("erp_pg", "out rows", "a = load(erp.accounts)", "rows = limit(a, 10)") + shown
+            val typed = "a = load(erp.accounts, schema: accounts)"
+            val filtered = few("erp_pg", "out rows", typed, "rows = filter(a, region is not null)") + shown
+            for (program in listOf(step, through, inside, limited, filtered)) {
+                withClue(program) {
+                    read(program, HandOverPrograms.inErp) shouldBe listOf("\"erp\".\"accounts\"")
+                    read(program, MetadataFixtures.erpProjectRoot()) shouldBe listOf("\"accounts\"")
+                }
+            }
+            val mine = "few.mine -> display(mine)"
+            val input = few("erp_pg", "in accounts, out rows, out mine", table, "mine = accounts")
+            val sales = "s = load(files.accounts, schema: sales_csv)"
+            val loaded = few("erp_pg", "out rows, out mine", sales, table, "mine = s")
+            for (program in listOf("${prep}${input}prep -> few.accounts\n$shown\n$mine", "$loaded$shown\n$mine")) {
+                withClue(program) {
+                    read(program, HandOverPrograms.inErp) shouldContainExactlyInAnyOrder
+                        listOf("\"erp\".\"accounts\"", "\"accounts\"")
+                }
+            }
+        }
+
+        test("erp_pg, a quote in the name of a schema is doubled, also where the rows are counted") {
+            val project = HandOverPrograms.bound("Od\\\"d")
+            val cast = arrayOf("k = a -> calc { n = cast(account_id as int) }", "rows = k", "odd = k.rejects")
+            val load = "a = load(erp.accounts, schema: accounts)"
+            val results = "$shown\nfew.odd -> display(odd)"
+            val inside = few("erp_pg", "out rows, out odd", load, *cast) + results
+            val before = few("erp_pg", "in accounts, out rows, out odd", "a = accounts", *cast)
+            for (program in listOf(inside, "${before}load(erp.accounts) -> few.accounts\n$results")) {
+                withClue(program) {
+                    val bundle = HandOverPrograms.build(program, project)
+                    val script = HandOverPrograms.Staged(bundle.dir).scripts.getValue("few.py")
+                    val tables = Regex("FROM (\\S*accounts\\S*)").findAll(script).map { it.groupValues[1] }.toSet()
+                    tables shouldBe setOf("\"Od\"\"d\".\"accounts\"")
+                }
+            }
+        }
+
+        // No step gives a column its name in the model, and the entity's own name is none of the database.
+        test("erp_pg, an entity that a step cannot read is refused at its load") {
+            val load = "a = load(er.entity.customer)"
+            val program = few("erp_pg", "out rows", load, "rows = limit(a, 10)") + shown
+            val refused =
+                shouldThrow<TtrpEmitException> {
+                    HandOverPrograms.build("import erp.*\n$program", HandOverPrograms.inErp)
+                }
+            refused.location?.line shouldBe 5
+            refused.message.orEmpty() shouldContain
+                "`er.entity.customer` calls columns otherwise than the table `customers`"
         }
 
         test("a display and a store inside a container are written") {

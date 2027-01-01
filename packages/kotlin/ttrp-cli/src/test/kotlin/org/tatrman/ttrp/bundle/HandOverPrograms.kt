@@ -247,19 +247,24 @@ object HandOverPrograms {
     }
 
     /**
-     * That project with the table `regions`. Its models call the schema `dbo`, and in the database it is `public`, as
-     * `modeler.toml` says.
+     * That project with the table `regions`. Its models call the schema `dbo`; in the database it is [schema], as
+     * `modeler.toml` says; written as it stands there.
      */
-    val inPublic: Path by lazy {
+    fun bound(schema: String): Path {
         val regions =
             "\ndef table regions {\n    columns: [\n        def column region { type: string },\n" +
                 "        def column manager { type: string }\n    ]\n}\n"
         val to = project { name, text -> if (name == "db") text + regions else text }
         val manifest = to.resolve("modeler.toml")
-        val binding = "\n[schemas.dbo]\ndatabase = \"ttrp\"\ndb-schema = \"public\"\ndialect = \"postgres\"\n"
+        val binding = "\n[schemas.dbo]\ndatabase = \"ttrp\"\ndb-schema = \"$schema\"\ndialect = \"postgres\"\n"
         Files.writeString(manifest, Files.readString(manifest) + binding)
-        to
+        return to
     }
+
+    val inPublic: Path by lazy { bound("public") }
+
+    /** The schema where `hero_seed.sql` makes `accounts`. */
+    val inErp: Path by lazy { bound("erp") }
 
     /** A bare file with the SQL text [sql], for PostgreSQL. */
     fun bare(sql: String): BundleAssembler.BundleResult =

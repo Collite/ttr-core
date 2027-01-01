@@ -628,6 +628,10 @@ enum class TtrpDiagnosticId(
         "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the " +
             "program is right where the input is meant to be the table of that name",
     ),
+    MOV_008(
+        "TTRP-MOV-008",
+        "write `db-schema` under `[schemas.<name>]` in `modeler.toml`; a container with steps reads the table from there",
+    ),
 
     // ---- Stage 5.2 `.ttrl` view-state pair-integrity ids (LAY) ----
     LAY_001(

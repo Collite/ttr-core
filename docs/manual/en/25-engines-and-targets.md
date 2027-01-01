@@ -138,13 +138,19 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   read it twice, once each.
 - **Any other `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
   `raw = load(erp.accounts)` for an input `accounts`. The name is the one that the table has in the database, not that of the entity: `customers`
-  and not `customer`. The database looks for it by that name alone, so its schema has to be on the search path. Where the path finds another table
-  of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
-- **A container on a database can hand on what it loads,** `rows = load(erp.accounts)`. The database looks for this table by its name alone too, so
-  its schema has to be on the search path. Where the path finds another table of this name, that one is read, and no error says so. Where it finds
-  none, the run ends with an error that names the table. Where the container has an input or a file of the table's name too, the build refuses the
-  `load`, for the database would read that one: give the input or the file another name. An entity that stands for a query or a view of the model
-  is refused as well: write its SELECT into an SQL text.
+  and not `customer`. Any other `load` outside is refused before a container on a database.
+- **A container on a database can hand on what it loads,** `rows = load(erp.accounts)`. An entity that stands for a query or a view of the model is
+  refused: write its SELECT into an SQL text. An entity that calls a column otherwise than its table can be handed on, but no step of the container
+  can read it: load the table.
+- **Write into `modeler.toml` in which schema of the database the tables are,** `db-schema` under
+  [`[schemas.<name>]`](10-packages-and-imports.md), in the upper and lower case that the database has. A container with steps on PostgreSQL reads a
+  loaded table from there, whatever the search path is. Where the schema or the table does not exist, the run ends with an error that names both.
+  - **Without a `db-schema`** the database looks for the table by its name alone. It reads the first one of this name on the search path, also if it is
+    another table. `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`). If the container has an input or a file of the
+    table's name too, the build refuses a `load` inside it, for the database would read that one.
+  - **An SQL text keeps its own words.** If it reads a loaded table `accounts` without the schema, the search path decides. Where `modeler.toml` has
+    the schema, the same warning says so at the arrow. A full name in a text begins with the package of the model, so `sales.accounts` can stand
+    there only if the package is called like the schema. A file that is one SQL text gets no such warning.
 - **Some programs build although nobody brings the rows.** `ttrp check`, the editor and the build warn of each at its place (`TTRP-MOV-007`):
   - An input that no arrow leads to. On Polars the run ends with an error. A database reads its own table of that name, which can be meant.
   - A table that is loaded in front of a container on Polars or inside it, also with a `schema:`. The run ends with an error that names the missing

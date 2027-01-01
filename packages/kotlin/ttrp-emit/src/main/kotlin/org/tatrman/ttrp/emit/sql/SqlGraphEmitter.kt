@@ -131,44 +131,48 @@ class SqlGraphEmitter(
 
     /**
      * Each OUT port that somebody reads and whose rows no step makes: an input of the [container] or a `load`.
-     * An input and a file are tables of the script's own connection. A table of the model is read by its name alone, as
-     * one in front of a container is: the model's schema is a name of its own, and the database may call it otherwise.
-     * It gives the columns that the model knows, by their names there.
+     * An input and a file are tables of the script's own connection. A table of the model is read where [written] says,
+     * and gives the columns that the model knows, by their names there.
      */
     fun passedOn(container: Container): Map<String, PassedOn> =
         buildMap {
             for ((port, ref) in container.portMapping) {
-                val load = graph.nodes[ref.nodeId] as? Load
-                val table = load?.let { graph.loadSources[it.id] }
-                val relation = inputBaseRelation(container, ref)
                 val read = graph.edges.any { it.from == PortRef(container.id, port) }
+                if (!read || ref.port == PortNames.REJECTS) continue
+                val load = graph.nodes[ref.nodeId] as? Load
+                val table = load?.let { modelTable(it, container) }
+                val relation = inputBaseRelation(container, ref)
                 when {
-                    !read || ref.port == PortNames.REJECTS || relation == null -> Unit
-                    table != null -> put(port, fromModel(table, load, container))
+                    relation == null -> Unit
+                    table != null -> put(port, fromModel(table))
                     else -> {
-                        val columns = if (load == null) schemaCols(relation) else loadedCols(load)
-                        put(port, PassedOn("SELECT *\nFROM ${quoted(relation)}", columns))
+                        val columns = if (load == null) schemaCols(ref.port) else loadedCols(load)
+                        put(port, PassedOn("SELECT *\nFROM $relation", columns))
                     }
                 }
             }
         }
 
-    private fun fromModel(
-        table: org.tatrman.ttrp.resolve.LoadSource,
+    /**
+     * The table of the model that a [load] inside [container] reads, or null where it reads a file. It is refused where
+     * the database would take something else for it, and where it is no table.
+     */
+    private fun modelTable(
         load: Load,
         container: Container,
-    ): PassedOn {
+    ): org.tatrman.ttrp.resolve.LoadSource? {
+        val table = graph.loadSources[load.id] ?: return null
         // Its text can name entities, which no database knows, and here nobody translates it.
         if (table.sql != null) {
             throw TtrpEmitException(
                 EmitDiagnosticId.UNSUPPORTED_NODE,
                 detail =
-                    "`${load.source}` stands for a query or a view of the model, and no container on a database can " +
-                        "hand its rows on yet: write the SELECT into an SQL text",
+                    "`${load.source}` stands for a query or a view of the model, and no container with steps on a " +
+                        "database can read it yet: write the SELECT into an SQL text",
                 location = load.location,
             )
         }
-        tempTable(container, table.name)?.let { other ->
+        tempTable(container, table.name)?.takeIf { table.dbSchema == null }?.let { other ->
             throw TtrpEmitException(
                 EmitDiagnosticId.UNSUPPORTED_NODE,
                 detail =
@@ -177,11 +181,15 @@ class SqlGraphEmitter(
                 location = load.location,
             )
         }
+        return table
+    }
+
+    private fun fromModel(table: org.tatrman.ttrp.resolve.LoadSource): PassedOn {
         val columns =
             table.columns.joinToString(", ") {
                 if (it.physical == it.name) quoted(it.name) else "${quoted(it.physical)} AS ${quoted(it.name)}"
             }
-        val sql = "SELECT ${columns.ifEmpty { "*" }}\nFROM ${quoted(table.name)}"
+        val sql = "SELECT ${columns.ifEmpty { "*" }}\nFROM ${written(table)}"
         return PassedOn(sql, table.columns.map { EmitColumn(it.name, it.type) })
     }
 
@@ -201,6 +209,24 @@ class SqlGraphEmitter(
             else -> null
         }
     }
+
+    /**
+     * A table of the model as the database has to find it: with its schema, or by its name alone where nobody has
+     * written the schema. The name that the models call it by is none of the database.
+     */
+    private fun written(table: org.tatrman.ttrp.resolve.LoadSource): String =
+        listOfNotNull(table.dbSchema, table.name).joinToString(".") { quoted(it) }
+
+    /** The table with a known schema that a `load` in front of [container] gives its input [port]. */
+    private fun tableBefore(
+        container: Container,
+        port: String,
+    ): org.tatrman.ttrp.resolve.LoadSource? =
+        graph.edges
+            .firstOrNull { it.kind == EdgeKind.DATA && it.to == PortRef(container.id, port) }
+            ?.let { graph.nodes[it.from.nodeId] as? Load }
+            ?.let { graph.loadSources[it.id] }
+            ?.takeIf { it.dbSchema != null && it.sql == null }
 
     private fun quoted(name: String) = "\"" + name.replace("\"", "\"\"") + "\""
 
@@ -596,17 +622,22 @@ class SqlGraphEmitter(
             }.toSet()
 
     /**
-     * The base relation name a guard's input edge [inFrom] reads, when it is a [Load] member (a CSV
-     * temp table) or a container IN port (a staged relation) — the cheap `count(*)` source for `in`.
-     * Null if the input is itself a transform (the caller counts its [planForNode] cone instead).
+     * The base relation a guard's input edge [inFrom] reads, as a statement writes it, when it is a [Load] member (a
+     * CSV temp table, or a table of the model) or a container IN port (a staged relation, or the table in front of it)
+     * — the cheap `count(*)` source for `in`. Null if the input is itself a transform (the caller counts its
+     * [planForNode] cone instead).
      */
     fun inputBaseRelation(
         container: Container,
         inFrom: org.tatrman.ttrp.graph.model.PortRef,
     ): String? =
         when {
-            inFrom.nodeId == container.id -> inFrom.port // a staged IN-port relation
-            else -> (graph.nodes[inFrom.nodeId] as? Load)?.source?.substringAfterLast('.')
+            inFrom.nodeId == container.id ->
+                tableBefore(container, inFrom.port)?.let { written(it) } ?: quoted(inFrom.port)
+            else ->
+                (graph.nodes[inFrom.nodeId] as? Load)?.let { load ->
+                    modelTable(load, container)?.let { written(it) } ?: quoted(tableOf(load))
+                }
         }
 
     // --- ordering ---------------------------------------------------------------------
@@ -694,13 +725,20 @@ class SqlGraphEmitter(
     ): EmitInput =
         when {
             fromId == container.id && sqlText -> upstreamInput(container, fromPort)
-            fromId == container.id -> // a container IN port → staged relation, typed from the world
-                EmitInput.BaseTable(LOCAL_NS, fromPort, stagingSchema(fromPort, container))
+            fromId == container.id -> { // a container IN port → staged relation, typed from the world
+                val before = tableBefore(container, fromPort)
+                EmitInput.BaseTable(
+                    before?.dbSchema ?: LOCAL_NS,
+                    before?.name ?: fromPort,
+                    stagingSchema(fromPort, container),
+                    before?.dbSchema,
+                )
+            }
             else -> {
                 when (val src = graph.nodes[fromId]) {
                     is Load ->
                         graph.loadSources[src.id]?.takeIf { sqlText }?.let { modelInput(src.id, it) }
-                            ?: loadBaseTable(src)
+                            ?: loadBaseTable(src, container)
                     else -> EmitInput.Cte(fromId, outCols[fromId] ?: emptyList())
                 }
             }
@@ -781,10 +819,30 @@ class SqlGraphEmitter(
     /**
      * A member [Load] → the session-local relation it materializes (a CSV temp table named after the
      * storage-object leaf, populated by the bundle's per-island preamble; S3.5 T3.5.4), typed from
-     * its world storage schema.
+     * its world storage schema. A table of the model is read where the database has it.
      */
-    private fun loadBaseTable(load: Load): EmitInput.BaseTable =
-        EmitInput.BaseTable(LOCAL_NS, tableOf(load), loadedCols(load))
+    private fun loadBaseTable(
+        load: Load,
+        container: Container,
+    ): EmitInput.BaseTable {
+        val table = modelTable(load, container)
+        // A step takes the columns as they come, so nobody would give them the names that the entity has for them.
+        if (table != null && table.columns.any { it.physical != it.name }) {
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail =
+                    "`${load.source}` calls columns otherwise than the table `${table.name}`, and no step on a " +
+                        "database can rename them yet: load the table itself",
+                location = load.location,
+            )
+        }
+        return EmitInput.BaseTable(
+            table?.dbSchema ?: LOCAL_NS,
+            table?.name ?: tableOf(load),
+            loadedCols(load),
+            table?.dbSchema,
+        )
+    }
 
     private fun tableOf(load: Load): String = load.source.substringAfterLast('.')
 
