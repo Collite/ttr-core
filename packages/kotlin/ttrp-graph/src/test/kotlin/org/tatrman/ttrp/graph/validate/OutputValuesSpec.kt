@@ -132,8 +132,8 @@ class OutputValuesSpec :
         test("a container that declares no output is said to have none") {
             val program =
                 "container few(in accounts) target polars {\n    filter(accounts, account_id > 0)\n}\n" +
-                "container own target erp_pg ${q}sql\n    select account_id from erp.accounts\n$q\n" +
-                "own -> few.accounts\nfew -> display(shown)"
+                    "container own target erp_pg ${q}sql\n    select account_id from erp.accounts\n$q\n" +
+                    "own -> few.accounts\nfew -> display(shown)"
             refused(program, "TTRP-CTL-008", program.lines().first(), "`few` is read and has no output")
         }
 
