@@ -379,6 +379,23 @@ object TwoEnginesTexts {
             same("SUM of empty values", "SELECT a.status, SUM(a.amount) AS n FROM o a GROUP BY a.status"),
             same("AVG", "SELECT AVG(a.amount) AS n FROM o a"),
             same("SUM of a CASE", "SELECT SUM(CASE WHEN a.email = 'ann' THEN 1 ELSE 0 END) AS n FROM o a"),
+            // Polars gives a number of the text 32 bits, and a sum of such ones turns negative there.
+            same(
+                "a SUM of a CASE that is too long for 32 bits",
+                "SELECT SUM(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END) AS n FROM o a",
+            ),
+            same("a SUM of a number that is too long for 32 bits", "SELECT SUM(2000000000) AS n FROM o a"),
+            same(
+                "a SUM of a COALESCE that is too long for 32 bits",
+                "SELECT SUM(COALESCE(NULLIF(1, 1), 2000000000)) AS n FROM o a",
+            ),
+            same(
+                "a SUM by a key of a CASE that is too long for 32 bits",
+                "SELECT a.email, SUM(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END) AS n " +
+                    "FROM o a GROUP BY a.email",
+            ),
+            same("LENGTH less a number", "SELECT LENGTH(a.email) - 5 AS n FROM o a"),
+            same("a UNION of a number and a column", "SELECT 1 AS k FROM o a UNION ALL SELECT b.order_id FROM l b"),
             same("two aggregates in one item", "SELECT MAX(a.order_id) - MIN(a.order_id) AS n FROM o a"),
             same("a constant beside an aggregate", "SELECT 'all' AS kind, COUNT(a.order_id) AS n FROM o a"),
             same(
@@ -456,6 +473,62 @@ object TwoEnginesTexts {
                     "SELECT SUM(t.order_id) AS n FROM t",
             ),
         )
+
+    /** What can stand around a number of the text, each function that Polars has among it. */
+    private val around: Map<String, (String) -> String> =
+        mapOf(
+            "the number itself" to { n: String -> n },
+            "a minus" to { n: String -> "-($n)" },
+            "ABS" to { n: String -> "ABS($n)" },
+            "CEIL" to { n: String -> "CEIL($n)" },
+            "ROUND" to { n: String -> "ROUND($n)" },
+            "ROUND to no digits" to { n: String -> "ROUND($n, 0)" },
+            "NULLIF with a column" to { n: String -> "NULLIF($n, a.order_id)" },
+            "NULLIF with a number" to { n: String -> "NULLIF($n, 5)" },
+            "COALESCE with a number" to { n: String -> "COALESCE($n, 1)" },
+            "COALESCE behind an empty value" to { n: String -> "COALESCE(NULLIF(1, 1), $n)" },
+            "COALESCE with a column" to { n: String -> "COALESCE($n, a.order_id)" },
+            "CASE" to { n: String -> "CASE WHEN a.order_id > 1 THEN $n ELSE 0 END" },
+            "CASE without ELSE" to { n: String -> "CASE WHEN a.order_id > 1 THEN $n END" },
+            "CASE with a column" to { n: String -> "CASE WHEN a.order_id > 1 THEN $n ELSE a.order_id END" },
+            "a sum" to { n: String -> "($n + 1)" },
+            "a difference" to { n: String -> "(1 - $n)" },
+            "a product" to { n: String -> "($n * 1)" },
+            "a quotient" to { n: String -> "($n / 1)" },
+            "a sum with LENGTH" to { n: String -> "($n + LENGTH(a.email))" },
+            "CAST" to { n: String -> "CAST($n AS bigint)" },
+        )
+
+    /**
+     * 2,000,000,000 is the greatest round number that Polars keeps in 32 bits, and behind them it turns over. Each way
+     * to write it stands in each other one, and is added up and multiplied. DuckDB has 32 bits for such a number too
+     * and ends with an error where it needs more, so there the number is a `bigint`.
+     */
+    private val wholeNumbers =
+        around.flatMap { (name, outer) ->
+            fun text(use: (String) -> String): String {
+                val columns = around.values.withIndex().map { (i, inner) -> "${use(outer(inner(BIG)))} AS c$i" }
+                return "SELECT ${columns.joinToString(",\n")} FROM o a"
+            }
+            listOf(
+                "its SUM" to text { "SUM($it)" },
+                "its MAX twice" to text { "MAX($it) * 2" },
+                "twice" to text { "$it * 2" },
+            ).map { (use, text) ->
+                TwoEnginesText(
+                    "a great number of the text in 32 bits, $name, $use",
+                    text,
+                    onDatabase = text.replace(BIG, "CAST($BIG AS bigint)"),
+                )
+            }
+        } +
+            flow(
+                "a great number of the text in a step, and its sum in the next",
+                "x = o -> calc { k = ceil($BIG) }\nx -> aggregate { n = sum(k) } -> found",
+                "SELECT SUM(CAST($BIG AS bigint)) AS n FROM o",
+            )
+
+    private const val BIG = "2000000000"
 
     private const val COUNTS = "SELECT COUNT(a.order_id) AS n FROM o a GROUP BY a.status"
     private const val OTHER_COUNTS = "SELECT COUNT(b.order_id) AS n FROM l b GROUP BY b.status"
@@ -837,6 +910,6 @@ object TwoEnginesTexts {
         )
 
     val all: List<TwoEnginesText> =
-        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames + unions +
-            arguments
+        selects + conditions + subqueries + joins + groups + wholeNumbers + sorts + sets + otherLanguages + tableNames +
+            unions + arguments
 }

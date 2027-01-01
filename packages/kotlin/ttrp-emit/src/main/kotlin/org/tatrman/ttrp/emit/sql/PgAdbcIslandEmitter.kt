@@ -45,7 +45,8 @@ class PgAdbcIslandEmitter {
      * One island output: the terminal SQL and the Arrow sink path (`out/…` / `staging/…`). An action display's
      * output carries its [arrowSchema] (`name → pyarrow type`, [org.tatrman.ttrp.emit.core.DisplayTypes.arrow]):
      * the fetched table is cast to it before it is written, so its file has the schema every other source of the
-     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`).
+     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`). Without one
+     * its whole numbers get 64 bits.
      */
     data class Output(
         val sql: String,
@@ -75,6 +76,10 @@ class PgAdbcIslandEmitter {
             appendLine("        with _paipc.new_file(_f, _table.schema) as _w:")
             appendLine("            _w.write_table(_table)")
             appendLine()
+            if (outputs.any { it.arrowSchema == null }) {
+                NUMBERS.forEach(::appendLine)
+                appendLine()
+            }
             appendLine("_conn = _dbapi.connect(os.environ[${PythonText.line(connEnv)}])")
             appendLine("try:")
             appendLine("    _cur = _conn.cursor()")
@@ -104,7 +109,7 @@ class PgAdbcIslandEmitter {
                     o.arrowSchema?.let { fields ->
                         val schema = fields.joinToString(", ") { (name, type) -> "(${PythonText.line(name)}, $type)" }
                         "_cur.fetch_arrow_table().cast(_pa.schema([$schema]))"
-                    } ?: "_cur.fetch_arrow_table()"
+                    } ?: "_numbers(_cur.fetch_arrow_table())"
                 appendLine("    _write_ipc($table, ${PythonText.line(o.sinkPath)})")
             }
             if (counts.isNotEmpty()) appendCounts(counts)
@@ -141,6 +146,14 @@ class PgAdbcIslandEmitter {
     }
 
     companion object {
+        /** Polars adds up a whole number of 32 bits without room for the sum, so each one leaves a database with 64. */
+        private val NUMBERS =
+            """
+            def _numbers(_table):
+                _wide = lambda _f: _f.with_type(_pa.int64()) if _pa.types.is_integer(_f.type) else _f
+                return _table.cast(_pa.schema([_wide(_f) for _f in _table.schema]))
+            """.trimIndent().lines()
+
         /**
          * PostgreSQL reads a backslash in a plain literal as a plain sign, as the check does, unless a database or a
          * role has turned that off. So a script whose text has a backslash says it for its own connection.

@@ -14,8 +14,7 @@ refuses it for a database (`TTRP-EMT-006`).
 
 **For Polars a script is made from the text.** Either the script gives the columns and rows that a database gives, or the program is
 refused, with the place and what to write instead. The list [below](#where-two-engines-differ) has the exceptions. Where databases differ
-among themselves, the script goes one way. In two cases, sums of 32-bit numbers and decimals from
-PostgreSQL, the script can be wrong.
+among themselves, the script goes one way. With decimals the script can be wrong: the first two points of that list say where.
 
 The scripts are tried with Polars 1.42.1 and 2.2.0. With an older one a cast can give another last digit, and before 1.30 a `ROUND` ends the
 run with an error.
@@ -64,10 +63,12 @@ The build refuses these:
 - **A `numeric` column of PostgreSQL reaches Polars as text.** This is a fault that is still open. `MAX`, `MIN`, a sort and a join over it can be
   wrong, and no error says so. Compute them in the SQL text on PostgreSQL, or cast the column there: `CAST(amount AS float)`. That
   costs exact digits.
-- **A sum of 32-bit whole numbers can turn negative in Polars.** This is a fault that is still open. A database adds them up as `bigint`, and
-  Polars stays with 32 bits, up to 2,147,483,647. It concerns numbers that are written in the text, `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and
-  an `integer` column that comes from a database. A product `a * b` turns over in the same way. Write `SUM(CAST(n AS bigint))` and
-  `CAST(a AS bigint) * b`.
+- **Decimals can lose digits in Polars.** This is a fault that is still open, and no error says so. A product keeps only the digits after the point
+  of the wider factor: `12.34 * 0.1234` gives `1.5228` and not `1.522756`. A union gives a decimal the type of its first table: `1.125` below a
+  column with two digits is `1.12`, and a number that is too long for that type is empty. Compute them in the SQL text on a database.
+- **A whole number has 64 bits in Polars,** whatever its column has. So `a * b` of two `integer` columns is right there past 2,147,483,647, where a
+  database ends with an error. Past 64 bits, about 9.2 * 10^18, a sum or a product turns over in Polars, and no error says so. A database adds
+  up further or ends with an error.
 - **An empty value in a downward sort stands last** in Polars, as in a recipe and in DuckDB. PostgreSQL puts it first where the text does
   not say `NULLS LAST`. Write it, and all of them give one order.
 - **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and

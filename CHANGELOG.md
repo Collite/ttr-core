@@ -6,6 +6,32 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
+
+**Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and
+turns over behind them: twice 2,000,000,000 was -294,967,296. The run ended without an error. It was so in every version until now. Recipes are
+not concerned.
+
+**These gave wrong numbers:**
+
+- **An `integer` column of a database** in a `SUM` or a product, and a `smallint` one in a product.
+- **A `smallint` or `tinyint` column of a file.** It was read as text, so the `MAX` of 9 and 10 was 9. A `SUM` ended with an error.
+- **Numbers that are written in the text,** where no column gives them its type: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and also
+  `SUM(NULLIF(1000000, order_id))`, for `NULLIF`, `ROUND`, `CEIL` and `ABS` have the type of what stands first in them.
+- **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
+
+A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
+
+Now every whole number gets 64 bits where it enters a script. What moves with it:
+
+- **A display or a stored output can have another type:** `int64` where it was `int32`, `int16` or `uint32`. The values are the same but for those above.
+- **The script that hands the rows of a PostgreSQL text to Polars** asks through the driver itself, as a flow form on PostgreSQL does. It needs
+  `adbc-driver-postgresql` and `pyarrow`, as before.
+- **The lowest version of Polars** that the manifests name is 1.42.1, the oldest one that the scripts are tried with. They said `>=1`.
+
+A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
+([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
+
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 
 **A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is

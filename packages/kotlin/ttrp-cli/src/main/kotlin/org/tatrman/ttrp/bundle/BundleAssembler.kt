@@ -47,8 +47,8 @@ import java.security.MessageDigest
  * world fingerprint), and `run.sh`. Everything is content-generated — no live engine is touched.
  *
  * **v1 cross-engine execution model (recorded for review):** a PG→Polars transfer reads the source
- * SQL island's result directly via ADBC — the transfer's query embeds the island SQL as a subquery
- * (`SELECT * FROM (<island-sql>) AS _ttrp_src`) — staging it to Arrow IPC. The island's `.sql`
+ * SQL island's result directly via ADBC — the transfer asks the database for the island SQL as it is
+ * written ([PgAdbcIslandEmitter]) — staging it to Arrow IPC. The island's `.sql`
  * file is retained for provenance and psql-direct inspection. Connection env names are derived
  * `TTR_CONN_<ENGINE>` (uppercased engine-instance name).
  */
@@ -359,7 +359,7 @@ class BundleAssembler(
                     )
                 }
                 val file = HandOver.file(HandOver.input(target, input))
-                write(bundleDir, relPath, transferScript(file, sourceEngine, srcSql), files)
+                write(bundleDir, relPath, transferScript(file, sourceEngine, bound, srcSql), files)
                 val targetEngine = exec.islands.firstOrNull { it.id == t.toIsland }?.engine
                 val transferConns =
                     listOfNotNull(sourceEngine, targetEngine)
@@ -733,9 +733,14 @@ class BundleAssembler(
     private fun transferScript(
         file: String,
         sourceEngine: String,
+        bound: BoundWorld,
         sourceSql: String,
     ): String {
         val conn = connEnv(sourceEngine)
+        if (bound.engines[sourceEngine]?.manifest?.type == "postgres") {
+            val output = PgAdbcIslandEmitter.Output(sourceSql, file)
+            return PgAdbcIslandEmitter().emit(conn, emptyList(), emptyList(), listOf(output))
+        }
         val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
         return buildString {
             appendLine("import os")
