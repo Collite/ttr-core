@@ -38,7 +38,6 @@ class PolarsExprRenderer(
     private val mdStaging: Map<SourceLocation, MdStageRef> = emptyMap(),
     private val column: (ColumnRef) -> String = { it.column },
     private val bindings: String? = null,
-    private val exact: Boolean = false,
     /** Whether the text is SQL that a database would run as it is: its `CONCAT` leaves an empty value out. */
     private val ofSql: Boolean = false,
     /** The table in the script that the columns are read from; without it nobody asks for their types. */
@@ -46,16 +45,13 @@ class PolarsExprRenderer(
     /** What the rows of [frame] are grouped by, as its `group_by` has it. */
     private val keys: String = "",
 ) {
-    /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
-    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql, frame, keys) }
-
     private val ofRecipe = bindings != null
 
     /** The same for values over the table [frame] of the script, grouped by [keys]. */
     fun over(
         frame: String,
         keys: String = "",
-    ) = PolarsExprRenderer(mdStaging, column, bindings, exact, ofSql, frame, keys)
+    ) = PolarsExprRenderer(mdStaging, column, bindings, ofSql, frame, keys)
 
     /** [e] as a column of its own or as what an aggregate reads: nothing beside it gives a number of the text its size. */
     fun value(e: Expression): String = render(e, whole = !ofRecipe && onlyWholeNumbers(e))
@@ -243,7 +239,6 @@ class PolarsExprRenderer(
     private fun canBeDecimal(e: Expression): Boolean =
         when (e) {
             is ColumnRef, is MdPath -> true
-            // Written as a float, but for a cast to a number.
             is Literal -> decimal(e.value) != null
             is Cast -> ColumnType.plain(e.target) is TtrpType.Decimal
             is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).any(::canBeDecimal)
@@ -290,15 +285,19 @@ class PolarsExprRenderer(
         val digits = if (target is TtrpType.Decimal) target.scale ?: 0 else 0
         if (target !is TtrpType.Decimal && target != TtrpType.Integer) return "${render(e.expr)}.cast($type)"
         val toNumber = if (bindings != null) PreludeGenerator.TO_NUMBER_OF_RECIPE else PreludeGenerator.TO_NUMBER
-        return "${inCast.render(e.expr)}.map_batches(lambda s: $toNumber(s, $type, $digits), " +
-            "return_dtype=$type, is_elementwise=True)"
+        return PreludeGenerator.toNumber(render(e.expr), type, digits, toNumber)
     }
 
-    /** `1.5` with its digits inside such a cast; null for every other value, and everywhere else. */
+    /**
+     * A number with a point is a decimal with the digits that it is written with, as a database reads it: as a float
+     * 3 * 1.1 would not be 3.3. Beside a float column Polars makes a float of it. Null for every other value, and for a
+     * number that has more digits than a decimal has room for; DuckDB reads that one as a float too.
+     */
     private fun decimal(value: LiteralValue): String? {
-        val number = (value as? LiteralValue.Num)?.raw?.takeIf { exact } ?: return null
-        val digits = number.substringAfter('.', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-        return digits?.let { "pl.lit(${quote(number)}).cast(pl.Decimal(38, ${it.length}))" }
+        val number = (value as? LiteralValue.Num)?.raw ?: return null
+        val digits = number.substringAfter('.', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: return null
+        if (number.trimStart('-', '0').count(Char::isDigit) > ColumnType.MAX_DECIMAL_PRECISION) return null
+        return "pl.lit(${quote(number)}).cast(pl.Decimal(${ColumnType.MAX_DECIMAL_PRECISION}, ${digits.length}))"
     }
 
     private fun polarsType(e: Cast): String =

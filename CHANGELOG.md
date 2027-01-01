@@ -281,10 +281,44 @@ Now every whole number gets 64 bits where it enters a script. What moves with it
 - **A display or a stored output can have another type:** `int64` where it was `int32`, `int16` or `uint32`. The values are the same but for those above.
 - **The script that hands the rows of a PostgreSQL text to Polars** asks through the driver itself, as a flow form on PostgreSQL does. It needs
   `adbc-driver-postgresql` and `pyarrow`, as before.
-- **The lowest version of Polars** that the manifests name is 1.42.1, the oldest one that the scripts are tried with. They said `>=1`.
-
 A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
 ([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
+
+### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
+
+**Look at the programs on Polars that read or compute decimals, amounts above all.** The run ended without an error. It was so in every version
+until now. No recipe gets another statement or another fingerprint.
+
+**These gave wrong rows:**
+
+- **A product** kept only the digits after the point of the wider factor: `12.34 * 0.1234` was 1.5228 and is 1.522756.
+- **A number with a point in the text** was a `float`, so three times 1.1 was 3.3000000000000003 and not 3.3. `ROUND(price * 1.15, 2)` of 0.50 was
+  0.57, where a database has 0.58. Such a number is a decimal now, with the digits that it is written with. Beside a `float` column the result
+  stays a `float`.
+- **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
+  was empty.
+- **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
+  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
+- **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
+- **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
+- **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
+  number and was 2. On PostgreSQL it was so already.
+
+A join of two decimals with different digits, and a decimal `IN` a list of numbers with a point, ended with an error and run now.
+
+**What stops:**
+
+- **A script that is built anew does not run on a Polars before 2.0.0.** It ends with a sentence that says so before it reads anything. Install a
+  newer one, `pip install 'polars>=2.0.0'`. The manifests name this version too.
+- **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
+  column. With an older one the run ends with an error.
+- **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
+  after the point, and a `numeric` value that has more digits than its type here or is `NaN`.
+
+**A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
+a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
+
+A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
 
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 

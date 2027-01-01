@@ -99,6 +99,14 @@ class PreludeGenerator {
         /** The same for a recipe, which has one way to round for all its engines. */
         const val TO_NUMBER_OF_RECIPE = "_ttrp_to_number"
 
+        /** [value] as [type], a number with [digits] after the point, by the helper [name]. */
+        fun toNumber(
+            value: String,
+            type: String,
+            digits: Int,
+            name: String = TO_NUMBER,
+        ): String = "$value.map_batches(lambda s: $name(s, $type, $digits), return_dtype=$type, is_elementwise=True)"
+
         /** A product. */
         const val TIMES = "_times"
 
@@ -129,7 +137,7 @@ class PreludeGenerator {
             """.trimIndent().lines()
 
         /** A database rounds a half away from zero, and a float to the even number where the number is a whole one. */
-        private val NUMBER = toNumber(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
+        private val NUMBER = helper(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
 
         /**
          * Polars keeps the digits of one side and rounds away the rest. A database keeps them all, so one side gets
@@ -151,9 +159,8 @@ class PreludeGenerator {
 
         /**
          * Past 38 digits a sum of decimals turns over in Polars, and by a key no version of it says so. So the script
-         * adds them up as floats beside it, and ends where that sum has more digits. A float cannot tell 38 nines from
-         * the next number, and it may not refuse a sum that fits: hence one part in a hundred of room. Polars turns
-         * over from 1.7 times the limit on, so a sum in between is still right.
+         * adds them up as floats beside it, and ends where that sum has more digits. A float does not tell 38 nines
+         * from the next number, so it ends one part in a hundred before the limit: a little early and never late.
          */
         private val TOTAL =
             """
@@ -162,7 +169,7 @@ class PreludeGenerator {
                 if kind == pl.Decimal:
                     about = values.cast(pl.Float64).sum().abs().alias("")
                     found = df.group_by(keys).agg(about) if keys else df.select(about)
-                    if (found[""].max() or 0) > 1.01 * 10.0 ** (38 - kind.scale):
+                    if (found[""].max() or 0) >= 0.99 * 10.0 ** (38 - kind.scale):
                         raise ValueError(f"the sum of {values} has more than 38 digits, and a decimal has no room for "
                                          "them: give it fewer digits after the point before, CAST(x AS decimal(38, 6)), "
                                          "or make it a float, CAST(x AS float), here or in the SQL text that reads it")
@@ -207,10 +214,10 @@ class PreludeGenerator {
             )
 
         /** The helper of a recipe's script. */
-        val NUMBER_OF_RECIPE = toNumber(TO_NUMBER_OF_RECIPE, "$AS_DECIMAL(s, digits).round(digits, mode=away)")
+        val NUMBER_OF_RECIPE = helper(TO_NUMBER_OF_RECIPE, "$AS_DECIMAL(s, digits).round(digits, mode=away)")
 
         /** The helper [name], which rounds a float by [float]. A text that is no number ends the script with Polars' error. */
-        private fun toNumber(
+        private fun helper(
             name: String,
             float: String,
         ) = """

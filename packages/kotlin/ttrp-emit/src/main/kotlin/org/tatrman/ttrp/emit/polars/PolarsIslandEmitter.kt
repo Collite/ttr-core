@@ -125,7 +125,7 @@ class PolarsIslandEmitter(
         val prelude =
             PreludeGenerator().let { (if (ofRecipe) emptyList() else it.forCalls(statements)) + it.forSteps(steps) }
         val sb = StringBuilder()
-        sb.append("import polars as pl\n")
+        sb.append(PolarsHead.TEXT)
         if (prelude.isNotEmpty()) {
             sb.append("# --- ttrp prelude (generated; only helpers this program needs) ---\n")
             prelude.forEach { sb.append(it).append('\n') }
@@ -514,7 +514,7 @@ class PolarsIslandEmitter(
         // column the frame carries is cast, an absent `optional` one is a null of that type. A Polars frame has no
         // static columns at emit time, so a REQUIRED column the frame lacks (a row type the checker could not see
         // — TTRP-DSP-001 is reported at check time whenever it can) stops the island before it writes the file;
-        // it is never NULL-filled.
+        // it is never NULL-filled. A number is rounded as a cast rounds it, and one that does not fit ends the run.
         val required = schema.columns.filterNot { it.optional }.map { quote(it.name) }
         val guard =
             if (required.isEmpty()) {
@@ -532,12 +532,15 @@ class PolarsIslandEmitter(
         val columns =
             schema.columns.joinToString(", ") { c ->
                 val q = quote(c.name)
-                val dtype = DisplayTypes.polars(DisplayTypes.of(c))
-                if (c.optional) {
-                    "(pl.col($q).cast($dtype) if $q in $input.columns else pl.lit(None, dtype=$dtype).alias($q))"
-                } else {
-                    "pl.col($q).cast($dtype)"
-                }
+                val type = DisplayTypes.of(c)
+                val dtype = DisplayTypes.polars(type)
+                val cast =
+                    if (type.isInteger || type.kind == ColumnType.Kind.DECIMAL) {
+                        PreludeGenerator.toNumber("pl.col($q)", dtype, type.scale ?: 0)
+                    } else {
+                        "pl.col($q).cast($dtype)"
+                    }
+                if (c.optional) "($cast if $q in $input.columns else pl.lit(None, dtype=$dtype).alias($q))" else cast
             }
         return "$guard$input.select([$columns])$write"
     }

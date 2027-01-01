@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.recipe
 
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.emit.polars.PolarsExprRenderer
+import org.tatrman.ttrp.emit.polars.PolarsHead
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
 import org.tatrman.ttrp.emit.polars.PolarsStep
 import org.tatrman.ttrp.emit.polars.PreludeGenerator
@@ -50,7 +51,7 @@ class RecipePolarsEmitter(
                 }.forEach { p -> outputs["${island.name}.${p.name}"] = output(c.id, p.name) }
         }
         return buildString {
-            append("import polars as pl\n")
+            append(PolarsHead.TEXT)
             append(JOIN_HELPER).append('\n')
             val casts = lines.any { "${PreludeGenerator.TO_NUMBER_OF_RECIPE}(" in it }
             if (casts || lines.any { "${PreludeGenerator.AS_DECIMAL}(" in it }) {

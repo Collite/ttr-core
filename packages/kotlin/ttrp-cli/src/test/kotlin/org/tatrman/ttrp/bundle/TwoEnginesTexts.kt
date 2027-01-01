@@ -374,7 +374,8 @@ object TwoEnginesTexts {
             fails("a SUM of all that is too long", "${GREATEST}SELECT SUM(t.n) AS s FROM t", TOO_LONG),
             same(
                 "a SUM of long ones by a key",
-                "${GREATEST}SELECT t.order_id, SUM(t.n) AS s FROM t GROUP BY t.order_id",
+                "WITH t AS (SELECT a.order_id, CAST('90000000000000000000000000000000000000' AS decimal(38, 0)) AS n " +
+                    "FROM o a)\nSELECT t.order_id, SUM(t.n) AS s FROM t GROUP BY t.order_id",
             ),
             fails(
                 "a product with more than 38 digits after the point",
@@ -388,6 +389,36 @@ object TwoEnginesTexts {
                 "SELECT a.order_id, CAST(a.amount * 1.0049 AS decimal(19, 4)) AS p FROM o a",
             ),
             same("a sum of a decimal and a number", "SELECT a.order_id, a.amount + 0.125 AS p FROM o a"),
+            // As floats, 3 * 1.1 is 3.3000000000000003 and 0.50 * 1.15 is a little less than 0.575.
+            same("a whole number times a number with a point", "SELECT a.order_id, a.order_id * 1.1 AS p FROM o a"),
+            same("the same in WHERE", "SELECT a.order_id FROM o a WHERE a.order_id * 1.1 = 3.3"),
+            same("the same in a SUM", "SELECT SUM(a.order_id * 1.1) AS p, SUM(1.1) AS q FROM o a"),
+            same("the same in a SUM by a key", "SELECT a.email, SUM(1.1) AS p FROM o a GROUP BY a.email"),
+            same("a price with tax, rounded", "SELECT a.order_id, ROUND((a.amount - 120) * 1.15, 2) AS p FROM o a"),
+            same(
+                "a rate that a step before chose",
+                "WITH t AS (SELECT a.order_id, a.amount - 120 AS d, " +
+                    "CASE WHEN a.status = 1 THEN 1.15 ELSE 1 END AS rate FROM o a)\n" +
+                    "SELECT t.order_id, ROUND(t.d * t.rate, 2) AS p FROM t",
+            ),
+            same(
+                "a number with a point beside a float, in CASE and COALESCE",
+                "SELECT a.order_id, CASE WHEN a.order_id = 1 THEN 1.1 ELSE a.order_id / 2 END AS k, " +
+                    "COALESCE(a.status / 2, 1.1) AS m, CASE WHEN a.order_id = 1 THEN a.order_id / 2 END AS n FROM o a",
+            ),
+            same(
+                "a number with a point times a float",
+                "SELECT a.order_id, a.order_id / 3 * 1.1 AS k, 1.1 / a.order_id AS m FROM o a",
+            ),
+            same(
+                "a number with a point as a text",
+                "SELECT CONCAT('x', 1.50) AS k, CAST(1.10 AS varchar) AS m FROM o a",
+            ),
+            same(
+                "a number that has more digits than a decimal",
+                "SELECT a.order_id * 0.5000000000000000000000000000000000000000 AS k FROM o a",
+            ),
+            same("an average of decimals", "SELECT AVG(a.amount) AS k, ROUND(AVG(a.amount), 2) AS m FROM o a"),
             same("a product in WHERE", "SELECT a.order_id FROM o a WHERE a.amount * a.amount = 2250750.0625"),
             same("a decimal beside a number with more digits", "SELECT a.order_id FROM o a WHERE a.amount < 120.504"),
             same("a decimal IN a list with more digits", "SELECT a.order_id FROM o a WHERE a.amount IN (120.504, 10)"),
