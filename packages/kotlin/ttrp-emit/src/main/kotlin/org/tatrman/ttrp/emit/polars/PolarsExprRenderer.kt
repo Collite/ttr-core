@@ -235,10 +235,10 @@ class PolarsExprRenderer(
 
     private fun isWhole(v: LiteralValue): Boolean = v is LiteralValue.Num && v.raw.toLongOrNull() != null
 
-    /** Whether [e] can be a decimal when the script runs. Nobody knows the type of a column before. */
+    /** Whether [e] can be a decimal when the script runs. Nobody knows the type of a column or a parameter before. */
     private fun canBeDecimal(e: Expression): Boolean =
         when (e) {
-            is ColumnRef, is MdPath -> true
+            is ColumnRef, is MdPath, is org.tatrman.ttrp.expr.ParamRef -> true
             is Literal -> decimal(e.value) != null
             is Cast -> ColumnType.plain(e.target) is TtrpType.Decimal
             is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).any(::canBeDecimal)

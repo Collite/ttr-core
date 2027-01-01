@@ -442,6 +442,12 @@ class RecipeRoundingSpec :
                 }
             }
 
+            test("$way: a product with a decimal parameter keeps every digit") {
+                val text = "SELECT l.line_id AS k, l.unit_price * :abuse_share AS x $one"
+                val source = recipe(listOf(context(0, "${q}sql\n$text\n$q")), parameters = "parameters: [abuse_share]")
+                found(runOn(source), 0).getOrThrow() shouldBe mapOf(99110 to "0.4", 99111 to "0.404")
+            }
+
             test("$way: a quotient that a reason shows is rounded in the same way") {
                 val portion =
                     "context portion(in lines, out rows) target erp ${q}sql\n" +
