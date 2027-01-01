@@ -160,8 +160,12 @@ class PolarsExprRenderer(
             "length" -> "${a[0]}.str.len_chars()"
             "round" -> {
                 // Among its databases a recipe rounds a float by the decimal that a person reads in it.
-                val number = if (bindings != null) a[0] + PreludeGenerator.AS_DECIMAL else a[0]
-                "$number.round(${digits(e)}, mode=\"half_away_from_zero\")"
+                val digits = digits(e)
+                val step =
+                    ".map_batches(lambda s: ${PreludeGenerator.AS_DECIMAL}(s, $digits), " +
+                        "return_dtype=${PreludeGenerator.DECIMAL}, is_elementwise=True)"
+                val number = if (bindings != null) a[0] + step else a[0]
+                "$number.round($digits, mode=\"half_away_from_zero\")"
             }
             else ->
                 throw TtrpEmitException(

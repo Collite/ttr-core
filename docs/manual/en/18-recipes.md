@@ -218,14 +218,22 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **Rounding means one thing, whichever engine runs the recipe.** That holds for `round`, for a cast to a whole number or to fewer digits,
   for `avg`, and for a number that a `because:` shows. A half goes away from zero, so 2.5 is 3 and -2.5 is -3. `cast(x as int)` rounds and
   never cuts off. The average of 3 and 4 is 3.5. The build writes what each engine needs for it.
-  - **Amounts that have to hold are a `decimal` in the model.** A `float` that was computed and lies on half a cent can round differently on
-    DuckDB and PostgreSQL, from about a thousand upwards. 2050.70 * 1.15 is exactly 2358.305; the `float` is 2358.3049999999994, and
-    `round(x, 2)` gives 2358.30 on DuckDB and 2358.31 on PostgreSQL. A quotient and an average are `float` numbers on DuckDB, so the same
-    goes for them. A column that the model calls only `number` is rounded like a `float`, for it can be one.
+  - **A `float` is read by its first 15 digits before it is rounded.** 2050.70 * 1.15 is exactly 2358.305; the `float` is
+    2358.3049999999994, and `round(x, 2)` gives 2358.31. A quotient and an average are `float` numbers on DuckDB, so the same goes for
+    them. A column that the model calls only `number` is rounded like a `float`, for it can be one.
+  - **Amounts that have to hold are a `decimal` in the model.** 15 digits are too few for a large amount: with two digits after the point
+    from 10^12 on, and with four from 10^10 on, a `float` that lies on a half can be off in its last digit. From 10^15 on `round(x, 2)`
+    also gives two values: PostgreSQL keeps 15 digits there and DuckDB all, so 1234567890123456 is 1234567890123460 on PostgreSQL. A
+    cast to a whole number keeps every digit on both.
+  - **A number with a `decimal` parameter in it is rounded like a `float` on PostgreSQL,** for a query server sends such a parameter as one.
+    So `round(:rate * amount, 2)` has 15 digits there, though the model calls both a `decimal`. Give the parameter its digits where more are
+    needed: `round(cast(:rate as decimal(19, 4)) * amount, 2)` is exact. On SQL Server always write it so.
   - **`coalesce(avg(quantity), 0)` of whole numbers loses its digits on PostgreSQL** where a query server runs the statement: it gives 4 for
     3.5. Average a decimal there, `coalesce(avg(cast(quantity as decimal(19, 4))), 0)`.
   - **On SQL Server a `float` has room for 13 digits before the point,** less those that a `round` or a cast keeps after it. Past them the
-    statement ends with an error.
+    statement ends with an error. It is read there with six digits more than are kept, so a large one that lies on a half can round
+    differently: from about 250 thousand on with four digits after the point, and from about 20 million on with two. These sizes are
+    by calculation; we have not run it on a SQL Server.
   - **The digits of a `round` are a number in the text** where the value is a `float`, a quotient, an average or a `decimal` whose digits the
     model does not say: `round(x, 2)`. A column or a parameter in their place is refused with `TTRP-EXP-009`. Give the value its digits
     first, `round(cast(x as decimal(19, 4)), :digits)`.

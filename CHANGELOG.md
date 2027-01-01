@@ -6,6 +6,27 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
+
+**A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is
+2358.3049999999994 as a `float`, and `round(x, 2)` gave 2358.30 there and 2358.31 on PostgreSQL. It is 2358.31 on both now, in a recipe, in a
+rule set and in an expression of a workflow.
+
+- **Verdicts that are stored keep their values.** From this version on, the same text can give another last digit than before.
+- **Approvals:** a recipe whose own statement rounds a `float`, a quotient or an average on DuckDB, or makes a whole number of a `float` or
+  rounds a number with a `decimal` parameter in it on PostgreSQL, gets another statement and needs its approval again. A rule set keeps its
+  fingerprint. Its cases run on the new statement, so a case that expects the old last digit fails until it is corrected.
+- **Large amounts:** 15 digits have no room for the half of a cent from 10^12 on. DuckDB kept up to 17 digits until now and gives them up. Such amounts
+  belong in a `decimal` ([page 18](docs/manual/en/18-recipes.md#expressions-in-recipes)).
+- **A whole number that is made of a `float` keeps all its digits** from 10^13 on, also as a `decimal(19, 0)`. On DuckDB one of 17 digits could lose
+  its last one until now: 94374979251683024 became 94374979251683020. On PostgreSQL a cast to a `decimal` without digits after the point now ends
+  with an error above about 9.2 · 10^18, as `round(x)` does.
+- **A number with a `decimal` parameter in it** was rounded wrongly on PostgreSQL behind a query server, for the server sends the parameter as a
+  `float`: `cast(:rate * quantity as int)` gave 2 for 2.5, and `round(:rate * quantity, 2)` ended with an error. It is rounded like a `float`
+  there now, with 15 digits. `cast(:rate as decimal(19, 4))` gives the parameter its digits and stays exact. There is room for 19 digits
+  in all, so on PostgreSQL `round(x, 6)` of such a number ends with an error from 10^13 on, also without such a server, where it gave a
+  value until now.
+
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 
 - **A backslash or a row of double quotes in an SQL text or in a condition reaches PostgreSQL as it is written.** Until now a flow form on
