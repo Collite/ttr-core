@@ -390,6 +390,9 @@ Check, build and run ended without an error, and nobody had written the file:
 - **The rows of an SQL text on PostgreSQL** reach a `display` and a `store` now, and so do those of a program that is one SQL file. `psql` had printed
   them into the log of the run. A script asks the database for them, so the text
   [runs twice](docs/manual/en/25-engines-and-targets.md#the-rows-of-an-sql-text-on-postgresql).
+- **What runs `after` such a text waits for everybody who asks the database for its rows again:** that script, one that hands the rows to Polars, and a
+  container on the same PostgreSQL. Until now `close after prep` could run beside the last two. Where `close` called a function that changes the
+  table, they got the rows from after the change, without a word.
 - **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. An entity that stands for
   a query of the model is refused there, with its place.
 - **An input that a container hands on as it came,** `rows = accounts`, is written now. On Polars it was lost, and for PostgreSQL the build had

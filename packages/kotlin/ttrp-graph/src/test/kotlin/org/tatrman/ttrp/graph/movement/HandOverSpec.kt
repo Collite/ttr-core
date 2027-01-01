@@ -332,6 +332,38 @@ class HandOverSpec :
                 listOf("null 0 [display(shown)]")
         }
 
+        // A function that the text `close` calls can change the table that the rows of `first` are read from.
+        test("what comes after an SQL text comes after everybody who asks for its rows again") {
+            fun then(name: String) = "container $name(out n) target erp_pg ${q}sql\n    select 1 as n\n$q"
+
+            /** Who runs in which wave after `first`; a script by the container whose rows it asks for. */
+            fun waves(
+                next: String,
+                arrows: String,
+            ): List<Set<String>> {
+                val texts = listOf(first("sql", "erp_pg"), then("close"), then("last"), second("flow", next))
+                val controls = "close after first\nlast after close\nsecond.found -> display(found)"
+                val exec = plan((texts + "$controls\n$arrows").joinToString("\n\n")).exec!!
+                val names =
+                    exec.islands.associate { it.id to it.name } +
+                        exec.transfers.associate { step ->
+                            step.id to "rows of ${exec.islands.first { it.id == step.fromIsland }.name}"
+                        }
+                return exec.waves.map { wave -> wave.map { names.getValue(it) }.toSet() }.drop(1)
+            }
+            waves("polars", "first.part -> display(shown)\nfirst.part -> store(files.kept)") shouldBe
+                listOf(setOf("rows of first"), setOf("close"), setOf("last"))
+            waves("polars", "first.part -> second.accounts") shouldBe
+                listOf(setOf("rows of first"), setOf("close", "second"), setOf("last"))
+            waves("erp_pg", "first.part -> second.accounts") shouldBe
+                listOf(setOf("second"), setOf("close"), setOf("last"))
+            // What the program says itself stays.
+            waves("erp_pg", "first.part -> second.accounts\nsecond after close") shouldBe
+                listOf(setOf("close"), setOf("last", "second"))
+            waves("erp_pg", "first.part -> second.accounts\nsecond with close") shouldBe
+                listOf(setOf("close", "second"), setOf("last"))
+        }
+
         fun explained(program: String): String {
             val manifest = TtrpManifest(world = "acme.worlds.dev", manifestDir = alone.parent)
             val text = "uses world \"acme.worlds.dev\"\n\n$program\n"

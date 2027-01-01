@@ -177,6 +177,8 @@ own asks the database for the text again and writes the files.
 - **The script asks once, however many take the rows,** so all of them have the same ones. A container on the same PostgreSQL is not among them:
   it has the text as a temporary table of its own, and the text runs for it once more. Where a `display` has to show the rows that this container
   reads, let the container hand them on, `same = accounts` for its input `accounts`, and send that output to the `display`.
+- **What runs `after` the text waits for both of them too,** the script and the container on the same PostgreSQL. So `close after prep` cannot change
+  the table before they have read it. A container that the program itself lets run after `close` or together with it reads the changed table.
 - **The script needs `python3` with `pyarrow` and with `adbc-driver-postgresql` 1.13.0 or newer.** So does a program that is one SQL file, for the
   rows of its text go to a `display`.
 - **A whole number has 64 bits in the file, and a `numeric` the digits of its column,** or 20 digits after the point where the text computes it. A

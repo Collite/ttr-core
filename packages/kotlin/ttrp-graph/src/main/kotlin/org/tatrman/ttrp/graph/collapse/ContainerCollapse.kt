@@ -102,10 +102,15 @@ class ContainerCollapse(
         val execNodes = islands.filter { it.id !in onFailureIds }.map { it.id } + scripts
         val adj = LinkedHashMap<String, MutableSet<String>>()
         val ssPairs = mutableListOf<Pair<String, String>>()
+        val controls = mutableListOf<Pair<String, String>>()
+        val asking = mutableListOf<Pair<String, String>>()
         execNodes.forEach { adj[it] = linkedSetOf() }
         for (t in waveTransfers) {
             val script = t.with ?: t.id
-            if (t.fromIsland != null) adj[t.fromIsland]?.add(script)
+            if (t.fromIsland != null) {
+                adj[t.fromIsland]?.add(script)
+                asking += t.fromIsland to script
+            }
             if (t.toIsland != null) adj[script]?.add(t.toIsland)
         }
         for (e in graph.edges) {
@@ -114,9 +119,23 @@ class ContainerCollapse(
             if (fromC == toC) continue
             if (fromC in onFailureIds || toC in onFailureIds) continue
             when (e.kind) {
-                EdgeKind.CONTROL_FS -> adj[fromC]?.add(toC)
+                EdgeKind.CONTROL_FS -> {
+                    adj[fromC]?.add(toC)
+                    controls += fromC to toC
+                }
                 EdgeKind.CONTROL_SS -> ssPairs += fromC to toC
-                EdgeKind.DATA -> adj[fromC]?.add(toC) // same-engine crossing ⇒ FS (no transfer)
+                EdgeKind.DATA -> { // same-engine crossing ⇒ FS (no transfer)
+                    adj[fromC]?.add(toC)
+                    asking += fromC to toC
+                }
+            }
+        }
+        // What comes after a text comes after everybody who asks the database for its rows again, too: the script that
+        // writes them into a file, and a container on the same database. Where the program itself has such a container
+        // after it or beside it, that order stays.
+        for ((text, next) in controls) {
+            for ((_, reader) in asking.filter { it.first == text }) {
+                if (!reaches(adj, ssPairs, next, reader)) adj[reader]?.add(next)
             }
         }
         val waves = computeWaves(execNodes, adj, ssPairs)
@@ -211,6 +230,23 @@ class ContainerCollapse(
                 ?.to
                 ?.nodeId ?: return null
         return (graph.containers[dst] ?: graph.containerOf(dst))?.id
+    }
+
+    /** Does [to] start with [from] or after it? */
+    private fun reaches(
+        adj: Map<String, Set<String>>,
+        ssPairs: List<Pair<String, String>>,
+        from: String,
+        to: String,
+    ): Boolean {
+        val seen = linkedSetOf(from)
+        val open = ArrayDeque(seen)
+        while (open.isNotEmpty()) {
+            val node = open.removeFirst()
+            val beside = ssPairs.mapNotNull { (a, b) -> if (a == node) b else a.takeIf { b == node } }
+            for (next in adj[node].orEmpty() + beside) if (seen.add(next)) open += next
+        }
+        return to in seen
     }
 
     /**
