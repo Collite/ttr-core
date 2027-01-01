@@ -66,6 +66,8 @@ sealed interface EmitInput {
         val namespace: String,
         val name: String,
         val columns: List<EmitColumn>,
+        /** The schema of the table in the database, which the statement names; null where it is not known. */
+        val dbSchema: String? = null,
     ) : EmitInput
 
     data class Cte(
@@ -234,7 +236,8 @@ class CtePlanner(
         cteById: Map<String, EmitNode>,
     ): String =
         when (input) {
-            is EmitInput.BaseTable -> "\"${input.name}\""
+            is EmitInput.BaseTable ->
+                listOfNotNull(input.dbSchema, input.name).joinToString(".") { "\"$it\"" }
             is EmitInput.Cte -> "\"${cteById[input.producerNodeId]?.cteName ?: input.producerNodeId}\""
             is EmitInput.Model, is EmitInput.Upstream -> sqlTextOnly(input)
         }
@@ -274,7 +277,9 @@ class CtePlanner(
         // Base tables referenced by any node's inputs.
         plan.forEach { en ->
             en.inputs.filterIsInstance<EmitInput.BaseTable>().forEach { bt ->
-                tables.getOrPut(bt.namespace to bt.name) { modelTable(bt.namespace, bt.name, bt.columns) }
+                tables.getOrPut(bt.namespace to bt.name) {
+                    modelTable(bt.namespace, bt.name, bt.columns).copy(physicalSchema = bt.dbSchema)
+                }
             }
         }
         // CTE pseudo-tables — every non-terminal node, under the sentinel namespace.

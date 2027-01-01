@@ -422,6 +422,87 @@ object HandOver {
         }
     }
 
+    /**
+     * The tables of the model that a database looks for by their name alone, each once at its place. The first table of
+     * this name on the search path is read then, and no error says so if it is another one.
+     *
+     * A container with steps writes the schema into its statement where `modeler.toml` has it, so it is told of a
+     * table without one, at the `load`. An SQL text keeps its own words, so it is told of a table that has a schema,
+     * at the arrow, if it reads the input. A host that runs the statements itself finds the tables on its own.
+     */
+    fun nameAlone(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        invocations: InvocationResult,
+    ): List<TtrpDiagnostic> =
+        graph.containers.values
+            .filter { isDatabase(bound, it) && invocations.byContainer[it.id]?.invocation?.delivery != SQL_TEXT }
+            .flatMap { container ->
+                val read =
+                    graph.edges.map { it.from }.toSet() +
+                        container.portMapping
+                            .filterKeys { out -> graph.edges.any { it.from == PortRef(container.id, out) } }
+                            .values
+                val before =
+                    graph.edges
+                        .filter { it.kind == EdgeKind.DATA && it.to.nodeId == container.id }
+                        .filter { PortRef(container.id, it.to.port) in read }
+                        .mapNotNull { arrow -> (graph.nodes[arrow.from.nodeId] as? Load)?.let { arrow to it } }
+                if (container.verbatimFragment != null) {
+                    before.mapNotNull { (arrow, load) -> withoutItsSchema(graph, container, arrow, load) }
+                } else {
+                    val handed =
+                        container.portMapping.values
+                            .filter { it in read }
+                            .mapNotNull { graph.nodes[it.nodeId] }
+                    (before.map { it.second } + handed.filterIsInstance<Load>()).mapNotNull {
+                        withoutSchema(graph, container, it)
+                    }
+                }
+            }.distinct()
+
+    private fun withoutSchema(
+        graph: TtrpGraph,
+        container: Container,
+        load: Load,
+    ): TtrpDiagnostic? {
+        val table = graph.loadSources[load.id]?.takeIf { it.sql == null && it.dbSchema == null } ?: return null
+        return TtrpDiagnostic(
+            TtrpDiagnosticId.MOV_008,
+            Severity.WARNING,
+            "`${container.target}` reads `${load.source}` as `${table.name}`, the first table of this name on its " +
+                "search path",
+            load.location,
+            "write `db-schema` under `[schemas.${table.namespace}]` in `modeler.toml`",
+        )
+    }
+
+    private fun withoutItsSchema(
+        graph: TtrpGraph,
+        container: Container,
+        arrow: Edge,
+        load: Load,
+    ): TtrpDiagnostic? {
+        val schema = graph.loadSources[load.id]?.takeIf { it.sql == null }?.dbSchema ?: return null
+        val input = arrow.to.port
+        // The check takes a full name in a text for the package of the model, so another schema cannot stand there.
+        val way =
+            if (load.source.substringBeforeLast('.', "") == schema) {
+                "write `$schema.$input` in the text"
+            } else {
+                "put the schema `$schema` first on the search path of the connection, or read the table in a " +
+                    "container with steps, which names the schema itself"
+            }
+        return TtrpDiagnostic(
+            TtrpDiagnosticId.MOV_008,
+            Severity.WARNING,
+            "the text of `${container.label}` reads `$input` by its name alone, and the model has it in the schema " +
+                "`$schema`",
+            arrow.location.takeUnless { it == SourceLocation.UNKNOWN } ?: container.location,
+            way,
+        )
+    }
+
     /** False also where there is no [container]. */
     fun isDatabase(
         bound: BoundWorld,

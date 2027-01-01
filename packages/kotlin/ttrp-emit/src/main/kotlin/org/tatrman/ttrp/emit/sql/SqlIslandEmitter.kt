@@ -149,7 +149,7 @@ class SqlIslandEmitter(
                 val base = gemit.inputBaseRelation(container, site.inFrom)
                 val inCount =
                     if (base != null) {
-                        "SELECT count(*) AS n FROM \"$base\""
+                        "SELECT count(*) AS n FROM $base"
                     } else {
                         countOf(planner.emit(gemit.planForNode(container, site.inFrom.nodeId)!!, island.name))
                     }

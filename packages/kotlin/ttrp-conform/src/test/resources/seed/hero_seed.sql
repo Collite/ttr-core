@@ -30,3 +30,9 @@ CREATE TABLE public.regions (
     manager text
 );
 INSERT INTO public.regions (region, manager) VALUES ('north', 'ann'), ('south', NULL);
+
+-- A second `accounts`, for a search path that finds this one first.
+CREATE SCHEMA IF NOT EXISTS elsewhere;
+DROP TABLE IF EXISTS elsewhere.accounts;
+CREATE TABLE elsewhere.accounts (LIKE erp.accounts);
+INSERT INTO elsewhere.accounts (account_id, branch_code, region, status) VALUES ('9', 'west', 'west', 'ACTIVE');

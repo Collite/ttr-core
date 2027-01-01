@@ -385,7 +385,9 @@ class TtrpPipeline(
         if (recipeModel == null) {
             diags += HandOver.missing(hoisted, bound, inv, report.modelIndex)
             diags += HandOver.twoSchemas(hoisted, bound, report.document)
-            if (report.barePlaces == null) diags += HandOver.unserved(hoisted, bound, report.document)
+            if (report.barePlaces == null) {
+                diags += HandOver.unserved(hoisted, bound, report.document) + HandOver.nameAlone(hoisted, bound, inv)
+            }
         }
         val exec = ContainerCollapse(inv).collapse(moved.graph)
 
@@ -446,8 +448,9 @@ class TtrpPipeline(
         /**
          * The outputs of a program that are read and have no value ([OutputValues.missing]), and its arrows whose rows
          * nobody would hand over ([HandOver.missing], [HandOver.unserved]), its files with two schemas of one name
-         * ([HandOver.twoSchemas]), and what it says on rejected rows ([RejectElaboration.diagnostics]), for a check
-         * that makes no plan: of one file, and in the editor.
+         * ([HandOver.twoSchemas]), its tables that are read by their name alone ([HandOver.nameAlone]), and what it
+         * says on rejected rows ([RejectElaboration.diagnostics]), for a check that makes no plan: of one file, and in
+         * the editor.
          * The plan asks again, with the engines that it has chosen itself.
          */
         fun handOvers(
@@ -462,11 +465,15 @@ class TtrpPipeline(
             if (!program || report.errors.isNotEmpty()) return emptyList()
             val bound = WorldBinder(manifests).bind(world)
             val graph = GraphBuilder().build(report).graph
+            val invocations = InvocationBindingResolver(bound).resolve(graph)
             val found =
                 OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
-                    HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex) +
+                    HandOver.missing(graph, bound, invocations, report.modelIndex) +
                     HandOver.twoSchemas(graph, bound, report.document)
-            val places = report.barePlaces ?: return found + HandOver.unserved(graph, bound, report.document)
+            val places =
+                report.barePlaces
+                    ?: return found + HandOver.unserved(graph, bound, report.document) +
+                        HandOver.nameAlone(graph, bound, invocations)
             return places.of(found)
         }
     }

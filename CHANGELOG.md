@@ -6,6 +6,24 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a container on PostgreSQL reads a loaded table from its own schema (after grammar 0.23.7)
+
+**Look at the programs on PostgreSQL that load a table of the model in front of a container.** The container looked for the table by its name alone.
+Where another schema stood first on the search path and had a table of that name, that one was read, and the run ended without an error.
+
+- **A container with steps reads the table from the `db-schema` that `modeler.toml` gives it** under `[schemas.<name>]`, in front of the container and
+  inside it. The search path does not matter any more.
+- **Without a `db-schema`** the name stands alone as before, and `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`).
+- **An SQL text keeps its own words.** The same warning tells it where it reads a loaded table without the schema that the model knows.
+  [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the rules.
+
+**Who has to change something:**
+
+- **Look at `db-schema` in `modeler.toml` before you take this version.** The compiler did not read it until now. It has to be the name of the schema in
+  the database, in its upper and lower case. With a wrong one the run ends with an error that names the schema and the table.
+- **A `[schemas.<name>]` that cannot be read,** such as a `db-schema` that is no text, is an error when a project is checked or built, as it is for
+  the metadata tools.
+
 ### Added — a warning of rows that nobody brings (after grammar 0.23.7)
 
 `ttrp check`, the editor and the build warn where a program builds and nobody brings the rows (`TTRP-MOV-007`), at the place of the input or the

@@ -436,6 +436,67 @@ class HandOverSpec :
                 "`second` has an input `Accounts` and an input `accounts`: on many computers the files of both are one"
         }
 
+        /** The shared project whose `modeler.toml` says in which [schema] of the database the tables are. */
+        fun withSchema(schema: String): Path =
+            project(twin = false).also {
+                val binding = "[schemas.dbo]\ndb-schema = \"$schema\"\ndialect = \"postgres\"\n"
+                Files.writeString(it.resolveSibling("modeler.toml"), binding)
+            }
+
+        /** What the plan says of tables that are read by their name alone; the check of a file says the same. */
+        fun nameAlone(
+            program: String,
+            models: Path = alone,
+        ): List<String> {
+            val plan = plan(program, models)
+            withClue(plan.diagnostics.joinToString("\n") { it.render() }) { plan.ok shouldBe true }
+            val told = plan.diagnostics.filter { it.id == TtrpDiagnosticId.MOV_008 }
+            told.forEach { it.severity shouldBe Severity.WARNING }
+            val report =
+                TtrpPipeline(TtrpManifest(world = "acme.worlds.dev", manifestDir = models.parent), models)
+                    .check("uses world \"acme.worlds.dev\"\n\n$program\n", "hand-over.ttrp")
+            report.diagnostics.filter { it.id == TtrpDiagnosticId.MOV_008 } shouldBe told
+            return told.map { "${it.location.line}:${it.location.column} ${it.message} | ${it.suggestedAlternative}" }
+        }
+
+        val before = "load(erp.accounts) -> second.accounts\nsecond.found -> display(found)"
+        val handed =
+            "container first(out part) target erp_pg {\n    part = load(erp.accounts)\n}\nfirst.part -> display(part)"
+
+        test("a table without a schema is read by its name alone, and the plan says so once at its load") {
+            val told =
+                "`erp_pg` reads `erp.accounts` as `accounts`, the first table of this name on its search path | " +
+                    "write `db-schema` under `[schemas.dbo]` in `modeler.toml`"
+            nameAlone("${second("flow", "erp_pg")}\n\n$before") shouldBe listOf("7:0 $told")
+            nameAlone(handed) shouldBe listOf("4:11 $told")
+            val twice =
+                "raw = load(erp.accounts)\n${second("flow", "erp_pg")}\n" +
+                    second("flow", "erp_pg").replace("second", "third") +
+                    "\nraw -> second.accounts\nraw -> third.accounts\n" +
+                    "second.found -> display(a)\nthird.found -> display(b)"
+            nameAlone(twice) shouldBe listOf("3:6 $told")
+            // A container on Polars reads no table.
+            nameAlone("${second("flow", "polars")}\n\n$before").shouldBeEmpty()
+        }
+
+        test("a table with a schema is read from there, and the plan says nothing") {
+            val models = withSchema("sales")
+            nameAlone("${second("flow", "erp_pg")}\n\n$before", models).shouldBeEmpty()
+            nameAlone(handed, models).shouldBeEmpty()
+        }
+
+        test("an SQL text that reads a loaded table without its schema is told so") {
+            val text = "${second("sql", "erp_pg")}\n\n$before"
+            val reads = "the text of `second` reads `accounts` by its name alone, and the model has it in the schema"
+            // The check lets a text name a table by its package, so that is a way where the schema is called like it.
+            nameAlone(text, withSchema("erp")).single() shouldContain "$reads `erp` | write `erp.accounts` in the text"
+            nameAlone(text, withSchema("sales")).single() shouldContain "$reads `sales` | put the schema"
+            nameAlone(text).shouldBeEmpty()
+            val full = text.replace("from accounts", "from erp.accounts")
+            full shouldContain "from erp.accounts"
+            nameAlone(full, withSchema("erp")).shouldBeEmpty()
+        }
+
         test("two containers of one name are refused at the second") {
             val twice = first("flow", "polars")
             val text = "$twice\n\n$twice\n\nfirst.part -> display(part)"

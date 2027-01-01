@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.collections.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
@@ -193,6 +194,41 @@ class PromisedFilesSpec :
                 for (engine in listOf("polars", "erp_pg")) {
                     val next = few(engine, "in accounts, out rows", "rows = filter(accounts, region = \"north\")")
                     written("${prep}${next}prep -> few.accounts\n$sink\nfew.rows -> display(north)", sink)
+                }
+            }
+        }
+
+        // Where the schema is known, nothing of the script's own can be taken for the table.
+        test("erp_pg, a table with a schema is named with it, also beside an input or a file of its name") {
+            /** What the script of [program] reads from. */
+            fun read(
+                program: String,
+                project: Path,
+            ): List<String> {
+                val bundle = HandOverPrograms.build(program, project)
+                val script = HandOverPrograms.Staged(bundle.dir).scripts.getValue("few.py")
+                return Regex("\\nFROM (\\S+)").findAll(script).map { it.groupValues[1] }.toList()
+            }
+
+            val table = "rows = load(erp.accounts)"
+            val before = "load(erp.accounts) -> few.accounts\n$shown"
+            val step = few("erp_pg", "in accounts, out rows", "rows = filter(accounts, region is not null)") + before
+            val through = few("erp_pg", "in accounts, out rows", "rows = accounts") + before
+            val inside = few("erp_pg", "out rows", table) + shown
+            for (program in listOf(step, through, inside)) {
+                withClue(program) {
+                    read(program, HandOverPrograms.inErp) shouldBe listOf("\"erp\".\"accounts\"")
+                    read(program, MetadataFixtures.erpProjectRoot()) shouldBe listOf("\"accounts\"")
+                }
+            }
+            val mine = "few.mine -> display(mine)"
+            val input = few("erp_pg", "in accounts, out rows, out mine", table, "mine = accounts")
+            val sales = "s = load(files.accounts, schema: sales_csv)"
+            val loaded = few("erp_pg", "out rows, out mine", sales, table, "mine = s")
+            for (program in listOf("${prep}${input}prep -> few.accounts\n$shown\n$mine", "$loaded$shown\n$mine")) {
+                withClue(program) {
+                    read(program, HandOverPrograms.inErp) shouldContainExactlyInAnyOrder
+                        listOf("\"erp\".\"accounts\"", "\"accounts\"")
                 }
             }
         }

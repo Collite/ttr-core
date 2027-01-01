@@ -20,23 +20,27 @@ import java.nio.file.Files
  */
 class DatabaseResultsLiveTest :
     FunSpec({
-        /** A run of [bundle], or null without a database. */
-        fun run(bundle: BundleAssembler.BundleResult) =
-            if (System.getenv("TTRP_CONFORM_PG") != "1") {
-                System.err.println("SKIP: TTRP_CONFORM_PG != 1, the rows of a database were not compared.")
-                null
-            } else {
-                val conn =
-                    checkNotNull(System.getenv("TTR_CONN_ERP_PG")) { "TTRP_CONFORM_PG=1 without TTR_CONN_ERP_PG" }
-                BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn)).invoke(bundle.dir)
-            }
+        /** A run of [bundle], or null without a database; its connection looks for a name along the [path]. */
+        fun run(
+            bundle: BundleAssembler.BundleResult,
+            path: String? = null,
+        ) = if (System.getenv("TTRP_CONFORM_PG") != "1") {
+            System.err.println("SKIP: TTRP_CONFORM_PG != 1, the rows of a database were not compared.")
+            null
+        } else {
+            val conn =
+                checkNotNull(System.getenv("TTR_CONN_ERP_PG")) { "TTRP_CONFORM_PG=1 without TTR_CONN_ERP_PG" }
+            val options = path?.let { "?options=-csearch_path%3D" + it.replace(",", "%2C") }.orEmpty()
+            BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn + options)).invoke(bundle.dir)
+        }
 
         /** The rows of each of the [files] after a run of [bundle], sorted, with slashes between the values. */
         fun rows(
             bundle: BundleAssembler.BundleResult,
             files: List<String>,
+            path: String? = null,
         ): Map<String, List<String>>? {
-            val run = run(bundle) ?: return null
+            val run = run(bundle, path) ?: return null
             withClue(run.output) { run.exitCode shouldBe 0 }
             return IslandRun.read(bundle.dir, files).mapValues { (_, file) ->
                 file.rows.map { row -> row.values.joinToString("/") { it ?: "-" } }.sorted()
@@ -173,13 +177,64 @@ class DatabaseResultsLiveTest :
                 .shouldGive(shown to all, kept to all, "out/n.arrow" to listOf("2"))
         }
 
-        test("a table of the model whose schema is not on the search path ends the run with its name") {
-            val program = "${few("out rows", "rows = load(erp.accounts)")}\nfew.rows -> display(shown)"
-            val bundle = HandOverPrograms.build(program, HandOverPrograms.inPublic)
-            run(bundle)?.let {
-                withClue(it.output) { it.exitCode shouldNotBe 0 }
-                val log = Files.readString(bundle.dir.resolve("logs/few.log"))
-                log shouldContain "relation \"accounts\" does not exist"
+        // `elsewhere` has an `accounts` too, with one row, and the connection finds that one first.
+        val first = "elsewhere,erp"
+        val before = "load(erp.accounts) -> few.accounts\nfew.rows -> display(shown)"
+        val north = "rows = filter(accounts, region <> \"south\")"
+
+        test("a table of the model is read from the schema that modeler.toml gives it") {
+            val all = accounts.map { "$it/ACTIVE" } + "4/east/east/CLOSED"
+            val programs =
+                mapOf(
+                    few("in accounts, out rows", north) + "\n$before" to all.filter { "south" !in it },
+                    few("in accounts, out rows", "rows = accounts") + "\n$before" to all,
+                    few("out rows", "rows = load(erp.accounts)") + "\nfew.rows -> display(shown)" to all,
+                )
+            for ((program, expected) in programs) {
+                withClue(program) {
+                    rows(HandOverPrograms.build(program, HandOverPrograms.inErp), listOf(shown), first)?.let {
+                        it.getValue(shown) shouldBe expected
+                    }
+                    // Without a `db-schema` the name stands alone, and the path decides.
+                    rows(HandOverPrograms.build(program), listOf(shown), first)
+                        ?.getValue(shown)
+                        ?.single()
+                        ?.let { it shouldContain "9/west/west" }
+                }
+            }
+        }
+
+        test("the rows that a container counts are those of that schema") {
+            val body = arrayOf("k = accounts -> calc { n = cast(account_id as int) }", "rows = k", "odd = k.rejects")
+            val program = few("in accounts, out rows, out odd", *body) + "\n$before\nfew.odd -> display(odd)"
+            rows(HandOverPrograms.build(program, HandOverPrograms.inErp), listOf(shown, "out/odd.arrow"), first)?.let {
+                it.getValue(shown) shouldHaveSize 4
+                it.getValue("out/odd.arrow") shouldHaveSize 0
+            }
+        }
+
+        test("an input that is called like a table of the model stands beside it") {
+            val closed = HandOverPrograms.accounts("closed", "CLOSED")
+            val body = few("in accounts, out rows, out mine", "rows = load(erp.accounts)", "mine = accounts")
+            val results = "few.rows -> display(shown)\nfew.mine -> display(mine)"
+            val program = "$closed\n$body\nclosed -> few.accounts\n$results"
+            HandOverPrograms
+                .build(program, HandOverPrograms.inErp)
+                .shouldGive(
+                    shown to accounts.map { "$it/ACTIVE" } + "4/east/east/CLOSED",
+                    "out/mine.arrow" to listOf("4/east/east"),
+                )
+        }
+
+        test("a table that its schema does not have ends the run with both names") {
+            val handed = few("out rows", "rows = load(erp.accounts)") + "\nfew.rows -> display(shown)"
+            for (program in listOf(handed, few("in accounts, out rows", north) + "\n$before")) {
+                val bundle = HandOverPrograms.build(program, HandOverPrograms.inPublic)
+                run(bundle, "erp")?.let {
+                    withClue(it.output) { it.exitCode shouldNotBe 0 }
+                    val log = Files.readString(bundle.dir.resolve("logs/few.log"))
+                    log shouldContain "relation \"public.accounts\" does not exist"
+                }
             }
         }
     })
