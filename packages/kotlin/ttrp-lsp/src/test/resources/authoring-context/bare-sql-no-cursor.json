@@ -138,6 +138,10 @@
       "suggestedAlternative": "give the output a value in its container, `\u003coutput\u003e \u003d …` or in TTR-B `Send that to output \u003coutput\u003e.`, or take it out of the container\u0027s head; the last step is the value of a container\u0027s only output, unless it fills the rejected rows"
     },
     {
+      "id": "TTRP-CTL-009",
+      "suggestedAlternative": "give the step a name and read it by that name, write its rows to an output, `\u003coutput\u003e \u003d …`, or take the step away; only the last step needs no name, where there is one output and nothing else gives it a value"
+    },
+    {
       "id": "TTRP-PRS-001"
     },
     {
