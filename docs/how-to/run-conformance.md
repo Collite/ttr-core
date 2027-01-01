@@ -58,6 +58,7 @@ Two suites keep the toolchain honest:
     export TTR_CONN_ERP_PG=postgresql://postgres:ttrp@localhost:5432/ttrp
     ./gradlew :packages:kotlin:ttrp-conform:test :packages:kotlin:ttrp-cli:test
     ./gradlew :packages:kotlin:ttr-translator:test --tests 'org.tatrman.translator.codec.sql.RowWriteUnparserSpec'
+    ./gradlew :packages:kotlin:ttr-translator:test --tests 'org.tatrman.translator.codec.sql.DecimalsBesideWholeNumbersSpec'
     CN_LIVE_REQUIRED=1 ./gradlew :packages:kotlin:ttr-concept:test --tests 'org.tatrman.concept.ConceptLiveSpec'
     ```
 

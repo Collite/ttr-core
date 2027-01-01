@@ -18,8 +18,10 @@ Published as `org.tatrman:ttr-translator`.
   coverage deterministic.
 - The executed PostgreSQL row-write specs opt in with `TTRP_CONFORM_PG=1` plus
   `TTR_CONN_ERP_PG=postgresql://user:pass@host:port/db` (the same URI convention as `ttrp-conform`); a configured but
-  unreachable PostgreSQL fails the suite. `RowWriteUnparserSpec` and `PhysicalSchemaLiveSpec`
-  create and drop schemas of their own.
+  unreachable PostgreSQL fails the suite. `RowWriteUnparserSpec`, `PhysicalSchemaLiveSpec` and
+  `DecimalsBesideWholeNumbersSpec` create and drop schemas of their own. The last one sends each question of
+  `src/test/resources/numbers/decimals-beside-whole-numbers.json` twice, directly and as the translator writes it, and
+  compares the rows digit for digit.
 
 ## API surface
 

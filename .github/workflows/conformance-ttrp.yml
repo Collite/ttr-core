@@ -142,6 +142,26 @@ jobs:
               assert int(suite.get(field, "0")) == 0, f"PhysicalSchemaLiveSpec has {field}"
           print(f"PASS: {tests} live PostgreSQL cases with tables outside the search path; no skips or failures")
           PYTEST
+      - name: Translator PostgreSQL cases with decimals beside whole numbers
+        run: ./gradlew :packages:kotlin:ttr-translator:test --tests 'org.tatrman.translator.codec.sql.DecimalsBesideWholeNumbersSpec'
+        env: *live-postgres
+      - name: Verify the rows of every case with decimals were compared
+        run: |
+          python3 - <<'PYTEST'
+          import json
+          import pathlib
+          import xml.etree.ElementTree as ET
+          module = pathlib.Path("packages/kotlin/ttr-translator")
+          files = list(module.glob("build/test-results/test/TEST-*DecimalsBesideWholeNumbersSpec*.xml"))
+          assert len(files) == 1, f"expected one report, found {len(files)}"
+          cases = list(ET.parse(files[0]).getroot().iter("testcase"))
+          bad = [c.get("name") for c in cases if any(c.find(tag) is not None for tag in ("skipped", "failure", "error"))]
+          assert not bad, "cases that did not run or did not pass:\n" + "\n".join(sorted(bad))
+          written = json.loads((module / "src/test/resources/numbers/decimals-beside-whole-numbers.json").read_text())["cases"]
+          missing = {f"{c['id']}: the rows of the direct question" for c in written} - {c.get("name") for c in cases}
+          assert not missing, "cases whose rows were not compared:\n" + "\n".join(sorted(missing))
+          print(f"PASS: {len(cases)} tests, the rows of {len(written)} questions compared; none skipped")
+          PYTEST
       - name: Verify the live PostgreSQL rounding regression ran
         run: |
           python3 - <<'PYTEST'

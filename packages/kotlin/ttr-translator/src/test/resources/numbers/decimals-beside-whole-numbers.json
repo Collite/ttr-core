@@ -1,0 +1,268 @@
+{
+  "table": {
+    "return_line": {
+      "line_id": "INT",
+      "item": "INT",
+      "quantity": "INT",
+      "unit_price": "FLOAT"
+    }
+  },
+  "cases": [
+    {
+      "id": "a mixed choice: case",
+      "question": "SELECT line_id, CASE WHEN quantity > 5 THEN quantity ELSE 4.7 END AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" > 5 THEN \"quantity\" ELSE 4.7 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] > 5 THEN [quantity] ELSE 4.7 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: coalesce",
+      "question": "SELECT line_id, COALESCE(quantity, 0.5) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" IS NOT NULL THEN CAST(\"quantity\" AS BIGINT) ELSE 0.5 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] IS NOT NULL THEN CAST([quantity] AS BIGINT) ELSE 0.5 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: case, then divided",
+      "question": "SELECT line_id, CASE WHEN quantity > 5 THEN quantity ELSE 4.7 END / 2 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" > 5 THEN \"quantity\" ELSE 4.7 END / 2 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] > 5 THEN [quantity] ELSE 4.7 END / 2 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: case, as text",
+      "question": "SELECT line_id, CAST(CASE WHEN quantity > 5 THEN quantity ELSE 4.7 END AS VARCHAR(20)) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(CASE WHEN \"quantity\" > 5 THEN \"quantity\" ELSE 4.7 END AS VARCHAR(20)) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST(CASE WHEN [quantity] > 5 THEN [quantity] ELSE 4.7 END AS VARCHAR(20)) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: greatest, an empty column first",
+      "question": "SELECT line_id, GREATEST(quantity, 4.7) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" > 4.7 THEN \"quantity\" ELSE 4.7 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] > 4.7 THEN [quantity] ELSE 4.7 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: greatest, an empty column second",
+      "question": "SELECT line_id, GREATEST(4.7, quantity) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" IS NULL OR \"quantity\" < 4.7 THEN 4.7 WHEN \"quantity\" IS NOT NULL THEN \"quantity\" ELSE NULL END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] IS NULL OR [quantity] < 4.7 THEN 4.7 WHEN [quantity] IS NOT NULL THEN [quantity] ELSE NULL END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: least, an empty column first",
+      "question": "SELECT line_id, LEAST(quantity, 4.7) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" < 4.7 THEN \"quantity\" ELSE 4.7 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] < 4.7 THEN [quantity] ELSE 4.7 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a mixed choice: least, an empty column second",
+      "question": "SELECT line_id, LEAST(4.7, quantity) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" IS NULL OR \"quantity\" > 4.7 THEN 4.7 WHEN \"quantity\" IS NOT NULL THEN \"quantity\" ELSE NULL END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] IS NULL OR [quantity] > 4.7 THEN 4.7 WHEN [quantity] IS NOT NULL THEN [quantity] ELSE NULL END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a limit with decimals: column",
+      "question": "SELECT line_id FROM return_line WHERE quantity > 4.7",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > 4.7",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > 4.7"
+    },
+    {
+      "id": "a limit with decimals: product",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 0.1 < 0.47",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" * 0.1 < 0.47",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] * 0.1 < 0.47"
+    },
+    {
+      "id": "a limit with decimals: sixteen digits",
+      "question": "SELECT line_id FROM return_line WHERE quantity >= 4.123456789012345",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" >= 4.123456789012345",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] >= 4.123456789012345"
+    },
+    {
+      "id": "a limit with decimals: list",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 0.1 IN (0.4, 0.47, 0.9)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" * 0.1 IN (0.40, 0.47, 0.90)",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] * 0.1 IN (0.40, 0.47, 0.90)"
+    },
+    {
+      "id": "a limit with decimals: range",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 0.5 BETWEEN 1.5 AND 4.25",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" * 0.5 BETWEEN 1.50 AND 4.25",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] * 0.5 BETWEEN 1.50 AND 4.25"
+    },
+    {
+      "id": "a limit with decimals: sub-select",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 0.5 > (SELECT AVG(quantity * 0.01) FROM return_line)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" * 0.5 > (((SELECT AVG(\"quantity\" * 0.01) FROM \"return_line\")))",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] * 0.5 > (((SELECT AVG([quantity] * 0.01) FROM [dbo].[return_line])))"
+    },
+    {
+      "id": "a limit with decimals: join",
+      "question": "SELECT a.line_id, b.line_id AS other FROM return_line a JOIN return_line b ON a.quantity = b.quantity * 0.5"
+    },
+    {
+      "id": "a limit with decimals: whole number with a point",
+      "question": "SELECT line_id FROM return_line WHERE quantity = 4.0",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" = 4.0",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] = 4.0"
+    },
+    {
+      "id": "totals and unions: sum of a mixed choice",
+      "question": "SELECT SUM(CASE WHEN quantity > 5 THEN quantity ELSE quantity * 0.5 END) AS x FROM return_line",
+      "postgresql": "SELECT SUM(CASE WHEN \"quantity\" > 5 THEN \"quantity\" ELSE \"quantity\" * 0.5 END) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT SUM(CASE WHEN [quantity] > 5 THEN [quantity] ELSE [quantity] * 0.5 END) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "totals and unions: sum over a window",
+      "question": "SELECT line_id, SUM(CASE WHEN quantity > 5 THEN quantity ELSE 0.5 END) OVER (PARTITION BY item) AS x FROM return_line"
+    },
+    {
+      "id": "totals and unions: union",
+      "question": "SELECT quantity AS x FROM return_line UNION ALL SELECT 0.5 AS x FROM return_line",
+      "postgresql": "SELECT \"quantity\" AS \"x\" FROM \"return_line\" UNION ALL SELECT 0.5 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [quantity] AS [x] FROM [dbo].[return_line] UNION ALL SELECT 0.5 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "totals and unions: sum beyond 19 digits",
+      "question": "SELECT SUM(u.x) AS x FROM (SELECT line_id * 900000000000000 AS x FROM return_line UNION ALL SELECT 0.5 AS x FROM return_line) u",
+      "postgresql": "SELECT SUM(\"x\") AS \"x\" FROM (SELECT \"line_id\" * 900000000000000 AS \"x\" FROM \"return_line\" UNION ALL SELECT 0.5 AS \"x\" FROM \"return_line\") AS \"t1\"",
+      "mssql": "SELECT SUM([x]) AS [x] FROM (SELECT [line_id] * 900000000000000 AS [x] FROM [dbo].[return_line] UNION ALL SELECT 0.5 AS [x] FROM [dbo].[return_line]) AS [t1]"
+    },
+    {
+      "id": "totals and unions: having",
+      "question": "SELECT item, COUNT(line_id) AS n FROM return_line GROUP BY item HAVING SUM(quantity) * 0.1 > 1.85",
+      "postgresql": "SELECT \"item\", COUNT(\"line_id\") AS \"n\" FROM \"return_line\" GROUP BY \"item\" HAVING SUM(\"quantity\") * 0.1 > 1.85",
+      "mssql": "SELECT [item], COUNT([line_id]) AS [n] FROM [dbo].[return_line] GROUP BY [item] HAVING SUM([quantity]) * 0.1 > 1.85"
+    },
+    {
+      "id": "a parameter in a computation: product",
+      "question": "SELECT line_id FROM return_line WHERE quantity > {share} * 10",
+      "share": [0.4, 0.47, 0.4996, 0.6],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > ? * 10",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > ? * 10"
+    },
+    {
+      "id": "a parameter in a computation: product, equal",
+      "question": "SELECT line_id FROM return_line WHERE quantity = {share} * 10",
+      "share": [0.4, 0.47, 0.4996, 0.6],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" = ? * 10",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] = ? * 10"
+    },
+    {
+      "id": "a parameter in a computation: sum",
+      "question": "SELECT line_id FROM return_line WHERE quantity > {share} + 4",
+      "share": [0.4, 0.6],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > ? + 4",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > ? + 4"
+    },
+    {
+      "id": "a parameter in a computation: list",
+      "question": "SELECT line_id FROM return_line WHERE quantity IN ({share} * 10, 7)",
+      "share": [0.4, 0.47],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" = ? * 10 OR \"quantity\" = 7",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] = ? * 10 OR [quantity] = 7"
+    },
+    {
+      "id": "a parameter in a computation: in a choice",
+      "question": "SELECT line_id, CASE WHEN quantity > 5 THEN quantity ELSE {share} END AS x FROM return_line",
+      "share": [0.4, 5.7],
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" > 5 THEN CAST(\"quantity\" AS DOUBLE PRECISION) ELSE ? END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] > 5 THEN CAST([quantity] AS FLOAT) ELSE ? END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a parameter in a computation: cast by the author",
+      "question": "SELECT line_id FROM return_line WHERE quantity > CAST({share} * 10 AS INTEGER)",
+      "share": [0.4, 0.47, 0.6],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > CAST(? * 10 AS INTEGER)",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > CAST(? * 10 AS INTEGER)"
+    },
+    {
+      "id": "right before, and still right: two quotients of different types",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 1.0 / 7 >= quantity / 7.0",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" AS DECIMAL(19, 1)) / 7 >= \"quantity\" / 7.0",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CAST([quantity] AS DECIMAL(19, 1)) / 7 >= [quantity] / 7.0"
+    },
+    {
+      "id": "right before, and still right: quotient divided by one",
+      "question": "SELECT line_id, quantity * 1.0 / 7 / 1 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(19, 1)) / 7 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(19, 1)) / 7 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "right before, and still right: quotient times one",
+      "question": "SELECT line_id, quantity * 1.0 / 7 * 1 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(19, 1)) / 7 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(19, 1)) / 7 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "right before, and still right: quotient plus zero",
+      "question": "SELECT line_id, quantity * 1.0 / 7 + 0 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(19, 1)) / 7 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(19, 1)) / 7 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "right before, and still right: whole number by whole number",
+      "question": "SELECT line_id, quantity / 4 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", \"quantity\" / 4 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], [quantity] / 4 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "right before, and still right: whole number times 1.0, divided",
+      "question": "SELECT line_id, quantity * 1.0 / 4 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(19, 1)) / 4 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(19, 1)) / 4 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "right before, and still right: whole numbers in a choice, divided",
+      "question": "SELECT line_id, CASE WHEN quantity > 5 THEN quantity ELSE line_id END / 7 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" > 5 THEN \"quantity\" ELSE \"line_id\" END / 7 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] > 5 THEN [quantity] ELSE [line_id] END / 7 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "right before, and still right: text against a number",
+      "question": "SELECT line_id FROM return_line WHERE quantity > '4'",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > 4",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > 4"
+    },
+    {
+      "id": "right before, and still right: column of fractions",
+      "question": "SELECT line_id FROM return_line WHERE unit_price * quantity > 9.75",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"unit_price\" * \"quantity\" > 9.75E0",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [unit_price] * [quantity] > 9.75E0"
+    },
+    {
+      "id": "a cast that the author wrote: 38 digits",
+      "question": "SELECT line_id, CAST(quantity AS DECIMAL(38, 0)) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(38, 0)) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(38, 0)) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a cast that the author wrote: 38 digits with decimals",
+      "question": "SELECT line_id, CAST(quantity AS DECIMAL(38, 10)) / 7 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(38, 10)) / 7 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(38, 10)) / 7 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a cast that the author wrote: 38 digits, a large number",
+      "question": "SELECT line_id, CAST(line_id * 900000000000000 AS DECIMAL(38, 2)) * 1000 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"line_id\" * 900000000000000 AS DECIMAL(38, 2)) * 1000 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([line_id] * 900000000000000 AS DECIMAL(38, 2)) * 1000 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a cast that the author wrote: 12 digits",
+      "question": "SELECT line_id, CAST(quantity AS DECIMAL(12, 2)) / 7 AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(12, 2)) / 7 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(12, 2)) / 7 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "known, not repaired: a quotient times 1.0",
+      "question": "SELECT line_id, quantity / 7.0 * 1.0 AS x FROM return_line",
+      "known": "Calcite turns a decimal times one into a cast to the product's type, and that type keeps 7 decimals.",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" / 7.0 AS DECIMAL(19, 7)) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] / 7.0 AS DECIMAL(19, 7)) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "known, not repaired: a product divided by one, compared with itself",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 0.1234567 / 1 = quantity * 0.1234567",
+      "known": "Calcite turns the quotient by one into a cast to 6 decimals. Before, both sides were cut alike, and the rows were right by accident.",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" * 0.1234567 AS DECIMAL(19, 6)) = \"quantity\" * 0.1234567",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CAST([quantity] * 0.1234567 AS DECIMAL(19, 6)) = [quantity] * 0.1234567"
+    }
+  ]
+}
