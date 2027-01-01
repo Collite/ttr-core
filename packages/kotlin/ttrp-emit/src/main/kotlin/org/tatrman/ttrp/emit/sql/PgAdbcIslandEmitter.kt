@@ -150,7 +150,9 @@ class PgAdbcIslandEmitter {
          * A whole number of the database gets 64 bits, for Polars adds up 32 of them without room for the sum. A
          * `numeric` comes as a text and becomes a decimal with the digits of its column, which PostgreSQL tells in the
          * type modifier. A computed one has none, and gets 20: an average or a quotient has 16 to 20 of them. The cast
-         * of `pyarrow` ends with an error where a value would be rounded.
+         * of `pyarrow` ends with an error where a value would be rounded. Where one is too long it does so only from 256
+         * bits to 128: from a text it multiplies by ten for each digit after the point, and does not always see that the
+         * number has left its 128 bits.
          */
         private val NUMBERS =
             """
@@ -171,6 +173,8 @@ class PgAdbcIslandEmitter {
                     if isinstance(_column.type, _pa.BaseExtensionType):
                         _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
                     try:
+                        if _pa.types.is_decimal(_to):
+                            _column = _column.cast(_pa.decimal256(76, _to.scale))
                         _column = _column.cast(_to)
                     except _pa.ArrowInvalid:
                         raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)

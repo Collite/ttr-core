@@ -146,6 +146,49 @@ class HandedOverRowsLiveTest :
             shouldEnd(HandOverPrograms.computed("max(cast('NaN' as numeric))"), "the column v does not fit")
         }
 
+        test("a long decimal arrives with every digit where it has room") {
+            val long = "999999999999999999.99999999999999999999"
+            val computed = listOf(long, "0.00001000000000000001", "123456789012345678")
+            val wide = "999999999999999999999999999999999999.99"
+            val whole = "99999999999999999999999999999999999999"
+            val values =
+                computed.flatMap { listOf("cast('$it' as numeric)", "cast('-$it' as numeric)") } +
+                    listOf(wide, "-$wide").flatMap { v -> listOf(38, 50).map { "cast('$v' as numeric($it, 2))" } } +
+                    listOf(whole, "-$whole").map { "cast('$it' as numeric(38, 0))" }
+            HandOverPrograms.build(HandOverPrograms.handedOver(*values.toTypedArray())).shouldShow(
+                "found" to
+                    listOf(
+                        "$long/-$long/" +
+                            "0.00001000000000000001/-0.00001000000000000001/" +
+                            "123456789012345678.00000000000000000000/-123456789012345678.00000000000000000000/" +
+                            "$wide/$wide/-$wide/-$wide/$whole/-$whole",
+                    ),
+            )
+        }
+
+        // Each of these arrived as another number once. PostgreSQL has room for it, 38 digits here have not.
+        for ((name, value) in listOf(
+            "19 digits before the point" to "cast('7500000000000000000.25' as numeric)",
+            "19 digits and a minus" to "cast('-6855556097928019334.20' as numeric)",
+            "19 digits and no point" to "cast('3485068519269675360' as numeric)",
+            "three numbers with digits of their own, added up to 19 digits" to
+                List(3) { "cast(2500000000000000001.10 as numeric(30, 2))" }.joinToString(" + "),
+            "20 digits" to "cast('37575731782457154299.34' as numeric)",
+            "28 digits and a minus" to "cast('-8309137545271279461078839553' as numeric)",
+            "29 digits beside ten after the point" to
+                "cast('68891675661401288682731334792.96' as numeric(50, 10))",
+            "37 digits beside two after the point" to
+                "cast('4233939620760622145849250683801051513' as numeric(50, 2))",
+            "38 digits" to "cast('80313504181067458874451565308670275854' as numeric)",
+            "38 digits, a minus and two after the point" to
+                "cast('-65391998632874281860197805402885325238' as numeric(50, 2))",
+        )) {
+            test("a long decimal without room ends the run: $name") {
+                val program = HandOverPrograms.handedOver("1", value)
+                shouldEnd(program, "the column v1 does not fit", "Cast it in the SQL text")
+            }
+        }
+
         test("a decimal of a database is a number") {
             HandOverPrograms.build(HandOverPrograms.decimals).shouldShow(
                 "ends" to listOf("1500.25/9.00/1629.75"),

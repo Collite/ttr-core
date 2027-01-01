@@ -26,6 +26,8 @@ def _numbers(_table):
         if isinstance(_column.type, _pa.BaseExtensionType):
             _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
         try:
+            if _pa.types.is_decimal(_to):
+                _column = _column.cast(_pa.decimal256(76, _to.scale))
             _column = _column.cast(_to)
         except _pa.ArrowInvalid:
             raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
