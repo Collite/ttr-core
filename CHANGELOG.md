@@ -6,6 +6,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a `case`, an `in` or an `is null` beside a cast builds on PostgreSQL (after grammar 0.23.6)
+
+A `calc` in a container on PostgreSQL with a cast as one of its columns and a `case`, an `in` or an `is null` beside it or inside it ended the build
+with "reject guard operand not renderable to PG SQL" and a dump of the expression. It builds now, and gives the rows that Polars gives:
+
+```
+k = s -> calc { n = cast(customer as int)  size = case when amount > 100 then 'large' else 'small' end }
+```
+
+- **It did not depend on the rejected rows:** a cast alone was enough, whether somebody reads `k.rejects` or not.
+- **What still has no form beside a cast there,** such as a path into the multidimensional model, ends the build with `TTRP-EMT-006`, which names it. Put the
+  cast into a `calc` of its own.
+- No script that was built before changes.
+
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 
 **Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and
