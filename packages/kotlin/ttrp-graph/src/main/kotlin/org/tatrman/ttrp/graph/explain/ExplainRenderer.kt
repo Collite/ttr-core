@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.explain
 
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.collapse.ExecutionGraph
+import org.tatrman.ttrp.graph.collapse.TransferStep
 import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.movement.HandOver
@@ -48,8 +49,10 @@ object ExplainRenderer {
         } else {
             for (t in exec.transfers) {
                 val from = islandName(exec, t.fromIsland)
-                val to = islandName(exec, t.toIsland)
-                sb.appendLine("  $from -> $to  via=${t.via ?: "-"}  format=${t.format}")
+                if (t.toIsland != null || t.sinks.isEmpty()) {
+                    sb.appendLine("  $from -> ${islandName(exec, t.toIsland)}  via=${t.via ?: "-"}  format=${t.format}")
+                }
+                for (sink in results(graph, t)) sb.appendLine("  $from -> $sink  format=${t.format}")
             }
             for (arrow in itself) {
                 val from = islandName(exec, arrow.from.nodeId)
@@ -96,7 +99,7 @@ object ExplainRenderer {
 
         sb.appendLine("waves:")
         exec.waves.forEachIndexed { i, wave ->
-            val names = wave.map { execLabel(exec, it) }
+            val names = wave.map { execLabel(graph, exec, it) }
             sb.appendLine("  wave $i: ${names.joinToString(", ")}")
         }
         return sb.toString().trimEnd() + "\n"
@@ -133,13 +136,22 @@ object ExplainRenderer {
         id: String?,
     ): String = exec.islands.firstOrNull { it.id == id }?.name ?: (id ?: "?")
 
+    /** The displays and the stores whose files the script of [step] writes, as the program writes them. */
+    private fun results(
+        graph: TtrpGraph,
+        step: TransferStep,
+    ): List<String> = step.sinks.mapNotNull { graph.nodes[it] }.map { HandOver.called(it) }
+
     private fun execLabel(
+        graph: TtrpGraph,
         exec: ExecutionGraph,
         id: String,
-    ): String =
-        exec.islands.firstOrNull { it.id == id }?.name
-            ?: exec.transfers.firstOrNull { it.id == id }?.let {
-                "transfer ${islandName(exec, it.fromIsland)}→${islandName(exec, it.toIsland)}"
-            }
-            ?: id
+    ): String {
+        exec.islands.firstOrNull { it.id == id }?.let { return it.name }
+        val step = exec.transfers.firstOrNull { it.id == id } ?: return id
+        // What one script writes: the files of each step that it stands for, and those of the displays and the stores.
+        val islands = exec.transfers.filter { (it.with ?: it.id) == id && it.toIsland != null }
+        val to = islands.map { islandName(exec, it.toIsland) } + results(graph, step)
+        return "transfer ${islandName(exec, step.fromIsland)}→${to.joinToString("+").ifEmpty { "?" }}"
+    }
 }

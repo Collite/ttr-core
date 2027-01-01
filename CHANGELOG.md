@@ -35,6 +35,107 @@ The scripts have to be built again.
 
 A sum of whole numbers in a step has 64 bits for the steps after it, as PostgreSQL adds them up. The scripts have to be built again.
 
+### Fixed — a container on PostgreSQL reads a loaded table from its own schema (after grammar 0.23.7)
+
+**Look at the programs on PostgreSQL that load a table of the model in front of a container.** The container looked for the table by its name alone.
+Where another schema stood first on the search path and had a table of that name, that one was read, and the run ended without an error.
+
+- **A container with steps reads the table from the `db-schema` that `modeler.toml` gives it** under `[schemas.<name>]`, in front of the container and
+  inside it. The search path does not matter any more.
+- **Without a `db-schema`** the name stands alone as before, and `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`).
+- **An SQL text keeps its own words.** The same warning tells it where it reads a loaded table without the schema that the model knows.
+  [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the rules.
+
+**Who has to change something:**
+
+- **Look at `db-schema` in `modeler.toml` before you take this version.** The compiler did not read it until now. It has to be the name of the schema in
+  the database, in its upper and lower case. With a wrong one the run ends with an error that names the schema and the table.
+- **A `[schemas.<name>]` that cannot be read,** such as a `db-schema` that is no text, is an error when a project is checked or built, as it is for
+  the metadata tools. Where some schemas of a project have a `db-schema` and others none, the check of the project gives a notice.
+- **Three forms of a `load` that a step of the same container reads are refused,** with their place: a table without a `db-schema` beside an input or a
+  file of its name, where the step read that one; an entity that stands for a query; and an entity that calls a column otherwise than its table. The
+  last two looked for a table with the name of the entity.
+
+### Added — a warning of rows that nobody brings (after grammar 0.23.7)
+
+`ttrp check`, the editor and the build warn where a program builds and nobody brings the rows (`TTRP-MOV-007`), at the place of the input or the
+`load`. [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the list.
+
+- **An input that no arrow leads to:** on Polars the run ends with an error. On PostgreSQL the database reads its own table of that name, which was
+  silent until now.
+- **A table before or inside a container on Polars, also one with a `schema:`, and a file whose `schema:` stands in the program:** the run ends with
+  an error.
+
+Also:
+
+- **A file that is loaded in front of a container on Polars is read by that container.** Until now the program built, and its run ended with an error.
+  Two containers that take one file read it twice, once each.
+- **A file is read by the `schema:` of its own storage.** Until now it was the first schema of that name in the world, also that of another storage.
+- **A file that has no `schema:` of its own storage is refused in a container on PostgreSQL** (`TTRP-MOV-005`), with its place: where the `schema:`
+  stands in the program alone, or in another storage of the world, and where there is none, `load(files.sales_csv)`. The script made no table of such
+  a file. Handed on whole, it was the database's own table of that name that was read, without a word, or the run ended with an error. Only with a
+  schema of another storage was the file read until now. **Who has to change something:** whoever has such a program declares the columns as a
+  `def schema` of the file's storage in the world.
+- **A `schema:` that stands in the program and, with other columns, in the file's storage is refused** (`TTRP-SCH-004`), on Polars and on PostgreSQL.
+  The check took the columns of the program and the run those of the storage, so a sort or a comparison could give other rows without a word. **Who
+  has to change something:** whoever has such a program gives its schema another name, or leaves it out. Two that are equal are no error.
+- **`ttrp build` of one file prints the warnings of the compile on stderr,** all of them, as `ttrp build` of a project does. Its stdout is the same.
+- **Two containers, and two inputs of one container, whose names differ in case alone are refused** (`TTRP-CTL-007`). On many computers they are one
+  file, and one could read the rows of the other. **Who has to change something:** whoever has such names gives one of them another name.
+
+### Fixed — an average over a window keeps its decimals: it was cut off on PostgreSQL until now (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions behind a query server that have `AVG(…) OVER (…)` of a whole number, on PostgreSQL.** The average was cut off and the answer was
+wrong without an error: 3 for 3 and 4, where 3.5 is right. It is the first of the four "Known limits" below, and all four are repaired.
+
+- **`AVG(quantity) OVER (…)` gives 3.5 now,** also inside a calculation, a `CASE`, a `COALESCE` or a `ROUND`, and in an inner question.
+- **`CAST(AVG(quantity) OVER (…) AS INTEGER)` can give another whole number:** 3.5 was 3 and is 4, for the cast rounds and nothing is cut off before it.
+- **An average of decimals ended with `numeric field overflow`** where the sum was too long for the type of the column. It does not any more.
+- **On SQL Server the average of whole numbers is a whole number, as before.** That is its own rule, with a window and without. So one question gives
+  3.5 on PostgreSQL and 3 on SQL Server. Write `AVG(CAST(quantity AS DECIMAL(19, 4))) OVER (…)` to have the decimals on both.
+- **Digits that can move:** on DuckDB the last digit of an average of decimals over a window, -30988.320000000003 is -30988.32 now. On SQL Server a
+  running average of decimals, one with an `ORDER BY` in the window, has 6 digits after the point where it had 13. That is SQL Server's own rule for an
+  average; we have not run it there.
+
+The repair works as soon as the query server has the new version. **Restart its query service after the translate service:** it keeps compiled questions
+for up to an hour, and they still have the old average. No program and no recipe is concerned, for neither takes an `OVER`.
+
+### Fixed — totals beside single rows, and unions of three parts, on SQL Server (after grammar 0.23.7 and translator 0.18.0)
+
+SQL Server refused two things that we wrote, and the question ended with an error:
+
+- **A total over a window without `ORDER BY`,** `SUM(x) OVER ()` or `COUNT(*) OVER (PARTITION BY g)` (error 10756). We wrote a frame over all rows, and SQL
+  Server takes a frame only beside an `ORDER BY`. Without one it means all rows, so the frame is left out. A frame that an author wrote over a part of
+  the rows stays, and SQL Server still refuses it without an `ORDER BY`.
+- **A `UNION` or a `UNION ALL` of three or more parts** (error 156). The brackets around the first ones have a name now.
+
+Both are checked by the text that goes out. We have not run the new texts on a SQL Server yet.
+
+### Changed — a window with `EXCLUDE` is refused (after grammar 0.23.7 and translator 0.18.0)
+
+`EXCLUDE CURRENT ROW`, `EXCLUDE GROUP` and `EXCLUDE TIES` in a window were dropped without a word, so the rows that should be left out were counted. Such
+a question is refused now, and the message names the word. For a sum without the row itself write `SUM(x) OVER (PARTITION BY g) - x`; where `x` can be
+empty, `COALESCE(x, 0)`.
+
+### Fixed — the rows of an SQL text on PostgreSQL were lost without a word (after grammar 0.23.7)
+
+**Who has to install something:** whoever sends the rows of an SQL text on PostgreSQL to a `display` or a `store`, or runs a program that is one SQL
+file. That needed `psql` alone and needs `python3` too now, with `pyarrow` and `adbc-driver-postgresql` 1.13.0 or newer.
+
+Check, build and run ended without an error, and nobody had written the file:
+
+- **The rows of an SQL text on PostgreSQL** reach a `display` and a `store` now, and so do those of a program that is one SQL file. `psql` had printed
+  them into the log of the run. A script asks the database for them, so the text
+  [runs twice](docs/manual/en/25-engines-and-targets.md#the-rows-of-an-sql-text-on-postgresql).
+- **What runs `after` such a text waits for everybody who asks the database for its rows again:** that script, one that hands the rows to Polars, and a
+  container on the same PostgreSQL. Until now `close after prep` could run beside the last two. Where `close` called a function that changes the
+  table, they got the rows from after the change, without a word.
+- **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. An entity that
+  stands for a query of the model is refused there, with its place.
+- **An input that a container on PostgreSQL hands on as it came,** `rows = accounts`, is written now. The build had refused it.
+- **The build looks for the file of each `display` and `store` on PostgreSQL too,** and refuses the program where no script writes it
+  (`TTRP-MOV-006`). Until now it did not look at rows that come from a database.
+
 ### Fixed — a `case`, an `in` or an `is null` beside a cast builds on PostgreSQL (after grammar 0.23.7)
 
 A `calc` in a container on PostgreSQL with a cast as one of its columns and a `case`, an `in` or an `is null` beside it or inside it ended the build

@@ -395,6 +395,10 @@
       "suggestedAlternative": "use a TTR db-schema type (S23): int/integer, decimal, string/text/char/varchar, bool/boolean, float, double, number, date, timestamp, datetime, object, list"
     },
     {
+      "id": "TTRP-SCH-004",
+      "suggestedAlternative": "give the program's schema another name, or leave it out"
+    },
+    {
       "id": "TTRP-CFG-001",
       "suggestedAlternative": "check the allowed values for this [ttrp] key (contracts §2)"
     },
@@ -463,6 +467,14 @@
     {
       "id": "TTRP-MOV-006",
       "suggestedAlternative": "the program can be right, and the compiler makes nothing that gives these rows; until it does, give the output a step of its own in its container, such as a filter"
+    },
+    {
+      "id": "TTRP-MOV-007",
+      "suggestedAlternative": "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the program is right where the input is meant to be the table of that name"
+    },
+    {
+      "id": "TTRP-MOV-008",
+      "suggestedAlternative": "write `db-schema` under `[schemas.<name>]` in `modeler.toml`; a container with steps reads the table from there"
     }
   ]
 }

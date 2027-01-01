@@ -245,6 +245,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   - **An average of whole numbers that is multiplied or divided by `1.0` loses digits behind a query server.** `AVG(quantity) * 1.0` keeps one
     after the point. Leave the `* 1.0`, the `/ 1.0` or a `+ 0.0` away. Up to grammar 0.23.6 a quotient lost digits in the same way,
     `quantity / 7.0 * 1.0`, also with `/ 1` and `+ 0`.
+  - **Behind a query server, `AVG(quantity) OVER (…)` of whole numbers is 3.5 for 3 and 4 on PostgreSQL and 3 on SQL Server,** which cuts off every
+    average of whole numbers, with a window and without. For the decimals on both write `AVG(cast(quantity as decimal(19, 4))) OVER (…)`. Up to
+    translator 0.18.0 it was 3 on PostgreSQL too, without an error. A recipe has no windows.
   - **A verdict table takes a decimal of up to 15 digits** and refuses one with more. Round what goes into it, `round(x, 4)`.
   - **On SQL Server a `float` has room for 13 digits before the point,** less those that a `round` or a cast keeps after it. Past them the
     statement ends with an error. It is read there with six digits more than are kept, so a large one that lies on a half can round

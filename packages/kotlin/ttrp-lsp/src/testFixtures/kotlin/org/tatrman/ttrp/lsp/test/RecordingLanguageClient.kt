@@ -15,9 +15,14 @@ import java.util.concurrent.TimeUnit
 class RecordingLanguageClient : LanguageClient {
     private val diagnostics = ConcurrentHashMap<String, PublishDiagnosticsParams>()
     private val latches = ConcurrentHashMap<String, CountDownLatch>()
+
+    /** Runs on the thread that reads from the server, before findings are recorded: nothing more is read meanwhile. */
+    @Volatile
+    var beforeFindings: (uri: String) -> Unit = {}
     val logs = java.util.concurrent.CopyOnWriteArrayList<String>()
 
     override fun publishDiagnostics(params: PublishDiagnosticsParams) {
+        beforeFindings(params.uri)
         diagnostics[params.uri] = params
         latchFor(params.uri).countDown()
     }

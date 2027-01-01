@@ -227,14 +227,71 @@ object HandOverPrograms {
             "active -> a.accounts\na.found -> display(a)",
         ).joinToString("\n\n")
 
-    fun build(program: String): BundleAssembler.BundleResult {
+    /** The project of the fixtures, each model of `erp` with the [change] to its text, by its name. */
+    fun project(change: (String, String) -> String): Path {
+        val from = MetadataFixtures.erpProjectRoot()
+        val to = Files.createTempDirectory("ttrp-project")
+        Files.walk(from).use { all ->
+            all.sorted().filter { it != from }.forEach { Files.copy(it, to.resolve(from.relativize(it).toString())) }
+        }
+        for (name in listOf("db", "er", "binding")) {
+            val model = to.resolve("models/erp/$name.ttrm")
+            Files.writeString(model, change(name, Files.readString(model)))
+        }
+        return to
+    }
+
+    /** That project with its tables in the schema where `hero_seed.sql` makes `accounts`. */
+    val seeded: Path by lazy {
+        project { _, text -> text.replace("schema dbo", "schema erp").replace("db.dbo.", "db.erp.") }
+    }
+
+    /**
+     * That project with the table `regions`. Its models call the schema `dbo`; in the database it is [schema], as
+     * `modeler.toml` says; written as it stands there.
+     */
+    fun bound(schema: String): Path {
+        val regions =
+            "\ndef table regions {\n    columns: [\n        def column region { type: string },\n" +
+                "        def column manager { type: string }\n    ]\n}\n"
+        val to = project { name, text -> if (name == "db") text + regions else text }
+        val manifest = to.resolve("modeler.toml")
+        val binding = "\n[schemas.dbo]\ndatabase = \"ttrp\"\ndb-schema = \"$schema\"\ndialect = \"postgres\"\n"
+        Files.writeString(manifest, Files.readString(manifest) + binding)
+        return to
+    }
+
+    val inPublic: Path by lazy { bound("public") }
+
+    /** The schema where `hero_seed.sql` makes `accounts`. */
+    val inErp: Path by lazy { bound("erp") }
+
+    /** A bare file with the SQL text [sql], for PostgreSQL. */
+    fun bare(sql: String): BundleAssembler.BundleResult =
+        BundleAssembler("1.0.0").build(
+            source = "$sql\n",
+            fileName = "bare.ttr.sql",
+            pipelineManifest =
+                TtrpManifest(
+                    world = "acme.worlds.dev",
+                    bareTarget = "erp_pg",
+                    defaultImports = listOf("erp.*"),
+                    manifestDir = seeded,
+                ),
+            modelsRoot = seeded.resolve("models"),
+            outDir = Files.createTempDirectory("ttrp-bare"),
+        )
+
+    fun build(
+        program: String,
+        project: Path = MetadataFixtures.erpProjectRoot(),
+    ): BundleAssembler.BundleResult {
         val built =
             BundleAssembler("1.0.0").build(
                 source = "uses world \"acme.worlds.dev\"\n\n$program\n",
                 fileName = "hand-over.ttrp",
-                pipelineManifest =
-                    TtrpManifest(world = "acme.worlds.dev", manifestDir = MetadataFixtures.erpProjectRoot()),
-                modelsRoot = MetadataFixtures.erpModelsRoot(),
+                pipelineManifest = TtrpManifest(world = "acme.worlds.dev", manifestDir = project),
+                modelsRoot = project.resolve("models"),
                 outDir = Files.createTempDirectory("ttrp-hand-over"),
             )
         val files = Files.createDirectories(built.dir.resolve("files"))

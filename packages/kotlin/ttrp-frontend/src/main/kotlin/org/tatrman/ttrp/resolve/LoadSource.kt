@@ -21,7 +21,7 @@ import org.tatrman.ttr.metadata.model.Query
 data class LoadSource(
     /** The loaded model object's dotted qname (`er.entity.inventory`, `db.dbo.catalog_sales`) — provenance. */
     val objectQname: String,
-    /** The physical schema (`dbo`); empty for an inline [sql] source. */
+    /** The name that the models call the table's schema by (`dbo`); empty for an inline [sql] source. */
     val namespace: String,
     /** The physical table name, or the inline source's name (the query/view it came from). */
     val name: String,
@@ -38,6 +38,8 @@ data class LoadSource(
     val unbound: Boolean = false,
     /** Resolved world storage; recorded for recipe loads (AU S2.5). */
     val storage: String? = null,
+    /** The schema of the table in the database, `db-schema` in `modeler.toml`; null where nobody has written it. */
+    val dbSchema: String? = null,
 )
 
 /** One logical column of a [LoadSource]: the program-facing [name], the [physical] column it reads, its [type]. */
@@ -104,6 +106,7 @@ object LoadSourceResolver {
                     val col = it.qname.name.substringAfterLast('.')
                     LoadColumn(col, col, it.dataType)
                 },
+            dbSchema = table.dbSchema,
         )
 
     private fun entitySource(
@@ -135,6 +138,7 @@ object LoadSourceResolver {
                     namespace = obj.qname.namespace,
                     name = obj.qname.name,
                     columns = columns.map { it.copy(type = physTypes[it.physical] ?: it.type) },
+                    dbSchema = obj.dbSchema,
                 )
             }
             is Query ->

@@ -356,7 +356,7 @@
     "sql": "SELECT a.ID, SUM(a.ID) OVER (PARTITION BY a.B_ID) AS S FROM A a",
     "params": [],
     "expect": {
-      "sql": "SELECT [ID], CASE WHEN (COUNT([ID]) OVER (PARTITION BY [B_ID] RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM([ID]) OVER (PARTITION BY [B_ID] RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS [S] FROM [dbo].[A]"
+      "sql": "SELECT [ID], CASE WHEN (COUNT([ID]) OVER (PARTITION BY [B_ID])) > 0 THEN SUM([ID]) OVER (PARTITION BY [B_ID]) ELSE NULL END AS [S] FROM [dbo].[A]"
     },
     "status": "green",
     "note": "A5 — org keeps OVER (Calcite's null-guard CASE); cz stripped it."

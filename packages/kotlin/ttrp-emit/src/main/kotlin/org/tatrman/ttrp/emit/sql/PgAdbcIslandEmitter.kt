@@ -46,12 +46,13 @@ class PgAdbcIslandEmitter {
      * output carries its [arrowSchema] (`name → pyarrow type`, [org.tatrman.ttrp.emit.core.DisplayTypes.arrow]):
      * the fetched table is cast to it before it is written, so its file has the schema every other source of the
      * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`). Without one the
-     * numbers get the types of [NUMBERS].
+     * numbers get the types of [NUMBERS]. The same rows go into each file of [also], and the database is asked once.
      */
     data class Output(
         val sql: String,
         val sinkPath: String,
         val arrowSchema: List<Pair<String, String>>? = null,
+        val also: List<String> = emptyList(),
     )
 
     fun emit(
@@ -108,14 +109,18 @@ class PgAdbcIslandEmitter {
                 )
             }
             outputs.forEachIndexed { i, o ->
-                appendLine("    # output → ${o.sinkPath}")
+                appendLine("    # output → ${(listOf(o.sinkPath) + o.also).joinToString(", ")}")
                 appendLine("    _cur.execute(${PythonText.sql(o.sql)})")
                 val table =
                     o.arrowSchema?.let { fields ->
                         val schema = fields.joinToString(", ") { (name, type) -> "(${PythonText.line(name)}, $type)" }
                         "_cur.fetch_arrow_table().cast(_pa.schema([$schema]))"
                     } ?: "_numbers(_cur.fetch_arrow_table())"
-                appendLine("    _write_ipc($table, ${PythonText.line(o.sinkPath)})")
+                if (o.also.isNotEmpty()) appendLine("    _rows = $table")
+                val rows = if (o.also.isEmpty()) table else "_rows"
+                for (path in listOf(o.sinkPath) + o.also) {
+                    appendLine("    _write_ipc($rows, ${PythonText.line(path)})")
+                }
             }
             if (counts.isNotEmpty()) appendCounts(counts)
             appendLine("    _conn.commit()")

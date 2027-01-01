@@ -214,7 +214,16 @@ class BuildCommand : CliktCommand(name = "build") {
                         memberCatalog = members,
                     )
                 }
-            if (json) echo(BuildJson.success(result)) else echo(result.dir.toString())
+            if (json) {
+                echo(BuildJson.success(result))
+            } else {
+                // As for a whole project: what the compile said stands beside the place of the bundle, not in it.
+                result.diagnostics.filter { it.severity != Severity.INFO }.forEach { d ->
+                    echo(d.render(), err = true)
+                    d.suggestedAlternative?.let { echo("  ↳ suggested: $it", err = true) }
+                }
+                echo(result.dir.toString())
+            }
             BundlePlaces.kept(result)?.let { echo("ttrp build: $it", err = true) }
         }
     }

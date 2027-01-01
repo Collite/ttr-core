@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.project.TtrpManifestReader
@@ -381,6 +382,90 @@ class ActionDisplayRunTest :
             files.getValue("out/notify.arrow").fields shouldBe notifyFields
             files.getValue("out/notify~2.arrow").fields shouldBe notifyFields
             IslandRun.concatError(r.dir, notifyFiles) shouldBe null
+        }
+
+        /** The rows of an order in an SQL text, with the columns that `notify` needs and [more]. */
+        fun order(more: String = "") =
+            "container own target pg \"\"\"sql\n" +
+                "    SELECT 'a@b.cz' AS recipient, 'late' AS subject, 7 AS order_id$more\n\"\"\"\n"
+
+        val world = "uses world \"shop.worlds.local\"\nimport shop.actions.*\n\n"
+
+        test("the display of an SQL text has the schema's columns, and the database is asked once for all") {
+            val source = world + order(", 12.5 AS amount, 'x' AS note, random() AS r")
+            val sinks = "own -> display(notify)\nown -> display(plain)\nown -> store(files.kept)\n"
+            val r = build("own_rows.ttrp", source = source + sinks)
+            val script =
+                Files.readString(
+                    r.dir.resolve(
+                        r.manifest.transfers
+                            .single()
+                            .file,
+                    ),
+                )
+            Regex("random\\(\\)").findAll(script).count() shouldBe 1
+            script shouldContain "CAST(\"amount\" AS NUMERIC(19, 2)) AS \"amount\""
+
+            if (skip() || System.getenv("TTRP_CONFORM_PG") != "1") return@test
+            val conn = System.getenv("TTR_CONN_ERP_PG") ?: error("TTRP_CONFORM_PG=1 but TTR_CONN_ERP_PG is unset")
+            val run =
+                IslandRun.run(
+                    r.dir,
+                    r.manifest.transfers
+                        .single()
+                        .file,
+                    mapOf("TTR_CONN_PG" to conn),
+                )
+            withClue("$script\n---\n${run.output}") { run.exitCode shouldBe 0 }
+            val kept = "staging/own.out.out.arrow"
+            val files = IslandRun.read(r.dir, listOf("out/notify.arrow", "out/plain.arrow", kept))
+            val notify = files.getValue("out/notify.arrow")
+            notify.fields shouldBe notifyFields
+            notify.rows
+                .single()
+                .values
+                .toList() shouldBe listOf("a@b.cz", "late", "7", "12.50", "x")
+            files.getValue("out/plain.arrow").rows shouldBe files.getValue(kept).rows
+        }
+
+        test("the display of an SQL text without a column of the schema ends with an error that names it") {
+            val r = build("own_rows.ttrp", source = world + order() + "own -> display(notify)\n")
+            if (skip() || System.getenv("TTRP_CONFORM_PG") != "1") return@test
+            val conn = System.getenv("TTR_CONN_ERP_PG") ?: error("TTRP_CONFORM_PG=1 but TTR_CONN_ERP_PG is unset")
+            val run =
+                IslandRun.run(
+                    r.dir,
+                    r.manifest.transfers
+                        .single()
+                        .file,
+                    mapOf("TTR_CONN_PG" to conn),
+                )
+            run.exitCode shouldNotBe 0
+            run.output shouldContain "amount"
+            Files.exists(r.dir.resolve("out/notify.arrow")) shouldBe false
+        }
+
+        test("the display of an input that goes out as it came on Postgres has the schema's columns") {
+            val through = "container few(in rows, out same) target pg {\n    same = rows\n}\n"
+            val arrows = "own -> few.rows\nfew.same -> display(notify)\n"
+            val source = world + order(", 12.5 AS amount, 'x' AS note") + through + arrows
+            val r = build("same_rows.ttrp", source = source)
+            val island =
+                r.manifest.islands
+                    .single { it.name == "few" }
+                    .file
+            val script = Files.readString(r.dir.resolve(island))
+            script shouldContain "CAST(\"amount\" AS NUMERIC(19, 2)) AS \"amount\""
+            if (skip() || System.getenv("TTRP_CONFORM_PG") != "1") return@test
+            val conn = System.getenv("TTR_CONN_ERP_PG") ?: error("TTRP_CONFORM_PG=1 but TTR_CONN_ERP_PG is unset")
+            val run = IslandRun.run(r.dir, island, mapOf("TTR_CONN_PG" to conn))
+            withClue("$script\n---\n${run.output}") { run.exitCode shouldBe 0 }
+            val notify = IslandRun.read(r.dir, listOf("out/notify.arrow")).getValue("out/notify.arrow")
+            notify.fields shouldBe notifyFields
+            notify.rows
+                .single()
+                .values
+                .toList() shouldBe listOf("a@b.cz", "late", "7", "12.50", "x")
         }
 
         // A cast calc on a Postgres island is rendered raw by the CTE planner; it named the TTR-P spelling
