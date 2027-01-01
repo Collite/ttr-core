@@ -189,6 +189,8 @@ class MssqlSqlDialectWithFloatCast(
      *   function, but Calcite's NTILE (unlike ROW_NUMBER/RANK/LAG/LEAD) allows framing, so the default
      *   frame the validator gave it (`RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW`) would print.
      *   The frame changes nothing for NTILE, so dropping it is exact.
+     * * A window without an `ORDER BY` prints without the frame over all of its rows, which Calcite gives it. SQL Server
+     *   takes a frame only beside an `ORDER BY`, and means all rows without one.
      * * A `RANGE` frame with an offset bound (`RANGE BETWEEN 5 PRECEDING AND CURRENT ROW`) has no SQL
      *   Server equivalent (it takes only `UNBOUNDED` and `CURRENT ROW` there): it fails at translate
      *   time rather than at the engine, as `STRING_AGG(DISTINCT …)` does.
