@@ -99,8 +99,12 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
   up further or ends with an error.
 - **An empty value in a downward sort stands last** in Polars, as in a recipe and in DuckDB. PostgreSQL puts it first where the text does
   not say `NULLS LAST`. Write it, and all of them give one order.
-- **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
+- **Two whole numbers divided in an SQL text** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
   `2.5` with `CAST(a AS decimal(19, 2)) / b`. A recipe may run on either, so it [refuses that division](18-recipes.md#expressions-in-recipes).
+- **In a step of the flow form `a / b` is `2.5`,** on Polars and on PostgreSQL. So the quotient is no `int`, and an `int` column of a display refuses
+  it (`TTRP-DSP-002`): write `cast(a / b as int)`, which rounds. On PostgreSQL the build has to know whether a number is whole. Where nothing says the
+  type of a column, the build, `ttrp check` and the editor refuse the division (`TTRP-EXP-010`); cast the column. On SQL Server a step still
+  gives `2`: write `cast(a as decimal(19, 2)) / b`.
 - **A division by zero** gives `inf` in Polars and DuckDB, and `0 / 0` gives `nan`. PostgreSQL ends with an error.
 - **The `MAX` of a `float` column with `nan` in it** is the greatest number in Polars. In PostgreSQL it is `nan`, which is greater than every
   number there.
@@ -109,8 +113,11 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
 - **A quotient on a half can be rounded to either side.** It is a float in Polars and DuckDB, whatever you cast before, and so is an average of
   decimals. Its last bit can differ. `201 / 200` with two digits is `1.01` in Polars and `1.00` in DuckDB, both for `ROUND` and for `CAST`. Where
   the 200 is a column, it is `1.00` in Polars too. PostgreSQL gives `1.01` for a decimal.
-- **`ROUND` of a float on a half** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`. A decimal goes
-  to `3` on all of them.
+- **`ROUND` of a float on a half in an SQL text** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`, and
+  has no `ROUND(x, 2)` for a float. A decimal goes to `3` on all of them. In a step of the flow form `round(x)` and `round(x, 2)` of a float give on
+  PostgreSQL what Polars gives.
+- **A decimal is rounded as a decimal, and a float as the float that it is,** in such a step and in Polars. `130.325` with two digits is `130.33` as
+  a decimal and `130.32` as a float, for the float times 100 is 13032.499999999998. Amounts that have to hold are a `decimal`.
 - **A text with spaces around it,** ` 2.5 `, ends the run on Polars where it is cast to a `float`. PostgreSQL and DuckDB read it. A cast to `int` or to
   a `decimal` leaves the spaces out on all of them.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.

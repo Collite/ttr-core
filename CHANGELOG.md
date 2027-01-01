@@ -6,6 +6,35 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — two whole numbers divided in a step keep what follows the point on PostgreSQL (after grammar 0.23.7)
+
+**Values change on PostgreSQL.** In a step of a program `5 / 2` was 2 there and 2.5 on Polars, without an error. It is 2.5 on both now. So a `filter`,
+a `join`, a sum or a `round` over such a quotient gives other rows or numbers than before. Look at the programs with a `/` in a step on PostgreSQL:
+
+```
+k = orders -> calc { share = quantity / 2 }
+r = filter(k, share > 2)
+```
+
+- **Who wants a whole number** writes `cast(quantity / 2 as int)`. That rounds and does not cut off, and a half goes to the even number: `5 / 2` becomes 2
+  and `7 / 2` becomes 4.
+- **The quotient is a `number` for the check.** A display whose column is an `int` refuses it with `TTRP-DSP-002`. Such a program was built until now,
+  also for Polars. Cast the quotient, or make the column a `decimal`.
+- **A column without a type is refused** where a step on PostgreSQL divides it and the other side may be whole too: `TTRP-EXP-010`, in the build, in `ttrp
+  check` and in the editor. It happens where the schema of a file has a word for a type that the compiler does not know. Cast the column.
+- **Nothing changes** where one side has a point, in an SQL text, which the database runs as you wrote it, in a recipe, and on SQL Server, where a step
+  still gives 2.
+
+The scripts have to be built again.
+
+### Fixed — a float is rounded in a step on PostgreSQL as on Polars (after grammar 0.23.7)
+
+`round(amount, 2)` of a `float` ended the run on PostgreSQL, which has no such function for it, and `round(amount)` took the even number on a half, 2.5 to
+2. Both give what Polars gives now: a half goes away from zero, 2.5 to 3. A `float` is rounded as the float that it is, so 130.325 with two digits is
+130.32; as a `decimal` it is 130.33. A `decimal` and a recipe are rounded as before.
+
+A sum of whole numbers in a step has 64 bits for the steps after it, as PostgreSQL adds them up. The scripts have to be built again.
+
 ### Fixed — a `case`, an `in` or an `is null` beside a cast builds on PostgreSQL (after grammar 0.23.7)
 
 A `calc` in a container on PostgreSQL with a cast as one of its columns and a `case`, an `in` or an `is null` beside it or inside it ended the build
