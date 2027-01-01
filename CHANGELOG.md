@@ -16,8 +16,8 @@ k = orders -> calc { share = quantity / 2 }
 r = filter(k, share > 2)
 ```
 
-- **Who wants a whole number** writes `cast(quantity / 2 as int)`. That rounds and does not cut off, and a half goes to the even number: `5 / 2` becomes 2
-  and `7 / 2` becomes 4.
+- **Who wants a whole number** writes `cast(quantity / 2 as int)`. That rounds and does not cut off, on both engines, and a half goes to the even
+  number: `5 / 2` becomes 2 and `7 / 2` becomes 4.
 - **The quotient is a `number` for the check.** A display whose column is an `int` refuses it with `TTRP-DSP-002`. Such a program was built until now,
   also for Polars. Cast the quotient, or make the column a `decimal`.
 - **A column without a type is refused** where a step on PostgreSQL divides it and the other side may be whole too: `TTRP-EXP-010`, in the build, in `ttrp
