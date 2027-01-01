@@ -3,7 +3,6 @@ package org.tatrman.ttrp.dialect.sql
 
 import org.antlr.v4.runtime.Token
 import org.antlr.v4.runtime.tree.ParseTree
-import org.antlr.v4.runtime.tree.TerminalNode
 import org.tatrman.ttrp.ast.ColumnOfTables
 import org.tatrman.ttrp.ast.ReadOtherwise
 import org.tatrman.ttrp.ast.SourceLocation
@@ -25,10 +24,16 @@ internal class DatabaseReading(
     private val loc: TtrSqlLoc,
     private val reject: (TtrpDiagnosticId, SourceLocation) -> TtrpDiagnostic,
 ) {
-    /** The columns of a table: the [names] that the text gives them, in lower case, and every column of [tables]. */
+    /** The columns of a table: the [names] that the text gives them, and every column of [tables]. */
     private class Columns(
         val names: Set<String>,
         val tables: List<TableInText>,
+    )
+
+    /** The name of a column without an alias. A [weak] one gives way to a cast or a `CASE` around it. */
+    private class Given(
+        val name: String,
+        val weak: Boolean = false,
     )
 
     /** The tables of a SELECT by the name that it gives them, and the SELECT around it. */
@@ -93,8 +98,9 @@ internal class DatabaseReading(
         select.groupByClause()?.let { group ->
             val given = columnsOf(select).names
             for (item in group.groupItem()) {
-                val call = single(item.expr()) as? P.NamedCallContext
-                if (call != null && isWord(call.name, SUBTOTALS)) {
+                val call = valueOf(item.expr()) as? P.NamedCallContext
+                // In brackets it is a function.
+                if (call != null && item.start == call.start && isWord(call.name, SUBTOTALS)) {
                     say(TtrpDiagnosticId.SQL_034, loc.of(item), postgresOnly = false)
                 }
                 key(item.expr(), given, scope)
@@ -119,8 +125,8 @@ internal class DatabaseReading(
         given: Set<String>,
         scope: Scope?,
     ) {
-        val word = (single(key) as? P.ColumnRefContext)?.takeIf { it.namePart().isEmpty() }?.identifier()
-        if (word != null && !isWord(word, VALUES) && nameOf(word.text).lowercase() in given) return
+        val word = (valueOf(key) as? P.ColumnRefContext)?.takeIf { it.namePart().isEmpty() }?.identifier()
+        if (word != null && !isWord(word, VALUES) && nameOf(word.text) in given) return
         walk(key, scope)
     }
 
@@ -154,7 +160,7 @@ internal class DatabaseReading(
         val scopes = generateSequence(scope) { it.outer }.toList()
         if (scopes.none { name in it.tables }) return
         val columns = scopes.flatMap { it.tables.values }
-        if (columns.any { name.lowercase() in it.names }) return
+        if (columns.any { name in it.names }) return
         val tables = columns.flatMap { it.tables }.distinct()
         say(TtrpDiagnosticId.SQL_031, loc.of(word), column = ColumnOfTables(name.lowercase(), tables))
     }
@@ -207,7 +213,8 @@ internal class DatabaseReading(
         val tables = mutableListOf<TableInText>()
         for (item in select.selectList().selectItem()) {
             if (item is P.ExprItemContext) {
-                names += givenNames(item)
+                val name = item.alias?.let { nameOf(it.text) } ?: given(item.expr())?.name
+                name?.let { names += it }
                 continue
             }
             val of = (item as? P.StarQualifiedContext)?.let { nameOf(it.qualifier.text) }
@@ -219,28 +226,41 @@ internal class DatabaseReading(
         return Columns(names, tables)
     }
 
-    /** The name of a column; for an expression without an alias each word of it, for PostgreSQL takes one of them. */
-    private fun givenNames(item: P.ExprItemContext): Set<String> {
-        item.alias?.let { return setOf(nameOf(it.text).lowercase()) }
-        return words(item.expr()) + "case"
+    /** The name that PostgreSQL gives to the column [expr] without an alias. Most expressions have none. */
+    private fun given(expr: P.ExprContext): Given? =
+        when (val value = valueOf(expr)) {
+            is P.ColumnRefContext -> Given(nameOf((value.namePart().lastOrNull() ?: value.identifier()).text))
+            is P.NamedCallContext -> Given(if (isWord(value.name, TRIM)) "btrim" else nameOf(value.name.text))
+            is P.CountStarContext -> Given(nameOf(value.name.text))
+            is P.ExistsPredicateContext -> Given("exists")
+            is P.CastPrimaryContext -> strong(value.expr()) ?: Given(typeOf(value.typeName()), weak = true)
+            is P.CasePrimaryContext ->
+                value.ELSE()?.let { strong(value.expr().last()) } ?: Given("case", weak = true)
+            else -> null
+        }
+
+    private fun strong(expr: P.ExprContext): Given? = given(expr)?.takeUnless { it.weak }
+
+    /** The name that PostgreSQL has for a type. */
+    private fun typeOf(type: P.TypeNameContext): String {
+        val name = nameOf(type.identifier().text)
+        val digits = type.NUMBER(0)?.let { it.text.toIntOrNull() }
+        if (isWord(type.identifier(), FLOAT) && digits != null && digits <= FLOAT4_DIGITS) return "float4"
+        return if (type.identifier().IDENT() == null) name else TYPES[name] ?: name
     }
 
-    private fun words(tree: ParseTree): Set<String> =
-        if (tree is TerminalNode) {
-            setOf(nameOf(tree.text).lowercase())
-        } else {
-            (0 until tree.childCount).flatMap { words(tree.getChild(it)) }.toSet()
-        }
-
-    /** A reference or a call that is the whole of [tree]. */
-    private fun single(tree: ParseTree): ParseTree? {
+    /** What [tree] is without the brackets around it, where that is a single thing with a name. */
+    private fun valueOf(tree: ParseTree): ParseTree? {
         var at = tree
-        while (at !is P.ColumnRefContext &&
-            at !is P.FunctionCallContext
-        ) {
-            at = at.takeIf { it.childCount == 1 }?.getChild(0) ?: return null
+        while (true) {
+            at =
+                when (at) {
+                    is P.ColumnRefContext, is P.FunctionCallContext, is P.ExistsPredicateContext -> return at
+                    is P.CastPrimaryContext, is P.CasePrimaryContext -> return at
+                    is P.ParenPrimaryContext -> at.expr()
+                    else -> at.takeIf { it.childCount == 1 }?.getChild(0) ?: return null
+                }
         }
-        return at
     }
 
     /** The name that PostgreSQL reads in [text]: as it is in double quotes, else in lower case. */
@@ -277,6 +297,44 @@ internal class DatabaseReading(
 
         /** Functions that take any value and give it back or write it out. Others, as `count`, mean the row they get. */
         val GIVES_BACK =
-            setOf("any_value", "coalesce", "concat", "concat_ws", "greatest", "least", "max", "min", "nullif")
+            setOf(
+                "any_value",
+                "array_agg",
+                "coalesce",
+                "concat",
+                "concat_ws",
+                "format",
+                "greatest",
+                "least",
+                "max",
+                "min",
+                "nullif",
+                "quote_literal",
+                "quote_nullable",
+            )
+
+        /** The function behind it has another name. */
+        val TRIM = setOf("trim")
+        val FLOAT = setOf("float")
+
+        /** A `float` with so many binary digits or fewer is the short one. */
+        const val FLOAT4_DIGITS = 24
+
+        /** The types whose name in SQL is not the one that PostgreSQL has for them. */
+        val TYPES =
+            mapOf(
+                "bigint" to "int8",
+                "boolean" to "bool",
+                "char" to "bpchar",
+                "character" to "bpchar",
+                "dec" to "numeric",
+                "decimal" to "numeric",
+                "float" to "float8",
+                "int" to "int4",
+                "integer" to "int4",
+                "nchar" to "bpchar",
+                "real" to "float4",
+                "smallint" to "int2",
+            )
     }
 }

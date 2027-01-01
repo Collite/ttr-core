@@ -196,6 +196,8 @@ text says here. The check refuses them with their place:
   the time of now write `now()`, and for the day of today `CAST(now() AS date)`.
 - **The name of a table alone** is refused where the model or the program says the table's columns, and none has this name. Of another table
   nothing is said. `count(a)` counts its rows, and is free.
+- **Write `AS` in a `WITH`.** `WITH region AS (SELECT lower(region) FROM accounts) SELECT region FROM region` is refused too, for PostgreSQL calls that
+  column `lower`, and `region` is the whole row. With `lower(region) AS region` it is the column.
 
 Two more are refused on every database:
 

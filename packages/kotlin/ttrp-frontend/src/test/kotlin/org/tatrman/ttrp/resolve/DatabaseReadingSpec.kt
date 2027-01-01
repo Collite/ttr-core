@@ -162,6 +162,14 @@ class DatabaseReadingSpec :
                 // These give back or write out what they get.
                 "SELECT max(a) AS m FROM erp.accounts a" to "a",
                 "SELECT lower(coalesce(a.region, 'x')), concat(a, 'x') AS m FROM erp.accounts a" to "a",
+                "SELECT format('%s', a) AS m FROM erp.accounts a" to "a",
+                "SELECT quote_literal(a) AS m FROM erp.accounts a" to "a",
+                "SELECT quote_nullable(a) AS m FROM erp.accounts a" to "a",
+                "SELECT array_agg(a) AS m FROM erp.accounts a" to "a",
+                // A name in quotes keeps its capitals, so these are two names.
+                "WITH \"A\" AS (SELECT region AS a FROM erp.accounts) SELECT \"A\" FROM \"A\"" to "\"A\"",
+                "WITH region AS (SELECT region AS \"Region\" FROM erp.accounts) SELECT region FROM region" to "region",
+                "SELECT region AS \"A\" FROM erp.accounts a ORDER BY a" to "a",
             )
         for ((sql, name) in rows) {
             "a whole row: $sql" {
@@ -169,9 +177,61 @@ class DatabaseReadingSpec :
             }
         }
 
+        // A column without AS has the name that PostgreSQL gives it, and no other word of its expression.
+        fun named(
+            name: String,
+            expr: String,
+        ) = "WITH $name AS (SELECT $expr FROM erp.accounts) SELECT $name FROM $name"
+
+        for ((name, expr) in listOf(
+            "region" to "lower(region)",
+            "account_id" to "sum(account_id)",
+            "account_id" to "account_id * 2",
+            "account_id" to "-account_id",
+            "region" to "region IS NULL",
+            "region" to "coalesce(region, 'none')",
+            "region" to "nullif(region, 'none')",
+            "status" to "CASE WHEN status = 'A' THEN 'x' ELSE 'y' END",
+            "status" to "CASE WHEN region = 'x' THEN status END",
+            "region" to "CAST(lower(region) AS text)",
+            "account_id" to "CAST(account_id * 2 AS integer)",
+            "integer" to "CAST(account_id * 2 AS integer)",
+            "text" to "CAST(region AS text)",
+            "trim" to "trim(region)",
+        )) {
+            "a whole row, for no column has this name: $name of $expr" {
+                onPostgres(named(name, expr)) shouldContainExactly listOf("TTRP-SQL-031" to name)
+            }
+        }
+
+        for ((name, expr) in listOf(
+            "region" to "((region))",
+            "region" to "CAST(region AS text)",
+            "region" to "CAST(CAST(region AS text) AS varchar(3))",
+            "status" to "CASE WHEN region = 'x' THEN region ELSE status END",
+            "status" to "CAST(CASE WHEN region = 'x' THEN 'y' ELSE (status) END AS text)",
+            "lower" to "CASE WHEN region = 'x' THEN 'y' ELSE lower(status) END",
+            "lower" to "CAST(lower(region) AS text)",
+            "coalesce" to "coalesce(region, 'none')",
+            "count" to "count(*)",
+            "btrim" to "trim(region)",
+            "int4" to "CAST(account_id * 2 AS integer)",
+            "numeric" to "CAST(account_id * 2 AS decimal(10, 2))",
+            "float4" to "CAST(account_id * 2 AS float(24))",
+            "float8" to "CAST(account_id * 2 AS float)",
+            "text" to "CAST(CASE WHEN region = 'x' THEN 1 ELSE 2 END AS text)",
+        )) {
+            "no whole row, for a column without AS has this name: $name of $expr" {
+                onPostgres(named(name, expr)).shouldBeEmpty()
+            }
+        }
+
         val columns =
             listOf(
                 "SELECT region FROM erp.accounts region",
+                "SELECT region AS a FROM erp.accounts a ORDER BY (a)",
+                "SELECT region AS a, count(*) AS n FROM erp.accounts a GROUP BY ((a))",
+                "WITH \"A\" AS (SELECT region AS \"A\" FROM erp.accounts) SELECT \"A\" FROM \"A\"",
                 "SELECT count(a) AS n FROM erp.accounts a",
                 "SELECT row_to_json(a) AS j FROM erp.accounts a",
                 "SELECT md5(CAST(a AS text)) AS j FROM erp.accounts a",
@@ -250,6 +310,8 @@ class DatabaseReadingSpec :
                 onSqlServer(sql) shouldContainExactly listOf("TTRP-SQL-034" to "$word(region, status)")
                 onPolars(sql).map { it.first } shouldContainExactly listOf("TTRP-SQL-016", "TTRP-SQL-023")
                 onPostgres("SELECT $word(account_id) AS c FROM erp.accounts").shouldBeEmpty()
+                // In brackets PostgreSQL looks for a function of this name.
+                onPostgres("SELECT count(*) AS n FROM erp.accounts GROUP BY ($word(region))").shouldBeEmpty()
                 onPostgres("SELECT count(*) AS n FROM erp.accounts GROUP BY a.$word".replace("a.", "accounts."))
                     .shouldBeEmpty()
             }
