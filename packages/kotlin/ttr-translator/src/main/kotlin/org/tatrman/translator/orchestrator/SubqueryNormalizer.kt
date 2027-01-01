@@ -11,6 +11,7 @@ import org.apache.calcite.rex.RexShuttle
 import org.apache.calcite.rex.RexSubQuery
 import org.apache.calcite.sql2rel.RelDecorrelator
 import org.tatrman.translator.framework.TranslatorFramework
+import org.tatrman.translator.wire.KeptCast
 
 /**
  * NX-A — remove **correlated** sub-queries from a logical [RelNode] before it reaches
@@ -54,7 +55,9 @@ object SubqueryNormalizer {
         val planner = HepPlanner(program)
         planner.root = rel
         val correlated = planner.findBestExp()
-        return RelDecorrelator.decorrelateQuery(correlated, framework.newRelBuilder())
+        return KeptCast.asEmptyAsTheirValue(correlated) {
+            RelDecorrelator.decorrelateQuery(it, framework.newRelBuilder())
+        }
     }
 
     /**

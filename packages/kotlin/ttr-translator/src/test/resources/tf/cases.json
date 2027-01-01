@@ -784,10 +784,10 @@
     "sql": "SELECT a.ID FROM A a WHERE a.ID > 10.5",
     "params": [],
     "expect": {
-      "sql": "SELECT [ID] FROM [dbo].[A] WHERE CAST([ID] AS DECIMAL(19, 1)) > 10.5"
+      "sql": "SELECT [ID] FROM [dbo].[A] WHERE [ID] > 10.5"
     },
     "status": "green",
-    "note": "TF-P1.S1 — Calcite coerces the INT column to DECIMAL(19, 1) for the comparison; the cast now carries its precision."
+    "note": "The column goes out as the author wrote it: the database compares a whole number with a decimal without a cast of ours."
   },
   {
     "id": "s3_date_cast_cmp",

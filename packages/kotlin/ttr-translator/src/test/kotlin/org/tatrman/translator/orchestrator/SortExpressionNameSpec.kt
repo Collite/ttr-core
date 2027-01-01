@@ -260,9 +260,16 @@ class SortExpressionNameSpec :
         }
 
         "after SELECT DISTINCT a selected expression without a name of its own asks for one" {
-            val choice = "CASE WHEN store IN (1, 2) THEN store ELSE 0 END"
+            // Calcite casts the numbers of the list to the price's type, and then it finds the two no longer equal.
+            val choice = "CASE WHEN price IN (3, 15) THEN store ELSE 0 END"
             val sql = "SELECT DISTINCT $choice, 1 AS store FROM sales ORDER BY $choice"
             read(sql).shouldBeInstanceOf<ParseResult.Failure>().message shouldContain "sort by the name that it has"
+        }
+
+        "after SELECT DISTINCT a selected choice between whole numbers needs no name" {
+            val choice = "CASE WHEN store IN (1, 2) THEN store ELSE 0 END"
+            val sql = "SELECT DISTINCT $choice, 1 AS store FROM sales ORDER BY $choice"
+            sort(written(sql)) shouldContain """CASE WHEN "sales"."store" IN (1, 2) THEN "sales"."store" ELSE 0 END"""
         }
 
         "after SELECT DISTINCT a selected choice can be sorted by, whatever its column is called" {

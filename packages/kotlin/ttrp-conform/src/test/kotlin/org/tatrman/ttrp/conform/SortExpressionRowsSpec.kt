@@ -96,6 +96,9 @@ class SortExpressionRowsSpec :
                 "different rows, its column by its name" to
                     "SELECT DISTINCT CASE WHEN store IN (1, 2) THEN store ELSE 0 END AS store FROM sales " +
                     "ORDER BY store",
+                "different rows, a choice that has no name" to
+                    "SELECT DISTINCT CASE WHEN store IN (1, 2) THEN store ELSE 0 END, 1 AS store FROM sales " +
+                    "ORDER BY CASE WHEN store IN (1, 2) THEN store ELSE 0 END DESC",
                 "different rows, a choice from a list of prices" to
                     "SELECT DISTINCT CASE WHEN price IN (3, 15) THEN price ELSE 0 END AS price FROM sales " +
                     "ORDER BY CASE WHEN price IN (3, 15) THEN price ELSE 0 END DESC",

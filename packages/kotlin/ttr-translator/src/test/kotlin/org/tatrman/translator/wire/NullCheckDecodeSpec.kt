@@ -206,7 +206,7 @@ class NullCheckDecodeSpec :
         // SQL Server finds an index for a column that is compared with a CASE of parameters, not for one inside a CASE.
 
         "SQL Server: the comparison stays outside the CASE, also beside a condition that is one itself" {
-            val compared = "[store_id] > CASE WHEN ? IS NOT NULL THEN CAST(? AS BIGINT) ELSE 5 END"
+            val compared = "[store_id] > CASE WHEN ? IS NOT NULL THEN ? ELSE 5 END"
             mssqlCondition("store_id > COALESCE({p}, 5)") shouldBe compared
             mssqlCondition("store_id > COALESCE({p}, 5) AND COALESCE(product_id = 7, FALSE)") shouldContain compared
             mssqlCondition("CASE WHEN store_id > 5 THEN 1 ELSE 0 END = 0") shouldBe
