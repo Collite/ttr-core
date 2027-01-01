@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.wire
 
+import org.apache.calcite.plan.Strong
 import org.apache.calcite.rel.RelNode
 import org.apache.calcite.rel.type.RelDataType
 import org.apache.calcite.rex.RexBuilder
@@ -13,6 +14,7 @@ import org.apache.calcite.rex.RexUtil
 import org.apache.calcite.sql.SqlFunction
 import org.apache.calcite.sql.SqlFunctionCategory
 import org.apache.calcite.sql.SqlKind
+import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.OperandTypes
 import org.apache.calcite.sql.type.ReturnTypes
@@ -21,6 +23,7 @@ import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.type.SqlTypeUtil
 import org.tatrman.translator.framework.ImpliedNumericCasts
 import org.tatrman.translator.framework.RelTreeRexShuttle
+import java.util.function.Supplier
 
 /**
  * A `CAST` (or, [safe], a `TRY_CAST`) of a plan whose value can be NULL or is an exact number, under an operator of its
@@ -38,6 +41,7 @@ import org.tatrman.translator.framework.RelTreeRexShuttle
 internal class KeptCast private constructor(
     val safe: Boolean,
     target: RelDataType,
+    private val emptyOfEmpty: Boolean = false,
 ) : SqlFunction(
         // The name holds the type: two casts of one value are equal only with the same type.
         "${if (safe) "TRY_CAST" else "CAST"} AS ${target.fullTypeString}",
@@ -47,6 +51,9 @@ internal class KeptCast private constructor(
         OperandTypes.ANY,
         SqlFunctionCategory.USER_DEFINED_FUNCTION,
     ) {
+    override fun getStrongPolicyInference(): Supplier<Strong.Policy>? =
+        if (emptyOfEmpty) Supplier { Strong.Policy.ANY } else null
+
     companion object {
         /** [cast] under this operator; as it is where the simplifier keeps it (a parameter's) or folds it rightly. */
         fun of(
@@ -77,6 +84,33 @@ internal class KeptCast private constructor(
             rexBuilder: RexBuilder,
             cast: RexCall,
         ): RexNode = rexBuilder.makeCall(cast.type, KeptCast(cast.kind == SqlKind.SAFE_CAST, cast.type), cast.operands)
+
+        /**
+         * What [step] makes of [rel], with the casts as operators of which Calcite knows that they are NULL exactly
+         * where their value is. It knows that of an ordinary cast, and the step that makes a join of a correlated
+         * sub-query asks for it: without it a cast around a total is joined with `IS NOT DISTINCT FROM`.
+         *
+         * For such a step alone. At other times the simplifier would make a check of `x` out of the one of
+         * `CAST(x AS …)`, and PostgreSQL finds no type for a parameter that is checked by itself.
+         */
+        fun asEmptyAsTheirValue(
+            rel: RelNode,
+            step: (RelNode) -> RelNode,
+        ): RelNode = marked(step(marked(rel, emptyOfEmpty = true)), emptyOfEmpty = false)
+
+        private fun marked(
+            rel: RelNode,
+            emptyOfEmpty: Boolean,
+        ): RelNode =
+            object : RelTreeRexShuttle() {
+                override fun visitCall(call: RexCall): RexNode {
+                    val visited = super.visitCall(call)
+                    val cast = (visited as? RexCall)?.operator as? KeptCast ?: return visited
+                    if (cast.safe || cast.emptyOfEmpty == emptyOfEmpty) return visited
+                    val operator = KeptCast(cast.safe, visited.type, emptyOfEmpty)
+                    return rel.cluster.rexBuilder.makeCall(visited.type, operator, visited.operands)
+                }
+            }.rewrite(rel)
 
         /** The name that Calcite infers for a column: a cast column keeps its name. */
         fun inferredName(
@@ -110,19 +144,30 @@ internal class KeptCast private constructor(
 
         /**
          * What a cast to [target] casts: `x` for a [operand] `CAST(x AS …)` that loses nothing of `x`. It is the
-         * simplifier's own rule for two casts, one in the other, so that their text is the one it always wrote. Not
-         * between exact numbers: there the type of `x` can be another in the database.
+         * simplifier's own rule for two casts, one in the other, so that their text is the one it always wrote. Between
+         * exact numbers the type of `x` can be another in the database, and then the inner cast decides the value: a
+         * `float` of 2.5 is 3 as a DECIMAL(19, 0) and 2 as a BIGINT. So there it goes only for an `x` that is rounded
+         * to a whole number already, in a cast to another whole number.
          */
         private fun withoutLossless(
             operand: RexNode,
             target: RelDataType,
         ): RexNode {
-            if (!RexUtil.isLosslessCast(operand) || isBetweenExactNumbers(operand as RexCall)) return operand
-            val value = operand.operands[0]
+            if (!RexUtil.isLosslessCast(operand)) return operand
+            val value = (operand as RexCall).operands[0]
+            if (isBetweenExactNumbers(operand) && !(isRoundedToWhole(value) && isWhole(target))) return operand
             val cutsOrPads = operand.type.sqlTypeName == SqlTypeName.CHAR && target.sqlTypeName != SqlTypeName.CHAR
             val castable = SqlTypeCoercionRule.instance().canApplyFrom(value.type.sqlTypeName, target.sqlTypeName)
             return if (castable && !cutsOrPads) value else operand
         }
+
+        private fun isWhole(type: RelDataType): Boolean = SqlTypeUtil.isExactNumeric(type) && type.scale == 0
+
+        /** Whether [value] is a `ROUND(x)` or a `ROUND(x, 0)`. */
+        private fun isRoundedToWhole(value: RexNode): Boolean =
+            value is RexCall &&
+                value.operator == SqlStdOperatorTable.ROUND &&
+                value.operands.drop(1).all { it is RexLiteral && RexLiteral.intValue(it) == 0 }
 
         private val CASTS = setOf(SqlKind.CAST, SqlKind.SAFE_CAST)
     }

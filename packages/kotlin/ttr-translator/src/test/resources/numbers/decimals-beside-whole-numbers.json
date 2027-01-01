@@ -438,6 +438,24 @@
       "mssql": "SELECT [line_id], CASE WHEN ? IS NOT NULL THEN CAST(? AS DECIMAL(10, 1)) ELSE 0 END AS [x] FROM [dbo].[return_line]"
     },
     {
+      "id": "a cast that the author wrote: an average in an inner question for each row",
+      "question": "SELECT l.line_id, (SELECT CAST(AVG(r.quantity) AS BIGINT) FROM return_line r WHERE r.item = l.item) AS x FROM return_line l",
+      "postgresql": "SELECT \"return_line\".\"line_id\", CAST(\"t1\".\"$f1\" AS BIGINT) AS \"x\" FROM \"return_line\" LEFT JOIN (SELECT \"item\", AVG(\"quantity\") AS \"$f1\" FROM \"return_line\" WHERE \"item\" IS NOT NULL GROUP BY \"item\") AS \"t1\" ON \"return_line\".\"item\" = \"t1\".\"item\"",
+      "mssql": "SELECT [return_line].[line_id], CAST([t1].[$f1] AS BIGINT) AS [x] FROM [dbo].[return_line] LEFT JOIN (SELECT [item], AVG([quantity]) AS [$f1] FROM [dbo].[return_line] WHERE [item] IS NOT NULL GROUP BY [item]) AS [t1] ON [return_line].[item] = [t1].[item]"
+    },
+    {
+      "id": "a cast that the author wrote: a limit from an inner question for each row",
+      "question": "SELECT l.line_id FROM return_line l WHERE l.quantity > (SELECT CAST(AVG(r.quantity) AS DECIMAL(10, 2)) FROM return_line r WHERE r.item = l.item)",
+      "postgresql": "SELECT \"return_line\".\"line_id\" FROM \"return_line\" INNER JOIN (SELECT \"item\", AVG(\"quantity\") AS \"$f1\" FROM \"return_line\" WHERE \"item\" IS NOT NULL GROUP BY \"item\") AS \"t1\" ON \"return_line\".\"item\" = \"t1\".\"item\" AND \"return_line\".\"quantity\" > CAST(\"t1\".\"$f1\" AS DECIMAL(10, 2))",
+      "mssql": "SELECT [return_line].[line_id] FROM [dbo].[return_line] INNER JOIN (SELECT [item], AVG([quantity]) AS [$f1] FROM [dbo].[return_line] WHERE [item] IS NOT NULL GROUP BY [item]) AS [t1] ON [return_line].[item] = [t1].[item] AND [return_line].[quantity] > CAST([t1].[$f1] AS DECIMAL(10, 2))"
+    },
+    {
+      "id": "a cast that the author wrote: two casts, both to whole numbers",
+      "question": "SELECT item, CAST(CAST(AVG(quantity) AS DECIMAL(19, 0)) AS BIGINT) AS x FROM return_line GROUP BY item",
+      "postgresql": "SELECT \"item\", CAST(CAST(AVG(\"quantity\") AS DECIMAL(19, 0)) AS BIGINT) AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CAST(CAST(AVG([quantity]) AS DECIMAL(19, 0)) AS BIGINT) AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
       "id": "a computation by one: a quotient times 1.0",
       "question": "SELECT line_id, quantity / 7.0 * 1.0 AS x FROM return_line",
       "postgresql": "SELECT \"line_id\", \"quantity\" / 7.0 AS \"x\" FROM \"return_line\"",
