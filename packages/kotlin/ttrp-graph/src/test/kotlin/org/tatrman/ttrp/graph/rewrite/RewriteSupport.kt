@@ -34,7 +34,7 @@ object RewriteSupport {
         WorldBinder(ClasspathManifestSource()).bind(world)
     }
 
-    fun engine(): RewriteEngine = RewriteEngine(Rules.ALL, bound)
+    fun engine(rules: List<RewriteRule> = Rules.ALL): RewriteEngine = RewriteEngine(rules, bound)
 
     /**
      * An engine that runs the reject-elaboration stratum but NOT the sugar lowering nor

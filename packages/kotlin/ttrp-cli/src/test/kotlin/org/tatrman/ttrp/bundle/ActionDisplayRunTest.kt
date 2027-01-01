@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldContainAll
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.project.TtrpManifestReader
 import org.tatrman.ttrp.resolve.DisplaySchema
 import org.tatrman.ttrp.resolve.DisplaySchemaColumn
@@ -125,6 +128,76 @@ class ActionDisplayRunTest :
                     .single()
             out.columns.map { it.name } shouldBe listOf("order_id", "amount")
             Files.readString(host.dir.resolve(out.file)) shouldContain "WHERE"
+        }
+
+        test("two sources of one action display, one of them inside the container: each has a file of its own") {
+            fun rows(subject: String) =
+                "calc { recipient = email  subject = \"$subject\" } -> select(recipient, subject, order_id)"
+            for ((first, second) in listOf("inner" to "after", "after" to "inner")) {
+                val inner = "    o -> filter(status = 1) -> ${rows("inner")} -> display(notify)\n"
+                val source =
+                    "uses world \"shop.worlds.local\"\nimport shop.actions.*\n\n" +
+                        (if (first == "after") "review.late -> display(notify)\n" else "") +
+                        "container review(out late) target pl {\n    o = load(files.orders, schema: orders_csv)\n" +
+                        "    late = o -> filter(status <> 1) -> ${rows("after")}\n$inner}\n" +
+                        (if (first == "inner") "review.late -> display(notify)\n" else "")
+                val r = build("two_sources.ttrp", source = source)
+                val files = r.manifest.displays.map { it.file }
+                files shouldBe listOf("out/notify.arrow", "out/notify~2.arrow")
+                if (skip()) return@test
+                val read = IslandRun.read(runIsland(r), files)
+                val subjects = files.map { file -> read.getValue(file).rows.mapTo(mutableSetOf()) { it["subject"] } }
+                subjects shouldBe listOf(setOf(first), setOf(second))
+            }
+        }
+
+        test("a host runs a statement without a row for the rejected rows of a step that never rejects") {
+            val host =
+                build(
+                    "host_rejects.ttrp",
+                    source =
+                        """
+                        uses world "shop.worlds.host"
+                        import shop.orders.*
+
+                        container review(out late, err rejects) target erp {
+                            o = load(orders)
+                            k = o -> filter(status = 1) -> select(order_id, amount)
+                            late = filter(k, amount > 0)
+                            rejects = k.rejects
+                        }
+                        review.late -> display(late)
+                        review.rejects -> display(bad)
+                        """.trimIndent() + "\n",
+                )
+            val outputs =
+                host.manifest.islands
+                    .single()
+                    .outputs!!
+            outputs.map { it.port } shouldBe listOf("late", "rejects")
+            outputs.last().columns.map { it.name } shouldContainAll listOf("_ttrp_reject_code", "_ttrp_reject_expr")
+            Files.readString(host.dir.resolve(outputs.last().file)) shouldContain "1 = 0"
+        }
+
+        test("an input that goes out as it came is refused for a host that runs the statements, with its place") {
+            val source =
+                """
+                uses world "shop.worlds.host"
+                import shop.orders.*
+
+                container review(out late) target erp {
+                    o = load(orders)
+                    late = filter(o, status = 1)
+                }
+                container again(in late, out same) target erp {
+                    same = late
+                }
+                review.late -> again.late
+                again.same -> display(same)
+                """.trimIndent() + "\n"
+            val refused = shouldThrow<TtrpEmitException> { build("host_same.ttrp", source = source) }
+            refused.location?.line shouldBe 8
+            refused.message.orEmpty() shouldContain "`again.same` is an input that goes out as it came"
         }
 
         // A row type the checker cannot see (here: a staged IN port) reaches the Polars island unchecked; the island

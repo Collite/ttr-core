@@ -21,10 +21,15 @@ object SsaNames {
     /**
      * @param ordered the island's nodes in a stable topological order (drives anonymous
      *   numbering and collision-break suffixes).
+     * @param taken the names of what the same script or statement reads beside the nodes: an input of the container, a
+     *   table. A node that would get one of them has its name broken like a collision.
      */
-    fun assign(ordered: List<Node>): Map<String, String> {
+    fun assign(
+        ordered: List<Node>,
+        taken: Set<String> = emptySet(),
+    ): Map<String, String> {
         val out = LinkedHashMap<String, String>()
-        val used = HashSet<String>()
+        val used = taken.toHashSet()
         ordered.forEachIndexed { index, node ->
             var candidate = mangle(node.label, node, index)
             if (candidate in used) {

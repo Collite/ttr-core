@@ -1,0 +1,191 @@
+// SPDX-License-Identifier: Apache-2.0
+package org.tatrman.ttrp.bundle
+
+import io.kotest.assertions.withClue
+import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.collections.shouldContainAll
+import io.kotest.matchers.collections.shouldHaveSize
+import io.kotest.matchers.collections.shouldNotBeEmpty
+import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.types.shouldBeInstanceOf
+import org.tatrman.ttr.metadata.fixtures.MetadataFixtures
+import org.tatrman.ttrp.graph.TtrpPipeline
+import org.tatrman.ttrp.project.TtrpManifest
+import java.nio.file.Path
+
+/**
+ * The bundle names a file for each `display`, and each `store` has one in `staging/`. A script of the bundle writes it,
+ * or the build refuses the program and names the display or the store. It never builds a bundle that loses rows.
+ */
+class PromisedFilesSpec :
+    FunSpec({
+        val q = "\"\"\""
+        val file = "load(files.sales_2026, schema: sales_csv)"
+        val prep = "container prep target erp_pg ${q}sql\n    select account_id, region from erp.accounts\n$q\n"
+
+        fun few(
+            engine: String,
+            ports: String,
+            vararg body: String,
+        ) = "container few($ports) target $engine {\n" + body.joinToString("") { "    $it\n" } + "}\n"
+
+        /** The files of [dir] that a script writes, in `out/` and in `staging/`. */
+        fun written(dir: Path): List<String> {
+            val call = Regex("write_ipc\\((?:[^\\n]*, )?\"((?:out|staging)/[^\"]+)\"")
+            return HandOverPrograms.Staged(dir).scripts.values.flatMap { text ->
+                call.findAll(text).map { it.groupValues[1] }
+            }
+        }
+
+        /** The file of each display of [built], and of each store of [program]. An SQL text has the output `out`. */
+        fun promised(
+            program: String,
+            built: BundleAssembler.BundleResult,
+        ): List<String> =
+            built.manifest.displays.map { it.file } +
+                Regex("(\\w+)(?:\\.(\\w+))? -> store\\(").findAll(program).map { found ->
+                    val (container, output) = found.destructured
+                    "staging/$container.out.${output.ifEmpty { "out" }}.arrow"
+                }
+
+        /** What becomes of [program]: every promised file is written, or the build refuses it at the line [sink]. */
+        fun keepsItsPromise(
+            program: String,
+            sink: String,
+        ) {
+            val built = runCatching { HandOverPrograms.build(program) }
+            withClue(program) {
+                built.onSuccess { b ->
+                    val files = promised(program, b)
+                    files.shouldNotBeEmpty()
+                    written(b.dir) shouldContainAll files
+                }
+                built.onFailure { e ->
+                    withClue(e.toString()) {
+                        val refused = e.shouldBeInstanceOf<BundleAssembler.BundleRefused>()
+                        val found = refused.diagnostics.filter { it.severity.name == "ERROR" }
+                        found shouldHaveSize 1
+                        // Two lines stand above the program.
+                        found.single().location.line shouldBe program.lines().indexOf(sink) + 3
+                        found.single().message shouldContain sink.substringAfter("-> ")
+                    }
+                }
+            }
+        }
+
+        val shown = "few.rows -> display(shown)"
+        val kept = "few.rows -> store(files.kept)"
+
+        for (sink in listOf(shown, kept)) {
+            test("an input that goes out as it came, $sink") {
+                for (body in listOf("rows = accounts", "accounts -> rows")) {
+                    val through = few("polars", "in accounts, out rows", body)
+                    keepsItsPromise("${prep}${through}prep -> few.accounts\n$sink", sink)
+                }
+            }
+
+            test("a file that is loaded and goes out, $sink") {
+                keepsItsPromise(few("polars", "out rows", "rows = $file") + sink, sink)
+            }
+
+            test("nothing but a load outside every container, ${sink.substringAfter("-> ")}") {
+                val outside = "$file -> ${sink.substringAfter("-> ")}"
+                keepsItsPromise(outside, outside)
+            }
+        }
+
+        for (engine in listOf("polars", "erp_pg")) {
+            for (sink in listOf(shown, kept)) {
+                test("$engine, a step and its output, $sink") {
+                    val program = few(engine, "out rows", "s = $file", "rows = filter(s, amount > 0)") + sink
+                    written(HandOverPrograms.build(program).dir) shouldHaveSize 1
+                    keepsItsPromise(program, sink)
+                }
+            }
+
+            for (sink in listOf("few.rejects -> display(bad)", "few.rejects -> store(files.bad)")) {
+                test("$engine, rejected rows of a step that never rejects, $sink") {
+                    val program =
+                        few(
+                            engine,
+                            "out rows, err rejects",
+                            "s = $file",
+                            "k = s -> calc { twice = amount * 2 }",
+                            "rows = filter(k, amount > 0)",
+                            "rejects = k.rejects",
+                        ) + "$shown\n$sink"
+                    keepsItsPromise(program, sink)
+                    written(HandOverPrograms.build(program).dir) shouldHaveSize 2
+                }
+            }
+        }
+
+        test("a display and a store inside a container are written") {
+            val program =
+                few("polars", "out rows", "s = $file", "rows = filter(s, amount > 0)", "rows -> display(inner)") + shown
+            written(HandOverPrograms.build(program).dir) shouldContainAll listOf("out/inner.arrow", "out/shown.arrow")
+        }
+
+        // ---- the look at the scripts by itself ----
+
+        /** What the look finds in [program], if [scripts] are those of its bundle. */
+        fun lookedAt(
+            program: String,
+            scripts: List<String>,
+        ): List<String> {
+            val manifest = TtrpManifest(world = "acme.worlds.dev", manifestDir = MetadataFixtures.erpProjectRoot())
+            val plan =
+                TtrpPipeline(manifest, MetadataFixtures.erpModelsRoot())
+                    .plan("uses world \"acme.worlds.dev\"\n\n$program\n", "hand-over.ttrp")
+            return PromisedFiles.missing(plan.graph!!, plan.bound!!, scripts).map {
+                "${it.location.line} ${it.id.id} ${it.message}"
+            }
+        }
+
+        /** What it finds if the scripts of [program] have lost the lines that write [files]. */
+        fun found(
+            program: String,
+            vararg files: String,
+        ): List<String> {
+            fun isLost(line: String) = "write_ipc" in line && files.any { "\"$it\"" in line }
+            val scripts = HandOverPrograms.Staged(HandOverPrograms.build(program).dir).scripts.values
+            return lookedAt(program, scripts.map { it.lines().filterNot(::isLost).joinToString("\n") })
+        }
+
+        test("a file that no script writes is named with its display or its store, and the others are not") {
+            val steps = arrayOf("s = $file", "rows = filter(s, amount > 0)", "odd = filter(s, amount < 0)")
+            val two = few("polars", "out rows, out odd", *steps)
+            val program = "$two$shown\n$kept\nfew.odd -> display(odd)"
+            found(program).shouldBeEmpty()
+            found(program, "out/shown.arrow") shouldBe
+                listOf(
+                    "8 TTRP-MOV-006 `display(shown)` would get no rows: no script of the bundle writes " +
+                        "`out/shown.arrow`",
+                )
+            found(program, "staging/few.out.rows.arrow") shouldBe
+                listOf(
+                    "9 TTRP-MOV-006 `store(files.kept)` would get no rows: no script of the bundle writes " +
+                        "`staging/few.out.rows.arrow`",
+                )
+            found(program, "out/shown.arrow", "out/odd.arrow") shouldHaveSize 2
+        }
+
+        test("a file that a script only reads or names is not written") {
+            val program = few("polars", "out rows", "s = $file", "rows = filter(s, amount > 0)") + shown
+            val scripts = listOf("x = pl.read_ipc(\"out/shown.arrow\")", "print(f\"display shown: out/shown.arrow\")")
+            lookedAt(program, scripts) shouldHaveSize 1
+        }
+
+        test("a display and a store that take nothing from a container are found too, if the check lets them pass") {
+            for (before in listOf("$file -> ", "")) {
+                lookedAt("${before}display(shown)\n${before}store(files.kept)", emptyList()) shouldBe
+                    listOf(
+                        "3 TTRP-MOV-006 `display(shown)` would get no rows: no script of the bundle writes " +
+                            "`out/shown.arrow`",
+                        "4 TTRP-MOV-006 `store(files.kept)` would get no rows: no script of the bundle has them",
+                    )
+            }
+        }
+    })

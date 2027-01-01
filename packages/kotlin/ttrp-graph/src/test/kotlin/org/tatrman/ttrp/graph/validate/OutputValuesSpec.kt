@@ -119,14 +119,14 @@ class OutputValuesSpec :
         }
 
         test("a text that only hands its input on gives the one output that it names") {
-            for ((tag, text) in listOf("ttrb" to "Load accounts.\nSend that to output a.", "pandas" to "accounts")) {
-                val program =
-                    "container few(in accounts, out a, out b) target polars ${q}$tag\n$text\n$q\n" +
-                        "container own target erp_pg ${q}sql\n    select account_id, region from erp.accounts\n$q\n" +
-                        "own -> few.accounts\nfew.a -> display(a)\nfew.b -> display(b)"
-                refused(program, "TTRP-CTL-008", program.lines().first(), "`few.b`")
-                passes(program.replace("\nfew.b -> display(b)", ""))
-            }
+            val own = "container own target erp_pg ${q}sql\n    select account_id, region from erp.accounts\n$q\n"
+            val reads = "own -> few.accounts\nfew.a -> display(a)"
+            val program =
+                "container few(in accounts, out a, out b) target polars ${q}ttrb\n" +
+                    "Load accounts.\nSend that to output a.\n$q\n$own$reads\nfew.b -> display(b)"
+            refused(program, "TTRP-CTL-008", program.lines().first(), "`few.b`")
+            passes(program.replace("\nfew.b -> display(b)", ""))
+            passes("container few(in accounts, out a) target polars ${q}pandas\naccounts\n$q\n$own$reads")
         }
 
         test("a container that declares no output is said to have none") {

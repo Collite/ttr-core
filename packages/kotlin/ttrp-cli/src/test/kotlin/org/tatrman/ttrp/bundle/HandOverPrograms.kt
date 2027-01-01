@@ -89,6 +89,16 @@ object HandOverPrograms {
             "active -> a.t\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)",
         ).joinToString("\n\n")
 
+    /** A container hands its input on twice as it came, and filters it once. */
+    val goesThrough =
+        listOf(
+            "container active target erp_pg ${Q}sql\n" +
+                "    select account_id from erp.accounts where status = 'ACTIVE'\n$Q",
+            "container few(in t, out all, out again, out one) target polars {\n" +
+                "    all = t\n    t -> again\n    one = filter(t, account_id = \"1\")\n}",
+            "active -> few.t\nfew.all -> display(all)\nfew.again -> display(again)\nfew.one -> display(one)",
+        ).joinToString("\n\n")
+
     /** Whole numbers of 32 and of 16 bits: each fits into them, the sum, the fourfold and the square do not. */
     val wholeNumbers =
         listOf(
@@ -145,6 +155,33 @@ object HandOverPrograms {
             "own -> next.t\nnext.found -> display(next)",
         ).joinToString("\n\n")
 
+    /** Steps whose casts reject, whose filter never does, and two readers of these rejected rows. */
+    private fun steps(
+        from: String,
+        text: String,
+    ) = "    k = $from -> calc { n = cast($text as int) }\n    j = filter(k, n > 0)\n" +
+        "    odd = k.rejects -> filter(region <> \"x\")\n    none = j.rejects -> filter(region <> \"x\")\n"
+
+    /** A container on Polars hands on an input called [input], beside steps that the script gives names to. */
+    fun inputBesideSteps(input: String) =
+        listOf(
+            accounts("active", "ACTIVE"),
+            accounts("closed", "CLOSED"),
+            "container few(in t, in $input, out odd, out none, out mine) target polars {\n" +
+                steps("t", "account_id") + "    mine = $input\n}",
+            "active -> few.t\nclosed -> few.$input\n" +
+                "few.odd -> display(odd)\nfew.none -> display(none)\nfew.mine -> display(mine)",
+        ).joinToString("\n\n")
+
+    /** A container on PostgreSQL reads the file [file] again, beside steps that the statement gives names to. */
+    fun fileBesideSteps(file: String) =
+        "container few(out odd, out none, out mine) target erp_pg {\n" +
+            "    raw = load(files.$file, schema: sales_csv)\n" + steps("raw", "customer") +
+            "    both = join(left: odd, right: none, on: left.customer = right.customer, type: left)\n" +
+            "    good = join(left: raw, right: j, on: left.customer = right.customer, type: left)\n" +
+            "    mine = join(left: good, right: both, on: left.customer = right.customer, type: left)\n}\n" +
+            "few.odd -> display(odd)\nfew.none -> display(none)\nfew.mine -> display(mine)"
+
     /** Two containers store an output of one name; the second has an input that is called like it. */
     val twoStores =
         listOf(
@@ -184,11 +221,13 @@ object HandOverPrograms {
                 outDir = Files.createTempDirectory("ttrp-hand-over"),
             )
         val files = Files.createDirectories(built.dir.resolve("files"))
-        Files.copy(
-            Paths.get("src/test/resources/fixtures/sales_2026.csv"),
-            files.resolve("sales_2026.csv"),
-            StandardCopyOption.REPLACE_EXISTING,
-        )
+        for (name in Regex("files\\.(\\w+), schema").findAll(program).map { it.groupValues[1] } + "sales_2026") {
+            Files.copy(
+                Paths.get("src/test/resources/fixtures/sales_2026.csv"),
+                files.resolve("$name.csv"),
+                StandardCopyOption.REPLACE_EXISTING,
+            )
+        }
         return built
     }
 

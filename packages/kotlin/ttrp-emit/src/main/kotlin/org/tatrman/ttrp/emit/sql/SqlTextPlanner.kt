@@ -274,6 +274,16 @@ class SqlTextPlanner(
                         detail = "island '${container.label}' has no emittable OUT port '$port'",
                         island = container.label,
                     )
+            if (chain.isEmpty()) {
+                throw TtrpEmitException(
+                    EmitDiagnosticId.UNSUPPORTED_NODE,
+                    detail =
+                        "`${container.label}.$port` is an input that goes out as it came, and the statement of an " +
+                            "output needs a step",
+                    island = container.label,
+                    location = container.location,
+                )
+            }
             val built = HashMap<String, Built>()
             for (en in chain) {
                 val original = en.inputs.map { input(it, built, memo, container) }

@@ -8,6 +8,7 @@ import io.kotest.matchers.maps.shouldNotBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
 import java.nio.file.Path
@@ -102,13 +103,20 @@ class RejectsBeforeTheOutputSpec :
             return verdict
         }
 
+        /** [recipe] is refused with one message, which has [words], and with no advice on another matter beside it. */
         fun refused(
             recipe: String,
-            output: String,
+            words: String,
         ) = withClue(recipe) {
-            shouldThrow<BundleAssembler.BundleRefused> { statements(recipe) }.message shouldContain
-                "TTRP-CTL-008 `$output` is read and has no value"
+            val said = shouldThrow<BundleAssembler.BundleRefused> { statements(recipe) }.diagnostics
+            said.joinToString("\n") { "${it.severity} ${it.id.id} ${it.message}" } shouldStartWith "ERROR $words"
+            said.size shouldBe 1
         }
+
+        fun withoutValue(
+            recipe: String,
+            output: String,
+        ) = refused(recipe, "TTRP-CTL-008 `$output` is read and has no value")
 
         val right = decides(withContext("out rows", invoices("open", "rows")), listOf("'open'"), listOf("'paid'"))
 
@@ -137,13 +145,23 @@ class RejectsBeforeTheOutputSpec :
             }
 
             test("candidates with $ports: a last step that fills the rejected rows is refused") {
-                refused(withCandidates(ports, orders("placed"), orders("held", "rejects")), "placed.orders")
+                withoutValue(withCandidates(ports, orders("placed"), orders("held", "rejects")), "placed.orders")
+            }
+        }
+
+        test("a context that reads the rejected rows of a step is refused, for a statement has none") {
+            val ready = "        k = j -> select(order_number, invoice_id, status)\n"
+            for (reads in listOf(
+                "        rows = k.rejects -> filter(status = \"open\") -> select(order_number, invoice_id)\n",
+                "        rows = k.rejects\n",
+            )) {
+                refused(withContext("out rows", ready, reads), "TTRP-RJ-101 `k#1` never hands over a rejected row")
             }
         }
 
         for (ports in heads.map { it.format("rows") }) {
             test("a context with $ports: a last step that fills the rejected rows is refused") {
-                refused(withContext(ports, invoices("open"), invoices("paid", "rejects")), "overdue.rows")
+                withoutValue(withContext(ports, invoices("open"), invoices("paid", "rejects")), "overdue.rows")
             }
 
             test("two contexts with $ports, one behind the other: the decision reads the outputs of both") {

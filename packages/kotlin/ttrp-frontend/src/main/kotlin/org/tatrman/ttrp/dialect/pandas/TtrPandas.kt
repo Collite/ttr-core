@@ -38,6 +38,8 @@ object TtrPandas {
         outPort: String?,
         loc: TtrSqlLoc = TtrSqlLoc(interior),
         compiled: Boolean = false,
+        /** Every output of the container, where it has more than [outPort]. */
+        outPorts: List<String> = listOfNotNull(outPort),
     ): FragmentDecomposition {
         val lexer = TTRPandasLexer(CharStreams.fromString(sourceText))
         lexer.removeErrorListeners()
@@ -74,8 +76,12 @@ object TtrPandas {
             )
         }
 
-        val result = TtrPandasDecomposer(loc, TtrpParser.catalog, compiled).decompose(tree, outPort)
+        val result = TtrPandasDecomposer(loc, TtrpParser.catalog, compiled).decompose(tree, outPorts)
         val diags = orderedLimitCheck(result.statements).toMutableList()
+        result.noOutput?.let { (why, at) ->
+            val single = rejectTable.entry(TtrpDiagnosticId.PD_008.id)
+            diags += TtrpDiagnostic(TtrpDiagnosticId.PD_008, Severity.ERROR, why, at, single.suggest)
+        }
         if (compiled) {
             result.lost.mapTo(diags) { (id, at) ->
                 val e = rejectTable.entry(id.id)
