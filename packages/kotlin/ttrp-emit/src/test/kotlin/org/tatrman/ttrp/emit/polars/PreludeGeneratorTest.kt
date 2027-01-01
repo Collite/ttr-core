@@ -43,6 +43,20 @@ class PreludeGeneratorTest :
             PreludeGenerator().forCalls(listOf("a = b.select([pl.col(\"_to_number\")])")) shouldBe emptyList()
         }
 
+        test("a product, a sum, a union and a join → the helper of each") {
+            fun of(vararg calls: String) =
+                PreludeGenerator().forCalls(calls.toList()).filter { it.startsWith("def ") }.map {
+                    it.substringAfter(' ').substringBefore('(')
+                }
+            val union = "a = _union([b, c])"
+            val join = "a = _join(b, c, left_on=[\"x\"], right_on=[\"y\"], how=\"inner\")"
+            of("a = b.select([_times(b, pl.col(\"x\"), pl.col(\"y\")).alias(\"z\")])") shouldBe listOf("_times")
+            of("a = b.select([_sum(b, [], pl.col(\"x\")).alias(\"z\")])") shouldBe listOf("_sum")
+            of(union) shouldBe listOf("_one_type", "_union")
+            of(join) shouldBe listOf("_one_type", "_join")
+            of(union, join) shouldBe listOf("_one_type", "_union", "_join")
+        }
+
         test("both types → both helpers, sorted by name (decimal before dt_utc)") {
             val p =
                 prelude(

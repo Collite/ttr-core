@@ -50,20 +50,20 @@ class PolarsSidesEmitTest :
 
         test("a column of the right table that is read later gets a copy before the join") {
             val text = script("inner", "j -> select(right.amount)")
-            text shouldContain "j_1 = a_1.join(sales$copy, $on, how=\"inner\")"
+            text shouldContain "j_1 = _join(a_1, sales$copy, $on, how=\"inner\")"
             text shouldContain ".select([pl.col(\"_ttrp_of_j_1.amount\").alias(\"amount\")])"
         }
 
         test("a right join runs with its inputs exchanged, and the copy is that of the left table") {
             val text = script("right", "j -> select(left.amount)")
-            text shouldContain "j_1 = sales.join(a_1$copy, $on, how=\"left\")"
+            text shouldContain "j_1 = _join(sales, a_1$copy, $on, how=\"left\")"
             text shouldContain ".select([pl.col(\"_ttrp_of_j_1.amount\").alias(\"amount\")])"
-            script("right", "j -> select(right.amount)") shouldNotContain "_ttrp"
+            script("right", "j -> select(right.amount)") shouldNotContain "_ttrp_of"
         }
 
         test("a result has no copy, and a script that needs none has none") {
             val written = ".select(pl.all().exclude(\"^_ttrp_of_.*\$\")).write_ipc("
             script("inner", "j -> filter(right.amount > 1)") shouldContain written
-            script("inner", "j -> filter(left.amount > 1)") shouldNotContain "_ttrp"
+            script("inner", "j -> filter(left.amount > 1)") shouldNotContain "_ttrp_of"
         }
     })

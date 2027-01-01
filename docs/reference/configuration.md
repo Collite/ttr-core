@@ -23,7 +23,7 @@ Source: `packages/kotlin/ttrp-cli/src/main/kotlin/org/tatrman/ttrp/cli/`.
 
 | Variable | Meaning |
 |---|---|
-| `TTRP_CONFORM_POLARS` | `1` runs the Polars path of a recipe |
+| `TTRP_CONFORM_POLARS` | `1` runs the Polars path of a recipe; it needs Polars 2.0.0 or newer |
 | `TTRP_PYTHON` | the Python interpreter for the Polars path (default `python3`); setting it also turns the path on |
 
 ## Variables named on the command line

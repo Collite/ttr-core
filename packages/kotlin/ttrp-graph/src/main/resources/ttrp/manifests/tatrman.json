@@ -7,7 +7,7 @@
   "parallelism": "WAVE",
   "invocations": [
     { "targetEngineType": "postgres", "delivery": "psql", "command": "psql -v ON_ERROR_STOP=1 --no-psqlrc -f" },
-    { "targetEngineType": "polars", "delivery": "python3", "interpreter": "python3.13", "packages": { "polars": ">=1.42.1" } },
+    { "targetEngineType": "polars", "delivery": "python3", "interpreter": "python3.13", "packages": { "polars": ">=2.0.0" } },
     { "targetEngineType": "display", "delivery": "file-drop" }
   ],
   "executor": {

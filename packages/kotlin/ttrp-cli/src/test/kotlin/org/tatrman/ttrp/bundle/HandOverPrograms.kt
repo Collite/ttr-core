@@ -120,6 +120,30 @@ object HandOverPrograms {
             "fourfold -> display(fourfold)",
         ).joinToString("\n\n")
 
+    /** Decimals that PostgreSQL computes, so nobody knows their digits: a product, an average and [value]. */
+    fun computed(value: String) =
+        listOf(
+            onDatabase(
+                "money",
+                "select 12.34 * 0.1234 as p, avg(1 / 3.0) as a, $value as v from erp.accounts where status = 'ACTIVE'",
+            ),
+            shows("found", "t.p, t.a, t.v FROM t"),
+            "money -> found.t\nfound.found -> display(found)",
+        ).joinToString("\n\n")
+
+    /** Decimals of a database: as texts, 9.00 is the greatest of these and 120.50 the smallest. */
+    val decimals =
+        listOf(
+            onDatabase(
+                "money",
+                "select account_id, cast(case when account_id = '1' then 120.50 when account_id = '2' then 9.00 " +
+                    "else 1500.25 end as decimal(12, 2)) as amount from erp.accounts where status = 'ACTIVE'",
+            ),
+            shows("ends", "MAX(t.amount) AS a, MIN(t.amount) AS b, SUM(t.amount) AS c FROM t"),
+            shows("large", "t.account_id FROM t WHERE t.amount > 100"),
+            "money -> ends.t\nmoney -> large.t\nends.found -> display(ends)\nlarge.found -> display(large)",
+        ).joinToString("\n\n")
+
     /** The text finds its row only where the database reads the backslash as a plain sign. */
     val backslash =
         listOf(

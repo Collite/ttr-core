@@ -1,4 +1,5 @@
 import polars as pl
+if int(pl.__version__.split(".")[0]) < 2: raise SystemExit("this script needs Polars 2.0.0 or newer, and this Python has " + pl.__version__ + ": pip install 'polars>=2.0.0'")
 # --- island: returns_ingest ---
 raw_1 = pl.read_csv("files/sales_2026.csv", schema={"customer": pl.String, "region": pl.String, "amount": pl.Float64})
 checked_guard = raw_1.with_columns([(pl.col("customer").is_null() | (pl.col("customer").str.strip_chars(" \t\n\r\x0c\x0b").str.contains(r"^[+-]?[0-9]+$") & pl.col("customer").str.strip_chars(" \t\n\r\x0c\x0b").cast(pl.Int64, strict=False).is_not_null())).alias("_ttrp_v1")])
