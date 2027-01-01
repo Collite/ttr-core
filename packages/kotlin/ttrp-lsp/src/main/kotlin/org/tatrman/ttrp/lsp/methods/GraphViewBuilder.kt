@@ -53,7 +53,7 @@ object GraphViewBuilder {
         val transferByFromContainer =
             exec
                 ?.transfers
-                ?.filter { it.fromIsland != null }
+                ?.filter { it.fromIsland != null && it.toIsland != null }
                 ?.associateBy { it.fromIsland!! }
                 ?: emptyMap()
 
@@ -70,7 +70,8 @@ object GraphViewBuilder {
             }
         val leaves = mutableListOf<NodeView>()
         programNodes.forEach { leaves += nodeView(ZetaKeys.leaf(it), it) }
-        exec?.transfers?.forEach { t ->
+        // A step that only writes the file of a display or a store is none: the display is a leaf itself.
+        exec?.transfers?.filter { it.toIsland != null }?.forEach { t ->
             leaves +=
                 NodeView(
                     zeta = t.id,

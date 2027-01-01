@@ -3,6 +3,7 @@ package org.tatrman.translator.params
 
 import org.tatrman.plan.v1.Expression
 import org.tatrman.plan.v1.ParameterBinding
+import org.tatrman.plan.v1.ParameterRef
 import org.tatrman.plan.v1.PlanNode
 
 /**
@@ -91,7 +92,11 @@ object PositionalParameters {
             }
             PlanNode.NodeCase.AGGREGATE -> collectPlan(plan.aggregate.input, acc)
             PlanNode.NodeCase.SORT -> collectPlan(plan.sort.input, acc)
-            PlanNode.NodeCase.LIMIT_OFFSET -> collectPlan(plan.limitOffset.input, acc)
+            PlanNode.NodeCase.LIMIT_OFFSET -> {
+                collectPlan(plan.limitOffset.input, acc)
+                if (plan.limitOffset.hasLimitParameter()) collectRef(plan.limitOffset.limitParameter, acc)
+                if (plan.limitOffset.hasOffsetParameter()) collectRef(plan.limitOffset.offsetParameter, acc)
+            }
             PlanNode.NodeCase.SUBQUERY -> collectPlan(plan.subquery.subquery, acc)
             // A set-op branch can carry its own ParameterRefs (e.g. a per-branch
             // WHERE), so recurse into every input.
@@ -105,25 +110,30 @@ object PositionalParameters {
         }
     }
 
+    private fun collectRef(
+        ref: ParameterRef,
+        acc: MutableMap<Int, String>,
+    ) {
+        val index = ref.positionalIndex
+        val name = ref.name
+        val existing = acc[index]
+        // The same positional index re-appearing with a *different* name means the plan's
+        // ParameterRefs disagree about what `?N` binds — a corrupt mapping. Re-appearing
+        // with the SAME name is fine (one name referenced at several call sites collapses to
+        // one index). Surface the collision loudly rather than silently keeping the last.
+        require(existing == null || existing == name) {
+            "Dynamic parameter #$index maps to two names ('$existing' and '$name'); " +
+                "the plan's ParameterRefs are inconsistent"
+        }
+        acc[index] = name
+    }
+
     private fun collectExpr(
         expr: Expression,
         acc: MutableMap<Int, String>,
     ) {
         when (expr.exprCase) {
-            Expression.ExprCase.PARAMETER -> {
-                val index = expr.parameter.positionalIndex
-                val name = expr.parameter.name
-                val existing = acc[index]
-                // The same positional index re-appearing with a *different* name means the plan's
-                // ParameterRefs disagree about what `?N` binds — a corrupt mapping. Re-appearing
-                // with the SAME name is fine (one name referenced at several call sites collapses to
-                // one index). Surface the collision loudly rather than silently keeping the last.
-                require(existing == null || existing == name) {
-                    "Dynamic parameter #$index maps to two names ('$existing' and '$name'); " +
-                        "the plan's ParameterRefs are inconsistent"
-                }
-                acc[index] = name
-            }
+            Expression.ExprCase.PARAMETER -> collectRef(expr.parameter, acc)
             Expression.ExprCase.FUNCTION ->
                 expr.function.operandsList.forEach { collectExpr(it, acc) }
             Expression.ExprCase.CAST ->

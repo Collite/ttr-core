@@ -27,6 +27,7 @@ import org.apache.calcite.rex.RexOver
 import org.apache.calcite.rex.RexSubQuery
 import org.apache.calcite.rex.RexWindowBound
 import org.apache.calcite.rex.RexWindowBounds
+import org.apache.calcite.rex.RexWindowExclusion
 import org.apache.calcite.sql.SqlAggFunction
 import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.parser.SqlParserPos
@@ -161,31 +162,40 @@ object Expressions {
                             surfaceTypeOf(rex.type)
                         },
                     ).build()
-            is RexDynamicParam -> {
-                // Phase 08 A2 — name restoration. When the orchestrator threaded the prepared
-                // `parameterNames` map in, emit the original `{name}` here; otherwise fall back
-                // to the positional `?N` shape so callers without the map stay back-compat.
-                val restoredName = ctx.parameterNames[rex.index] ?: "?${rex.index}"
+            is RexDynamicParam ->
                 Expression
                     .newBuilder()
-                    .setParameter(
-                        ParameterRef
-                            .newBuilder()
-                            .setName(restoredName)
-                            .setPositionalIndex(rex.index),
-                    ).setResultType(surfaceTypeOf(rex.type))
+                    .setParameter(parameterRef(rex, ctx.parameterNames))
+                    .setResultType(surfaceTypeOf(rex.type))
                     .build()
-            }
             else -> throw UnsupportedOperationException(
                 "RexNode kind '${rex.javaClass.simpleName}' is not in the v1 wire format",
             )
         }
+
+    /**
+     * Phase 08 A2 — name restoration. When the orchestrator threaded the prepared `parameterNames` map in, emit the
+     * original `{name}`; otherwise fall back to the positional `?N` shape so callers without the map stay back-compat.
+     */
+    internal fun parameterRef(
+        rex: RexDynamicParam,
+        parameterNames: Map<Int, String>,
+    ): ParameterRef =
+        ParameterRef
+            .newBuilder()
+            .setName(parameterNames[rex.index] ?: "?${rex.index}")
+            .setPositionalIndex(rex.index)
+            .build()
 
     private fun encodeOver(
         rex: RexOver,
         ctx: ResolveContext,
     ): Expression {
         val w = rex.window
+        // A frame has no place for it, and without the word the row itself would be counted.
+        if (w.exclude != RexWindowExclusion.EXCLUDE_NO_OTHER) {
+            throw UnsupportedOperationException("A window with ${w.exclude} is not in the v1 wire format")
+        }
         val over =
             OverExpression
                 .newBuilder()

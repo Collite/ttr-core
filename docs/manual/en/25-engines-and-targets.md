@@ -133,16 +133,38 @@ An arrow from one container to another hands its rows over. Three ways work:
 For every other way nobody would hand the rows over: after Polars, between two databases, and on one database from a flow form or to an SQL
 text. `ttrp check`, the editor and the build refuse it with the place of the arrow (`TTRP-MOV-005`). Write such steps into one container.
 
-- **Read a table with an SQL text on its own database,** and let an arrow take the rows on. A file with a `schema:` is loaded inside the
-  container on Polars that reads it.
-- **A `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
+- **Read a table with an SQL text on its own database,** and let an arrow take the rows on. A file whose `schema:` stands in the world is read by
+  the container on Polars that takes its rows, wherever its `load` stands, inside or in front of the container. Two containers that take one file
+  read it twice, once each.
+- **Any other `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
   `raw = load(erp.accounts)` for an input `accounts`. The name is the one that the table has in the database, not that of the entity: `customers`
-  and not `customer`. The database looks for it by that name alone, so its schema has to be on the search path. Where the path finds another table
-  of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
-- **On Polars a `load` that nobody serves builds, and its run ends with an error** that names the missing file. This is so for a `load` outside
-  every container, and for a database's table that is loaded inside one.
-- **An output that feeds two containers is read twice,** once for each. When somebody writes the table between the two, the containers see
-  different rows.
+  and not `customer`. Any other `load` outside is refused before a container on a database.
+- **A container on a database can hand on what it loads,** `rows = load(erp.accounts)`. An entity that stands for a query or a view of the model is
+  refused: write its SELECT into an SQL text. An entity that calls a column otherwise than its table can be handed on, but no step of the container
+  can read it: load the table.
+- **Write into `modeler.toml` in which schema of the database the tables are,** `db-schema` under
+  [`[schemas.<name>]`](10-packages-and-imports.md), in the upper and lower case that the database has. A container with steps on PostgreSQL reads a
+  loaded table from there, whatever the search path is. Where the schema or the table does not exist, the run ends with an error that names both.
+  - **Without a `db-schema`** the database looks for the table by its name alone. It reads the first one of this name on the search path, also if it is
+    another table. `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`). If the container has an input or a file of the
+    table's name too, the build refuses a `load` inside it, for the database would read that one.
+  - **An SQL text keeps its own words.** If it reads a loaded table `accounts` without the schema, the search path decides. Where `modeler.toml` has
+    the schema, the same warning says so at the arrow. A full name in a text begins with the package of the model, so `sales.accounts` can stand
+    there only if the package is called like the schema. A file that is one SQL text gets no such warning.
+- **Some programs build although nobody brings the rows.** `ttrp check`, the editor and the build warn of each at its place (`TTRP-MOV-007`):
+  - An input that no arrow leads to. On Polars the run ends with an error. A database reads its own table of that name, which can be meant.
+  - A table that is loaded in front of a container on Polars or inside it, also with a `schema:`. The run ends with an error that names the missing
+    file.
+  - A file that a container on Polars loads and whose `schema:` stands in the program, not in the world. The run ends with such an error too. So it
+    is with a file without `schema:` that is called like a schema of its storage, `load(files.sales_csv)`: write `schema: sales_csv` as well.
+
+  A file that is one SQL or `pandas` text gets no such warning.
+- **A file is read by the `schema:` of its own storage.** A container on PostgreSQL that loads a file without one is refused (`TTRP-MOV-005`), for the
+  database would read its own table of that name. Where the program has a schema of that name too, with other columns, other types or in
+  another order, `ttrp check`, the editor and the build refuse the `load` (`TTRP-SCH-004`): the run would not read the file as the program says. Give
+  the program's schema another name, or leave it out.
+- **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
+  different rows. The rows of an SQL text are [read once for all](#the-rows-of-an-sql-text-on-postgresql).
 - **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last
   step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
   so are rejected rows. A `pandas` text with several outputs ends with the name of one of them. With one output its last value is the output's, and
@@ -159,10 +181,33 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   is an error, for a recipe's statement has no rejected rows.
 - **A text that is no number ends the run,** or it is a rejected row. It is a rejected row only for a cast to `int` in a `calc` whose own rejected rows
   are read. Whoever reads them changes nothing in the other steps, and nothing in a cast to `decimal` beside it.
-- **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
+- **On PostgreSQL a path into the multidimensional model has no place beside a cast** in the same `calc`. The build refuses it (`TTRP-EMT-006`):
+  put the cast into a `calc` of its own.
+- **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`), and so are `few` and `Few`, which are one file on many
+  computers. For the same reason a container has no two inputs `t` and `T`. Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
   not run by us. A host that runs the SQL texts itself reads one container's output in the next, so there every way between databases is open.
+
+## The rows of an SQL text on PostgreSQL
+
+`psql` runs the text and prints its rows into the log of the run. Where a container on Polars, a `display` or a `store` takes them, a script of its
+own asks the database for the text again and writes the files.
+
+- **So the text runs twice,** and the files have the rows of the second time. A text with `random()` or `now()` gives other values in them than in
+  the log, and `nextval()` counts on twice. Write such values into a table before the program runs, and let the text read the table. A function
+  of the database that writes something does it twice too.
+- **The script asks once, however many take the rows,** so all of them have the same ones. A container on the same PostgreSQL is not among them:
+  it has the text as a temporary table of its own, and the text runs for it once more. Where a `display` has to show the rows that this container
+  reads, let the container hand them on, `same = accounts` for its input `accounts`, and send that output to the `display`.
+- **What runs `after` the text waits for both of them too,** the script and the container on the same PostgreSQL. So `close after prep` cannot change
+  the table before they have read it. A container that the program itself lets run after `close` or together with it reads the changed table.
+- **The script needs `python3` with `pyarrow` and with `adbc-driver-postgresql` 1.13.0 or newer.** So does a program that is one SQL file, for the
+  rows of its text go to a `display`.
+- **A whole number has 64 bits in the file, and a `numeric` the digits of its column,** or 20 digits after the point where the text computes it. A
+  value that does not fit ends the run with an error that names the column. Cast it in the text, `CAST(a / b AS decimal(19, 4))`.
+- **A `display` with a schema** takes every column of it from the text, also one that is `optional`. Write `NULL AS note` for a column
+  that the text does not have. Without it PostgreSQL ends the run and names the column.
 
 ## Signs that a program does not take
 

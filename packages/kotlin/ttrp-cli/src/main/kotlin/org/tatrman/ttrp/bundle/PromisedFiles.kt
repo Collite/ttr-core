@@ -4,7 +4,6 @@ package org.tatrman.ttrp.bundle
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
-import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.model.DisplayLeaves
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.Node
@@ -25,11 +24,10 @@ internal object PromisedFiles {
     /** The displays and the stores of [graph] whose files no script of [scripts] writes, each at its place. */
     fun missing(
         graph: TtrpGraph,
-        bound: BoundWorld,
         scripts: Collection<String>,
     ): List<TtrpDiagnostic> {
         val written = scripts.flatMapTo(mutableSetOf()) { text -> WRITTEN.findAll(text).map { it.groupValues[1] } }
-        return promised(graph, bound).filter { (_, file) -> file !in written }.map { (leaf, file) ->
+        return promised(graph).filter { (_, file) -> file !in written }.map { (leaf, file) ->
             refusal(leaf, "no script of the bundle " + if (file == null) "has them" else "writes `$file`")
         }
     }
@@ -53,16 +51,8 @@ internal object PromisedFiles {
      * where it takes none. A store inside a container is a step of its script, and one that the plan adds is none of
      * the program's.
      */
-    private fun promised(
-        graph: TtrpGraph,
-        bound: BoundWorld,
-    ): List<Pair<Node, String?>> {
+    private fun promised(graph: TtrpGraph): List<Pair<Node, String?>> {
         val feeds = graph.edges.filter { it.kind == EdgeKind.DATA }.groupBy { it.to.nodeId }
-
-        // What a database gives is looked at as soon as its scripts write all that they name.
-        fun ofDatabase(sink: Node) =
-            feeds[sink.id].orEmpty().any { HandOver.isDatabase(bound, graph.containers[it.from.nodeId]) }
-
         val displays = DisplayLeaves.of(graph).map { it.display to "out/${it.stem}.arrow" }
         val inside = graph.containers.values.flatMapTo(mutableSetOf()) { it.memberIds }
         val stores =
@@ -70,10 +60,10 @@ internal object PromisedFiles {
                 val arrows = feeds[store.id].orEmpty().map { it.from }
                 arrows.ifEmpty { listOf(null) }.map { from ->
                     val container = from?.let { graph.containers[it.nodeId] }
-                    store to container?.let { HandOver.file(HandOver.output(it.label, from.port)) }
+                    store to container?.let { HandOver.result(graph, store, it.label, from.port) }
                 }
             }
-        return (displays + stores).filterNot { (sink, _) -> ofDatabase(sink) }
+        return displays + stores
     }
 
     private fun refusal(
