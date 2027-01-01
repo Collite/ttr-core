@@ -62,7 +62,14 @@ class TtrpChecker(
     // unit fixtures that inject a snapshot without a catalog.
     private val memberCatalog: org.tatrman.ttr.md.resolve.MemberCatalog? = null,
     /** A host may reuse an immutable loaded snapshot until the project's model files change. */
-    private val modelIndex: ModelIndex? = ModelRepo.indexOf(modelsRoot, manifest.extraModelRootPaths()),
+    private val modelIndex: ModelIndex? =
+        ModelRepo.indexOf(
+            modelsRoot,
+            manifest.extraModelRootPaths(),
+            org.tatrman.ttrp.project.ProjectModel
+                .schemas(manifest)
+                .first,
+        ),
 ) {
     private val typechecker = ExpressionTypechecker()
 
@@ -124,6 +131,11 @@ class TtrpChecker(
         val loadSchemas: Map<org.tatrman.ttrp.ast.SourceLocation, List<Column>> = emptyMap(),
         /** The rule sets of the project, when the document writes one or its recipe's decision names one. */
         val ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null,
+        /**
+         * For a bare file: where the parts of the program around it stand in the file. The [diagnostics] have the places
+         * of the file already, and the [document] has those of that program.
+         */
+        val barePlaces: org.tatrman.ttrp.dialect.bare.BarePlaces? = null,
     ) {
         val errors: List<TtrpDiagnostic> get() = diagnostics.filter { it.severity == Severity.ERROR }
         val imports: List<ImportScope> get() = ModelIndex.importsOf(document)
@@ -173,7 +185,8 @@ class TtrpChecker(
         val parsed = if (aliases.isEmpty()) initialParse else TtrpParser.parseString(effectiveSource, fileName, aliases)
         val diags = mutableListOf<TtrpDiagnostic>()
         diags += manifestDiagnostics
-        synth?.let { diags += it.diagnostics }
+        // The program around a bare file says the text's findings again, so they count only where there is none.
+        synth?.takeIf { it.places == null }?.let { diags += it.diagnostics }
         diags += parsed.diagnostics
         // TTR-B action sentences become container OUT ports + program-level display wiring (AG B4).
         val written =
@@ -281,10 +294,24 @@ class TtrpChecker(
         }
 
         // ---- a container's name is the name of its script and of the files that it writes and reads ----
-        val seenContainerNames = mutableSetOf<String>()
+        val containerNames = mutableMapOf<String, String>()
         for (c in doc.statements.filterIsInstance<ContainerDecl>()) {
-            if (!seenContainerNames.add(c.name)) {
-                diags += diag(TtrpDiagnosticId.CTL_007, "a second container is called `${c.name}`", c.location)
+            val first = containerNames.putIfAbsent(c.name.lowercase(), c.name)
+            if (first != null) {
+                val message =
+                    if (first == c.name) {
+                        "a second container is called `${c.name}`"
+                    } else {
+                        "a container is called `${c.name}` and another `$first`: $ONE_FILE"
+                    }
+                diags += diag(TtrpDiagnosticId.CTL_007, message, c.location)
+            }
+            val inputs = mutableMapOf<String, String>()
+            for (input in c.ports.filter { it.kind == PortKind.IN }) {
+                val other = inputs.putIfAbsent(input.name.lowercase(), input.name) ?: continue
+                if (other == input.name) continue
+                val message = "`${c.name}` has an input `${input.name}` and an input `$other`: $ONE_FILE"
+                diags += diag(TtrpDiagnosticId.CTL_007, message, input.location, "give each input a name of its own")
             }
         }
 
@@ -323,6 +350,7 @@ class TtrpChecker(
 
         diags += TableNames.check(doc)
         diags += SetOperations.check(doc, world)
+        diags += DatabaseTexts(doc, world, schemasByScope[""].orEmpty(), ctx.loadSchemas, ::columnsOfTable).check()
         diags += UnnamedSteps.check(doc)
 
         // Recipe placement runs once in TtrpPipeline after sugar lowering, so synthesized loads
@@ -363,7 +391,7 @@ class TtrpChecker(
 
         return Report(
             doc,
-            diags,
+            synth?.places?.of(diags) ?: diags,
             world,
             rewrites,
             schemasByScope.mapValues { it.value.toMap() },
@@ -377,6 +405,7 @@ class TtrpChecker(
             displaySchemas = displaySchemas,
             loadSchemas = ctx.loadSchemas.toMap(),
             ruleLibrary = ruleLibrary,
+            barePlaces = synth?.places,
         )
     }
 
@@ -883,6 +912,21 @@ class TtrpChecker(
         return null
     }
 
+    /** The columns of the database table with the full name [name]; null where the model has none. Nothing is reported. */
+    private fun columnsOfTable(name: String): List<Column>? {
+        val path = name.split('.')
+        if (path.size == 1) return null
+        val scope = ModelIndex.importScope(path.dropLast(1), name)
+        val found = modelIndex?.findByPackage(scope.pkg, path.last()).orEmpty()
+        val table = found.singleOrNull { scope.tier == null || it.qname.schemaCode == scope.tier }
+        return (table as? DbTable)?.let(::columnsOf)
+    }
+
+    private fun columnsOf(table: DbTable): List<Column> =
+        table.columns.map {
+            Column(it.qname.name.substringAfterLast('.'), TtrpType.parse(it.dataType, it.length, it.precision))
+        }
+
     private fun loadModelObject(
         obj: org.tatrman.ttr.metadata.model.ModelObject,
         loc: SourceLocation,
@@ -916,13 +960,7 @@ class TtrpChecker(
         ctx: Ctx,
     ): List<Column>? =
         when (obj) {
-            is DbTable ->
-                obj.columns.map {
-                    Column(
-                        it.qname.name.substringAfterLast('.'),
-                        TtrpType.parse(it.dataType, it.length, it.precision),
-                    )
-                }
+            is DbTable -> columnsOf(obj)
             is Entity -> {
                 ctx.pendingEntity = obj
                 // er entity → db table via er2db (E-d early rewrite, mandatory provenance).
@@ -1602,6 +1640,10 @@ class TtrpChecker(
         loc: SourceLocation,
         suggestion: String? = id.suggestedAlternative,
     ) = TtrpDiagnostic(id, Severity.ERROR, message, loc, suggestion)
+
+    private companion object {
+        const val ONE_FILE = "on many computers the files of both are one"
+    }
 }
 
 /** One `display(...)` op met by the display pass, with the row type flowing into it (null = unknown). */

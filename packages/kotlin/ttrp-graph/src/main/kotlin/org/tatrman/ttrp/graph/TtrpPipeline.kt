@@ -190,6 +190,20 @@ class TtrpPipeline(
         targetOverrides: Map<String, String> = emptyMap(),
         frontendReport: TtrpChecker.Report? = null,
     ): PlanResult {
+        val result = planned(source, fileName, targetOverrides, frontendReport)
+        // What the plan of a bare file finds has the places of the program around it; the check's have the file's.
+        val report = result.frontendReport ?: return result
+        val places = report.barePlaces ?: return result
+        val (checked, later) = result.diagnostics.partition { it in report.diagnostics }
+        return result.copy(diagnostics = (checked + places.of(later)).distinct())
+    }
+
+    private fun planned(
+        source: String,
+        fileName: String,
+        targetOverrides: Map<String, String>,
+        frontendReport: TtrpChecker.Report?,
+    ): PlanResult {
         // MD front-half resolution fires only when the repo carries an [MdModel] (else the seam stays
         // inert). In connected mode [memberCatalog] supplies the member snapshot (S6-B); disconnected
         // (null) leaves MD paths to resolve per R13 (qualified members become deferred coordinates).
@@ -368,7 +382,13 @@ class TtrpPipeline(
         val inv = InvocationBindingResolver(bound).resolve(moved.graph)
         diags += inv.diagnostics
         // A recipe's containers become one script, so nothing is handed over between them.
-        if (recipeModel == null) diags += HandOver.missing(hoisted, bound, inv, report.modelIndex)
+        if (recipeModel == null) {
+            diags += HandOver.missing(hoisted, bound, inv, report.modelIndex)
+            diags += HandOver.twoSchemas(hoisted, bound, report.document)
+            if (report.barePlaces == null) {
+                diags += HandOver.unserved(hoisted, bound, report.document) + HandOver.nameAlone(hoisted, bound, inv)
+            }
+        }
         val exec = ContainerCollapse(inv).collapse(moved.graph)
 
         val ok = diags.none { it.severity == Severity.ERROR }
@@ -427,8 +447,10 @@ class TtrpPipeline(
 
         /**
          * The outputs of a program that are read and have no value ([OutputValues.missing]), and its arrows whose rows
-         * nobody would hand over ([HandOver.missing]), and what it says on rejected rows
-         * ([RejectElaboration.diagnostics]), for a check that makes no plan: of one file, and in the editor.
+         * nobody would hand over ([HandOver.missing], [HandOver.unserved]), its files with two schemas of one name
+         * ([HandOver.twoSchemas]), its tables that are read by their name alone ([HandOver.nameAlone]), and what it
+         * says on rejected rows ([RejectElaboration.diagnostics]), for a check that makes no plan: of one file, and in
+         * the editor.
          * The plan asks again, with the engines that it has chosen itself.
          */
         fun handOvers(
@@ -443,8 +465,16 @@ class TtrpPipeline(
             if (!program || report.errors.isNotEmpty()) return emptyList()
             val bound = WorldBinder(manifests).bind(world)
             val graph = GraphBuilder().build(report).graph
-            return OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
-                HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
+            val invocations = InvocationBindingResolver(bound).resolve(graph)
+            val found =
+                OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
+                    HandOver.missing(graph, bound, invocations, report.modelIndex) +
+                    HandOver.twoSchemas(graph, bound, report.document)
+            val places =
+                report.barePlaces
+                    ?: return found + HandOver.unserved(graph, bound, report.document) +
+                        HandOver.nameAlone(graph, bound, invocations)
+            return places.of(found)
         }
     }
 }

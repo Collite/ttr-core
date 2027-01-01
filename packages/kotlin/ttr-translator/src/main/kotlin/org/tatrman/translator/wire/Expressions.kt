@@ -27,6 +27,7 @@ import org.apache.calcite.rex.RexOver
 import org.apache.calcite.rex.RexSubQuery
 import org.apache.calcite.rex.RexWindowBound
 import org.apache.calcite.rex.RexWindowBounds
+import org.apache.calcite.rex.RexWindowExclusion
 import org.apache.calcite.sql.SqlAggFunction
 import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.parser.SqlParserPos
@@ -191,6 +192,10 @@ object Expressions {
         ctx: ResolveContext,
     ): Expression {
         val w = rex.window
+        // A frame has no place for it, and without the word the row itself would be counted.
+        if (w.exclude != RexWindowExclusion.EXCLUDE_NO_OTHER) {
+            throw UnsupportedOperationException("A window with ${w.exclude} is not in the v1 wire format")
+        }
         val over =
             OverExpression
                 .newBuilder()

@@ -243,6 +243,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   - **An average of whole numbers that is multiplied or divided by `1.0` loses digits behind a query server.** `AVG(quantity) * 1.0` keeps one
     after the point. Leave the `* 1.0`, the `/ 1.0` or a `+ 0.0` away. Up to grammar 0.23.6 a quotient lost digits in the same way,
     `quantity / 7.0 * 1.0`, also with `/ 1` and `+ 0`.
+  - **Behind a query server, `AVG(quantity) OVER (…)` of whole numbers is 3.5 for 3 and 4 on PostgreSQL and 3 on SQL Server,** which cuts off every
+    average of whole numbers, with a window and without. For the decimals on both write `AVG(cast(quantity as decimal(19, 4))) OVER (…)`. Up to
+    translator 0.18.0 it was 3 on PostgreSQL too, without an error. A recipe has no windows.
   - **A verdict table takes a decimal of up to 15 digits** and refuses one with more. Round what goes into it, `round(x, 4)`.
   - **On SQL Server a `float` has room for 13 digits before the point,** less those that a `round` or a cast keeps after it. Past them the
     statement ends with an error. It is read there with six digits more than are kept, so a large one that lies on a half can round
@@ -259,6 +262,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     this holds for a parameter of the type `text`, `int`, `float`, `bool` or `datetime` that is sent with its type. An empty one that is declared
     `date`, `decimal`, `bigint` or `timestamp` ends with an error there, and so does an empty one that is sent without a type and compared with
     a column that is not a text.
+  - **There, a parameter without a type adds at a `+` beside a number and joins beside a text.** Up to grammar 0.23.7 `cast(quantity + {p} as float)`
+    could join: 1 and 5 gave 15, without an error. And `quantity < {p}` could count 2.5 as 2. Where the type cannot be told, as in `{p} + {q}`, the
+    statement is refused and asks for it. So send the type with every parameter.
   - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `{p} IS NULL OR day = {p}`, which finds the rows
     of that day. `day = COALESCE({p}, day)` finds none, for it compares the time too.
   - **There, a limit can be a parameter only if the query server puts its value in,** `LIMIT {n}`, `OFFSET {skip}`. A server that does not do so yet

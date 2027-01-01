@@ -83,7 +83,7 @@ class SqlIslandEmitter(
      * interior under the island name (C2-f); a decomposed relational island routes each output's
      * dependency-cone through [SqlGraphEmitter] → [CtePlanner]. This is the entry the bundle uses
      * for a PG-targeted `crunch` (S3.5): the lowered Branch gives `result` (b.true) + `low`
-     * (b.false), each a self-contained CTE chain.
+     * (b.false), each a self-contained CTE chain. An input or a `load` that goes out as it came is read as it is.
      */
     fun emitOutputs(
         island: Island,
@@ -92,7 +92,7 @@ class SqlIslandEmitter(
         val container = graph.containers[island.id]
         container?.databaseText()?.let {
             return mapOf(
-                island.name to SqlEmitResult(it.sourceText.trim(), emptyMap()),
+                island.name to SqlEmitResult(it.statement, emptyMap()),
             )
         }
         requireNotNull(container) { "SQL island '${island.name}' has no container" }
@@ -106,8 +106,11 @@ class SqlIslandEmitter(
                 mdResolutions = graph.mdResolutions,
                 rejectsSupport = rejects,
             )
-        return SqlGraphEmitter(graph, world).plansByOutput(container).mapValues { (_, plan) ->
-            SqlEmitResult(planner.emit(plan, island.name), emptyMap())
+        val steps = SqlGraphEmitter(graph, world)
+        val plans = steps.plansByOutput(container).filterValues { it.isNotEmpty() }
+        val made = plans.mapValues { (_, plan) -> planner.emit(plan, island.name) }
+        return (made + steps.passedOn(container).mapValues { it.value.sql }).mapValues { (_, sql) ->
+            SqlEmitResult(sql, emptyMap())
         }
     }
 
@@ -146,7 +149,7 @@ class SqlIslandEmitter(
                 val base = gemit.inputBaseRelation(container, site.inFrom)
                 val inCount =
                     if (base != null) {
-                        "SELECT count(*) AS n FROM \"$base\""
+                        "SELECT count(*) AS n FROM $base"
                     } else {
                         countOf(planner.emit(gemit.planForNode(container, site.inFrom.nodeId)!!, island.name))
                     }

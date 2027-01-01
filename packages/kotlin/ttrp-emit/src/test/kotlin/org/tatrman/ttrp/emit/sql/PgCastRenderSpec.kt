@@ -5,9 +5,14 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
+import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.Cast
+import org.tatrman.ttrp.expr.CatalogId
 import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.InList
+import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
 
 /**
@@ -38,5 +43,27 @@ class PgCastRenderSpec :
         "a cast to object / list / an unknown type id is a clear emit error" {
             shouldThrow<TtrpEmitException> { cast(TtrpType.Lst) }
             shouldThrow<TtrpEmitException> { cast(TtrpType.Named("geography")) }
+        }
+
+        "what has no form beside a cast is refused at its place, with a way out" {
+            val place = SourceLocation("program.ttrp", 7, 3, 7, 9, 90, 96)
+            for (e in listOf(
+                InList(ColumnRef(null, "x", place), emptyList(), false, place),
+                AggregateCall(CatalogId("agg.sum"), listOf(ColumnRef(null, "x", place)), false, place),
+            )) {
+                val refused = shouldThrow<TtrpEmitException> { RejectGuardSql.renderArg(e) }
+                refused.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
+                refused.location shouldBe place
+                refused.suggestedAlternative shouldBe "put the cast into a `calc` of its own"
+            }
+        }
+
+        "a parameter is refused as in every other step, for another `calc` would not help" {
+            val place = SourceLocation("program.ttrp", 7, 3, 7, 9, 90, 96)
+            val refused = shouldThrow<TtrpEmitException> { RejectGuardSql.renderArg(ParamRef("day", place)) }
+            refused.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
+            refused.detail shouldBe "`:day` is no parameter of the recipe nor a value the run binds"
+            refused.location shouldBe place
+            refused.suggestedAlternative shouldBe null
         }
     })

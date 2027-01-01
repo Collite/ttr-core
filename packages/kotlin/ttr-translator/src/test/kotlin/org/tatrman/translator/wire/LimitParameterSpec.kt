@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
+import io.kotest.matchers.collections.shouldNotContain
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
@@ -38,6 +39,7 @@ class LimitParameterSpec :
             schema: SchemaCode = SchemaCode.DB,
             target: SchemaCode = schema,
             language: Language = Language.SQL,
+            types: Map<String, String> = mapOf("n" to "int", "skip" to "int", "t" to "text", "low" to "int"),
         ): ParseResult =
             translator.parseToRelNode(
                 source,
@@ -46,7 +48,7 @@ class LimitParameterSpec :
                 sourceSchema = schema,
                 parameters =
                     if (language == Language.SQL) {
-                        listOf("n" to "int", "skip" to "int", "t" to "text", "low" to "int")
+                        types
                             .filter { (name, _) -> "{$name}" in source }
                             .map { (name, type) -> SqlParam(name, type, null) }
                     } else {
@@ -125,6 +127,7 @@ class LimitParameterSpec :
             listOf(
                 value("t", Value.newBuilder().setStringValue("a").build()),
                 value("low", Value.newBuilder().setIntValue(1).build()),
+                value("p", Value.newBuilder().setFloatValue(2.5).build()),
             )
 
         fun write(
@@ -165,6 +168,12 @@ class LimitParameterSpec :
                 "WITH x AS (WITH y AS ($sorted LIMIT {n}) SELECT * FROM y) SELECT * FROM x" to listOf("limit {n}"),
                 "WITH x AS ($sorted LIMIT 5) SELECT product_id FROM x LIMIT {n}" to listOf("limit {n}", "limit 5"),
                 "($sorted LIMIT {n}) UNION ALL SELECT product_id FROM item" to listOf("limit {n}"),
+                // where SQL Server needs brackets with a name, and a total without a frame
+                "($sorted LIMIT {n}) UNION ALL SELECT product_id FROM item UNION ALL SELECT product_id FROM item" to
+                    listOf("limit {n}"),
+                "SELECT product_id FROM item UNION SELECT 1 AS product_id UNION ($sorted LIMIT 10 OFFSET {skip})" to
+                    listOf("limit 10", "offset {skip}"),
+                "SELECT x.product_id, SUM(x.product_id) OVER () AS s FROM ($sorted LIMIT {n}) x" to listOf("limit {n}"),
                 // other parameters before it, beside it and after it; the second one needs its type
                 "SELECT product_id FROM item WHERE product_id > {low} ORDER BY product_id LIMIT {n}" to
                     listOf("limit {n}"),
@@ -232,6 +241,8 @@ class LimitParameterSpec :
                 "SELECT i.product_name FROM (%s) x LEFT JOIN item i ON i.product_id = x.product_id",
                 "WITH x AS (%s) SELECT product_id FROM x WHERE product_id > 1",
                 "SELECT product_id FROM item UNION ALL (%s)",
+                "(%s) UNION ALL SELECT product_id FROM item UNION ALL SELECT product_id FROM item",
+                "SELECT x.product_id, SUM(x.product_id) OVER () AS s FROM (%s) x WHERE x.product_id > 1",
                 "SELECT y.p FROM (SELECT x.product_id AS p FROM (%s) x) y WHERE y.p > 1",
             ).forEach { around ->
                 "an inner order goes with its clause: ${around.format(inner)} with $given" {
@@ -294,6 +305,135 @@ class LimitParameterSpec :
                 clauses(first) shouldContainExactly clauses
                 clauses(again(first, SchemaCode.ER)) shouldContainExactly clauses
                 clauses(planOf(sql, SchemaCode.ER, SchemaCode.DB)) shouldContainExactly clauses
+            }
+        }
+
+        // Beside a limit by name, a parameter that is sent without a type: where it stands tells the type. So the
+        // measure is the same statement with the type declared. A cast to the column's type would make 2 of 2.5.
+        val page = "ORDER BY product_id LIMIT {n} OFFSET {skip}"
+        val both = listOf("limit {n}", "offset {skip}")
+        listOf(
+            "SELECT product_id, product_id + {p} AS r FROM item $page" to both,
+            "SELECT product_id, CAST(product_id + {p} AS FLOAT) AS r FROM item $page" to both,
+            "SELECT product_id, product_name || {t} AS t FROM item WHERE product_id < {p} $page" to both,
+            "SELECT product_id, product_name || {t} AS t FROM item WHERE COALESCE({p}, 0) > product_id $page" to both,
+            "SELECT product_id, product_id * {p} AS r, product_name || {t} AS t FROM item $page" to both,
+            "SELECT x.product_id FROM (SELECT product_id, product_id + {p} AS r FROM item $page) x WHERE x.r > {q}" to
+                both,
+            "SELECT x.product_id + {p} AS r FROM (SELECT product_id FROM item $page) x WHERE x.product_id + {q} > 8" to
+                both,
+            "WITH x AS (SELECT product_id FROM item WHERE product_id + {p} > 8 $page) " +
+                "SELECT product_id + {q} AS r FROM x" to both,
+            "(SELECT product_id FROM item WHERE product_id + {p} > 8 ORDER BY product_id LIMIT {n}) UNION ALL " +
+                "SELECT product_id FROM item WHERE product_id + {q} > 8" to listOf("limit {n}"),
+            // one parameter in both places
+            "SELECT product_id + {n} AS r FROM item ORDER BY product_id LIMIT {n}" to listOf("limit {n}"),
+        ).forEach { (sql, clauses) ->
+            fun types(
+                beside: String,
+                limit: String,
+            ) = mapOf("p" to beside, "q" to beside, "t" to "text", "n" to limit, "skip" to limit)
+
+            fun read(
+                source: String,
+                beside: String,
+                limit: String,
+            ) = withClue("'$beside', '$limit': $source") {
+                parse(source, types = types(beside, limit)).shouldBeInstanceOf<ParseResult.Success>().plan
+            }
+
+            "beside a parameter without a type: $sql" {
+                val declared = read(sql, "int", "int")
+                clauses(declared) shouldContainExactly clauses
+                listOf("int", "").forEach { limit ->
+                    val plan = read(sql, "", limit)
+                    clauses(plan) shouldContainExactly clauses
+                    dialects.forEach { dialect ->
+                        listOf(
+                            Value.newBuilder().setFloatValue(2.5).build(),
+                            Value.newBuilder().setIntValue(2).build(),
+                        ).forEach { given ->
+                            val values =
+                                listOf(
+                                    value("p", given),
+                                    value("q", given),
+                                    value("n", Value.newBuilder().setIntValue(7).build()),
+                                    value("t", Value.newBuilder().setStringValue("a").build()),
+                                )
+
+                            fun text(plan: PlanNode) =
+                                translator
+                                    .unparseFromRelNode(plan, Language.SQL, dialect, parameters = values)
+                                    .shouldBeInstanceOf<UnparseResult.Success>()
+                            val one = text(filled(plan, numbers) as PlanNode)
+                            val other = text(filled(declared, numbers) as PlanNode)
+                            // PostgreSQL gets the type at a check for an empty value, where one is declared
+                            one.output shouldBe other.output.replace("CAST(? AS BIGINT) IS NOT NULL", "? IS NOT NULL")
+                            one.parameters.map { it.name } shouldBe other.parameters.map { it.name }
+                            if ("{n} AS" !in sql) {
+                                one.output shouldBe text(read(withNumbers(sql), "", limit)).output
+                                one.parameters.map { it.name } shouldNotContain "n"
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        "over entities, in both halves, beside a parameter without a type" {
+            val sql = "SELECT product_id, CAST(product_id + {p} AS FLOAT) AS r FROM product $page"
+            val (plain, declared) =
+                listOf("", "int").map { type ->
+                    val types = mapOf("p" to type, "n" to type, "skip" to type)
+                    val first = parse(sql, SchemaCode.ER, types = types).shouldBeInstanceOf<ParseResult.Success>().plan
+                    again(first, SchemaCode.ER).also { clauses(it) shouldContainExactly both }
+                }
+            dialects.forEach {
+                sqlOf(filled(plain, numbers) as PlanNode, it) shouldBe sqlOf(filled(declared, numbers) as PlanNode, it)
+            }
+        }
+
+        "a parameter that an inner query with a limit selects keeps its decimals" {
+            val inner = "(SELECT {p} AS lim FROM item ORDER BY product_id LIMIT {n})"
+            val types = mapOf("p" to "", "n" to "")
+
+            fun text(condition: String): String {
+                val sql = "SELECT s.product_id FROM store_sales s, $inner a WHERE $condition"
+                val plan = withClue(sql) { parse(sql, types = types).shouldBeInstanceOf<ParseResult.Success>().plan }
+                clauses(plan) shouldContainExactly listOf("limit {n}")
+                return sqlOf(filled(plan, numbers) as PlanNode, SqlDialect.POSTGRESQL)
+            }
+            text("s.product_id < a.lim") shouldContain "AS DECIMAL(38, 19))"
+            text("s.revenue < a.lim") shouldContain "AS DOUBLE PRECISION)"
+        }
+
+        "where nothing tells its type, the type is asked for, and not the limit refused" {
+            listOf(
+                "SELECT {p} + {q} AS r FROM item ORDER BY product_id LIMIT {n}",
+                "SELECT x.r FROM (SELECT {p} + {q} AS r FROM item ORDER BY product_id LIMIT {n}) x",
+                "SELECT x.r + 1 AS r FROM (SELECT {p} AS r FROM item ORDER BY product_id LIMIT {n}) x",
+            ).forEach { sql ->
+                val result = parse(sql, types = mapOf("p" to "", "q" to "", "n" to ""))
+                val refused = withClue(sql) { result.shouldBeInstanceOf<ParseResult.Failure>() }
+                refused.code shouldBe "validation_failed"
+                refused.message shouldContain "'{p}' was sent without a type"
+            }
+        }
+
+        "a limit in a condition is named, also where a parameter before it needs its type" {
+            val inCondition = "product_id IN ($sorted LIMIT {n})"
+            listOf(
+                "SELECT product_id FROM item WHERE $inCondition",
+                "SELECT product_id FROM item WHERE product_id + {p} > 8 AND $inCondition",
+                "SELECT product_id FROM item WHERE product_name LIKE {t} || '%' AND $inCondition",
+                "SELECT product_id FROM item WHERE $inCondition AND product_id + {p} > 8",
+            ).forEach { sql ->
+                withClue(sql) {
+                    val result = parse(sql, types = mapOf("p" to "", "t" to "text", "n" to "int"))
+                    val refused = result.shouldBeInstanceOf<ParseResult.Failure>()
+                    refused.code shouldBe "limit_by_name"
+                    refused.message shouldContain "LIMIT {n}"
+                }
             }
         }
 

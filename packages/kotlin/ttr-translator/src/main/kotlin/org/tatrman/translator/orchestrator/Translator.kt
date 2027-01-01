@@ -12,6 +12,7 @@ import org.tatrman.translator.codec.sql.BareJoinMarker
 import org.tatrman.translator.codec.sql.PostgresTableNameCollision
 import org.tatrman.translator.codec.sql.RelToSqlUnparser
 import org.tatrman.translator.codec.sql.ModelJoinRewriter
+import org.tatrman.translator.codec.sql.SqlValidationError
 import org.tatrman.translator.codec.sql.SqlValidator
 import org.tatrman.translator.codec.sql.StoreDmlUnparser
 import org.tatrman.translator.codec.sql.LimitByName
@@ -24,6 +25,7 @@ import org.tatrman.translator.codec.transdsl.TransDslCodec
 import org.tatrman.translator.codec.transdsl.TransDslParseException
 import org.tatrman.translator.codec.transdsl.TransDslUnparseException
 import org.apache.calcite.rel.RelNode
+import org.apache.calcite.sql.util.SqlShuttle
 import org.slf4j.LoggerFactory
 import org.tatrman.translator.detect.SchemaDecision
 import org.tatrman.translator.detect.SchemaDetector
@@ -38,6 +40,7 @@ import org.tatrman.translator.params.ParameterInStringLiteralException
 import org.tatrman.translator.params.PositionalParameters
 import org.tatrman.translator.params.PreparedSql
 import org.tatrman.translator.params.SqlParam
+import org.tatrman.translator.params.UndeclaredParameter
 import org.tatrman.translator.schema.ExpandLogicalBodies
 import org.tatrman.translator.schema.ExpandLogicalBodiesResult
 import org.tatrman.translator.schema.MapToPhysical
@@ -445,8 +448,6 @@ class Translator(
                 else -> TranslatorFramework(model) // DB / UNSPECIFIED → db.dbo defaults
             }
 
-        var limitNotTaken: String? = null
-
         // Validate `effectiveSql` against one candidate [schema]'s catalog, with the typed-parameter
         // fallback: a bare `?` is untypeable in contexts Calcite can't infer — chiefly inside `||` /
         // `CONCAT`, whose operand-type inference is null, so `s_store_id LIKE {x} || '%'` fails with
@@ -454,7 +455,7 @@ class Translator(
         // `CAST(? AS <type>)` from its declared type; ParameterTyper unwraps the synthetic cast
         // post-validation so the executed SQL stays cast-free. Only attempt when typed parameters
         // were supplied, and keep the ORIGINAL error if the typed retry also fails — it diagnoses
-        // the author's SQL, not the crutch.
+        // the author's SQL, not the crutch. Only where the retry asks for a parameter's type is its error the better one.
         // MJ (model joins, contracts §1) — the SQL carrier runs only for ER-catalog validations; the DB
         // catalog has no relations to draw on (FK-conditioned bare joins are gated v2). One fresh
         // rewriter per attempt (a SqlShuttle is single-use); `lastRewrittenSql` feeds the DEBUG log and the
@@ -469,10 +470,11 @@ class Translator(
         fun attempt(
             schema: SchemaCode,
             sql: String,
+            marks: List<SqlShuttle> = emptyList(),
         ): Attempt {
             val framework = newFramework(schema)
             val rewriters = preValidation(schema)
-            val result = SqlValidator.validateAndConvert(framework.newPlanner(), sql, rewriters)
+            val result = SqlValidator.validateAndConvert(framework.newPlanner(), sql, rewriters + marks)
             val modelJoinsSql = rewriters.firstNotNullOfOrNull { it.lastRewrittenSql }
             if (modelJoinsSql != null) log.debug("Model joins rewrote SQL: $modelJoinsSql")
             return Attempt(result, framework, modelJoinsSql)
@@ -485,16 +487,25 @@ class Translator(
                 is ValidateResult.Failure ->
                     if (prepared != null && prepared.parameterOrder.isNotEmpty()) {
                         // No parser takes a cast as a limit, so that `?` stays bare.
-                        val typedSql =
-                            ParameterBridge
-                                .prepareSqlForCalcite(preSource, parameters, typed = true, bare = limits.places)
-                                .sql
-                        val retry = attempt(schema, typedSql)
-                        if (retry.result is ValidateResult.Success) {
+                        val typed =
+                            ParameterBridge.prepareSqlForCalcite(
+                                preSource,
+                                parameters,
+                                typed = true,
+                                bare = limits.places,
+                            )
+                        val retry = attempt(schema, typed.sql, listOf(UndeclaredParameter.Marker(typed)))
+                        val error = (retry.result as? ValidateResult.Failure)?.error
+                        if (error == null || error.asksForType) {
                             retry
                         } else {
-                            limitNotTaken = limits.notTaken(first.result.error.message)
-                            first
+                            // Another `?` without a type can hide the limit from the first try; the retry gets as far as that.
+                            val limit =
+                                limits.notTaken(first.result.error.message)
+                                    ?: LimitByName.InText.of(typed.sql, typed.parameterOrder).notTaken(error.message)
+                            limit?.let {
+                                first.copy(result = ValidateResult.Failure(SqlValidationError(LimitByName.CODE, it)))
+                            } ?: first
                         }
                     } else {
                         first
@@ -528,9 +539,7 @@ class Translator(
         }
         log.debug("Detected framework schema: $validatedFramework for source: $effectiveSql")
         return when (val v = validated) {
-            is ValidateResult.Failure ->
-                limitNotTaken?.let { ParseResult.Failure(LimitByName.CODE, it, modelJoinsSql) }
-                    ?: ParseResult.Failure(v.error.code, v.error.message, modelJoinsSql)
+            is ValidateResult.Failure -> ParseResult.Failure(v.error.code, v.error.message, modelJoinsSql)
             is ValidateResult.Success -> {
                 // ttr-server#232 — the SQL carrier's marks move onto their joins as hints before any rel pass.
                 val rel = if (refuseUnconditionedBareJoins) BareJoinMarker.lift(v.rel) else v.rel

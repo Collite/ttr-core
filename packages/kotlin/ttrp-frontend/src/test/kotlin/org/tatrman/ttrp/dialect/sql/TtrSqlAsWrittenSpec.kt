@@ -103,6 +103,32 @@ class TtrSqlAsWrittenSpec :
             }
         }
 
+        // A place counts an emoji as one sign, at its end too.
+        val smile = "\uD83D\uDE00"
+        for ((where, source, signs) in listOf(
+            Triple("in the word itself", program("SELECT '$smile' AS a,\u00A0\"b$smile\" FROM sales"), "\"b$smile\""),
+            Triple(
+                "in the last word of an expression",
+                recipe("SELECT order_number FROM sales GROUP BY order_number, a = '$smile'"),
+                "a = '$smile'",
+            ),
+        )) {
+            "a place counts signs, with an emoji $where" {
+                val at =
+                    TtrpParser
+                        .parseString(source, "q.ttrp")
+                        .diagnostics
+                        .first()
+                        .location
+                val before = source.substringBefore(signs)
+                val points = { text: String -> text.codePointCount(0, text.length) }
+                at.offsetStart shouldBe points(before)
+                at.offsetEnd shouldBe points(before + signs)
+                at.column shouldBe points(before.substringAfterLast('\n'))
+                at.endColumn shouldBe at.column + points(signs)
+            }
+        }
+
         "a recipe's text is written anew, so its comments and spaces go on" {
             refused(recipe("SELECT order_number /* one /* two */ FROM sales\u00A0s")).shouldBeEmpty()
         }

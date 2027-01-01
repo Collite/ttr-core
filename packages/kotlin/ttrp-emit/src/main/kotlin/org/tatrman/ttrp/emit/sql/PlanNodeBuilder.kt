@@ -643,11 +643,7 @@ class PlanNodeBuilder(
             // statement keeps it as `:name` and the runner binds it.
             is org.tatrman.ttrp.expr.ParamRef -> {
                 val p =
-                    params[e.name] ?: throw TtrpEmitException(
-                        EmitDiagnosticId.UNSUPPORTED_NODE,
-                        detail = "`:${e.name}` is no parameter of the recipe nor a value the run binds",
-                        location = e.location,
-                    )
+                    params[e.name] ?: throw noSuchParameter(e)
                 PbExpression
                     .newBuilder()
                     .setParameter(ParameterRef.newBuilder().setName(e.name).setPositionalIndex(p.index))
@@ -892,3 +888,11 @@ data class PlanParam(
             }
     }
 }
+
+/** A `:name` that the statement does not bind. A bundle binds none, so there it has no form in any step. */
+internal fun noSuchParameter(ref: org.tatrman.ttrp.expr.ParamRef) =
+    TtrpEmitException(
+        EmitDiagnosticId.UNSUPPORTED_NODE,
+        detail = "`:${ref.name}` is no parameter of the recipe nor a value the run binds",
+        location = ref.location,
+    )

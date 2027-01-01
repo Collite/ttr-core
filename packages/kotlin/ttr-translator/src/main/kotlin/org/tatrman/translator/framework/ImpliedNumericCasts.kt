@@ -11,6 +11,7 @@ import org.apache.calcite.rex.RexNode
 import org.apache.calcite.sql.SqlCall
 import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.`fun`.SqlInternalOperators
+import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.SqlTypeUtil
 import org.apache.calcite.sql2rel.SqlRexContext
@@ -74,6 +75,7 @@ internal object ImpliedNumericCasts : SqlRexConvertletTable {
 
     override fun get(call: SqlCall): SqlRexConvertlet? {
         if (call.operator === SqlInternalOperators.CAST_NOT_NULL) return NeverNull
+        if (call.kind == SqlKind.AVG) return Average
         val standard = StandardConvertletTable.INSTANCE.get(call) ?: return null
         return SqlRexConvertlet { context, converted ->
             val value = standard.convertCall(OwnTypes(context), converted)
@@ -95,6 +97,19 @@ internal object ImpliedNumericCasts : SqlRexConvertletTable {
                 SqlTypeUtil.isExactNumeric(value.type) -> UnwrittenCast.of(context.rexBuilder, neverNull, value)
                 else -> context.rexBuilder.makeNotNull(value)
             }
+        }
+
+    /**
+     * An average over a window, as the author wrote it. Calcite divides a sum by a count instead. Between whole numbers
+     * that is a whole number in the database, and the sum gets the type of the column, which can be too small for it.
+     */
+    private val Average =
+        SqlRexConvertlet { context, call ->
+            context.rexBuilder.makeCall(
+                context.validator.getValidatedNodeType(call),
+                SqlStdOperatorTable.AVG,
+                listOf(context.convertExpression(call.operand(0))),
+            )
         }
 
     private val CASTS = setOf(SqlKind.CAST, SqlKind.SAFE_CAST)

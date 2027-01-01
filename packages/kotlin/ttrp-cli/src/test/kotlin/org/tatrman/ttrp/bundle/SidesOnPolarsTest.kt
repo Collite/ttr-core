@@ -55,23 +55,12 @@ class SidesOnPolarsTest :
                 return null
             }
             val r = build(program)
-            // What the transfer before the island does: the port `o` has the orders of the file.
-            val stage = r.dir.resolve("stage.py")
-            Files.writeString(
-                stage,
-                "import polars as pl\n" +
-                    "types = {\"order_id\": pl.Int64, \"email\": pl.String, \"amount\": pl.Decimal(19, 2), " +
-                    "\"status\": pl.Int64}\n" +
-                    "pl.read_csv(\"files/orders.csv\", schema=types).write_ipc(\"staging/review.in.o.arrow\")\n",
-            )
             val island =
                 r.manifest.islands
                     .single { it.name == "review" }
                     .file
-            for (script in listOf("stage.py", island)) {
-                val run = IslandRun.run(r.dir, script)
-                withClue("${Files.readString(r.dir.resolve(script))}\n---\n${run.output}") { run.exitCode shouldBe 0 }
-            }
+            val run = IslandRun.run(r.dir, island)
+            withClue("${Files.readString(r.dir.resolve(island))}\n---\n${run.output}") { run.exitCode shouldBe 0 }
             val found = IslandRun.read(r.dir, listOf("out/found.arrow")).getValue("out/found.arrow")
             // What the script needs to tell two columns apart is no part of a result.
             for ((name, _) in found.fields) name shouldNotContain "_ttrp"

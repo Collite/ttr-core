@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.codec.sql
 
+import org.apache.calcite.rel.RelNode
 import org.apache.calcite.rel.core.Aggregate
 import org.apache.calcite.rel.core.Project
 import org.apache.calcite.rel.core.Sort
@@ -18,6 +19,7 @@ import org.apache.calcite.sql.SqlLiteral
 import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.SqlNodeList
 import org.apache.calcite.sql.SqlSelect
+import org.apache.calcite.sql.SqlSetOperator
 import org.apache.calcite.sql.dialect.MysqlSqlDialect
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.`fun`.SqlInternalOperators
@@ -131,6 +133,26 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
                         "${identity.first}.${identity.second} in one statement because both render as the $written",
                 )
         }
+    }
+
+    /**
+     * Three parts of a `UNION` are two and one, and the two stand in brackets in `FROM`. SQL Server wants a name there;
+     * the stock converter gives one only where a dialect asks it for every table, also for one with a hint.
+     */
+    override fun setOpToSql(
+        operator: SqlSetOperator,
+        rel: RelNode,
+    ): SqlImplementor.Result {
+        val written = super.setOpToSql(operator, rel)
+        var part: SqlNode? = written.asStatement()
+        while (part is SqlCall && part.operator is SqlSetOperator) {
+            part.operandList.filterIsInstance<SqlSelect>().forEach { select ->
+                val from = select.from
+                if (from is SqlCall && from.operator is SqlSetOperator) select.setFrom(`as`(from, "t"))
+            }
+            part = part.operand(0)
+        }
+        return written
     }
 
     /** A projection right below a grouping, and the columns of it that are the keys. */

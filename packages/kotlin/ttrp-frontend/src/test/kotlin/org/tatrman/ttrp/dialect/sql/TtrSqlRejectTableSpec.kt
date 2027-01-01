@@ -3,7 +3,6 @@ package org.tatrman.ttrp.dialect.sql
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
-import org.tatrman.ttrp.parser.TtrpParser
 
 /**
  * The reject table (`ttr-sql.rejects.toml`) is a reviewable, versioned fixture
@@ -29,7 +28,7 @@ class TtrSqlRejectTableSpec :
         "table ↔ corpus ↔ parser: every id has a fixture that produces it" {
             for (entry in table.entries) {
                 val src = SqlCorpus.read("reject/${entry.id}.ttrp")
-                val produced = TtrpParser.parseString(src, entry.id).diagnostics.map { it.id.id }
+                val produced = SqlCorpus.refusals(src, entry.id).map { it.id.id }
                 (entry.id in produced) shouldBe true
             }
         }

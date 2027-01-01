@@ -3547,6 +3547,11 @@
       "suggestedAlternative": "take them out of the comment; a condition that needs them stands in a flow form"
     },
     {
+      "id": "TTRP-FRG-007",
+      "area": "FRG",
+      "suggestedAlternative": "write its full name, with the schema and a dot before it, such as erp.program"
+    },
+    {
       "id": "TTRP-SQL-001",
       "area": "SQL",
       "suggestedAlternative": "TTR-SQL is read-only; writes go through canonical `store` (A3)"
@@ -3669,6 +3674,41 @@
       "id": "TTRP-SQL-027",
       "area": "SQL",
       "suggestedAlternative": "write the number with digits and one point; put a space or AS before a name"
+    },
+    {
+      "id": "TTRP-SQL-028",
+      "area": "SQL",
+      "suggestedAlternative": "write the name in double quotes, or behind its table: a.user; for the day of today write CAST(now() AS date)"
+    },
+    {
+      "id": "TTRP-SQL-029",
+      "area": "SQL",
+      "suggestedAlternative": "leave `only` out; write a table of this name in double quotes"
+    },
+    {
+      "id": "TTRP-SQL-030",
+      "area": "SQL",
+      "suggestedAlternative": "write IS NULL or IS NOT NULL; for a name write AS before it"
+    },
+    {
+      "id": "TTRP-SQL-031",
+      "area": "SQL",
+      "suggestedAlternative": "write the columns: a.region, or a.* for all of them"
+    },
+    {
+      "id": "TTRP-SQL-032",
+      "area": "SQL",
+      "suggestedAlternative": "declare it at the beginning of the program: param wanted: string"
+    },
+    {
+      "id": "TTRP-SQL-033",
+      "area": "SQL",
+      "suggestedAlternative": "write a space before the minus, or <> for !="
+    },
+    {
+      "id": "TTRP-SQL-034",
+      "area": "SQL",
+      "suggestedAlternative": "write a SELECT for each total with UNION ALL between them; write a function of this name in double quotes"
     },
     {
       "id": "TTRP-PD-001",
@@ -3975,6 +4015,11 @@
       "suggestedAlternative": "use a TTR db-schema type (S23): int/integer, decimal, string/text/char/varchar, bool/boolean, float, double, number, date, timestamp, datetime, object, list"
     },
     {
+      "id": "TTRP-SCH-004",
+      "area": "SCH",
+      "suggestedAlternative": "give the program's schema another name, or leave it out"
+    },
+    {
       "id": "TTRP-CFG-001",
       "area": "CFG",
       "suggestedAlternative": "check the allowed values for this [ttrp] key (contracts §2)"
@@ -4216,6 +4261,16 @@
       "id": "TTRP-MOV-006",
       "area": "MOV",
       "suggestedAlternative": "the program can be right, and the compiler makes nothing that gives these rows; until it does, give the output a step of its own in its container, such as a filter"
+    },
+    {
+      "id": "TTRP-MOV-007",
+      "area": "MOV",
+      "suggestedAlternative": "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the program is right where the input is meant to be the table of that name"
+    },
+    {
+      "id": "TTRP-MOV-008",
+      "area": "MOV",
+      "suggestedAlternative": "write `db-schema` under `[schemas.<name>]` in `modeler.toml`; a container with steps reads the table from there"
     },
     {
       "id": "TTRP-LAY-001",

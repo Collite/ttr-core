@@ -9,6 +9,8 @@ import org.tatrman.ttr.metadata.LoadResult
 import org.tatrman.ttr.metadata.MetadataLoader
 import org.tatrman.ttr.metadata.PackageLayout
 import org.tatrman.ttr.metadata.PackagesManifest
+import org.tatrman.ttr.metadata.SchemaBinding
+import org.tatrman.ttr.metadata.SchemaBindings
 import org.tatrman.ttr.metadata.WrittenNames
 import org.tatrman.ttr.metadata.source.BuiltinStockSource
 import org.tatrman.ttr.metadata.source.FileBasedSource
@@ -48,14 +50,21 @@ object ProjectModel {
         }
     }
 
+    /** Where the schemas of the models are in the database, `[schemas.<handle>]` of `modeler.toml`, and its issues. */
+    fun schemas(manifest: TtrpManifest): Pair<Map<String, SchemaBinding>, List<LoadReportIssue>> =
+        SchemaBindings.read(manifest.manifestDir.resolve("modeler.toml"))
+
     /** The project model with its report; the manifest's own issues lead the report's. [written]: see [LoadOptions]. */
     fun load(
         manifest: TtrpManifest,
         written: WrittenNames? = null,
     ): Loaded {
-        val (layout, manifestIssues) = layout(manifest)
+        val (layout, layoutIssues) = layout(manifest)
+        val (schemas, schemaIssues) = schemas(manifest)
+        // Both read one file, so a file that is no TOML is one issue.
+        val manifestIssues = (layoutIssues + schemaIssues).distinct()
         val roots = roots(manifest)
-        val result = load(roots, layout, written)
+        val result = load(roots, layout, written, schemas)
         val report = requireNotNull(result.report)
         val sharedQueries = sharedQueryNames(result.files)
         val shared =
@@ -105,11 +114,15 @@ object ProjectModel {
             }
         }
 
-    /** [roots] (existing directories) plus the stock roles, every root a peer, reported under [layout]. */
+    /**
+     * [roots] (existing directories) plus the stock roles, every root a peer, reported under [layout]. The tables get
+     * the address in the database that [schemas] gives their handle.
+     */
     fun load(
         roots: List<Path>,
         layout: PackageLayout,
         written: WrittenNames? = null,
+        schemas: Map<String, SchemaBinding> = emptyMap(),
     ): LoadResult =
         MetadataLoader(
             listOf(BuiltinStockSource()) +
@@ -119,6 +132,7 @@ object ProjectModel {
                         sourceId = id,
                         priority = ROOT_PRIORITY,
                         storage = LocalFsStorage(id = id, rootPath = root),
+                        schemaBindings = schemas,
                     )
                 },
         ).load(LoadOptions(strict = true, packageLayout = layout, written = written))

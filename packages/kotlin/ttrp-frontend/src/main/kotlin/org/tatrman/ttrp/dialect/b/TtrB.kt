@@ -63,10 +63,11 @@ object TtrB {
         return FragmentDecomposition(
             result.statements,
             result.diagnostics,
-            result.derivedInPorts,
+            result.derivedInPorts.keys.toList(),
             result.actionOutputs,
             result.outputPorts,
             recipeSwitch = result.recipeSwitch,
+            inPortPlaces = result.derivedInPorts,
         )
     }
 }
