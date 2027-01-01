@@ -15,6 +15,7 @@ import org.apache.calcite.sql.SqlWith
 import org.apache.calcite.sql.SqlWithItem
 import org.apache.calcite.sql.`fun`.SqlCase
 import org.apache.calcite.sql.`fun`.SqlInternalOperators
+import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.type.SqlTypeUtil
 import org.apache.calcite.sql.util.SqlShuttle
@@ -38,8 +39,11 @@ import java.util.IdentityHashMap
  *
  * Beside a number the parameter is a number. At a `+` it is a number of days beside a date, and it stays a text beside
  * a text. Any other operator beside a date or a text keeps the retry's cast. The same holds for a parameter inside a
- * call that hands its value on, such as `COALESCE({p}, 0)`. A parameter that an inner query selects cannot be changed
- * any more, so the statement is refused, and so is a `+` where nothing tells the type.
+ * call that hands its value on, such as `COALESCE({p}, 0)`. A `+` where nothing tells the type is refused.
+ *
+ * A parameter that an inner query selects is a text there, and cannot be changed any more. In a comparison it gets a
+ * cast that keeps its decimals, and so it does in a product or a quotient with a float or a decimal. Beside a whole
+ * number the value that is sent decides if the product is a whole one, so that is refused, and so is a `+`.
  *
  * It has to run before the validator looks at the operands, for that writes casts into a `CASE` of two types.
  */
@@ -66,13 +70,34 @@ internal class UndeclaredOperands(
         if (isPlus && known.any(SqlTypeUtil::inCharFamily)) return
         if (!isPlus && (known.isEmpty() || !known.all(SqlTypeUtil::isNumeric))) return
         val beside = known.takeIf { it.isNotEmpty() }?.let(validator.typeFactory::leastRestrictive)?.let(::typeBeside)
+        val fromInnerQuery = if (isPlus) null else typeThatKeepsDecimals(node, known)
         undeclared.forEachIndexed { at, parameter ->
-            if (parameter != null) {
-                val type = told[at] ?: beside ?: throw UndeclaredParameterException(parameter.name, node.operator.name)
-                setSide(node, at, withType(sides[at], parameter, type, scope, node.operator.name))
+            // `price IN (SELECT {p})` has no place for a cast. Calcite's own is right there but beside whole numbers.
+            val isQuery = sides[at].kind.belongsTo(SqlKind.QUERY)
+            if (parameter != null && isQuery && !isPlus) {
+                if (known.all(
+                        SqlTypeUtil::isIntType,
+                    )
+                ) {
+                    throw UndeclaredParameterException.selectedByInnerQuery(parameter)
+                }
+            } else if (parameter != null) {
+                val type = told[at] ?: beside ?: throw UndeclaredParameterException.nothingTells(parameter)
+                setSide(node, at, withType(sides[at], parameter, type, fromInnerQuery, scope))
             }
         }
     }
+
+    /** What a parameter of an inner query is cast to, or `null` where no cast is right for 2 and for 2.5. */
+    private fun typeThatKeepsDecimals(
+        call: SqlCall,
+        beside: List<RelDataType>,
+    ): RelDataType? =
+        when {
+            beside.any(SqlTypeUtil::isApproximateNumeric) -> validator.typeFactory.createSqlType(SqlTypeName.DOUBLE)
+            call.kind in ARITHMETIC && beside.all(SqlTypeUtil::isIntType) -> null
+            else -> validator.typeFactory.createSqlType(SqlTypeName.DECIMAL, WIDE_PRECISION, WIDE_SCALE)
+        }
 
     /** The operands, and for an `IN` the left one and each value of its list. */
     private fun sidesOf(call: SqlCall): List<SqlNode> =
@@ -156,13 +181,13 @@ internal class UndeclaredOperands(
         node: SqlNode,
         undeclared: UndeclaredParameter,
         type: RelDataType,
+        fromInnerQuery: RelDataType?,
         scope: SqlValidatorScope,
-        operator: String,
     ): SqlNode {
         UndeclaredParameter.inCast(node)?.let { return bare(it, type) }
 
         fun inner(value: SqlNode) =
-            undeclaredIn(value, scope)?.let { withType(value, it, type, scope, operator) } ?: value
+            undeclaredIn(value, scope)?.let { withType(value, it, type, fromInnerQuery, scope) } ?: value
         if (node is SqlCase) {
             node.setOperand(
                 THEN,
@@ -174,9 +199,20 @@ internal class UndeclaredOperands(
             return node
         }
         val places = (node as? SqlCall)?.let(::placesHandedOn).orEmpty()
-        if (places.isEmpty()) throw UndeclaredParameterException(undeclared.name, operator)
+        if (places.isEmpty()) return castOf(node, undeclared, fromInnerQuery)
         places.forEach { (node as SqlCall).setOperand(it, inner(node.operand(it))) }
         return node
+    }
+
+    private fun castOf(
+        selected: SqlNode,
+        undeclared: UndeclaredParameter,
+        type: RelDataType?,
+    ): SqlNode {
+        if (type == null) throw UndeclaredParameterException.selectedByInnerQuery(undeclared)
+        val position = selected.parserPosition
+        val target = SqlTypeUtil.convertTypeToSpec(type)
+        return SqlStdOperatorTable.CAST.createCall(position, selected, target)
     }
 
     private fun bare(
@@ -217,6 +253,12 @@ internal class UndeclaredOperands(
         }
 
     private companion object {
+        val ARITHMETIC = setOf(SqlKind.TIMES, SqlKind.DIVIDE)
+
+        // What Calcite casts a text to beside a decimal: 19 places before the point and 19 behind it.
+        const val WIDE_PRECISION = 38
+        const val WIDE_SCALE = 19
+
         val BESIDE_A_NUMBER =
             SqlKind.COMPARISON + SqlKind.TIMES + SqlKind.DIVIDE + SqlKind.BETWEEN + SqlKind.IN + SqlKind.NOT_IN +
                 SqlKind.IS_DISTINCT_FROM + SqlKind.IS_NOT_DISTINCT_FROM

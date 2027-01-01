@@ -10,17 +10,19 @@ import org.apache.calcite.sql.util.SqlBasicVisitor
 import org.apache.calcite.sql.util.SqlShuttle
 
 /**
- * A `?` of the typed retry for which the caller declared no type, or none that [SurfaceTypeMapping] knows.
+ * A `?` of the typed retry for which the caller declared no type, or one that [SurfaceTypeMapping] does not know.
  *
  * [ParameterBridge] writes `CAST(? AS VARCHAR)` for it, because some type has to stand there. That cast says nothing
  * about the value, and where the parameter's place tells its type, the cast is taken out again.
  */
 internal class UndeclaredParameter(
     val name: String,
+    /** The unknown type it was sent with, or an empty text. */
+    val sentAs: String,
     index: Int,
     position: SqlParserPos,
 ) : SqlDynamicParam(index, position) {
-    override fun clone(position: SqlParserPos): SqlNode = UndeclaredParameter(name, index, position)
+    override fun clone(position: SqlParserPos): SqlNode = UndeclaredParameter(name, sentAs, index, position)
 
     /** Marks them in the parsed statement of the typed retry, where each `?` stands in the bridge's cast. */
     class Marker(
@@ -29,8 +31,8 @@ internal class UndeclaredParameter(
         override fun visit(param: SqlDynamicParam): SqlNode {
             val name = statement.parameterOrder.getOrNull(param.index) ?: return param
             val declared = statement.values[name]?.type.orEmpty()
-            val isKnown = SurfaceTypeMapping.sqlTypeNameOrNull(declared) != null
-            return if (isKnown) param else UndeclaredParameter(name, param.index, param.parserPosition)
+            val isKnown = SurfaceTypeMapping.sqlTypeNameOrNull(declared) != null || SurfaceTypeMapping.isText(declared)
+            return if (isKnown) param else UndeclaredParameter(name, declared, param.index, param.parserPosition)
         }
     }
 
@@ -55,11 +57,34 @@ internal class UndeclaredParameter(
     }
 }
 
-/** Nothing in the statement tells whether the value of the parameter is a number, a date or a text. */
-internal class UndeclaredParameterException(
-    name: String,
-    operator: String,
+/** The statement does not tell what the value of the parameter is. Who reads this may not know the statement. */
+internal class UndeclaredParameterException private constructor(
+    parameter: UndeclaredParameter,
+    reason: String,
 ) : IllegalArgumentException(
-        "Parameter '{$name}' has no type, and its place at '$operator' does not tell if it is a number or a text. " +
-            "Declare its type, for example int or text.",
-    )
+        "Parameter '{${parameter.name}}' was sent " +
+            parameter.sentAs.ifBlank { null }.let {
+                if (it ==
+                    null
+                ) {
+                    "without a type"
+                } else {
+                    "with the unknown type '$it'"
+                }
+            } +
+            ". $reason Send a type with its value: int, float, text, datetime or bool.",
+    ) {
+    companion object {
+        fun nothingTells(parameter: UndeclaredParameter) =
+            UndeclaredParameterException(
+                parameter,
+                "Nothing beside it in the statement tells if it is a number, a date or a text.",
+            )
+
+        fun selectedByInnerQuery(parameter: UndeclaredParameter) =
+            UndeclaredParameterException(
+                parameter,
+                "An inner query selects it and the outer one calculates with it, so its type must be known.",
+            )
+    }
+}

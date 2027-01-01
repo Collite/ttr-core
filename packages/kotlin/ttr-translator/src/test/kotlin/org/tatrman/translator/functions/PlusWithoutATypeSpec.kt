@@ -94,8 +94,9 @@ class PlusWithoutATypeSpec :
         fun sameAs(
             declared: String,
             sql: String,
+            sentAs: String = "",
         ) = listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB).forEach { dialect ->
-            withClue("$dialect: $sql") { text(sql, "", dialect) shouldBe text(sql, declared, dialect) }
+            withClue("$dialect: $sql") { text(sql, sentAs, dialect) shouldBe text(sql, declared, dialect) }
         }
 
         test("the three statements, word for word") {
@@ -194,8 +195,8 @@ class PlusWithoutATypeSpec :
                 test(sql) {
                     val refused = parse(sql, "").shouldBeInstanceOf<ParseResult.Failure>()
                     refused.code shouldBe "validation_failed"
-                    refused.message shouldContain "'{p}'"
-                    refused.message shouldContain "Declare its type"
+                    refused.message shouldContain "'{p}' was sent without a type"
+                    refused.message shouldContain "Send a type with its value"
                 }
             }
         }
@@ -242,17 +243,88 @@ class PlusWithoutATypeSpec :
             }
         }
 
-        context("a parameter of an inner query is refused beside a number") {
+        // An inner query selects a text. Calcite casts that to the type of the column, so 2.5 beside a whole number was 2.
+        context("a parameter of an inner query keeps its decimals in a comparison") {
+            val amount = "CAST(i.price AS DECIMAL(12, 2))"
+            val wide = "DECIMAL(38, 19)"
+            val double = "DOUBLE PRECISION"
+            listOf(
+                "i.qty < a.lim" to wide,
+                "i.qty = a.lim" to wide,
+                "i.qty BETWEEN 1 AND a.lim" to wide,
+                "a.lim BETWEEN 0 AND $amount" to wide,
+                "a.lim BETWEEN i.qty AND 9.5" to wide,
+                // 19 digits before the point, where Calcite's own cast to DECIMAL(38, 0) took more and no decimals.
+                "a.lim BETWEEN 0 AND CAST(i.qty AS DECIMAL(38, 0))" to wide,
+                "i.qty IN (1.5, a.lim)" to wide,
+                "a.lim IN (SELECT qty FROM item)" to wide,
+                "COALESCE(a.lim, 0) > i.qty" to wide,
+                "$amount < a.lim" to wide,
+                "$amount * a.lim > 3" to wide,
+                "$amount / a.lim > 1" to wide,
+                "i.price < a.lim" to double,
+                "a.lim IS NULL OR i.price < a.lim" to double,
+                "i.price * a.lim > 3" to double,
+                "i.price / a.lim > 1" to double,
+                "i.qty IN (i.price, a.lim)" to double,
+            ).forEach { (condition, type) ->
+                test(condition) {
+                    val sql = "WITH a AS (SELECT {p} AS lim) SELECT i.id FROM item AS i, a WHERE $condition"
+                    val casts =
+                        Regex("""CAST\("\w+"\."lim" AS ([A-Z ]+(\(\d+, \d+\))?)\)""")
+                            .findAll(text(sql, "", SqlDialect.POSTGRESQL))
+                            .map { it.groupValues[1] }
+                            .toSet()
+                    casts shouldBe setOf(type)
+                }
+            }
+            test("a sub-query beside a whole number") {
+                text("SELECT id FROM item WHERE qty < (SELECT {p})", "", SqlDialect.POSTGRESQL) shouldContain
+                    "AS DECIMAL(38, 19))"
+            }
+            test("a sub-query, a join and a HAVING beside a float") {
+                listOf(
+                    "SELECT id FROM item WHERE price < (SELECT {p})",
+                    "SELECT i.id FROM item AS i LEFT JOIN (SELECT {p} AS lim) AS a ON i.price < a.lim",
+                    "SELECT grp FROM item GROUP BY grp HAVING SUM(price) > (SELECT {p})",
+                    "SELECT id FROM item WHERE price IN (SELECT {p})",
+                ).forEach { withClue(it) { text(it, "", SqlDialect.POSTGRESQL) shouldContain "AS DOUBLE PRECISION)" } }
+            }
+        }
+
+        // 7 / 2 is 3 and 7 / 2.0 is 3.5, so no cast is right for both.
+        context("a parameter of an inner query is refused where a whole number is multiplied or divided") {
             listOf(
                 "SELECT s.r * 2 AS r FROM (SELECT id, {p} AS r FROM item) AS s",
-                "SELECT s.id FROM (SELECT id, {p} AS r FROM item) AS s WHERE s.r > s.id",
-                "SELECT id FROM item WHERE qty < (SELECT {p})",
+                "SELECT s.id / s.r AS r FROM (SELECT id, {p} AS r FROM item) AS s",
+                "SELECT qty * (SELECT {p}) AS r FROM item",
+                "SELECT id FROM item WHERE qty IN (SELECT {p})",
             ).forEach { sql ->
                 test(sql) {
                     val refused = parse(sql, "").shouldBeInstanceOf<ParseResult.Failure>()
-                    refused.message shouldContain "'{p}'"
-                    refused.message shouldContain "Declare its type"
+                    refused.message shouldContain "'{p}' was sent without a type"
+                    refused.message shouldContain "An inner query selects it"
                 }
+            }
+        }
+
+        context("a type that the translator does not know") {
+            val texts = listOf("nvarchar", "NCHAR", "ntext", "clob", "character varying", "nvarchar(50)", "varchar(20)")
+            texts.forEach { type ->
+                test("$type is a text and joins") {
+                    text("SELECT CAST(qty + {p} AS VARCHAR) AS r FROM item", type, SqlDialect.POSTGRESQL) shouldContain
+                        "||"
+                    parse("SELECT {p} + {p} AS r FROM item", type).shouldBeInstanceOf<ParseResult.Success>()
+                }
+            }
+            test("any other one says nothing, and the message names it") {
+                sameAs("int", "SELECT id, CAST(qty + {p} AS FLOAT) AS r FROM item", "smallint")
+                parse("SELECT {p} + {p} AS r FROM item", "smallint")
+                    .shouldBeInstanceOf<ParseResult.Failure>()
+                    .message shouldContain "'{p}' was sent with the unknown type 'smallint'"
+                parse("SELECT {p} + {p} AS r FROM item", "decimal(12, 2)")
+                    .shouldBeInstanceOf<ParseResult.Failure>()
+                    .message shouldContain "'{p}' was sent with the unknown type 'decimal(12, 2)'"
             }
         }
 

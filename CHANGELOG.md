@@ -116,9 +116,10 @@ sent with its type is not concerned.
 - **Beside a number the parameter adds,** also inside `COALESCE`, `NULLIF`, `CASE`, `IIF`, `ISNULL`, `CHOOSE`, `MAX` and `MIN`.
 - **Beside a date it adds days,** in the same way as one that is declared `int`. That is for SQL Server: PostgreSQL has no function of that name and
   ends with an error, where the date and the number were joined before.
-- **Beside a text it joins,** as before. So does a parameter that is declared `text`, also beside a number.
+- **Beside a text it joins,** as before. So does a parameter that is declared `text`, `nvarchar` or another type of text, also beside a number.
 - **Where the type cannot be told, the question is refused** and the message names the parameter: `{p} + {q}`, and `r + 1` where `r` is a parameter that
-  an inner question selects. It joined before. Declare the type, `int` or `text`.
+  an inner question selects. It joined before, which was right for two texts: `name = {first} + {last}` is refused now too. Send the type with the
+  value, for example `int`, `float` or `text`.
 
 The repair works as soon as the query server has this version. No recipe has to be built again.
 
@@ -134,8 +135,13 @@ as `name || {t}`, `ttr-translator` cast the parameter to the type of the column,
 The value is taken as it is sent now, as it was in a statement that has nothing else in it. A comparison with a text or a date stays as it is, and so
 does every parameter that is sent with its type.
 
-- **Refused now:** a comparison, a product or a quotient with a parameter that an inner question selects, as in
-  `WITH a AS (SELECT {p} AS most) SELECT … WHERE quantity < a.most`. It was right for whole numbers only. Declare the type of the parameter.
+- **A parameter that an inner question selects** keeps its decimals in a comparison too, as in
+  `WITH a AS (SELECT {p} AS most) SELECT … WHERE quantity < a.most`. It may have 19 digits before the point there.
+  A longer one ends with an error, as it did before at most comparisons, and now also at a `BETWEEN`. Send the type with such a value.
+- **Refused now:** such a parameter in a product or a quotient with whole numbers only, `quantity * a.most`, and `quantity IN (SELECT {p})`. Whole
+  values were right there, and 2.5 counted as 2. Send the type with the value.
+- **A number that is sent as a text** is no longer cast to the type of the column. PostgreSQL may refuse to compare it with a number. Send it as
+  a number.
 - **Not repaired:** two columns that are compared at once, `(quantity, store_id) = ({p}, {q})`. Declare the types there.
 
 ### Changed — an empty parameter can take the type of its column (after grammar 0.23.6)
