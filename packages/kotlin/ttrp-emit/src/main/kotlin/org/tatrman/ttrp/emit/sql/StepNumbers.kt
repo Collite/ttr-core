@@ -11,12 +11,14 @@ import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
+import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.NodeExpressions
 
 /**
- * The numbers of a program's step on PostgreSQL. A step means the same on every engine, and PostgreSQL has a rule of
- * its own: it rounds a float on a half to the even number, and to no digits at all. So the rounding of a float is
- * written here as Polars computes it.
+ * The numbers of a program's step on PostgreSQL. A step means the same on every engine, and PostgreSQL has two rules of
+ * its own: it cuts off what follows the point where two whole numbers are divided, and it rounds a float on a half to
+ * the even number, and to no digits at all. So a quotient of whole numbers is written over a float here, and the
+ * rounding of a float as Polars computes it.
  *
  * An SQL text is not written here: it goes to the database as its author wrote it. Nor is a recipe ([EngineRounding]).
  */
@@ -33,7 +35,7 @@ internal class StepNumbers(
         FLOAT("float"),
     }
 
-    /** [e] with its roundings written for PostgreSQL; [typeOf] says the type of a column. */
+    /** [e] with its quotients and roundings written for PostgreSQL; [typeOf] says the type of a column. */
     fun written(
         e: Expression,
         typeOf: (ColumnRef) -> String?,
@@ -41,10 +43,16 @@ internal class StepNumbers(
         NodeExpressions.rewrite(e) { x ->
             val call = x as? FunctionCall ?: return@rewrite null
             when {
+                call.function == CatalogId.DIV && call.args.all { kindOf(it, typeOf) == Kind.WHOLE } -> quotient(call)
                 call.function.name == "round" && kindOf(call.args.first(), typeOf) == Kind.FLOAT -> rounded(call)
                 else -> null
             }
         }
+
+    private fun quotient(e: FunctionCall): Expression {
+        val (above, below) = e.args
+        return e.copy(args = listOf(Cast(above, TtrpType.Double, above.location), below))
+    }
 
     /**
      * `round(x, 2)` of a float as Polars has it: a hundred times the number, without its sign, goes to the nearest whole
@@ -102,7 +110,8 @@ internal class StepNumbers(
                 }
             is FunctionCall ->
                 when (e.function.name) {
-                    "add", "sub", "mul", "div", "coalesce" -> all(e.args)
+                    "add", "sub", "mul", "coalesce" -> all(e.args)
+                    "div" -> all(e.args).let { if (it == Kind.WHOLE) Kind.FLOAT else it }
                     "neg", "abs", "ceil", "floor", "sign", "nullif" -> first(e.args)
                     // Of a whole number too PostgreSQL makes a decimal; to no digits it is the number itself.
                     "round" -> first(e.args).let { if (it == Kind.WHOLE && digits(e) == null) Kind.DECIMAL else it }
