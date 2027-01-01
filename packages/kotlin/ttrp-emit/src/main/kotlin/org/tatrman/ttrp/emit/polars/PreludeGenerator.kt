@@ -43,9 +43,11 @@ class PreludeGenerator {
         ),
     }
 
-    /** The helper for a cast to a number, where the [statements] of the script call it. */
+    /** The helpers for a cast to a number and for decimals, where the [statements] of the script call them. */
     fun forCalls(statements: List<String>): List<String> =
-        if (statements.any { "lambda s: $TO_NUMBER(s, " in it }) NUMBER else emptyList()
+        CALLED.flatMap { (calls, helper) ->
+            if (statements.any { line -> calls.any { it in line } }) helper else emptyList()
+        }
 
     fun forSteps(steps: List<PolarsStep>): List<String> {
         val needed = sortedSetOf<Helper>(compareBy { it.fnName })
@@ -99,11 +101,36 @@ class PreludeGenerator {
         /** The same for a recipe, which has one way to round for all its engines. */
         const val TO_NUMBER_OF_RECIPE = "_ttrp_to_number"
 
+        /** [value] as [type], a number with [digits] after the point, by the helper [name]. */
+        fun toNumber(
+            value: String,
+            type: String,
+            digits: Int,
+            name: String = TO_NUMBER,
+        ): String = "$value.map_batches(lambda s: $name(s, $type, $digits), return_dtype=$type, is_elementwise=True)"
+
+        /** A product. */
+        const val TIMES = "_times"
+
+        /** A sum over groups. */
+        const val SUM = "_sum"
+
+        /** The tables of a union, one below the other. */
+        const val UNION = "_union"
+
+        /** A join with keys. */
+        const val JOIN = "_join"
+
+        private const val ONE_TYPE = "_one_type"
+
         /** A recipe's step from a number to a decimal, with the digits that it is rounded to next. */
         const val AS_DECIMAL = "_ttrp_as_decimal"
 
+        /** The digits after the point that the step gives. */
+        const val DECIMAL_DIGITS = 12
+
         /** The type that the step gives. */
-        const val DECIMAL = "pl.Decimal(38, 12)"
+        const val DECIMAL = "pl.Decimal(38, $DECIMAL_DIGITS)"
 
         /** A float is read by its 15 digits, as in DuckDB ([RoundingOperators]), and any other number by its text. */
         val AS_DECIMAL_OF_RECIPE =
@@ -117,13 +144,112 @@ class PreludeGenerator {
             """.trimIndent().lines()
 
         /** A database rounds a half away from zero, and a float to the even number where the number is a whole one. */
-        private val NUMBER = toNumber(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
+        private val NUMBER = helper(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
+
+        /**
+         * Polars keeps the digits of one side and rounds away the rest. A database keeps them all, so one side gets
+         * the digits of both before. The table is asked for the types, for the text of a program does not have them.
+         */
+        private val PRODUCT =
+            """
+            def $TIMES(df, a, b):
+                left, right = df.head(0).select(a.alias("a"), b.alias("b")).dtypes
+                if left == pl.Decimal and right == pl.Decimal:
+                    digits = left.scale + right.scale
+                    if digits > 38:
+                        raise ValueError(f"{a} * {b} has {digits} digits after the point, and a decimal has room for 38: "
+                                         "give one of them fewer digits before, CAST(x AS decimal(38, 6)), here or in "
+                                         "the SQL text that reads it")
+                    a = a.cast(pl.Decimal(38, digits))
+                return a * b
+            """.trimIndent().lines()
+
+        /**
+         * Past 38 digits a sum of decimals turns over in Polars, and by a key no version of it says so. So the script
+         * adds them up as floats beside it, and ends where that sum has more digits. A float does not tell 38 nines
+         * from the next number, so it ends one part in a hundred before the limit: a little early and never late.
+         */
+        private val TOTAL =
+            """
+            def $SUM(df, keys, values):
+                kind = df.head(0).select(values.alias("")).dtypes[0]
+                if kind == pl.Decimal:
+                    about = values.cast(pl.Float64).sum().abs().alias("")
+                    found = df.group_by(keys).agg(about) if keys else df.select(about)
+                    if (found[""].max() or 0) >= 0.99 * 10.0 ** (38 - kind.scale):
+                        raise ValueError(f"the sum of {values} has more than 38 digits, and a decimal has no room for "
+                                         "them: give it fewer digits after the point before, CAST(x AS decimal(38, 6)), "
+                                         "or make it a float, CAST(x AS float), here or in the SQL text that reads it")
+                return pl.when(values.count() > 0).then(values.sum()).otherwise(None)
+            """.trimIndent().lines()
+
+        /**
+         * The type that a database gives to numbers of different [types]: a float where one of them is a float, else a
+         * decimal with the most digits after the point. `None` where they are to stay as they are.
+         */
+        private val TYPE =
+            """
+            def $ONE_TYPE(types):
+                types = {t for t in types if t != pl.Null}
+                if len(types) < 2 or any(t is None or not t.is_numeric() for t in types):
+                    return None
+                digits = [t.scale for t in types if t == pl.Decimal]
+                if any(t.is_float() for t in types):
+                    return pl.Float64
+                return pl.Decimal(38, max(digits)) if digits else None
+            """.trimIndent().lines()
+
+        /**
+         * Polars gives a decimal the type of the first table. It rounds what has more digits after the point and makes
+         * a value empty that has more of them before it. Any two other types of numbers end the script.
+         */
+        private val TABLES =
+            """
+            def $UNION(tables):
+                for name in tables[0].columns:
+                    one = $ONE_TYPE([t.schema.get(name) for t in tables])
+                    if one is not None:
+                        tables = [t.with_columns(pl.col(name).cast(one)) for t in tables]
+                return pl.concat(tables)
+            """.trimIndent().lines()
+
+        /**
+         * Polars joins only keys of one type. They are compared in it and stay what they are, for a decimal that became
+         * a float would lose digits in the next step. So the join goes by copies of the keys. The key that Polars by
+         * itself leaves out is taken out before, for its name in the result can belong to another column.
+         */
+        private val KEYS =
+            """
+            def $JOIN(left, right, left_on, right_on, how, suffix="_right"):
+                one = [$ONE_TYPE([left.schema[a], right.schema[b]]) for a, b in zip(left_on, right_on)]
+                if all(t is None for t in one):
+                    return left.join(right, left_on=left_on, right_on=right_on, how=how, suffix=suffix)
+                by = [f"_ttrp_key{i}" for i in range(len(one))]
+                copies = lambda names: [(pl.col(n) if t is None else pl.col(n).cast(t)).alias(k) for n, t, k in zip(names, one, by)]
+                left, right = left.with_columns(copies(left_on)), right.with_columns(copies(right_on))
+                if how in ("inner", "left"):
+                    right = right.drop(set(right_on))
+                if how == "right":
+                    left = left.drop(set(left_on))
+                found = left.join(right, on=by, how=how, suffix=suffix)
+                return found.drop([c for c in found.columns if c.startswith("_ttrp_key")])
+            """.trimIndent().lines()
+
+        private val CALLED =
+            listOf(
+                listOf("lambda s: $TO_NUMBER(s, ") to NUMBER,
+                listOf("$TIMES(") to PRODUCT,
+                listOf("$SUM(") to TOTAL,
+                listOf(" = $UNION([", " = $JOIN(") to TYPE,
+                listOf(" = $UNION([") to TABLES,
+                listOf(" = $JOIN(") to KEYS,
+            )
 
         /** The helper of a recipe's script. */
-        val NUMBER_OF_RECIPE = toNumber(TO_NUMBER_OF_RECIPE, "$AS_DECIMAL(s, digits).round(digits, mode=away)")
+        val NUMBER_OF_RECIPE = helper(TO_NUMBER_OF_RECIPE, "$AS_DECIMAL(s, digits).round(digits, mode=away)")
 
         /** The helper [name], which rounds a float by [float]. A text that is no number ends the script with Polars' error. */
-        private fun toNumber(
+        private fun helper(
             name: String,
             float: String,
         ) = """

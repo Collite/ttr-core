@@ -38,14 +38,20 @@ class PolarsExprRenderer(
     private val mdStaging: Map<SourceLocation, MdStageRef> = emptyMap(),
     private val column: (ColumnRef) -> String = { it.column },
     private val bindings: String? = null,
-    private val exact: Boolean = false,
     /** Whether the text is SQL that a database would run as it is: its `CONCAT` leaves an empty value out. */
     private val ofSql: Boolean = false,
+    /** The table in the script that the columns are read from; without it nobody asks for their types. */
+    private val frame: String? = null,
+    /** What the rows of [frame] are grouped by, as its `group_by` has it. */
+    private val keys: String = "",
 ) {
-    /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
-    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql = ofSql) }
-
     private val ofRecipe = bindings != null
+
+    /** The same for values over the table [frame] of the script, grouped by [keys]. */
+    fun over(
+        frame: String,
+        keys: String = "",
+    ) = PolarsExprRenderer(mdStaging, column, bindings, ofSql, frame, keys)
 
     /** [e] as a column of its own or as what an aggregate reads: nothing beside it gives a number of the text its size. */
     fun value(e: Expression): String = render(e, whole = !ofRecipe && isNarrow(e))
@@ -123,7 +129,9 @@ class PolarsExprRenderer(
         }
         val target = render(e.expr)
         val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
-        if (null !in values) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
+        // `is_in` rounds a number with a point to the digits of a decimal column, `==` compares the two as they are.
+        val rounded = values.any { it is LiteralValue.Num && !isWhole(it) }
+        if (null !in values && !rounded) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
         return e.items.joinToString(" | ", "(", ")") { "($target == ${render(it)})" }
     }
 
@@ -143,7 +151,12 @@ class PolarsExprRenderer(
         // Each different value once; an empty one counts in none of them.
         val base = if (e.distinct && e.function.name != "count") "$values.unique()" else values
         return when (e.function.name) {
-            "sum" -> "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
+            "sum" ->
+                if (frame != null && canBeDecimal(arg)) {
+                    "${PreludeGenerator.SUM}($frame, [$keys], $base)"
+                } else {
+                    "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
+                }
             "avg" -> "$base.mean()"
             "min" -> "$base.min()"
             "max" -> "$base.max()"
@@ -166,6 +179,9 @@ class PolarsExprRenderer(
         val name = e.function.name
         val a = e.args.map { if (whole && isNarrow(it)) render(it, whole = true) else render(it) }
         if (name == "div") return "(${a[0]}.cast(pl.Float64) / ${a[1]}.cast(pl.Float64))"
+        if (name == "mul" && frame != null && e.args.all(::canBeDecimal)) {
+            return "${PreludeGenerator.TIMES}($frame, ${a[0]}, ${a[1]})"
+        }
         BINARY[name]?.let { op -> return "(${a[0]} $op ${a[1]})" }
         return when (name) {
             "not" -> "(~${a[0]})"
@@ -180,13 +196,15 @@ class PolarsExprRenderer(
             // Polars counts without a sign, so 3 less 5 would be 4294967294.
             "length" -> "${a[0]}.str.len_chars()${if (ofRecipe) "" else ".cast(pl.Int64)"}"
             "round" -> {
-                // Among its databases a recipe rounds a float by the decimal that a person reads in it.
                 val digits = digits(e)
-                val step =
-                    ".map_batches(lambda s: ${PreludeGenerator.AS_DECIMAL}(s, $digits), " +
-                        "return_dtype=${PreludeGenerator.DECIMAL}, is_elementwise=True)"
-                val number = if (bindings != null) a[0] + step else a[0]
-                "$number.round($digits, mode=\"half_away_from_zero\")"
+                val rounded = "round($digits, mode=\"half_away_from_zero\")"
+                if (bindings == null) return "${a[0]}.$rounded"
+                // Among its databases a recipe rounds a float by the decimal that a person reads in it. Then the number
+                // has only the digits that it is rounded to, so that a product of several such ones has room.
+                val kept = minOf(digits.toInt(), PreludeGenerator.DECIMAL_DIGITS)
+                "${a[0]}.map_batches(lambda s: ${PreludeGenerator.AS_DECIMAL}(s, $digits), " +
+                    "return_dtype=${PreludeGenerator.DECIMAL}, is_elementwise=True)" +
+                    ".$rounded.cast(pl.Decimal(${ColumnType.MAX_DECIMAL_PRECISION}, $kept))"
             }
             else -> noRendering(e)
         }
@@ -239,6 +257,19 @@ class PolarsExprRenderer(
 
     private fun isWhole(v: LiteralValue): Boolean = v is LiteralValue.Num && v.raw.toLongOrNull() != null
 
+    /** Whether [e] can be a decimal when the script runs. Nobody knows the type of a column or a parameter before. */
+    private fun canBeDecimal(e: Expression): Boolean =
+        when (e) {
+            is ColumnRef, is MdPath, is org.tatrman.ttrp.expr.ParamRef -> true
+            is Literal -> decimal(e.value) != null
+            is Cast -> ColumnType.plain(e.target) is TtrpType.Decimal
+            is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).any(::canBeDecimal)
+            is AggregateCall -> e.function.name in setOf("sum", "min", "max") && e.args.any(::canBeDecimal)
+            // A recipe makes a decimal of whatever it rounds.
+            is FunctionCall -> (ofRecipe && e.function.name == "round") || givingType(e).any(::canBeDecimal)
+            else -> false
+        }
+
     private fun caseWhen(
         e: CaseWhen,
         whole: Boolean,
@@ -276,15 +307,19 @@ class PolarsExprRenderer(
         val digits = if (target is TtrpType.Decimal) target.scale ?: 0 else 0
         if (target !is TtrpType.Decimal && target != TtrpType.Integer) return "${render(e.expr)}.cast($type)"
         val toNumber = if (bindings != null) PreludeGenerator.TO_NUMBER_OF_RECIPE else PreludeGenerator.TO_NUMBER
-        return "${inCast.render(e.expr)}.map_batches(lambda s: $toNumber(s, $type, $digits), " +
-            "return_dtype=$type, is_elementwise=True)"
+        return PreludeGenerator.toNumber(render(e.expr), type, digits, toNumber)
     }
 
-    /** `1.5` with its digits inside such a cast; null for every other value, and everywhere else. */
+    /**
+     * A number with a point is a decimal with the digits that it is written with, as a database reads it: as a float
+     * 3 * 1.1 would not be 3.3. Beside a float column Polars makes a float of it. Null for every other value, and for a
+     * number that has more digits than a decimal has room for; DuckDB reads that one as a float too.
+     */
     private fun decimal(value: LiteralValue): String? {
-        val number = (value as? LiteralValue.Num)?.raw?.takeIf { exact } ?: return null
-        val digits = number.substringAfter('.', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
-        return digits?.let { "pl.lit(${quote(number)}).cast(pl.Decimal(38, ${it.length}))" }
+        val number = (value as? LiteralValue.Num)?.raw ?: return null
+        val digits = number.substringAfter('.', "").takeIf { it.isNotEmpty() && it.all(Char::isDigit) } ?: return null
+        if (number.trimStart('-', '0').count(Char::isDigit) > ColumnType.MAX_DECIMAL_PRECISION) return null
+        return "pl.lit(${quote(number)}).cast(pl.Decimal(${ColumnType.MAX_DECIMAL_PRECISION}, ${digits.length}))"
     }
 
     private fun polarsType(e: Cast): String =
