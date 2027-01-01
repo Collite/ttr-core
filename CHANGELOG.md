@@ -6,19 +6,26 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
-### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.6)
+### Fixed — a `LIMIT {n}` and an `OFFSET {skip}` stand in the plan: they were lost until now (after grammar 0.23.6)
 
-**Look at the saved queries that take a page or a limit from a parameter.** In SQL with parameters these were lost without a message, on every
-database. They end with the code `limit_by_name` now, and the message names the parameter:
+In SQL with parameters both were lost without a message, on every database: `LIMIT {n}` gave every row, `OFFSET {skip}` always the first page, and a
+limit in an inner query every row of it. The plan carries them by their names now.
 
-- **`OFFSET {skip}`,** wherever it stands. The answer was always the first page.
-- **`LIMIT {n}` or `FETCH NEXT {n} ROWS ONLY` in an inner query:** in a derived table, a `WITH`, or one arm of a `UNION`. Every row of the inner query
-  went on, so the answer was wrong. In a condition it was refused before too, with a message that named neither the limit nor the parameter.
+**Who has to do something:**
 
-A `?` without a name in these places is refused too. Write a number there. A saved query with one of them does not parse any more.
+- **Whoever reads plans with the protocol `org.tatrman.plan.v1`.** `LimitOffsetNode` has two new fields, `limit_parameter` and `offset_parameter`,
+  beside `limit` and `offset`. Put the value into `limit` or `offset` and clear the parameter before the plan runs. A reader that is built with an
+  older version does not see them and loses the limit without a message.
+- **Whoever runs a query server.** Its `query` and its `compile` tool have to put the values in. With this translator and a server that does not do so
+  yet, a question with such a limit ends with the code `limit_by_name`. So they are updated first, and the translator after them.
 
-**Not solved yet:** a `LIMIT {n}` at the end of the whole statement is still lost without a message. The answer then has every row, up to the
-limit that the server sets itself. A later release will apply it.
+**What is refused, with the code `limit_by_name`:**
+
+- **SQL, or another text, from a plan that still has a parameter there.** The message names it.
+- **A parameter as a limit in a condition or a value,** `IN (SELECT … LIMIT {n})`. It was refused before too, with a message that named neither the
+  limit nor the parameter. Write a number there.
+- **A `?` without a name as a limit or an offset.** Give it a name, or write a number.
+- **A plan with a number and a parameter for the same clause.**
 
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 

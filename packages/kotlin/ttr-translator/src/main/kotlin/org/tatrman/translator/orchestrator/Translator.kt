@@ -210,6 +210,7 @@ class Translator(
         if (textTarget && plan.hasProcedureCall()) {
             return UnparseResult.Failure(ProcedureCalls.NO_TEXT, ProcedureCalls.noTextMessage(plan))
         }
+        if (textTarget) LimitByName.inPlan(plan)?.let { return UnparseResult.Failure(LimitByName.CODE, it) }
         return when (targetLanguage) {
             Language.SQL -> unparseSql(plan, targetDialect, optimize, parameters)
             Language.TRANSFORMATION_DSL -> unparseTransDsl(plan)
@@ -387,9 +388,8 @@ class Translator(
                 null
             }
         val effectiveSql = prepared?.sql ?: preSource
-        LimitByName.refusal(effectiveSql, prepared?.parameterOrder.orEmpty())?.let {
-            return ParseResult.Failure(LimitByName.CODE, it)
-        }
+        val limits = LimitByName.InText.of(effectiveSql, prepared?.parameterOrder.orEmpty())
+        limits.withoutName()?.let { return ParseResult.Failure(LimitByName.CODE, it) }
         // LQ (L-7) — the strict lane gate, on the SQL the validator will see (rails applied, `{name}` → `?`).
         // The detector reads only FROM clauses and leaves saved-query references (`obj.query.<name>`) out of
         // its verdict. NOT_APPLICABLE (no lane names there — the lane may sit in a sub-query or an unfolded
@@ -445,6 +445,8 @@ class Translator(
                 else -> TranslatorFramework(model) // DB / UNSPECIFIED → db.dbo defaults
             }
 
+        var limitNotTaken: String? = null
+
         // Validate `effectiveSql` against one candidate [schema]'s catalog, with the typed-parameter
         // fallback: a bare `?` is untypeable in contexts Calcite can't infer — chiefly inside `||` /
         // `CONCAT`, whose operand-type inference is null, so `s_store_id LIKE {x} || '%'` fails with
@@ -482,9 +484,18 @@ class Translator(
                 is ValidateResult.Success -> first
                 is ValidateResult.Failure ->
                     if (prepared != null && prepared.parameterOrder.isNotEmpty()) {
-                        val typedSql = ParameterBridge.prepareSqlForCalcite(preSource, parameters, typed = true).sql
+                        // No parser takes a cast as a limit, so that `?` stays bare.
+                        val typedSql =
+                            ParameterBridge
+                                .prepareSqlForCalcite(preSource, parameters, typed = true, bare = limits.places)
+                                .sql
                         val retry = attempt(schema, typedSql)
-                        if (retry.result is ValidateResult.Success) retry else first
+                        if (retry.result is ValidateResult.Success) {
+                            retry
+                        } else {
+                            limitNotTaken = limits.notTaken(first.result.error.message)
+                            first
+                        }
                     } else {
                         first
                     }
@@ -517,7 +528,9 @@ class Translator(
         }
         log.debug("Detected framework schema: $validatedFramework for source: $effectiveSql")
         return when (val v = validated) {
-            is ValidateResult.Failure -> ParseResult.Failure(v.error.code, v.error.message, modelJoinsSql)
+            is ValidateResult.Failure ->
+                limitNotTaken?.let { ParseResult.Failure(LimitByName.CODE, it, modelJoinsSql) }
+                    ?: ParseResult.Failure(v.error.code, v.error.message, modelJoinsSql)
             is ValidateResult.Success -> {
                 // ttr-server#232 — the SQL carrier's marks move onto their joins as hints before any rel pass.
                 val rel = if (refuseUnconditionedBareJoins) BareJoinMarker.lift(v.rel) else v.rel
@@ -1072,6 +1085,7 @@ class Translator(
         if (ProcedureCalls.nestedIn(plan)) {
             return ParseResult.Failure(ProcedureCalls.NESTED, ProcedureCalls.NESTED_MESSAGE)
         }
+        LimitByName.twice(plan)?.let { return ParseResult.Failure(LimitByName.CODE, it) }
         // Ordered DML has no relational result set: preserve its wire form through both halves.
         if (plan.nodeCase == PlanNode.NodeCase.ROW_WRITES) {
             return if (targetSchema == SchemaCode.DB || targetSchema == SchemaCode.SCHEMA_CODE_UNSPECIFIED) {

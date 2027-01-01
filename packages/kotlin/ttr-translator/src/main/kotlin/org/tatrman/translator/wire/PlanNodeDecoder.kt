@@ -7,6 +7,7 @@ import org.tatrman.plan.v1.FilterNode
 import org.tatrman.plan.v1.JoinNode
 import org.tatrman.plan.v1.JoinType
 import org.tatrman.plan.v1.LimitOffsetNode
+import org.tatrman.plan.v1.ParameterRef
 import org.tatrman.plan.v1.PlanNode
 import org.tatrman.plan.v1.ProjectNode
 import org.tatrman.plan.v1.SortKey
@@ -18,6 +19,7 @@ import org.apache.calcite.rel.core.JoinRelType
 import org.apache.calcite.rel.hint.Hintable
 import org.apache.calcite.rex.RexNode
 import org.apache.calcite.sql.SqlAggFunction
+import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.rel.RelCollations
 import org.apache.calcite.rel.logical.LogicalProject
 import org.apache.calcite.rel.logical.LogicalSort
@@ -412,15 +414,35 @@ object PlanNodeDecoder {
         // body, which the option-off path (an entity scan there) never does. The same Sort, built directly.
         // Offset and fetch as `sortLimit` reads them; a bare `LIMIT 0` (→ empty) and a no-op limit take
         // RelBuilder's own path — neither merges.
-        val offsetNode = if (offset > 0) builder.literal(offset) else null
-        val fetchNode = if (limit >= 0) builder.literal(limit) else null
+        val byName = lo.hasLimitParameter() || lo.hasOffsetParameter()
+        val offsetNode =
+            when {
+                lo.hasOffsetParameter() -> wholeNumber(builder, lo.offsetParameter)
+                offset > 0 -> builder.literal(offset)
+                else -> null
+            }
+        val fetchNode =
+            when {
+                lo.hasLimitParameter() -> wholeNumber(builder, lo.limitParameter)
+                limit >= 0 -> builder.literal(limit)
+                else -> null
+            }
         val emptyOrNoOp = offsetNode == null && (limit == 0 || fetchNode == null)
         if (isBoundary(lo.input) && !emptyOrNoOp) {
             builder.push(LogicalSort.create(builder.build(), RelCollations.EMPTY, offsetNode, fetchNode))
             return
         }
-        builder.limit(offset, limit)
+        if (byName) builder.sortLimit(offsetNode, fetchNode, emptyList<RexNode>()) else builder.limit(offset, limit)
     }
+
+    private fun wholeNumber(
+        builder: RelBuilder,
+        parameter: ParameterRef,
+    ): RexNode =
+        builder.rexBuilder.makeDynamicParam(
+            builder.typeFactory.createSqlType(SqlTypeName.BIGINT),
+            parameter.positionalIndex,
+        )
 
     private fun pushValues(
         builder: RelBuilder,

@@ -151,6 +151,14 @@ class LimitParameterSpec :
                 "SELECT product_id FROM item UNION ALL ($sorted LIMIT {n})" to listOf("limit {n}"),
                 "SELECT product_id FROM item UNION ALL SELECT product_id FROM item ORDER BY product_id LIMIT {n}" to
                     listOf("limit {n}"),
+                // one page of a sorted list
+                "$sorted DESC OFFSET {skip} ROWS FETCH NEXT 25 ROWS ONLY;" to listOf("limit 25", "offset {skip}"),
+                "SELECT x.product_id FROM ($sorted LIMIT 10 OFFSET {skip}) x" to listOf("limit 10", "offset {skip}"),
+                "WITH x AS (SELECT * FROM item), y AS (SELECT product_id FROM x LIMIT {n}) SELECT * FROM y" to
+                    listOf("limit {n}"),
+                "WITH x AS (WITH y AS ($sorted LIMIT {n}) SELECT * FROM y) SELECT * FROM x" to listOf("limit {n}"),
+                "WITH x AS ($sorted LIMIT 5) SELECT product_id FROM x LIMIT {n}" to listOf("limit {n}", "limit 5"),
+                "($sorted LIMIT {n}) UNION ALL SELECT product_id FROM item" to listOf("limit {n}"),
                 // other parameters before it, beside it and after it; the second one needs its type
                 "SELECT product_id FROM item WHERE product_id > {low} ORDER BY product_id LIMIT {n}" to
                     listOf("limit {n}"),
@@ -181,7 +189,8 @@ class LimitParameterSpec :
                 listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB).forEach { dialect ->
                     val failure = write(planOf(sql), dialect).shouldBeInstanceOf<UnparseResult.Failure>()
                     failure.code shouldBe "limit_by_name"
-                    failure.message shouldContain Regex("""\{(n|skip)}""").find(sql)!!.value
+                    val first = if ("{skip}" in sql) "OFFSET {skip}" else "LIMIT {n}"
+                    failure.message shouldContain first
                 }
             }
         }
