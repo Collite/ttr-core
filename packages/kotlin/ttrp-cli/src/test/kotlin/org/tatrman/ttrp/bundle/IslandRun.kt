@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import org.tatrman.ttrp.emit.polars.PolarsHead
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
@@ -33,7 +34,7 @@ object IslandRun {
     private val missing: String? by lazy {
         runCatching {
             val p =
-                ProcessBuilder("python3", "-c", "import polars, pyarrow")
+                ProcessBuilder("python3", "-c", "import pyarrow\n${PolarsHead.TEXT}")
                     .redirectErrorStream(true)
                     .start()
             val out = p.inputStream.readBytes().decodeToString()
@@ -41,7 +42,7 @@ object IslandRun {
         }.getOrElse { "python3 not runnable: ${it.message}" }
     }
 
-    /** Null when `python3` with `polars` + `pyarrow` is available, else why not. */
+    /** Null when `python3` with `pyarrow` and a `polars` that the scripts take is available, else why not. */
     fun polarsMissing(): String? = missing
 
     /** Runs `python3 <island>` in [bundleDir] (creating `out/` and `staging/`), with [env] added. */
