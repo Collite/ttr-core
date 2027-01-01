@@ -6,6 +6,24 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Known limits — questions to a query server, older than this release (after grammar 0.23.6 and translator 0.17.0)
+
+We found four while we tested this release. Translator 0.17.0 has them too, and they are not repaired yet. Recipes are not concerned, for a recipe takes
+no `OVER` and no `UNION`.
+
+**One gives a wrong number without an error:**
+
+- **On PostgreSQL an average of whole numbers over a window,** `AVG(quantity) OVER (…)`, is cut to a whole number: 3 for 3.5. Write
+  `AVG(CAST(quantity AS FLOAT)) OVER (…)`. An `AVG(quantity)` without `OVER` is right, also with `GROUP BY`.
+
+**Three end with an error of the database:**
+
+- **On PostgreSQL an average of a decimal column over a window,** `AVG(price) OVER (…)`, where the sum is too long for the column's type:
+  "numeric field overflow". In a `DECIMAL(7, 2)` that is a sum from 100,000 on. Write `AVG(CAST(price AS FLOAT)) OVER (…)`.
+- **On SQL Server a total over a window without `ORDER BY`,** such as `SUM(quantity) OVER ()` or `COUNT(*) OVER (PARTITION BY store)`: error 10756.
+  A running total, a rank and every other window with an `ORDER BY` are not concerned.
+- **On SQL Server a `UNION` or a `UNION ALL` of three or more parts:** error 156. Two parts are answered.
+
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 
 **Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and
@@ -84,7 +102,8 @@ the decimals off, and the answer was wrong without an error. It was so at least 
 
 Now the translator sends the casts that the text has, and adds none between whole numbers and decimals. A question gives the rows that the database
 gives when it is asked directly. We compared more than 12,000 questions on PostgreSQL, digit for digit; where decimals still differ is named below.
-For SQL Server we read the statements and did not run them.
+On a SQL Server 2022 we ran 265 questions. Three were refused, by the last two of the known limits above. The others gave PostgreSQL's rows but for the
+server's own arithmetic: it cuts most quotients after six digits, so a comparison of two quotients can find other rows.
 
 - **A cast keeps up to 38 digits,** on PostgreSQL, SQL Server and DuckDB.
 - **A column of an answer can have another type:** a decimal with up to 38 digits where it had 19, and with digits after the point where it had none.
@@ -92,7 +111,8 @@ For SQL Server we read the statements and did not run them.
   of up to 15 digits and refuses one with more. Round what goes into it.
 - **Approvals:** a recipe that casts to a decimal with more than 19 digits, `cast(share as decimal(38, 4))`, gets another statement and needs its
   approval again. So does one with two casts, one in the other, where the inner one was left out: `cast(cast(quantity as bigint) as decimal(19, 4))`.
-  And so does one whose SQL text has an `EXISTS` for each row beside a check like `CAST(x + y AS DECIMAL(10, 2)) IS NOT NULL`; its rows stay the same.
+  And so does one whose SQL text has an inner question for each row (`EXISTS`, `IN`, a limit) and a check like
+  `CAST(x + y AS DECIMAL(10, 2)) IS NOT NULL`; its rows stay the same.
   In a `because:` that does not count, for the approval does not cover the text of a reason. None of our samples needs a new one.
 - **Not repaired yet:** an average of whole numbers that is multiplied or divided by `1.0`, or has `0.0` added, loses digits. `AVG(quantity) * 1.0`
   keeps one after the point. Leave the `* 1.0` away. The same goes for `COALESCE(AVG(line_id), 0.5)` of a column that is never empty. A number that
@@ -252,7 +272,8 @@ only where no table has the name, or where a grouping has left nothing else. `"P
 - **A key of a grouping that the `SELECT` does not give out** can be sorted by too: `SELECT SUM(quantity) AS store … GROUP BY CASE WHEN store > 1 …`
   with the same `CASE` in `ORDER BY` was sorted by the total. With a list of `IN` in it, it was refused.
 - A column of `USING` is read in the same way.
-- SQL Server and MySQL are known from the text only. They have not been run.
+- On a SQL Server 2022 we ran 46 statements of this entry and the two before it, and they gave the right rows. MySQL is known from the text only; it has
+  not been run.
 
 ### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
 
