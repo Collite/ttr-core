@@ -131,6 +131,14 @@ object HandOverPrograms {
             "money -> found.t\nfound.found -> display(found)",
         ).joinToString("\n\n")
 
+    /** One row with each of [values], as PostgreSQL gives it, handed to Polars. */
+    fun handedOver(vararg values: String) =
+        listOf(
+            onDatabase("money", "select " + values.withIndex().joinToString(", ") { (i, v) -> "$v as v$i" }),
+            shows("found", values.indices.joinToString(", ") { "t.v$it" } + " FROM t"),
+            "money -> found.t\nfound.found -> display(found)",
+        ).joinToString("\n\n")
+
     /** Decimals of a database: as texts, 9.00 is the greatest of these and 120.50 the smallest. */
     val decimals =
         listOf(

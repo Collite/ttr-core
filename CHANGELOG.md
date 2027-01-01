@@ -129,7 +129,8 @@ until now. No recipe gets another statement or another fingerprint.
 - **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
   was empty.
 - **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
-  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
+  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point, which leaves room for 18
+  before it.
 - **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
 - **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
 - **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
@@ -146,8 +147,8 @@ point ended with an error too and runs now.
 - **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
   column. With an older one the run ends with an error.
 - **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
-  after the point, and a `numeric` value that has more digits than its type here or is `NaN`. A product that is too long before the point ends it
-  with an error of Polars, "overflow in decimal multiplication".
+  after the point, and a `numeric` value that has more digits than its type here, before the point or after it, or is `NaN`. A product that is too
+  long before the point ends it with an error of Polars, "overflow in decimal multiplication".
 
 **A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
 a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
