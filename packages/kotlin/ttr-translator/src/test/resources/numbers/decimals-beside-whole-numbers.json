@@ -17,8 +17,8 @@
     {
       "id": "a mixed choice: coalesce",
       "question": "SELECT line_id, COALESCE(quantity, 0.5) AS x FROM return_line",
-      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" IS NOT NULL THEN CAST(\"quantity\" AS BIGINT) ELSE 0.5 END AS \"x\" FROM \"return_line\"",
-      "mssql": "SELECT [line_id], CASE WHEN [quantity] IS NOT NULL THEN CAST([quantity] AS BIGINT) ELSE 0.5 END AS [x] FROM [dbo].[return_line]"
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"quantity\" IS NOT NULL THEN \"quantity\" ELSE 0.5 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN [quantity] IS NOT NULL THEN [quantity] ELSE 0.5 END AS [x] FROM [dbo].[return_line]"
     },
     {
       "id": "a mixed choice: case, then divided",
@@ -319,6 +319,64 @@
       "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(19, 0)) AS [x] FROM [dbo].[return_line]"
     },
     {
+      "id": "the first value of a choice: an average of whole numbers",
+      "question": "SELECT COALESCE(AVG(quantity), 0) AS x FROM return_line",
+      "postgresql": "SELECT CASE WHEN AVG(\"quantity\") IS NOT NULL THEN AVG(\"quantity\") ELSE 0 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT CASE WHEN AVG([quantity]) IS NOT NULL THEN AVG([quantity]) ELSE 0 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "the first value of a choice: an average of whole numbers, for each item",
+      "question": "SELECT item, COALESCE(AVG(quantity), 0) AS x FROM return_line GROUP BY item",
+      "postgresql": "SELECT \"item\", CASE WHEN AVG(\"quantity\") IS NOT NULL THEN AVG(\"quantity\") ELSE 0 END AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CASE WHEN AVG([quantity]) IS NOT NULL THEN AVG([quantity]) ELSE 0 END AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "the first value of a choice: an average, cast by the author",
+      "question": "SELECT COALESCE(CAST(AVG(quantity) AS BIGINT), 0.5) AS x FROM return_line",
+      "postgresql": "SELECT CASE WHEN CAST(AVG(\"quantity\") AS BIGINT) IS NOT NULL THEN CAST(AVG(\"quantity\") AS BIGINT) ELSE 0.5 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT CASE WHEN CAST(AVG([quantity]) AS BIGINT) IS NOT NULL THEN CAST(AVG([quantity]) AS BIGINT) ELSE 0.5 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "the first value of a choice: a total of whole numbers, then divided",
+      "question": "SELECT COALESCE(SUM(quantity), 0) / 2 AS x FROM return_line",
+      "postgresql": "SELECT CASE WHEN SUM(\"quantity\") IS NOT NULL THEN SUM(\"quantity\") ELSE 0 END / 2 AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT CASE WHEN SUM([quantity]) IS NOT NULL THEN SUM([quantity]) ELSE 0 END / 2 AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "the first value of a choice: a parameter and a whole number",
+      "question": "SELECT line_id, COALESCE({share} + 2, 3) AS x FROM return_line",
+      "share": [0.47],
+      "postgresql": "SELECT \"line_id\", CAST(CASE WHEN CAST(? AS DOUBLE PRECISION) IS NOT NULL THEN ? + 2 ELSE 3 END AS DOUBLE PRECISION) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST(CASE WHEN ? IS NOT NULL THEN ? + 2 ELSE 3 END AS FLOAT) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "the first value of a choice: a column less a parameter",
+      "question": "SELECT line_id, COALESCE(quantity - {share}, 0) AS x FROM return_line",
+      "share": [0.47],
+      "postgresql": "SELECT \"line_id\", CAST(CASE WHEN \"quantity\" IS NOT NULL AND CAST(? AS DOUBLE PRECISION) IS NOT NULL THEN \"quantity\" - ? ELSE 0 END AS DOUBLE PRECISION) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST(CASE WHEN [quantity] IS NOT NULL AND ? IS NOT NULL THEN [quantity] - ? ELSE 0 END AS FLOAT) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "the first value of a choice: a product with a parameter, cast by the author",
+      "question": "SELECT line_id, COALESCE(CAST(quantity * {share} AS INTEGER), 0) AS x FROM return_line",
+      "share": [0.47],
+      "postgresql": "SELECT \"line_id\", CASE WHEN CAST(\"quantity\" * ? AS INTEGER) IS NOT NULL THEN CAST(\"quantity\" * ? AS INTEGER) ELSE 0 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN CAST([quantity] * ? AS INTEGER) IS NOT NULL THEN CAST([quantity] * ? AS INTEGER) ELSE 0 END AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "the first value of a choice: a total of a product with a parameter",
+      "question": "SELECT item, COALESCE(SUM(quantity * {share}), 0) AS x FROM return_line GROUP BY item",
+      "share": [0.47],
+      "postgresql": "SELECT \"item\", CASE WHEN SUM(\"quantity\" * ?) IS NOT NULL THEN SUM(\"quantity\" * ?) ELSE 0 END AS \"x\" FROM \"return_line\" GROUP BY \"item\"",
+      "mssql": "SELECT [item], CASE WHEN SUM([quantity] * ?) IS NOT NULL THEN SUM([quantity] * ?) ELSE 0 END AS [x] FROM [dbo].[return_line] GROUP BY [item]"
+    },
+    {
+      "id": "the first value of a choice: in a range",
+      "question": "SELECT line_id FROM return_line WHERE COALESCE(CAST(quantity AS BIGINT), 2.5) BETWEEN item AND item",
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CASE WHEN CAST(\"quantity\" AS BIGINT) IS NOT NULL THEN CAST(\"quantity\" AS BIGINT) >= \"item\" ELSE 2.5 >= \"item\" END AND CASE WHEN CAST(\"quantity\" AS BIGINT) IS NOT NULL THEN CAST(\"quantity\" AS BIGINT) <= \"item\" ELSE 2.5 <= \"item\" END",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CASE WHEN CAST([quantity] AS BIGINT) IS NOT NULL THEN CAST([quantity] AS BIGINT) ELSE 2.5 END >= [item] AND CASE WHEN CAST([quantity] AS BIGINT) IS NOT NULL THEN CAST([quantity] AS BIGINT) ELSE 2.5 END <= [item]"
+    },
+    {
       "id": "known, not repaired: a quotient times 1.0",
       "question": "SELECT line_id, quantity / 7.0 * 1.0 AS x FROM return_line",
       "known": "Calcite turns a decimal times one into a cast to the product's type, and that type keeps 7 decimals.",
@@ -331,13 +389,6 @@
       "known": "Calcite turns the quotient by one into a cast to 6 decimals. Before, both sides were cut alike, and the rows were right by accident.",
       "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" * 0.1234567 AS DECIMAL(19, 6)) = \"quantity\" * 0.1234567",
       "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CAST([quantity] * 0.1234567 AS DECIMAL(19, 6)) = [quantity] * 0.1234567"
-    },
-    {
-      "id": "known, not repaired: an average of whole numbers in place of none",
-      "question": "SELECT COALESCE(AVG(quantity), 0) AS x FROM return_line",
-      "known": "Calcite takes the average of whole numbers for a whole number, and writes a cast to one in the choice, which cuts the decimals off.",
-      "postgresql": "SELECT CASE WHEN AVG(\"quantity\") IS NOT NULL THEN CAST(AVG(\"quantity\") AS BIGINT) ELSE 0 END AS \"x\" FROM \"return_line\"",
-      "mssql": "SELECT CASE WHEN AVG([quantity]) IS NOT NULL THEN CAST(AVG([quantity]) AS BIGINT) ELSE 0 END AS [x] FROM [dbo].[return_line]"
     }
   ]
 }

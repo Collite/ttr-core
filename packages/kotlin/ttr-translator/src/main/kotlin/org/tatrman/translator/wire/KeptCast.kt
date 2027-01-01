@@ -18,11 +18,13 @@ import org.apache.calcite.sql.type.OperandTypes
 import org.apache.calcite.sql.type.ReturnTypes
 import org.apache.calcite.sql.type.SqlTypeCoercionRule
 import org.apache.calcite.sql.type.SqlTypeName
+import org.apache.calcite.sql.type.SqlTypeUtil
 import org.tatrman.translator.framework.RelTreeRexShuttle
 
 /**
  * A `CAST` (or, [safe], a `TRY_CAST`) of a plan whose value can be NULL, under an operator of its own from the decode
- * until the plan is written again.
+ * until the plan is written again. So is one of a statement that is read, where the simplifier would drop it
+ * ([ofStatement]).
  *
  * Calcite's simplifier drops a nullable cast to the type that its operand has already. That type is the model's and
  * Calcite's own, and the database may have another: PostgreSQL's `SUM` of a BIGINT and its `AVG` are NUMERIC, so
@@ -50,8 +52,28 @@ internal class KeptCast private constructor(
             if (cast !is RexCall || cast.kind !in CASTS || !cast.type.isNullable) return cast
             val operand = cast.operands[0]
             if (operand is RexLiteral || operand is RexDynamicParam) return cast
-            return rexBuilder.makeCall(cast.type, KeptCast(cast.kind == SqlKind.SAFE_CAST, cast.type), listOf(operand))
+            return kept(rexBuilder, cast)
         }
+
+        /**
+         * [cast], which the author of a statement wrote around a computed value, under this operator where the value
+         * has the cast's type for Calcite already. The database can have another for it: an average of whole numbers
+         * has decimals.
+         */
+        fun ofStatement(
+            rexBuilder: RexBuilder,
+            cast: RexNode,
+        ): RexNode {
+            if (cast !is RexCall || cast.kind !in CASTS) return cast
+            val operand = cast.operands[0]
+            if (operand is RexLiteral || operand is RexDynamicParam) return cast
+            return if (SqlTypeUtil.equalSansNullability(operand.type, cast.type)) kept(rexBuilder, cast) else cast
+        }
+
+        private fun kept(
+            rexBuilder: RexBuilder,
+            cast: RexCall,
+        ): RexNode = rexBuilder.makeCall(cast.type, KeptCast(cast.kind == SqlKind.SAFE_CAST, cast.type), cast.operands)
 
         /** The name that Calcite infers for a column: a cast column keeps its name. */
         fun inferredName(
