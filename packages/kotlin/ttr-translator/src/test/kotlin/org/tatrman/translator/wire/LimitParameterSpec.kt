@@ -294,6 +294,33 @@ class LimitParameterSpec :
             }
         }
 
+        val wholeNumber = Regex("""CAST\(\? AS (BIGINT|INTEGER|INT)\)""")
+
+        // Both write the statement anew before the validation: the pair as single comparisons, the limit as a bare `?`.
+        listOf("", "float").forEach { type ->
+            listOf(
+                "(product_id, product_name) = ({p}, 'a')",
+                "(product_id, product_name) <> ({p}, 'a')",
+                "(product_id, product_name) IN (({p}, 'a'), (7, 'b'))",
+                "(product_id, product_name) NOT IN (({p}, 'a'), (7, 'b'))",
+            ).forEach { pair ->
+                "a pair with a parameter beside a limit with one, sent as '$type': $pair" {
+                    val source =
+                        "SELECT product_id FROM item WHERE $pair ORDER BY product_id LIMIT {n} OFFSET {skip}"
+                    val types = mapOf("n" to "int", "skip" to "int", "p" to type)
+                    val plan = parse(source, types = types).shouldBeInstanceOf<ParseResult.Success>().plan
+                    clauses(plan) shouldContainExactly listOf("limit {n}", "offset {skip}")
+                    val numbered =
+                        parse(withNumbers(source), types = types).shouldBeInstanceOf<ParseResult.Success>().plan
+                    dialects.forEach { dialect ->
+                        val sql = sqlOf(filled(plan, numbers) as PlanNode, dialect)
+                        sql shouldBe sqlOf(numbered, dialect)
+                        withClue(sql) { wholeNumber.containsMatchIn(sql) shouldBe false }
+                    }
+                }
+            }
+        }
+
         "a question over entities keeps it through both halves" {
             listOf(
                 "SELECT product_id FROM product ORDER BY product_id LIMIT {n} OFFSET {skip}" to

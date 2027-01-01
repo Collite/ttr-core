@@ -59,34 +59,104 @@ internal class UndeclaredOperands(
         scope: SqlValidatorScope,
         node: SqlNode,
     ) {
-        if (node !is SqlCall) return
+        when {
+            node is SqlCase -> uniteValues(scope, node)
+            node !is SqlCall -> return
+            node.operator === TsqlPlusOperator || node.kind in BESIDE_A_NUMBER ->
+                comparedWithEachOther(node).forEach { giveTypes(scope, node, it) }
+        }
+    }
+
+    private fun giveTypes(
+        scope: SqlValidatorScope,
+        node: SqlCall,
+        places: List<Place>,
+    ) {
         val isPlus = node.operator === TsqlPlusOperator
-        if (!isPlus && node.kind !in BESIDE_A_NUMBER) return
-        val sides = sidesOf(node)
-        val undeclared = sides.map { undeclaredIn(it, scope) }
+        val undeclared = places.map { it.undeclared(scope) }
         if (undeclared.all { it == null }) return
-        val told = sides.map { typeToldBy(it, scope) }
+        val told = places.map { it.typeTold(scope) }
         val known = told.filterNotNull()
         if (isPlus && known.any(SqlTypeUtil::inCharFamily)) return
         if (!isPlus && (known.isEmpty() || !known.all(SqlTypeUtil::isNumeric))) return
         val beside = known.takeIf { it.isNotEmpty() }?.let(validator.typeFactory::leastRestrictive)?.let(::typeBeside)
         val fromInnerQuery = if (isPlus) null else typeThatKeepsDecimals(node, known)
         undeclared.forEachIndexed { at, parameter ->
-            // `price IN (SELECT {p})` has no place for a cast. Calcite's own is right there but beside whole numbers.
-            val isQuery = sides[at].kind.belongsTo(SqlKind.QUERY)
-            if (parameter != null && isQuery && !isPlus) {
-                if (known.all(
-                        SqlTypeUtil::isIntType,
-                    )
-                ) {
-                    throw UndeclaredParameterException.selectedByInnerQuery(parameter)
-                }
-            } else if (parameter != null) {
-                val type = told[at] ?: beside ?: throw UndeclaredParameterException.nothingTells(parameter)
-                setSide(node, at, withType(sides[at], parameter, type, fromInnerQuery, scope))
+            if (parameter == null) return@forEachIndexed
+            val put = places[at].put
+            if (put == null) {
+                // `price IN (SELECT {p})` has no place for a cast. Calcite's own is right but beside whole numbers.
+                val isWhole = known.all(SqlTypeUtil::isIntType)
+                if (isWhole) throw UndeclaredParameterException.selectedByInnerQuery(parameter)
+                return@forEachIndexed
             }
+            // Between numbers it is the type of both sides, or Calcite casts the smaller one.
+            val type =
+                (if (isPlus) told[at] else null) ?: beside ?: throw UndeclaredParameterException.nothingTells(parameter)
+            put(withType(places[at].node, parameter, type, fromInnerQuery, scope))
         }
     }
+
+    /** The values of a `CASE`, and so of a `COALESCE`, have one type. Without this the numbers would become texts. */
+    private fun uniteValues(
+        scope: SqlValidatorScope,
+        case: SqlCase,
+    ) {
+        val parameter = undeclaredIn(case, scope) ?: return
+        val type = typeToldBy(case, scope) ?: return
+        if (SqlTypeUtil.inCharFamily(type)) return
+        val fromInnerQuery = if (SqlTypeUtil.isNumeric(type)) typeThatKeepsDecimals(case, listOf(type)) else type
+        withType(case, parameter, type, fromInnerQuery, scope)
+    }
+
+    /** An operand, or one column of a query that is an operand. A query has no [put]. */
+    private inner class Place(
+        val node: SqlNode,
+        val column: Int = 0,
+        val put: ((SqlNode) -> Unit)?,
+    ) {
+        fun undeclared(scope: SqlValidatorScope) =
+            if (put == null) undeclaredInOutput(node, column) else undeclaredIn(node, scope)
+
+        fun typeTold(scope: SqlValidatorScope): RelDataType? =
+            when {
+                put != null -> typeToldBy(node, scope)
+                undeclared(scope) != null -> null
+                else -> validator.deriveType(scope, node).let { if (it.isStruct) it.fieldList[column].type else it }
+            }
+    }
+
+    /**
+     * What stands against what: the operands, and for an `IN` the left one and each value of its list. In
+     * `(a, b) IN (SELECT c, d …)` it is `a` and `c`, and `b` and `d`. [ParameterPairs] has taken the other pairs apart.
+     */
+    private fun comparedWithEachOther(call: SqlCall): List<List<Place>> {
+        val row = call.operand<SqlNode>(0) as? SqlCall
+        if (row?.kind == SqlKind.ROW && call.operandCount() == 2) {
+            val query = call.operand<SqlNode>(1)
+            return if (query.kind.belongsTo(SqlKind.QUERY)) {
+                row.operandList.mapIndexed { at, side ->
+                    listOf(placeOf(side) { row.setOperand(at, it) }, Place(query, at, put = null))
+                }
+            } else {
+                emptyList()
+            }
+        }
+        return listOf(
+            call.operandList.flatMapIndexed { at, side ->
+                if (side is SqlNodeList) {
+                    side.filterNotNull().mapIndexed { i, value -> placeOf(value) { side[i] = it } }
+                } else {
+                    listOf(placeOf(side) { call.setOperand(at, it) })
+                }
+            },
+        )
+    }
+
+    private fun placeOf(
+        node: SqlNode,
+        put: (SqlNode) -> Unit,
+    ) = Place(node, put = put.takeUnless { node.kind.belongsTo(SqlKind.QUERY) })
 
     /** What a parameter of an inner query is cast to, or `null` where no cast is right for 2 and for 2.5. */
     private fun typeThatKeepsDecimals(
@@ -98,19 +168,6 @@ internal class UndeclaredOperands(
             call.kind in ARITHMETIC && beside.all(SqlTypeUtil::isIntType) -> null
             else -> validator.typeFactory.createSqlType(SqlTypeName.DECIMAL, WIDE_PRECISION, WIDE_SCALE)
         }
-
-    /** The operands, and for an `IN` the left one and each value of its list. */
-    private fun sidesOf(call: SqlCall): List<SqlNode> =
-        call.operandList.flatMap { side -> if (side is SqlNodeList) side.filterNotNull() else listOf(side) }
-
-    private fun setSide(
-        call: SqlCall,
-        at: Int,
-        side: SqlNode,
-    ) {
-        val list = call.operandList.last() as? SqlNodeList
-        if (list != null && at > 0) list[at - 1] = side else call.setOperand(at, side)
-    }
 
     /** The undeclared parameter whose value [node] is or can be, or `null`. */
     private fun undeclaredIn(
@@ -150,6 +207,10 @@ internal class UndeclaredOperands(
             query is SqlCall && query.kind == SqlKind.AS -> undeclaredInOutput(query.operand(0), at)
             query is SqlCall && query.kind in SqlKind.SET_QUERY ->
                 query.operandList.firstNotNullOfOrNull { undeclaredInOutput(it, at) }
+            query is SqlCall && query.kind == SqlKind.VALUES ->
+                query.operandList.firstNotNullOfOrNull { row ->
+                    UndeclaredParameter.inCast((row as? SqlCall)?.operandList?.getOrNull(at))
+                }
             else -> null
         }
 
