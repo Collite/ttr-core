@@ -23,6 +23,9 @@ data class FragmentSource(
      * decomposed members like a canonical body (AG B4).
      */
     val verbatim: Boolean get() = !(tag == "ttrb" || tag.startsWith("ttrb-"))
+
+    /** The text for an engine, without the spaces around it and the sign U+FEFF, with which some files begin. */
+    val statement: String get() = sourceText.trim { it.isWhitespace() || it == '\uFEFF' }
 }
 
 /**

@@ -12,6 +12,7 @@ import org.tatrman.ttrp.ast.DottedRef
 import org.tatrman.ttrp.ast.ExprArg
 import org.tatrman.ttrp.ast.GroupByEntry
 import org.tatrman.ttrp.ast.OpCall
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.FunctionCall
@@ -86,5 +87,35 @@ class TtrSqlDecompositionSpec :
                 emptyList()
             decomp.derivedInPorts shouldContainExactly listOf("accounts", "sales")
             decomp shouldNotBe null
+        }
+
+        // SQL takes INTERSECT first; UNION and EXCEPT go from left to right.
+        for ((operators, order) in listOf(
+            listOf("UNION", "INTERSECT") to "union(a, intersect(b, c))",
+            listOf("UNION ALL", "INTERSECT", "INTERSECT") to "union(a, intersect(intersect(b, c), d))",
+            listOf("EXCEPT", "INTERSECT", "UNION") to "union(except(a, intersect(b, c)), d)",
+            listOf("INTERSECT", "UNION", "INTERSECT") to "union(intersect(a, b), intersect(c, d))",
+            listOf("UNION", "EXCEPT") to "except(union(a, b), c)",
+            listOf("EXCEPT", "UNION ALL") to "union(except(a, b), c)",
+        )) {
+            "the order of a ${operators.joinToString(" b ")}" {
+                val tables = listOf("a", "b", "c", "d")
+                val sql =
+                    operators.withIndex().fold("SELECT x FROM a") { text, (i, op) ->
+                        "$text $op SELECT x FROM ${tables[i + 1]}"
+                    }
+                val at = SourceLocation("q.ttrp", 1, 0, 1, 0, 0, sql.length)
+                val steps = TtrSql.decompose(sql, at, "rows").statements.filterIsInstance<Assignment>()
+
+                fun written(name: String): String {
+                    val chain = steps.single { it.target == name }.chain.elements
+                    (chain.first() as? DottedRef)?.let { return it.parts.single() }
+                    val call = chain.first() as OpCall
+                    return call.args.joinToString(", ", "${call.name}(", ")") {
+                        written(((it.value as ExprArg).expr as ColumnRef).column)
+                    }
+                }
+                written("rows") shouldBe order
+            }
         }
     })

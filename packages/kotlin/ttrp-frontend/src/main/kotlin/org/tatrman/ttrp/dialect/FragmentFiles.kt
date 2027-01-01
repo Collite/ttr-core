@@ -3,6 +3,7 @@ package org.tatrman.ttrp.dialect
 
 import org.tatrman.ttrp.ast.FragmentBody
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.ast.codePoints
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -84,9 +85,9 @@ object FragmentFiles {
                 line = 1,
                 column = 0,
                 endLine = lines.size,
-                endColumn = lines.last().length,
+                endColumn = codePoints(lines.last()),
                 offsetStart = 0,
-                offsetEnd = text.length,
+                offsetEnd = codePoints(text),
             )
         return FragmentBody(
             tag = dialect,

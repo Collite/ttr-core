@@ -1,15 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.sql
 
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.emit.core.RejectSites
+import org.tatrman.ttrp.expr.AggregateCall
+import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.ConceptForm
+import org.tatrman.ttrp.expr.DurationExpr
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.expr.InList
+import org.tatrman.ttrp.expr.IsNull
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
+import org.tatrman.ttrp.expr.MdPath
+import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.expr.catalog.ValidityCatalog
 import org.tatrman.ttrp.expr.catalog.ValiditySpec
@@ -176,7 +185,7 @@ object RejectGuardSql {
         return "CAST(${renderArg(cast.expr)} AS ${pgType(suffix)})"
     }
 
-    // ---- a minimal PG renderer for the validity call's operand (column / cast / literal) ----
+    // ---- a PG renderer for the columns of a step that the translator does not write, and for the operand of a guard ----
 
     fun renderArg(e: Expression): String =
         when (e) {
@@ -194,8 +203,33 @@ object RejectGuardSql {
                 }
             is Cast -> "CAST(${renderArg(e.expr)} AS ${pgCastType(e.target)})"
             is FunctionCall -> renderCall(e)
-            else -> throw IllegalArgumentException("reject guard operand not renderable to PG SQL: $e")
+            is CaseWhen -> {
+                val branches = e.branches.joinToString("") { (c, v) -> " WHEN ${renderArg(c)} THEN ${renderArg(v)}" }
+                "CASE$branches${e.elseExpr?.let { " ELSE ${renderArg(it)}" }.orEmpty()} END"
+            }
+            is IsNull -> "(${renderArg(e.expr)} IS ${if (e.negated) "NOT " else ""}NULL)"
+            is InList -> {
+                if (e.items.isEmpty()) notBesideACast("IN (SELECT …)", e.location)
+                val items = e.items.joinToString(", ") { renderArg(it) }
+                "(${renderArg(e.expr)} ${if (e.negated) "NOT " else ""}IN ($items))"
+            }
+            is MdPath -> notBesideACast("a path into the multidimensional model", e.location)
+            is ParamRef -> throw noSuchParameter(e)
+            is DurationExpr -> notBesideACast("a duration", e.location)
+            is AggregateCall -> notBesideACast("the aggregate `${e.function.name}`", e.location)
+            is ConceptForm -> notBesideACast("a form of the conceptual model", e.location)
         }
+
+    private fun notBesideACast(
+        what: String,
+        location: SourceLocation,
+    ): Nothing =
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail = "$what has no form in a step with a cast on PostgreSQL",
+            location = location,
+            suggestedAlternative = "put the cast into a `calc` of its own",
+        )
 
     /**
      * The Postgres type a raw-rendered `cast(x as <t>)` names. The TTR-P canonical spellings are not all Postgres
@@ -247,7 +281,7 @@ object RejectGuardSql {
                     "(text, int, decimal, float, bool, date, datetime)",
         )
 
-    /** `op.*` operators render infix (`div` is `/`, true division — never a function call); `fn.*` prefix. */
+    /** `op.*` operators and `concat` render infix (`div` is `/`, never a function call), the other `fn.*` prefix. */
     private fun renderCall(e: FunctionCall): String {
         val a = e.args.map { renderArg(it) }
         val infix = INFIX_OPS[e.function.name]
@@ -274,4 +308,6 @@ private val INFIX_OPS =
         "gte" to ">=",
         "and" to "AND",
         "or" to "OR",
+        // As in every other step: empty as soon as one side is, where PostgreSQL's own `concat` leaves that side out.
+        "concat" to "||",
     )

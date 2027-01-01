@@ -8,12 +8,12 @@ import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.emit.core.DisplayTypes
 import org.tatrman.ttrp.emit.sql.PgAdbcIslandEmitter
+import org.tatrman.ttrp.emit.sql.SqlGraphEmitter
 import org.tatrman.ttrp.emit.sql.SqlIslandEmitter
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.collapse.Island
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.Display
-import org.tatrman.ttrp.graph.model.DisplayLeaves
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortRef
@@ -69,7 +69,7 @@ object PgIslandScript {
                     val feed =
                         graph.edges.firstOrNull { it.to == PortRef(container.id, p.name) } ?: return@mapNotNull null
                     val frag = graph.containers[feed.from.nodeId]?.verbatimFragment ?: return@mapNotNull null
-                    PgAdbcIslandEmitter.SqlTemp(p.name, frag.sourceText.trim())
+                    PgAdbcIslandEmitter.SqlTemp(p.name, frag.statement)
                 }
 
         val csvTemps =
@@ -88,9 +88,8 @@ object PgIslandScript {
     }
 
     /**
-     * The external sinks of an OUT [port] — every leaf it feeds: Display → `out/<stem>.arrow` (the stem unique
-     * among same-named displays, [DisplayLeaves]), Store → the file of [HandOver.output], a container on Polars →
-     * the file of its input ([HandOver.input]).
+     * The external sinks of an OUT [port] — every leaf it feeds: a display and a store → [HandOver.result], a container
+     * on Polars → the file of its input ([HandOver.input]).
      */
     private fun sinks(
         container: Container,
@@ -102,8 +101,8 @@ object PgIslandScript {
             .filter { it.from == PortRef(container.id, port) }
             .mapNotNull { e ->
                 when (val leaf = graph.nodes[e.to.nodeId]) {
-                    is Display -> "out/${DisplayLeaves.stemOf(graph, leaf)}.arrow" to leaf
-                    is Store -> HandOver.file(HandOver.output(container.label, port)) to null
+                    is Display, is Store ->
+                        HandOver.result(graph, leaf, container.label, port) to leaf as? Display
                     is Container ->
                         if (HandOver.way(graph, bound, e) == HandOver.Way.ITSELF) {
                             HandOver.file(HandOver.input(leaf, e.to.port)) to null
@@ -130,14 +129,12 @@ object PgIslandScript {
         bound: BoundWorld,
     ): String {
         val schema = leaf?.schema ?: return sql
-        val present =
-            org.tatrman.ttrp.emit.sql
-                .SqlGraphEmitter(graph, bound)
-                .plansByOutput(container)[port]
-                ?.lastOrNull()
-                ?.outputColumns
-                ?.map { it.name }
-                ?.toSet() ?: emptySet()
+        val steps = SqlGraphEmitter(graph, bound)
+        val columns =
+            steps.plansByOutput(container)[port]?.lastOrNull()?.outputColumns
+                // Where nobody has declared the columns of an input, the database says which one is missing.
+                ?: steps.passedOn(container)[port]?.columns?.ifEmpty { null }
+        val present = (columns?.map { it.name } ?: schema.columns.map { it.name }).toSet()
         return displayProjection(sql, schema, present, container.label, port, leaf.location)
     }
 

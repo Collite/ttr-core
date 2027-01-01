@@ -40,6 +40,128 @@ Both are checked by the text that goes out. We have not run the new texts on a S
 a question is refused now, and the message names the word. For a sum without the row itself write `SUM(x) OVER (PARTITION BY g) - x`; where `x` can be
 empty, `COALESCE(x, 0)`.
 
+### Fixed — the rows of an SQL text on PostgreSQL were lost without a word (after grammar 0.23.7)
+
+**Who has to install something:** whoever sends the rows of an SQL text on PostgreSQL to a `display` or a `store`, or runs a program that is one SQL
+file. That needed `psql` alone and needs `python3` too now, with `pyarrow` and `adbc-driver-postgresql` 1.13.0 or newer.
+
+Check, build and run ended without an error, and nobody had written the file:
+
+- **The rows of an SQL text on PostgreSQL** reach a `display` and a `store` now, and so do those of a program that is one SQL file. `psql` had printed
+  them into the log of the run. A script asks the database for them, so the text
+  [runs twice](docs/manual/en/25-engines-and-targets.md#the-rows-of-an-sql-text-on-postgresql).
+- **What runs `after` such a text waits for everybody who asks the database for its rows again:** that script, one that hands the rows to Polars, and a
+  container on the same PostgreSQL. Until now `close after prep` could run beside the last two. Where `close` called a function that changes the
+  table, they got the rows from after the change, without a word.
+- **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. The database looks for the
+  table by its name alone, so its schema has to be on the search path. Such a table is refused, with its place, beside an input or a file of its
+  name, and so is an entity that stands for a query of the model.
+- **An input that a container on PostgreSQL hands on as it came,** `rows = accounts`, is written now. The build had refused it.
+- **The build looks for the file of each `display` and `store` on PostgreSQL too,** and refuses the program where no script writes it
+  (`TTRP-MOV-006`). Until now it did not look at rows that come from a database.
+
+### Fixed — a `case`, an `in` or an `is null` beside a cast builds on PostgreSQL (after grammar 0.23.7)
+
+A `calc` in a container on PostgreSQL with a cast as one of its columns and a `case`, an `in` or an `is null` beside it or inside it ended the build
+with "reject guard operand not renderable to PG SQL" and a dump of the expression. It builds now, and gives the rows that Polars gives:
+
+```
+k = s -> calc { n = cast(customer as int)  size = case when amount > 100 then 'large' else 'small' end }
+```
+
+- **It did not depend on the rejected rows:** a cast alone was enough, whether somebody reads `k.rejects` or not.
+- **What still has no form beside a cast there,** such as a path into the multidimensional model, ends the build with `TTRP-EMT-006`, which names it. Put the
+  cast into a `calc` of its own.
+- This repair changes no script that was built before.
+
+### Fixed — `concat` beside a cast is empty on PostgreSQL where one side is (after grammar 0.23.7)
+
+**The value changes on PostgreSQL.** In a `calc` with a cast as one of its columns `concat(a, b)` gave `b` where `a` is empty, and `a` where `b`
+is. It is empty now, as in every `calc` without a cast and as on Polars. Look at the programs with both in one `calc`, and write
+`concat(coalesce(a, ''), b)` where the other side has to stay. Their scripts have to be built again.
+
+### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
+not know. The number could be joined as a text, and the answer was wrong without an error: `CAST(quantity + {p} AS FLOAT)` with 1 and 5 gave 15, not 6,
+and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in every version that we tried, from 0.14.5 on. A parameter that is
+sent with its type is not concerned.
+
+- **Beside a number the parameter adds,** also inside `COALESCE`, `NULLIF`, `CASE`, `IIF`, `ISNULL`, `CHOOSE`, `MAX` and `MIN`.
+- **Beside a date it adds days,** in the same way as one that is declared `int`. That is for SQL Server: PostgreSQL has no function of that name and
+  ends with an error, where the date and the number were joined before.
+- **Beside a text it joins,** as before. So does a parameter that is declared `text`, `nvarchar` or another type of text, also beside a number.
+- **Where the type cannot be told, the question is refused** and the message names the parameter: `{p} + {q}`, and `r + 1` where `r` is a parameter that
+  an inner question selects. It joined before, which was right for two texts: `name = {first} + {last}` is refused now too. Send the type with the
+  value, for example `int`, `float` or `text`.
+
+The repair works as soon as the query server has this version. No recipe has to be built again.
+
+### Fixed — a parameter without a type keeps its decimals beside a whole number (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the same questions for a comparison, a product or a quotient.** Where something else in the statement needed the type of a parameter, such
+as `name || {t}`, `ttr-translator` cast the parameter to the type of the column, and 2.5 counted as 2 without an error:
+
+- **Comparisons lost rows or found too many:** `quantity < {p}` left out the 2, and `quantity = {p}` found it. The same goes for `<=`, `>`, `>=`, `<>`,
+  `BETWEEN`, `IN`, `IS DISTINCT FROM` and `CASE quantity WHEN {p}`.
+- **`quantity * {p}` and `quantity / {p}`** gave 4 and 1 for 2 and 2.5. They give 5 and 0.8 now.
+
+The value is taken as it is sent now, as it was in a statement that has nothing else in it. A comparison with a text or a date stays as it is, and so
+does every parameter that is sent with its type.
+
+- **A parameter that an inner question selects** keeps its decimals in a comparison too, as in
+  `WITH a AS (SELECT {p} AS most) SELECT … WHERE quantity < a.most`. It may have 19 digits before the point there.
+  A longer one ends with an error, as it did before at most comparisons, and now also at a `BETWEEN`. Send the type with such a value.
+- **Refused now:** such a parameter in a product or a quotient with whole numbers only, `quantity * a.most`, and `quantity IN (SELECT {p})`. Whole
+  values were right there, and 2.5 counted as 2. Send the type with the value.
+- **A number that is sent as a text** is no longer cast to the type of the column. PostgreSQL may refuse to compare it with a number. Send it as
+  a number.
+- **Not repaired:** two columns that are compared at once, `(quantity, store_id) = ({p}, {q})`. Declare the types there.
+
+### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the saved queries that take a page or a limit from a parameter.** In SQL with parameters these were lost without a message, on every
+database. They end with the code `limit_by_name` now, and the message names the parameter:
+
+- **`OFFSET {skip}`,** wherever it stands. The answer was always the first page.
+- **`LIMIT {n}` or `FETCH NEXT {n} ROWS ONLY` in an inner query:** in a derived table, a `WITH`, or one arm of a `UNION`. Every row of the inner query
+  went on, so the answer was wrong. In a condition it was refused before too, with a message that named neither the limit nor the parameter.
+
+A `?` without a name in these places is refused too. Write a number there. A saved query with one of them does not parse any more.
+
+**Not solved yet:** a `LIMIT {n}` at the end of the whole statement is still lost without a message. The answer then has every row, up to the
+limit that the server sets itself. A later release will apply it.
+
+### Fixed — words that PostgreSQL reads as its own are refused in an SQL text (after grammar 0.23.7)
+
+**Look at the programs with an SQL text on PostgreSQL.** Such a text goes to the database as it is written. Where PostgreSQL has a word of its own, the
+check read a name, and the program gave other rows or values without an error.
+
+**These stop at their next build,** each with its place and with the form to write:
+
+- **`user`, `current_date` and ten more such words as a column or a table** (`TTRP-SQL-028`). `SELECT user` gave the role that asks, not the column. Write
+  `"user"` or `a.user`. **Who meant the value has to change the text too:** `now()` is the time, `CAST(now() AS date)` is the day.
+- **`FROM only accounts`** (`TTRP-SQL-029`). It read `accounts` without the tables that inherit from it.
+- **`SELECT region isnull` and `notnull`** (`TTRP-SQL-030`). They gave true or false, not `region` under another name. Write `IS NULL`.
+- **The name of a table as a value,** `SELECT a FROM accounts a` (`TTRP-SQL-031`). It gave the whole row, where no column has this name.
+- **`ROLLUP` and `CUBE` in a `GROUP BY`** (`TTRP-SQL-034`), on every database. The database added rows with subtotals, of which the check knew nothing.
+  Write one `SELECT` for each total, with `UNION ALL` between them.
+
+**Two more ended with an error of the database,** and `ttrp check` says them now: a parameter that the program does not declare (`TTRP-SQL-032`, on
+every database), and `!=-1` without a space (`TTRP-SQL-033`).
+
+**Also:**
+
+- **A bare file with a table whose name a program cannot write,** such as `program` or `"order-items"`, is refused at the table (`TTRP-FRG-007`).
+- **A finding in a bare file** stands at its own place in the file and is said once. Some were said twice, or at a place of the program around the file.
+- **`Load erp.accounts` in a bare `.ttrb`** works. It did not parse.
+- **The sign U+FEFF** at the beginning or the end of a text, where some editors write it, is taken away.
+- **A place behind an emoji** was one sign too early.
+- **`INTERSECT` comes before `UNION` and `EXCEPT`** in the ports and in the origin of the columns, as in the database. No rows were wrong.
+
+On Polars and in a recipe nothing changes: there `user` is the column of this name. A bundle that is built already runs on as it is. Each word stands on
+[page 25](docs/manual/en/25-engines-and-targets.md#words-that-postgresql-has-for-itself).
+
 ### Known limits — questions to a query server, older than this release (after grammar 0.23.6 and translator 0.17.0)
 
 We found four while we tested this release. Translator 0.17.0 has them too, and they are not repaired yet. Recipes are not concerned, for a recipe takes

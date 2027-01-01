@@ -14,6 +14,7 @@ import org.tatrman.translator.codec.sql.RelToSqlUnparser
 import org.tatrman.translator.codec.sql.ModelJoinRewriter
 import org.tatrman.translator.codec.sql.SqlValidator
 import org.tatrman.translator.codec.sql.StoreDmlUnparser
+import org.tatrman.translator.codec.sql.LimitByName
 import org.tatrman.translator.codec.sql.PreParseRails
 import org.tatrman.translator.codec.sql.TableHintSpec
 import org.tatrman.translator.codec.sql.ValidateResult
@@ -23,6 +24,7 @@ import org.tatrman.translator.codec.transdsl.TransDslCodec
 import org.tatrman.translator.codec.transdsl.TransDslParseException
 import org.tatrman.translator.codec.transdsl.TransDslUnparseException
 import org.apache.calcite.rel.RelNode
+import org.apache.calcite.sql.util.SqlShuttle
 import org.slf4j.LoggerFactory
 import org.tatrman.translator.detect.SchemaDecision
 import org.tatrman.translator.detect.SchemaDetector
@@ -37,6 +39,7 @@ import org.tatrman.translator.params.ParameterInStringLiteralException
 import org.tatrman.translator.params.PositionalParameters
 import org.tatrman.translator.params.PreparedSql
 import org.tatrman.translator.params.SqlParam
+import org.tatrman.translator.params.UndeclaredParameter
 import org.tatrman.translator.schema.ExpandLogicalBodies
 import org.tatrman.translator.schema.ExpandLogicalBodiesResult
 import org.tatrman.translator.schema.MapToPhysical
@@ -386,6 +389,9 @@ class Translator(
                 null
             }
         val effectiveSql = prepared?.sql ?: preSource
+        LimitByName.refusal(effectiveSql, prepared?.parameterOrder.orEmpty())?.let {
+            return ParseResult.Failure(LimitByName.CODE, it)
+        }
         // LQ (L-7) — the strict lane gate, on the SQL the validator will see (rails applied, `{name}` → `?`).
         // The detector reads only FROM clauses and leaves saved-query references (`obj.query.<name>`) out of
         // its verdict. NOT_APPLICABLE (no lane names there — the lane may sit in a sub-query or an unfolded
@@ -448,7 +454,7 @@ class Translator(
         // `CAST(? AS <type>)` from its declared type; ParameterTyper unwraps the synthetic cast
         // post-validation so the executed SQL stays cast-free. Only attempt when typed parameters
         // were supplied, and keep the ORIGINAL error if the typed retry also fails — it diagnoses
-        // the author's SQL, not the crutch.
+        // the author's SQL, not the crutch. Only where the retry asks for a parameter's type is its error the better one.
         // MJ (model joins, contracts §1) — the SQL carrier runs only for ER-catalog validations; the DB
         // catalog has no relations to draw on (FK-conditioned bare joins are gated v2). One fresh
         // rewriter per attempt (a SqlShuttle is single-use); `lastRewrittenSql` feeds the DEBUG log and the
@@ -463,10 +469,11 @@ class Translator(
         fun attempt(
             schema: SchemaCode,
             sql: String,
+            marks: List<SqlShuttle> = emptyList(),
         ): Attempt {
             val framework = newFramework(schema)
             val rewriters = preValidation(schema)
-            val result = SqlValidator.validateAndConvert(framework.newPlanner(), sql, rewriters)
+            val result = SqlValidator.validateAndConvert(framework.newPlanner(), sql, rewriters + marks)
             val modelJoinsSql = rewriters.firstNotNullOfOrNull { it.lastRewrittenSql }
             if (modelJoinsSql != null) log.debug("Model joins rewrote SQL: $modelJoinsSql")
             return Attempt(result, framework, modelJoinsSql)
@@ -478,9 +485,9 @@ class Translator(
                 is ValidateResult.Success -> first
                 is ValidateResult.Failure ->
                     if (prepared != null && prepared.parameterOrder.isNotEmpty()) {
-                        val typedSql = ParameterBridge.prepareSqlForCalcite(preSource, parameters, typed = true).sql
-                        val retry = attempt(schema, typedSql)
-                        if (retry.result is ValidateResult.Success) retry else first
+                        val typed = ParameterBridge.prepareSqlForCalcite(preSource, parameters, typed = true)
+                        val retry = attempt(schema, typed.sql, listOf(UndeclaredParameter.Marker(typed)))
+                        if ((retry.result as? ValidateResult.Failure)?.error?.asksForType == false) first else retry
                     } else {
                         first
                     }
