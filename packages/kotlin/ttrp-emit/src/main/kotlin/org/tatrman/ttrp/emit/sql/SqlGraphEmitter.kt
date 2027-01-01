@@ -31,6 +31,7 @@ import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Sort
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.movement.HandOver
 import org.tatrman.ttrp.graph.recipe.JoinEntry
 import org.tatrman.ttrp.graph.recipe.JoinOperands
 import org.tatrman.ttrp.graph.recipe.JoinOperands.Companion.variableOf
@@ -145,7 +146,7 @@ class SqlGraphEmitter(
                     !read || ref.port == PortNames.REJECTS || relation == null -> Unit
                     table != null -> put(port, fromModel(table, load, container))
                     else -> {
-                        val columns = schemaCols(if (load == null) relation else resolveSchemaName(load))
+                        val columns = if (load == null) schemaCols(relation) else loadedCols(load)
                         put(port, PassedOn("SELECT *\nFROM ${quoted(relation)}", columns))
                     }
                 }
@@ -783,7 +784,7 @@ class SqlGraphEmitter(
      * its world storage schema.
      */
     private fun loadBaseTable(load: Load): EmitInput.BaseTable =
-        EmitInput.BaseTable(LOCAL_NS, tableOf(load), schemaCols(resolveSchemaName(load)))
+        EmitInput.BaseTable(LOCAL_NS, tableOf(load), loadedCols(load))
 
     private fun tableOf(load: Load): String = load.source.substringAfterLast('.')
 
@@ -1022,7 +1023,9 @@ class SqlGraphEmitter(
             )
         }
 
-    private fun resolveSchemaName(load: Load): String? = load.schemaRef
+    /** The columns of what [load] reads: a file has those of its own storage, whoever else has a schema of that name. */
+    private fun loadedCols(load: Load): List<EmitColumn> =
+        HandOver.file(graph, world, load)?.map { (name, type) -> EmitColumn(name, type) } ?: schemaCols(load.schemaRef)
 
     /** World-declared schema (by name, last-segment-tolerant) → emit columns; empty if absent. */
     private fun schemaCols(schemaName: String?): List<EmitColumn> {

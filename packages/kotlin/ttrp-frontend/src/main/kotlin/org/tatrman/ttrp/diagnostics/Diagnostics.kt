@@ -483,6 +483,10 @@ enum class TtrpDiagnosticId(
         "TTRP-SCH-003",
         "use a TTR db-schema type (S23): int/integer, decimal, string/text/char/varchar, bool/boolean, float, double, number, date, timestamp, datetime, object, list",
     ),
+    SCH_004(
+        "TTRP-SCH-004",
+        "give the program's schema another name, or leave it out",
+    ),
     CFG_001(
         "TTRP-CFG-001",
         "check the allowed values for this [ttrp] key (contracts §2)",
@@ -618,6 +622,11 @@ enum class TtrpDiagnosticId(
         "TTRP-MOV-006",
         "the program can be right, and the compiler makes nothing that gives these rows; until it does, give the " +
             "output a step of its own in its container, such as a filter",
+    ),
+    MOV_007(
+        "TTRP-MOV-007",
+        "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the " +
+            "program is right where the input is meant to be the table of that name",
     ),
 
     // ---- Stage 5.2 `.ttrl` view-state pair-integrity ids (LAY) ----

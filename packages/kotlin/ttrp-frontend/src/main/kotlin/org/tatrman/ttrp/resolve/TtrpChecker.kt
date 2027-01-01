@@ -287,10 +287,24 @@ class TtrpChecker(
         }
 
         // ---- a container's name is the name of its script and of the files that it writes and reads ----
-        val seenContainerNames = mutableSetOf<String>()
+        val containerNames = mutableMapOf<String, String>()
         for (c in doc.statements.filterIsInstance<ContainerDecl>()) {
-            if (!seenContainerNames.add(c.name)) {
-                diags += diag(TtrpDiagnosticId.CTL_007, "a second container is called `${c.name}`", c.location)
+            val first = containerNames.putIfAbsent(c.name.lowercase(), c.name)
+            if (first != null) {
+                val message =
+                    if (first == c.name) {
+                        "a second container is called `${c.name}`"
+                    } else {
+                        "a container is called `${c.name}` and another `$first`: $ONE_FILE"
+                    }
+                diags += diag(TtrpDiagnosticId.CTL_007, message, c.location)
+            }
+            val inputs = mutableMapOf<String, String>()
+            for (input in c.ports.filter { it.kind == PortKind.IN }) {
+                val other = inputs.putIfAbsent(input.name.lowercase(), input.name) ?: continue
+                if (other == input.name) continue
+                val message = "`${c.name}` has an input `${input.name}` and an input `$other`: $ONE_FILE"
+                diags += diag(TtrpDiagnosticId.CTL_007, message, input.location, "give each input a name of its own")
             }
         }
 
@@ -1619,6 +1633,10 @@ class TtrpChecker(
         loc: SourceLocation,
         suggestion: String? = id.suggestedAlternative,
     ) = TtrpDiagnostic(id, Severity.ERROR, message, loc, suggestion)
+
+    private companion object {
+        const val ONE_FILE = "on many computers the files of both are one"
+    }
 }
 
 /** One `display(...)` op met by the display pass, with the row type flowing into it (null = unknown). */
