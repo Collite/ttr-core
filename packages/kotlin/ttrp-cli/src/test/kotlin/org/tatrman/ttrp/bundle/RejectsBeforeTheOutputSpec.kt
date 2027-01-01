@@ -118,6 +118,8 @@ class RejectsBeforeTheOutputSpec :
             output: String,
         ) = refused(recipe, "TTRP-CTL-008 `$output` is read and has no value")
 
+        fun withoutName(recipe: String) = refused(recipe, "TTRP-CTL-009 nobody gets the rows of this step")
+
         val right = decides(withContext("out rows", invoices("open", "rows")), listOf("'open'"), listOf("'paid'"))
 
         for ((name, steps) in listOf(
@@ -133,6 +135,12 @@ class RejectsBeforeTheOutputSpec :
             }
         }
 
+        test("a step without a name before the switch of a decision is refused, for the switch reads a name") {
+            val switch = "        v -> switch {"
+            base.split(switch).size shouldBe 2
+            withoutName(base.replace(switch, "        v -> filter(n_due = 0)\n$switch"))
+        }
+
         for (ports in heads.map { it.format("orders") }) {
             test("candidates with $ports: the recipe takes the output") {
                 for (steps in listOf(
@@ -145,7 +153,9 @@ class RejectsBeforeTheOutputSpec :
             }
 
             test("candidates with $ports: a last step that fills the rejected rows is refused") {
-                withoutValue(withCandidates(ports, orders("placed"), orders("held", "rejects")), "placed.orders")
+                val held = orders("held", "rejects")
+                withoutValue(withCandidates(ports, orders("placed", "other"), held), "placed.orders")
+                withoutName(withCandidates(ports, orders("placed"), held))
             }
         }
 
@@ -161,7 +171,9 @@ class RejectsBeforeTheOutputSpec :
 
         for (ports in heads.map { it.format("rows") }) {
             test("a context with $ports: a last step that fills the rejected rows is refused") {
-                withoutValue(withContext(ports, invoices("open"), invoices("paid", "rejects")), "overdue.rows")
+                val paid = invoices("paid", "rejects")
+                withoutValue(withContext(ports, invoices("open", "other"), paid), "overdue.rows")
+                withoutName(withContext(ports, invoices("open"), paid))
             }
 
             test("two contexts with $ports, one behind the other: the decision reads the outputs of both") {
