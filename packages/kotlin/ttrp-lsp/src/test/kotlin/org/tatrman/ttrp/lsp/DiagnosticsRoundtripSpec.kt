@@ -35,6 +35,21 @@ class DiagnosticsRoundtripSpec :
             }
         }
 
+        "an arrow for which nobody hands the rows over is marked at its place" {
+            TtrpLspHarness().use { h ->
+                h.initialize()
+                val uri = "file:///between.ttrp"
+                // The hero's first container moves to Polars: after Polars nobody hands the rows on.
+                val hero = Fixtures.text("hero.ttrp")
+                val text = hero.replace(Regex("(container acc_prep[^\\n]*target )erp_pg"), "$1polars")
+                (text != hero) shouldBe true
+                h.open(uri, text)
+                val refused = h.awaitDiagnostics(uri).single { it.code.left == "TTRP-MOV-005" }
+                refused.severity shouldBe DiagnosticSeverity.Error
+                text.lines()[refused.range.start.line] shouldContain "-> crunch.accounts"
+            }
+        }
+
         "a didChange fixing the == clears the diagnostic" {
             TtrpLspHarness().use { h ->
                 h.initialize()

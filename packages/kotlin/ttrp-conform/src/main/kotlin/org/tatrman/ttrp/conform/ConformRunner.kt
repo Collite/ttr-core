@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.conform
 
 import org.tatrman.ttrp.bundle.RunManifest
+import org.tatrman.ttrp.graph.movement.HandOver
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.streams.toList
@@ -19,7 +20,7 @@ data class VariantRun(
     val displays: Map<String, Path>,
     /** Captured stdout+stderr of `run.sh` — the diagnostic clue on a non-zero exit. */
     val output: String = "",
-    /** staged port name → its `staging/<port>.arrow` path — the rejects/bad streams compared in Q9. */
+    /** The files of `staging/` by their names without the ending: the rejects/bad streams compared in Q9. */
     val staged: Map<String, Path> = emptyMap(),
 )
 
@@ -128,7 +129,7 @@ class ConformRunner(
             }
         }
         // Rejects/bad streams are first-class Q9 compare targets (5.1.3): they sink to `staging/`, not
-        // `out/`, so pair them by port name from the reference manifest's reject sites. Multiset rows
+        // `out/`, so pair them by container and port from the reference manifest's reject sites. Multiset rows
         // (no terminal order), schema fingerprint incl. the `_ttrp_reject_*` columns.
         val refManifestFile = variants.getValue(names.first()).resolve("manifest.json")
         val refRejectSites =
@@ -139,11 +140,12 @@ class ConformRunner(
             }
         val rejectStreams =
             refRejectSites
-                .flatMap { listOf(it.rejectsPort) + it.processedPorts }
-                .distinct()
+                .flatMap { site ->
+                    (listOf(site.rejectsPort) + site.processedPorts).map { HandOver.output(site.container, it) }
+                }.distinct()
         // The `rejects` ports MUST be staged (they sink to `staging/`); a processed port that is
         // displayed sinks to `out/` and legitimately has no staged Arrow, so only THOSE may be skipped.
-        val rejectsPorts = refRejectSites.map { it.rejectsPort }.toSet()
+        val rejectsPorts = refRejectSites.map { HandOver.output(it.container, it.rejectsPort) }.toSet()
         for (port in rejectStreams) {
             // A rejects port missing from the reference is a real hole (W1 fix), not a skip; only a
             // displayed processed port (already compared above) legitimately has no staged Arrow.

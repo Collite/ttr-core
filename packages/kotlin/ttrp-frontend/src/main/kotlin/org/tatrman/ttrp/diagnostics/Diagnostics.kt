@@ -43,6 +43,7 @@ enum class TtrpDiagnosticId(
         "TTRP-CTL-006",
         "this is a reserved port name (in, out, err, rejects, true, false, else) — rename the declared port (S10)",
     ),
+    CTL_007("TTRP-CTL-007", "give each container a name of its own"),
 
     // ---- RJ-P1 rejects producer diagnostics (contracts §9). Row codes TTRP-RJ-0xx are
     // string literals sourced from the validity YAMLs (not enum ids); these are the
@@ -217,6 +218,10 @@ enum class TtrpDiagnosticId(
         "TTRP-PRS-013",
         "a line that starts with a name continues with `=` or `->`; an import is `import <package>`",
     ),
+    PRS_014(
+        "TTRP-PRS-014",
+        "an operation reads the arguments of its form and no other; conditions are joined with `and`",
+    ),
     FRG_001("TTRP-FRG-001", "supported fragment dialects: sql, pandas, ttrb, ttrb-cs (C3-g/C4-f)"),
 
     // ---- Stage 6.3 bare-fragment programs (FRG) ----
@@ -238,6 +243,7 @@ enum class TtrpDiagnosticId(
         "TTRP-FRG-005",
         "name the fragment file .ttrb / .ttrb-cs / .ttr.sql / .ttr.py, or start it with a `# ttr: dialect=…` line",
     ),
+    FRG_006("TTRP-FRG-006", "take them out of the comment; a condition that needs them stands in a flow form"),
 
     // ---- Stage 6.1 TTR-SQL dialect ids (SQL) — messages/suggestions come from the reject
     // table (ttr-sql.rejects.toml); the enum carries the DEFAULT suggestion, overridable per-site.
@@ -275,6 +281,9 @@ enum class TtrpDiagnosticId(
     ),
     SQL_023("TTRP-SQL-023", "in a recipe: add the column to GROUP BY, or read it in an aggregate: MIN(…) AS name"),
     SQL_024("TTRP-SQL-024", "in a recipe: add the column to the SELECT"),
+    SQL_025("TTRP-SQL-025", "end the first comment before the second one begins"),
+    SQL_026("TTRP-SQL-026", "write an ordinary space"),
+    SQL_027("TTRP-SQL-027", "write the number with digits and one point; put a space or AS before a name"),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(
@@ -560,6 +569,11 @@ enum class TtrpDiagnosticId(
         "TTRP-MOV-004",
         "this engine has no read relation to the loaded storage — load it in a container targeting a capable engine (T6-e)",
     ),
+    MOV_005(
+        "TTRP-MOV-005",
+        "rows go from a container on a database to one on Polars, and from an SQL text to a flow form on the same " +
+            "database; read a table with an SQL text on its own database, and write all other steps into one container",
+    ),
 
     // ---- Stage 5.2 `.ttrl` view-state pair-integrity ids (LAY) ----
     LAY_001(
@@ -770,6 +784,10 @@ enum class TtrpDiagnosticId(
         "TTRP-DSP-005",
         "an action display's column must be a scalar every engine can produce — declare it as text, int, bigint, " +
             "smallint, decimal (precision ≤ 38), float, bool, date, time, datetime or timestamp",
+    ),
+    DSP_006(
+        "TTRP-DSP-006",
+        "write the display's name with letters, digits, spaces and `_ - . , ( )`, with no `.` at its beginning and no `..`",
     ),
 
     // ---- TTRP 0.5 (CN-P2 S2.6, CN-D29): the conceptual-model forms parse anywhere (the grammar stays

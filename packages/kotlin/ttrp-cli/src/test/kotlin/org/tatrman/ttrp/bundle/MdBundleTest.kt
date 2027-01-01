@@ -104,7 +104,7 @@ class MdBundleTest :
 
             // The Polars island stages the scalars — no inline MD scan, no unresolved mdPath.
             val polarsText = Files.readString(islands.resolve("q.py"))
-            polarsText shouldContain "pl.read_ipc(\"staging/mdstage.arrow\")"
+            polarsText shouldContain "pl.read_ipc(\"staging/q.in.mdstage.arrow\")"
             polarsText shouldContain "pl.lit(mdstage.item(0, \"md_0\"))"
             polarsText shouldContain ".alias(\"plan_jun_net\")"
 

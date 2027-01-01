@@ -15,7 +15,9 @@ import org.tatrman.ttrp.emit.spi.ResolvedManifest
 import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.emit.polars.PolarsGraphEmitter
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
+import org.tatrman.ttrp.emit.core.PythonText
 import org.tatrman.ttrp.emit.sql.MdSourceIslandEmitter
+import org.tatrman.ttrp.emit.sql.PgAdbcIslandEmitter
 import org.tatrman.ttrp.emit.sql.SqlIslandEmitter
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.graph.capability.BoundWorld
@@ -28,6 +30,7 @@ import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortKind
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.movement.HandOver
 import org.tatrman.ttrp.project.CompileRecord
 import org.tatrman.ttrp.project.RecordStaleness
 import org.tatrman.ttrp.project.StatsEntry
@@ -306,7 +309,8 @@ class BundleAssembler(
                             )
                     }
                 if (relPath.endsWith(".sql")) islandSql[island.id] = text
-                write(bundleDir, relPath, text, files)
+                val plain = invocation == "psql" && '\\' in text
+                write(bundleDir, relPath, if (plain) "${PgAdbcIslandEmitter.PLAIN_BACKSLASH};\n$text" else text, files)
                 IslandEntry(
                     name = island.name,
                     engine = island.engine,
@@ -342,9 +346,20 @@ class BundleAssembler(
                 val token = tokenFor(t.id)
                 val relPath = "transfers/$token.py"
                 val sourceIslandName = t.fromIsland?.let { islandNameById[it] } ?: "src"
-                val sourceEngine = exec.islands.firstOrNull { it.id == t.fromIsland }?.engine ?: "erp_pg"
+                val sourceEngine = exec.islands.firstOrNull { it.id == t.fromIsland }?.engine
                 val srcSql = t.fromIsland?.let { islandSql[it] }
-                write(bundleDir, relPath, transferScript(t.via, sourceEngine, srcSql), files)
+                val target = t.toIsland?.let { graph.containers[it] }
+                val input = t.via
+                // A transfer reads what a text on a database says. Without that text it would hand over other rows.
+                if (sourceEngine == null || srcSql == null || target == null || input == null) {
+                    throw org.tatrman.ttrp.emit.TtrpEmitException(
+                        org.tatrman.ttrp.emit.EmitDiagnosticId.UNSUPPORTED_NODE,
+                        detail = "nobody hands the rows of `$sourceIslandName` to `${target?.label}.$input`",
+                        location = target?.location,
+                    )
+                }
+                val file = HandOver.file(HandOver.input(target, input))
+                write(bundleDir, relPath, transferScript(file, sourceEngine, srcSql), files)
                 val targetEngine = exec.islands.firstOrNull { it.id == t.toIsland }?.engine
                 val transferConns =
                     listOfNotNull(sourceEngine, targetEngine)
@@ -355,7 +370,7 @@ class BundleAssembler(
                 TransferEntry(
                     from = sourceIslandName,
                     to = t.toIsland?.let { islandNameById[it] } ?: "dst",
-                    via = t.via ?: "stage",
+                    via = input,
                     file = relPath,
                     sha256 = files.getValue(relPath),
                     connections = transferConns,
@@ -716,20 +731,18 @@ class BundleAssembler(
     }
 
     private fun transferScript(
-        via: String?,
+        file: String,
         sourceEngine: String,
-        sourceSql: String?,
+        sourceSql: String,
     ): String {
         val conn = connEnv(sourceEngine)
-        val edge = via ?: "stage"
-        val query = sourceSql?.let { "SELECT * FROM (\n${it.trimEnd()}\n) AS _ttrp_src" } ?: "SELECT 1"
-        val q = query.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
+        val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
         return buildString {
             appendLine("import os")
             appendLine("import polars as pl")
             appendLine("uri = os.environ[\"$conn\"]")
-            appendLine("df = pl.read_database_uri(\"$q\", uri, engine=\"adbc\")")
-            appendLine("df.write_ipc(\"staging/$edge.arrow\")")
+            appendLine("df = pl.read_database_uri(${PythonText.line(query)}, uri, engine=\"adbc\")")
+            appendLine("df.write_ipc(\"$file\")")
         }.trimEnd('\n') + "\n"
     }
 

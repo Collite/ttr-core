@@ -57,9 +57,10 @@ class TextForItsEngineTest :
         ) = shouldThrow<TtrpEmitException> {
             BundleAssembler("1.0.0").build(
                 source =
-                    "uses world \"shop.worlds.local\"\n\nraw = load(files.orders, schema: orders_csv)\n\n" +
-                        "container review(in o, out found) target $written ${quotes}sql\n" +
-                        "SELECT a.order_id FROM o a\n$quotes\n\nraw -> review.o\nreview.found -> display(found)\n",
+                    "uses world \"shop.worlds.local\"\nimport shop.orders.*\n\nraw = load(orders)\n\n" +
+                        "container review(in orders, out found) target $written ${quotes}sql\n" +
+                        "SELECT a.order_id FROM orders a\n$quotes\n\n" +
+                        "raw -> review.orders\nreview.found -> display(found)\n",
                 fileName = "moved.ttrp",
                 pipelineManifest = manifest,
                 modelsRoot = manifest.modelsRoot(),

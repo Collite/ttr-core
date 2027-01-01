@@ -502,7 +502,7 @@ object TwoEnginesTexts {
                 "a join without a condition",
                 "o -> join(right: l, kind: inner) -> select(left.order_id) -> found",
                 "flow",
-                refused = "kind: cross",
+                refused = "`join` has no `on:`",
             ),
             // In the flow form `concat` is what `||` is in SQL, on every engine.
             flow(
@@ -779,6 +779,64 @@ object TwoEnginesTexts {
             ),
         )
 
+    /** What an operation does not read was left out without a word. */
+    private val arguments =
+        listOf(
+            TwoEnginesText(
+                "a filter with two conditions, in the flow form",
+                "o -> filter(status > 1, order_id > 2) -> found",
+                "flow",
+                refused = "`filter` does not read this",
+            ),
+            TwoEnginesText(
+                "a join with two conditions",
+                "o -> join(right: l, $BY_ID, on: left.status = right.status) -> select(left.email) -> found",
+                "flow",
+                refused = "`join` has `on:` twice",
+            ),
+            TwoEnginesText(
+                "a join of a kind that is none",
+                "o -> join(right: l, kind: outer, on: left.order_id = right.order_id) -> select(left.email) -> found",
+                "flow",
+                refused = "a join has no kind `outer`",
+            ),
+            TwoEnginesText(
+                "an aggregate with its groups in the brackets",
+                "o -> aggregate(by: status) { n = count(order_id) } -> found",
+                "flow",
+                refused = "`aggregate` does not read `by:`",
+            ),
+            TwoEnginesText(
+                "a sort that names its way",
+                "o -> sort(desc: order_id) -> found",
+                "flow",
+                refused = "`sort` does not read `desc:`",
+            ),
+            TwoEnginesText(
+                "a filter that is not written right",
+                "o -> fliter(status > 1) -> found",
+                "flow",
+                refused = "`fliter` is no operation",
+            ),
+            TwoEnginesText(
+                "a filter inside a union",
+                "o -> union(filter(l, status > 1)) -> found",
+                "flow",
+                refused = "`filter` stands inside `union`",
+            ),
+            flow(
+                "a filter with its table in the brackets",
+                "filter(o, status > 1) -> found",
+                "SELECT * FROM o WHERE status > 1",
+            ),
+            flow(
+                "a limit with its table in the brackets",
+                "x = o -> sort(order_id)\nlimit(x, 2) -> found",
+                "SELECT * FROM o ORDER BY order_id LIMIT 2",
+            ),
+        )
+
     val all: List<TwoEnginesText> =
-        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames + unions
+        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames + unions +
+            arguments
 }

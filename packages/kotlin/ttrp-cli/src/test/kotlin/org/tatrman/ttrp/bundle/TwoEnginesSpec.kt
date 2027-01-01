@@ -236,7 +236,7 @@ private class TwoEnginesRun(
                 for d in ("staging", "out"):
                     os.makedirs(d, exist_ok=True)
                 for table, frame in frames.items():
-                    frame.write_ipc(f"staging/{table}.arrow", compat_level=pl.CompatLevel.oldest())
+                    frame.write_ipc(f"staging/review.in.{table}.arrow", compat_level=pl.CompatLevel.oldest())
                 try:
                     with contextlib.redirect_stdout(io.StringIO()):
                         runpy.run_path(script)

@@ -14,7 +14,8 @@ refuses it for a database (`TTRP-EMT-006`).
 
 **For Polars a script is made from the text.** Either the script gives the columns and rows that a database gives, or the program is
 refused, with the place and what to write instead. The list [below](#where-two-engines-differ) has the exceptions. Where databases differ
-among themselves, the script goes one way. In one case, a sum of 32-bit numbers, the script can be wrong.
+among themselves, the script goes one way. In two cases, sums of 32-bit numbers and decimals from
+PostgreSQL, the script can be wrong.
 
 The scripts are tried with Polars 1.42.1 and 2.2.0. With an older one a cast can give another last digit, and before 1.30 a `ROUND` ends the
 run with an error.
@@ -36,6 +37,7 @@ The check refuses these, in SQL and, where it has the form, in TTR-pandas:
 | a table before the arrow of a `union` and in its brackets, `orders -> union(orders, late)` | `orders -> union(late)`, or `union(orders, late)` |
 | another left table in the brackets of a `join` after an arrow, `orders -> join(left: late, right: lines, …)`; on a database and in a recipe too | `orders -> join(right: lines, …)`, or `join(left: late, right: lines, …)` |
 | a `load` after an arrow, `orders -> load(erp.lines)`; on a database and in a recipe too | begin a chain with the `load` |
+| an argument that a step does not read, `filter(a > 1, b > 2)` or `join(right: lines, how: left, …)`; on a database and in a recipe too | `filter(a > 1 and b > 2)`, `join(right: lines, kind: left, …)` |
 
 On a database and in a recipe the check refuses a `union`, an `intersect` and an `except` of the steps, with `TTRP-CAP-006`. In a program on a
 database write them in SQL.
@@ -59,6 +61,9 @@ The build refuses these:
 
 ## Where two engines differ
 
+- **A `numeric` column of PostgreSQL reaches Polars as text.** This is a fault that is still open. `MAX`, `MIN`, a sort and a join over it can be
+  wrong, and no error says so. Compute them in the SQL text on PostgreSQL, or cast the column there: `CAST(amount AS float)`. That
+  costs exact digits.
 - **A sum of 32-bit whole numbers can turn negative in Polars.** This is a fault that is still open. A database adds them up as `bigint`, and
   Polars stays with 32 bits, up to 2,147,483,647. It concerns numbers that are written in the text, `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and
   an `integer` column that comes from a database. A product `a * b` turns over in the same way. Write `SUM(CAST(n AS bigint))` and
@@ -82,8 +87,49 @@ The build refuses these:
   database.
 - **A `UNION` of columns of different types** ends the run with an error in Polars. A database may find a common type. Cast both to one.
 
+## From one container to the next
+
+An arrow from one container to another hands its rows over. Three ways work:
+
+| First container | Next container | What happens |
+|---|---|---|
+| an SQL text on a database | on Polars | a script of its own asks the database for the text and writes a file |
+| a flow form on a database | on Polars | the container writes the file itself |
+| an SQL text on a database | a flow form on the same database | the text becomes a temporary table |
+
+For every other way nobody would hand the rows over: after Polars, between two databases, and on one database from a flow form or to an SQL
+text. `ttrp check`, the editor and the build refuse it with the place of the arrow (`TTRP-MOV-005`). Write such steps into one container.
+
+- **Read a table with an SQL text on its own database,** and let an arrow take the rows on. A file with a `schema:` is loaded inside the
+  container on Polars that reads it.
+- **A `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
+  `raw = load(erp.accounts)` for an input `accounts`. The name is the one that the table has in the database, not that of the entity: `customers`
+  and not `customer`. The database looks for it by that name alone, so its schema has to be on the search path. Where the path finds another table
+  of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
+- **On Polars a `load` that nobody serves builds, and its run ends with an error** that names the missing file. This is so for a `load` outside
+  every container, and for a database's table that is loaded inside one.
+- **An output that feeds two containers is read twice,** once for each. When somebody writes the table between the two, the containers see
+  different rows.
+- **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
+  is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
+- **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
+  not run by us. A host that runs the SQL texts itself reads one container's output in the next, so there every way between databases is open.
+
+## Signs that a program does not take
+
+The check refuses these with their place, for every engine:
+
+- **The name of a `display`** has letters of any language, digits, spaces and `_ - . , ( )`, no `.` at its beginning and no `..`. It becomes the
+  name of the file in `out/` and stands in the scripts. Another one is refused with `TTRP-DSP-006`.
+- **In an SQL text:** a comment inside a comment (`TTRP-SQL-025`), a no-break space between two words (`-026`), and a letter right behind a
+  number, as in `1e5` (`-027`).
+- **In a bare file,** SQL, pandas or TTR-B: three double quotes in a row (`TTRP-FRG-006`).
+
+A backslash is a plain sign in a condition and in a literal of an SQL text: `'C:\new'` is looked for as it stands here.
+
 ## Another target for a text
 
 What a text may say depends on its engine, so it is checked for the one that the program names. When the target is changed after the
 check, the build refuses an SQL or a TTR-pandas text that was checked for the other kind. Write the new target into the program and
-build it again. A container in the flow form can change its target freely.
+build it again. A container in the flow form is not checked for one engine alone, but its new target has to
+leave a way to the containers before and after it, [as above](#from-one-container-to-the-next).

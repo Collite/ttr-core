@@ -52,6 +52,8 @@ object WrapperSynthesizer {
         val bareTarget =
             manifest.bareTarget
                 ?: return Result("", listOf(diag(TtrpDiagnosticId.FRG_003, at)))
+        val end = source.indexOf(BLOCK_END)
+        if (end >= 0) return Result("", listOf(blockEnd(fileName, source, end)))
 
         val name = containerName(fileName)
         val interiorLoc = interiorLocation(fileName, source)
@@ -163,6 +165,27 @@ object WrapperSynthesizer {
         // Identifier letters as TTRP.g4 admits them (Latin incl. Latin-1 Supplement + Extended-A/B).
         val cleaned = base.replace(Regex("[^A-Za-z0-9_\\u00C0-\\u024F]"), "_")
         return if (cleaned.isEmpty() || cleaned.first().isDigit()) "_$cleaned" else cleaned
+    }
+
+    /** The wrapper puts the file between two of these, so a file that has one would end there. */
+    private const val BLOCK_END = "\"\"\""
+
+    private fun blockEnd(
+        fileName: String,
+        source: String,
+        offset: Int,
+    ): TtrpDiagnostic {
+        val before = source.take(offset)
+        val line = before.count { it == '\n' } + 1
+        val column = before.substringAfterLast('\n').length
+        val end = offset + BLOCK_END.length
+        return TtrpDiagnostic(
+            id = TtrpDiagnosticId.FRG_006,
+            severity = Severity.ERROR,
+            message = "a bare file has no three double quotes in a row, for they end the text of a program",
+            location = SourceLocation(fileName, line, column, line, column + BLOCK_END.length, offset, end),
+            suggestedAlternative = TtrpDiagnosticId.FRG_006.suggestedAlternative,
+        )
     }
 
     private fun fileStart(

@@ -15,6 +15,7 @@ import org.tatrman.ttrp.graph.model.Node
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.movement.HandOver
 
 /**
  * Walks a normalized Polars container in the graph and produces the ordered [PolarsStep] list
@@ -56,7 +57,11 @@ class PolarsGraphEmitter(
         // 1. Staged reads for each IN port (fed by an upstream transfer).
         inPorts.forEach { port ->
             steps +=
-                PolarsStep(varName = port, node = stagedReadNode(container, port), source = PolarsSource.Staged(port))
+                PolarsStep(
+                    varName = port,
+                    node = stagedReadNode(container, port),
+                    source = PolarsSource.Staged(HandOver.input(container, port)),
+                )
         }
         // 2. Mainline member statements.
         ordered.forEach { node ->
@@ -91,7 +96,7 @@ class PolarsGraphEmitter(
                 val load = step.node as? Load ?: return@mapNotNull null
                 val port = PortRef(container.id, load.source)
                 val read =
-                    if (step.source == PolarsSource.Staged(step.varName)) {
+                    if (step.source == PolarsSource.Staged(HandOver.input(container, step.varName))) {
                         graph.edges.firstOrNull { it.to == port }?.let { graph.nodes[it.from.nodeId] as? Load }
                     } else {
                         load
@@ -207,7 +212,7 @@ class PolarsGraphEmitter(
     /**
      * The external leaves consuming this OUT port — every one of them (a port may feed several displays, e.g.
      * an evidence display and an action display). A display writes `out/<stem>.arrow`, its stem unique among
-     * same-named displays ([DisplayLeaves]); a store stages `staging/<port>.arrow`.
+     * same-named displays ([DisplayLeaves]); a store writes the file of [HandOver.output].
      */
     private fun sinksFor(
         container: Container,
@@ -224,7 +229,12 @@ class PolarsGraphEmitter(
                             node = leaf,
                             sinkPath = "out/${DisplayLeaves.stemOf(graph, leaf)}.arrow",
                         )
-                    is Store -> PolarsStep(varName = "_", node = leaf, sinkPath = "staging/$port.arrow")
+                    is Store ->
+                        PolarsStep(
+                            varName = "_",
+                            node = leaf,
+                            sinkPath = HandOver.file(HandOver.output(container.label, port)),
+                        )
                     else -> null
                 }
             }.distinctBy { it.sinkPath }

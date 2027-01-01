@@ -280,6 +280,14 @@ class TtrpChecker(
             programSchemas[s.name] = columnsOf(s.columns, diags)
         }
 
+        // ---- a container's name is the name of its script and of the files that it writes and reads ----
+        val seenContainerNames = mutableSetOf<String>()
+        for (c in doc.statements.filterIsInstance<ContainerDecl>()) {
+            if (!seenContainerNames.add(c.name)) {
+                diags += diag(TtrpDiagnosticId.CTL_007, "a second container is called `${c.name}`", c.location)
+            }
+        }
+
         val rewrites = mutableListOf<ErRewrite>()
         val varSchema = mutableMapOf<String, List<Column>?>()
         val schemasByScope = mutableMapOf<String, MutableMap<String, List<Column>?>>()
@@ -1359,6 +1367,18 @@ class TtrpChecker(
 
         val out = LinkedHashMap<SourceLocation, DisplaySchema>()
         for ((name, group) in sites.groupBy { displayName(it.op) }) {
+            if (!isDisplayName(name)) {
+                group.mapTo(diags) { site ->
+                    val message =
+                        if (name.isBlank()) {
+                            "a display needs a name, for it becomes a file's name"
+                        } else {
+                            "the name of a display becomes a file's name, and `$name` cannot be one"
+                        }
+                    diag(TtrpDiagnosticId.DSP_006, message, site.op.location)
+                }
+                continue
+            }
             val candidates = modelIndex?.findRowSchemas(name, imports) ?: emptyList()
             if (candidates.size > 1) {
                 val all = candidates.joinToString(", ") { it.qualifiedName }
@@ -1577,6 +1597,13 @@ internal data class DisplaySite(
     val op: OpCall,
     val input: List<Column>?,
 )
+
+/** The name of a display is a file's name and stands in the scripts of every engine, so it has only signs named here. */
+private fun isDisplayName(name: String): Boolean =
+    DISPLAY_NAME.matches(name) && name.isNotBlank() && !name.startsWith(".") && ".." !in name
+
+/** Letters of any language with their marks, digits, a space and a few signs that no script reads as its own. */
+private val DISPLAY_NAME = Regex("""[\p{L}\p{M}\p{Nd} _.,()-]+""")
 
 /** The display name of a `display(<name>)` op — its first bare argument's text (`""` for `display()`). */
 fun displayName(op: OpCall): String {

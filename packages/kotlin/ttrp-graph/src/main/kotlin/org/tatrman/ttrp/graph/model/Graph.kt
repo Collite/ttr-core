@@ -64,7 +64,7 @@ data class Container(
 
 /**
  * Where a Polars-placed MD read's staged scalar lives (S4-B4): the container IN [port] the hoist
- * added (read as `staging/<port>.arrow`) and the [column] of that 1-row frame carrying this read's
+ * added (read as `staging/<container>.in.<port>.arrow`) and the [column] of that 1-row frame carrying this read's
  * value. Keyed on the `mdPath` node's source location in [TtrpGraph.mdStaging] so the Polars emitter
  * can render the read as `pl.lit(<port>.item(0, "<column>"))` instead of an unsupported inline scan.
  */

@@ -44,7 +44,7 @@ class HeroPolarsEmitTest :
 
             // Mainline shape (the A4 crunch): staged accounts read, CSV sales, filter, equi-join,
             // group-by aggregate, and the two branch-lowered filters + display/store sinks.
-            script shouldContain "accounts = pl.read_ipc(\"staging/accounts.arrow\")"
+            script shouldContain "accounts = pl.read_ipc(\"staging/crunch.in.accounts.arrow\")"
             script shouldContain "pl.read_csv"
             script shouldContain ".join("
             script shouldContain "left_on="
@@ -57,7 +57,7 @@ class HeroPolarsEmitTest :
             script shouldContain ".alias(\"_ttrp_v1\")"
             script shouldContain ".str.contains(r\"^[+-]?[0-9]+\$\")"
             script shouldContain ".alias(\"_ttrp_reject_code\")"
-            script shouldContain "staging/rejects.arrow"
+            script shouldContain "staging/crunch.out.rejects.arrow"
             script shouldContain "with open(\"counts.json\", \"w\")"
             // the rewired reject producer is mapped onto a `.out`, so it is NOT a dead wire anymore.
             val rejectsPort =

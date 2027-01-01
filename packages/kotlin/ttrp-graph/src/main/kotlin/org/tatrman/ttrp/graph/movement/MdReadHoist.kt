@@ -113,17 +113,21 @@ class MdReadHoist(
             containers[srcId] = srcContainer
 
             // Add the staged IN port to the consuming container + the cross-engine DATA edge that
-            // MovementSynthesizer will wrap. The IN port is read as `staging/<MD_STAGE_PORT>.arrow`.
+            // MovementSynthesizer will wrap. An input that the author calls like it keeps its name.
+            val port =
+                generateSequence(1) { it + 1 }
+                    .map { if (it == 1) MD_STAGE_PORT else "${MD_STAGE_PORT}_$it" }
+                    .first { name -> container.declaredPorts.none { it.name == name } }
             val staged =
                 container.copy(
                     declaredPorts =
-                        container.declaredPorts + Port(MD_STAGE_PORT, PortKind.DATA, PortDirection.IN),
+                        container.declaredPorts + Port(port, PortKind.DATA, PortDirection.IN),
                 )
             nodes[container.id] = staged
             containers[container.id] = staged
-            edges += Edge(PortRef(srcId, PortNames.OUT), PortRef(container.id, MD_STAGE_PORT), EdgeKind.DATA)
+            edges += Edge(PortRef(srcId, PortNames.OUT), PortRef(container.id, port), EdgeKind.DATA)
 
-            reads.forEachIndexed { i, read -> mdStaging[read.location] = MdStageRef(MD_STAGE_PORT, aliases[i]) }
+            reads.forEachIndexed { i, read -> mdStaging[read.location] = MdStageRef(port, aliases[i]) }
             mdSources += srcId
         }
 
@@ -178,7 +182,7 @@ class MdReadHoist(
         }
 
     companion object {
-        /** The container IN port carrying the staged MD scalars (read as `staging/<name>.arrow`). */
+        /** The container IN port carrying the staged MD scalars. */
         const val MD_STAGE_PORT = "mdstage"
     }
 }

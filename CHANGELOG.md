@@ -6,6 +6,98 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
+
+- **A backslash or a row of double quotes in an SQL text or in a condition reaches PostgreSQL as it is written.** Until now a flow form on
+  PostgreSQL, and an SQL text before one, could look for another text, and no error said so.
+- **An SQL text in a file with Windows line ends** can feed a container on Polars. Until now the run ended with an error of Python.
+- **A `load` of a quoted path** in a flow form on PostgreSQL gives a script that Python can read.
+
+A script whose text has none of these signs is the same as before. A bundle that is built already runs on as it is; build it again to get the repair.
+
+**What stops at its next build, in `ttrp check` and in the editor,** each with its place:
+
+- **The name of a `display`** may have letters, digits, spaces and `_ - . , ( )`. The check refuses another one with `TTRP-DSP-006`, for the
+  name becomes a file's name and stands in the scripts. A `display()` without a name is refused too; it wrote a file that was called `.arrow`.
+- **A comment inside a comment** in an SQL text of a program is refused, `TTRP-SQL-025`.
+- **A no-break space between two words** in an SQL text of a program, `TTRP-SQL-026`. It often comes with a text that was copied from a page.
+- **A letter right behind a number** in an SQL text, `TTRP-SQL-027`: `1e5` or `1_000`. Write `100000`, or `1 AS e5` for a name. This is so in
+  a recipe too.
+- **A zero character** in an SQL text.
+- **A bare SQL, pandas or TTR-B file with three double quotes in a row** is refused at their place, `TTRP-FRG-006`.
+
+### Fixed — each container reads its own rows: some read those of another until now (after grammar 0.23.5)
+
+**Look at the programs with several containers of which one runs in Polars.** These gave wrong rows, and the run ended without an error. It was
+so in every version until now. Recipes are not concerned.
+
+- **Two containers whose inputs have one name,** `a(in t)` and `b(in t)`, fed from different places. Both files were called after the input
+  alone, so both containers read the one that was written last. The same happened to two containers that read a value of the model, where the
+  author sees no name, and to two stored outputs of one name, `rejects` among them.
+- **A container in the flow form on PostgreSQL before one on Polars.** Beside the right file a script wrote another with one row, the
+  number 1, and that one was read. A `COUNT(*)` over it gave 1.
+- **A database's table that is loaded inside a container on Polars** took the rows of another container whose input is called like the table.
+  Nobody hands such a table over, so the run ends with an error now.
+
+Now a file is called after its container and its input, `staging/<container>.in.<input>.arrow`, and a stored output is
+`staging/<container>.out.<output>.arrow`. Whoever reads such a file beside the run has to take the new name. The displays in `out/` keep theirs.
+
+**What stops at its next build, in `ttrp check` and in the editor,** each with its place:
+
+- **An arrow between two containers for which nobody hands the rows over,** `TTRP-MOV-005`: from a container on Polars, between two databases, and
+  on one database from a flow form or to an SQL text. This is so too where the text does not read the input. From Polars to Polars the run ended
+  with an error. The others could end without one: the second container read a table of its database that is called like the input, or the first
+  text ran on the second database. The three ways that work are on page 25 of the manual.
+- **A `load` outside every container that feeds one on a database,** if it is a file, a table that the world puts into another database, or a
+  table for an input of another name. The first two read whatever table the database has under the name of the input. A table for an input
+  with its own name goes on, as every bare program needs it.
+- **Two containers of one name,** `TTRP-CTL-007`. The script of the second took the place of the first and ran twice.
+
+A program whose containers hand rows over in one of the three ways gives the same script as before but for the names of these files. A bundle
+that is built already runs on as it is, with the rows that it gave until now.
+
+**Still open: a `numeric` column of PostgreSQL reaches Polars as text.** `MAX`, `MIN`, a sort and a join over it can be wrong, and no error says
+so. Compute them in the SQL text on PostgreSQL, or cast the column there: `CAST(amount AS float)`. That costs exact digits.
+
+### Fixed — a step refuses what it does not read: such a text gave wrong rows (after grammar 0.23.5)
+
+**Look at the recipes and programs in TTR-P's own steps that have two conditions in one `filter`.** The second one was not read, and no error
+said so:
+
+```
+orders -> filter(state = "open", value > 100) -> found
+```
+
+This gave every open order. It was so in every version until now, on every engine. SQL, TTR-B and TTR-pandas do not do it. Such a text is
+refused now with `TTRP-PRS-014`, its place and what to write.
+
+**These gave wrong rows:**
+
+- **A second condition,** in a `filter` or a `branch`: write `filter(state = "open" and value > 100)`.
+- **A word that is no step,** as `fliter(…)`. In a recipe on its database every row went on, with one column called `1`; Polars gave no row.
+- **A name that a step does not have.** `join(right: lines, how: left, …)` was an inner join: write `kind: left`. `sort(desc: amount)` sorted
+  upwards: write it in SQL, `ORDER BY amount DESC`. `aggregate(by: customer)` made no groups: write
+  `aggregate { group by customer  n = count(id) }`.
+- **A kind of join that there is not,** as `kind: outer`. It was an inner join. There are `inner`, `left`, `right`, `full`, `cross`, `semi` and
+  `anti`.
+- **A name that is given twice.** Of `on: …, on: …` the first was read: join the two with `and`.
+- **A `join` without `on:`.** A recipe joined each row with each. Write the condition, or `kind: cross` where each with each is meant.
+- **A `limit` without a whole number,** as `limit(n: 5)`. A database gave every row: write `limit(5)`. `limit(orders, 5)`, with its table in the
+  brackets, had no number either and is right now.
+- **A step inside another one.** `orders -> union(filter(late, value > 100))` gave no row of `late`. Give the inner one a line of its own,
+  `big = late -> filter(value > 100)`, and write `union(big)`. A `load(…)` may still stand where a table stands; a second table in it,
+  `load(a, b)`, was not read and is refused.
+- **Braces that a step does not read.** `select(customer) { n = count(id) }` gave no `n`: write `aggregate { group by customer  n = count(id) }`.
+- **A `select()` or a `project()` with nothing in it.** It gave no column of the table: write the columns, or leave the step out.
+
+**Some stop although their rows were right,** for they had something that was not read, or nothing at all:
+
+- `filter(where: a > 1)` and `branch(where: a > 1)`: write the condition without a name.
+- `sort()` and `calc()` with nothing in them: leave them out.
+- `store(t, mode: …)`: write `store(t)`.
+
+**A recipe whose header has `key = …`** is refused too. It was read as a step called `recipe`, and nothing said so: write `key: …`.
+
 ### Fixed — a union keeps the rows of every table: rows were lost until now (after grammar 0.23.5)
 
 **Look at the programs that run in Polars and have a `union`.** Where one table stands before the arrow, only those in the brackets were

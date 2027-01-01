@@ -185,6 +185,12 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   context of its own. For an `intersect` join with `kind: semi`, in SQL `IN (SELECT …)`. For an `except` join with `kind: anti`. In SQL that is
   `NOT IN (SELECT …)` where the inner column is never NULL: one NULL in it, and no row comes out. Such a join keeps rows that are there twice,
   which an `intersect` and an `except` give once.
+- **A step reads the arguments of its form and no other.** One too many, a name that the step does not have, and a kind of join that there
+  is not are refused with `TTRP-PRS-014`: `filter(a > 1, b > 2)` is `filter(a > 1 and b > 2)`, and `join(right: t, how: left, …)` is
+  `join(right: t, kind: left, …)`. So is a word that is no step, a step with nothing in it, and
+  a `join` without `on:`. A join of each row with each is `kind: cross`.
+- **A step does not stand inside another one,** but for a `load` where a table stands. `filter(limit(orders, 5), a > 1)` is refused with
+  `TTRP-PRS-014`: give the inner one a line of its own, `x = limit(orders, 5)`, and write `filter(x, a > 1)`.
 - **In the brackets of a step a table is a variable, an input, or a port of one** (`b.true` of a `branch`). A table that is named in full has
   to be loaded there: `join(right: load(er.entity.customer), …)`. `join(right: er.entity.customer, …)` is refused with `TTRP-RES-001`, and so
   is every other name that is found nowhere, also at the start of a chain and at its end.
@@ -303,6 +309,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-008` | a named argument on a function that takes positional ones, or a name given twice |
 | `TTRP-PRS-012` | the line `package <name>` after another line, a second time, inside a block, without a name, with a word of the model's language in it, or in a document without a recipe; on a Markdown page another package than the first lines name |
 | `TTRP-PRS-013` | a name alone at the top of a document, or several on one line, as `imports hartland.model` for `import hartland.model`; also one left over behind a statement |
+| `TTRP-PRS-014` | an argument that the step does not read: a second condition of a `filter`, an unknown name, one given twice, a kind of join that there is not; a word that is no step; a step with nothing in it; a `join` without `on:`; a step inside another one |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
 | `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |
@@ -328,6 +335,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-SQL-022` | two columns with one name in a `SELECT` or a `GROUP BY` of a SQL island that the `SELECT` does not name apart, or that name alone in `HAVING` |
 | `TTRP-SQL-023` | a grouped `SELECT` or a `HAVING` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
 | `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
+| `TTRP-SQL-027` | a letter right behind a number in a SQL island, `1e5` or `1_000` |
 | `TTRP-EXP-002`, `-004` | an expression as a key of `sort`, or without a name in a `select` |
 | `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
 | `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |

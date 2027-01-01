@@ -182,6 +182,25 @@ class RecipeSqlRowsSpec :
                 )
             }
 
+            test("$engine: a join of each row with each is written `kind: cross`") {
+                val requests = "load(er.entity.return_request)"
+                same(
+                    engine,
+                    listOf("line_id"),
+                    recipe("{\nload($lines) -> join(right: $requests, kind: cross) -> select(line_id) -> rows\n}"),
+                    "SELECT rl_line_id FROM return_request_line CROSS JOIN return_request",
+                )
+            }
+
+            test("$engine: two conditions of a filter are joined with `and`") {
+                same(
+                    engine,
+                    listOf("line_id"),
+                    recipe("{\nload($lines) -> filter(line_id > 2 and quantity > 1) -> select(line_id) -> rows\n}"),
+                    "SELECT rl_line_id FROM return_request_line WHERE rl_line_id > 2 AND rl_quantity > 1",
+                )
+            }
+
             test("$engine: DISTINCT gives each row once, with its columns") {
                 same(
                     engine,

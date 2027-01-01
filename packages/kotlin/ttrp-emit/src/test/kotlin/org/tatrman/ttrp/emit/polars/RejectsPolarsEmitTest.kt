@@ -74,8 +74,8 @@ class RejectsPolarsEmitTest :
 
         test("all three ports are sunk") {
             wired shouldContain "out/clean_result.arrow"
-            wired shouldContain "staging/bad.arrow"
-            wired shouldContain "staging/rejects.arrow"
+            wired shouldContain "staging/returns_ingest.out.bad.arrow"
+            wired shouldContain "staging/returns_ingest.out.rejects.arrow"
         }
 
         test("a counts.json writer feeds the eighth conform point (RJ-P5)") {
