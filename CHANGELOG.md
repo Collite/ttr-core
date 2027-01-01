@@ -37,6 +37,53 @@ The scripts have to be built again.
 
 The scripts have to be built again.
 
+### Fixed — a parameter in a pair keeps its decimals (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions, recipes and reports that compare a pair with a parameter,** as in `(quantity, store) = ({p}, 5)`. 2.5 beside a whole number
+counted as 2, and the answer was wrong without an error.
+
+- **With `=` also where the parameter is sent with its type:** a declared `float` was compared as a whole number too. Such a question gets another
+  text now. So does a recipe or a report that reads a saved query with one: build it again, and a recipe needs its approval again. To find such a
+  query, search your model for `) = (`, with or without spaces and across a line end; it is one if a parameter in braces stands in either pair.
+  - **A text in such a pair that is sent with its type** is compared without regard to upper and lower case now, as `name = {p}` always was:
+    `(name, quantity) = ({p}, 2)` with CD finds cd. Without a type the case counts, in both.
+  - **A number or a date that is sent as a text** is no longer cast to the type of the column there, and PostgreSQL ends with an error, as it does for
+    `quantity = {p}`. Send it as a number or a date.
+- **Without a type also with `<>`, `IN` and `NOT IN`,** against a list of pairs and an inner question. Each value is taken as it is sent now. Some lists
+  with more than one pair were refused and are answered now.
+- **Refused now: `(quantity, store) IN (SELECT {p}, {q})`** with a whole number on the left, as `quantity IN (SELECT {p})` is, and the same two with
+  `VALUES`. The message names the parameter. Send the type with the value.
+
+Every other recipe and report keeps its text.
+
+### Fixed — `COALESCE` and `CASE` with a parameter without a type (after grammar 0.23.7 and translator 0.18.0)
+
+- **`COALESCE(quantity, {p})` and a `CASE` with such a parameter** have the type of the other values now. Those were cast to texts before, and PostgreSQL
+  and DuckDB ended with an error in most of these questions. A 2.5 keeps its decimals beside whole numbers.
+- **Not repaired: `{p} * {q}` on DuckDB,** where neither has a type. It ends with an error there as soon as the product is 1 or more, or is compared with
+  a column. Send the types with the values. PostgreSQL gives the right product.
+
+### Fixed — a `LIMIT {n}` and an `OFFSET {skip}` stand in the plan: they were lost until now (after grammar 0.23.7 and translator 0.18.0)
+
+In SQL with parameters both were lost without a message, on every database: `LIMIT {n}` gave every row, `OFFSET {skip}` always the first page, and a
+limit in an inner query every row of it. The plan carries them by their names now.
+
+**Who has to do something:**
+
+- **Whoever reads plans with the protocol `org.tatrman.plan.v1`.** `LimitOffsetNode` has two new fields, `limit_parameter` and `offset_parameter`,
+  beside `limit` and `offset`. Put the value into `limit` or `offset` and clear the parameter before the plan runs. A reader that is built with an
+  older version does not see them and loses the limit without a message.
+- **Whoever runs a query server.** Its `query` and its `compile` tool have to put the values in. With this translator and a server that does not do so
+  yet, a question with such a limit ends with the code `limit_by_name`. So they are updated first, and the translator after them.
+
+**What is refused, with the code `limit_by_name`:**
+
+- **SQL, or another text, from a plan that still has a parameter there.** The message names it.
+- **A parameter as a limit in a condition or a value,** `IN (SELECT … LIMIT {n})`. It was refused before too, with a message that named neither the
+  limit nor the parameter. Write a number there.
+- **A `?` without a name as a limit or an offset.** Give it a name, or write a number.
+- **A plan with a number and a parameter for the same clause.**
+
 ### Fixed — a container on PostgreSQL reads a loaded table from its own schema (after grammar 0.23.7)
 
 **Look at the programs on PostgreSQL that load a table of the model in front of a container.** The container looked for the table by its name alone.
@@ -194,21 +241,6 @@ does every parameter that is sent with its type.
   values were right there, and 2.5 counted as 2. Send the type with the value.
 - **A number that is sent as a text** is no longer cast to the type of the column. PostgreSQL may refuse to compare it with a number. Send it as
   a number.
-- **Not repaired:** two columns that are compared at once, `(quantity, store_id) = ({p}, {q})`. Declare the types there.
-
-### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.7 and translator 0.18.0)
-
-**Look at the saved queries that take a page or a limit from a parameter.** In SQL with parameters these were lost without a message, on every
-database. They end with the code `limit_by_name` now, and the message names the parameter:
-
-- **`OFFSET {skip}`,** wherever it stands. The answer was always the first page.
-- **`LIMIT {n}` or `FETCH NEXT {n} ROWS ONLY` in an inner query:** in a derived table, a `WITH`, or one arm of a `UNION`. Every row of the inner query
-  went on, so the answer was wrong. In a condition it was refused before too, with a message that named neither the limit nor the parameter.
-
-A `?` without a name in these places is refused too. Write a number there. A saved query with one of them does not parse any more.
-
-**Not solved yet:** a `LIMIT {n}` at the end of the whole statement is still lost without a message. The answer then has every row, up to the
-limit that the server sets itself. A later release will apply it.
 
 ### Fixed — words that PostgreSQL reads as its own are refused in an SQL text (after grammar 0.23.7)
 

@@ -24,7 +24,7 @@ internal class UndeclaredParameter(
 ) : SqlDynamicParam(index, position) {
     override fun clone(position: SqlParserPos): SqlNode = UndeclaredParameter(name, sentAs, index, position)
 
-    /** Marks them in the parsed statement of the typed retry, where each `?` stands in the bridge's cast. */
+    /** Marks them in the parsed statement of the typed retry, where each `?` but a limit's stands in the bridge's cast. */
     class Marker(
         private val statement: PreparedSql,
     ) : SqlShuttle() {

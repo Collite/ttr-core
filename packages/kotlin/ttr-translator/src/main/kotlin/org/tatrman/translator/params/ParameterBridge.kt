@@ -89,6 +89,14 @@ object ParameterBridge {
         sql: String,
         parameters: List<SqlParam>,
         typed: Boolean = false,
+    ): PreparedSql = prepareSqlForCalcite(sql, parameters, typed, bare = emptySet())
+
+    /** The same, and the `?` at the places in [bare], counted from 0, get no `CAST`. */
+    internal fun prepareSqlForCalcite(
+        sql: String,
+        parameters: List<SqlParam>,
+        typed: Boolean,
+        bare: Set<Int>,
     ): PreparedSql {
         val byName: Map<String, SqlParam> = parameters.associateBy { it.name }
         val text = normaliseQuotedPlaceholders(sql, byName.keys)
@@ -114,7 +122,7 @@ object ParameterBridge {
                         ?: throw IllegalArgumentException(
                             "SQL references unknown parameter '{$name}'; known: ${byName.keys}",
                         )
-                if (typed) {
+                if (typed && order.size !in bare) {
                     out.append("CAST(? AS ").append(calciteSqlType(param.type)).append(')')
                 } else {
                     out.append('?')

@@ -7,6 +7,7 @@ import org.tatrman.plan.v1.JoinNode
 import org.tatrman.plan.v1.JoinType
 import org.tatrman.plan.v1.LimitOffsetNode
 import org.tatrman.plan.v1.NamedExpression
+import org.tatrman.plan.v1.ParameterRef
 import org.tatrman.plan.v1.PlanNode
 import org.tatrman.plan.v1.ProjectNode
 import org.tatrman.plan.v1.QualifiedName
@@ -31,7 +32,9 @@ import org.apache.calcite.rel.core.Sort
 import org.apache.calcite.rel.core.TableScan
 import org.apache.calcite.rel.core.Union
 import org.apache.calcite.rel.core.Values
+import org.apache.calcite.rex.RexDynamicParam
 import org.apache.calcite.rex.RexLiteral
+import org.apache.calcite.rex.RexNode
 import org.apache.calcite.sql.SqlKind
 
 /**
@@ -456,15 +459,15 @@ object PlanNodeEncoder {
         rel: Sort,
         parameterNames: Map<Int, String>,
     ): PlanNode {
-        val limit = rel.fetch?.let { (it as? RexLiteral)?.value2 as? Number }?.toLong()
-        val offset = rel.offset?.let { (it as? RexLiteral)?.value2 as? Number }?.toLong()
-
-        if (rel.collation.fieldCollations.isEmpty() && (limit != null || offset != null)) {
-            val lo = LimitOffsetNode.newBuilder().setInput(encode(rel.input, parameterNames))
-            limit?.let { lo.setLimit(it) }
-            offset?.let { lo.setOffset(it) }
+        fun limited(input: PlanNode): PlanNode {
+            val lo = LimitOffsetNode.newBuilder().setInput(input)
+            rel.fetch?.let { bound(it, parameterNames, lo::setLimit, lo::setLimitParameter) }
+            rel.offset?.let { bound(it, parameterNames, lo::setOffset, lo::setOffsetParameter) }
             return PlanNode.newBuilder().setLimitOffset(lo).build()
         }
+        val isLimited = rel.fetch != null || rel.offset != null
+
+        if (rel.collation.fieldCollations.isEmpty() && isLimited) return limited(encode(rel.input, parameterNames))
 
         val sortBuilder = SortNode.newBuilder().setInput(encode(rel.input, parameterNames))
         rel.collation.fieldCollations.forEach { fc ->
@@ -483,13 +486,22 @@ object PlanNodeEncoder {
         }
         val sortNode = PlanNode.newBuilder().setSort(sortBuilder).build()
 
-        if (limit != null || offset != null) {
-            val lo = LimitOffsetNode.newBuilder().setInput(sortNode)
-            limit?.let { lo.setLimit(it) }
-            offset?.let { lo.setOffset(it) }
-            return PlanNode.newBuilder().setLimitOffset(lo).build()
+        return if (isLimited) limited(sortNode) else sortNode
+    }
+
+    /** A limit or an offset, as a number or as a parameter. Nothing else is left out in silence. */
+    private fun bound(
+        rex: RexNode,
+        parameterNames: Map<Int, String>,
+        number: (Long) -> Unit,
+        parameter: (ParameterRef) -> Unit,
+    ) {
+        val value = (rex as? RexLiteral)?.value2 as? Number
+        when {
+            value != null -> number(value.toLong())
+            rex is RexDynamicParam -> parameter(Expressions.parameterRef(rex, parameterNames))
+            else -> throw UnsupportedOperationException("A limit or an offset is a number or a parameter, not '$rex'")
         }
-        return sortNode
     }
 
     private fun encodeValues(rel: Values): PlanNode {

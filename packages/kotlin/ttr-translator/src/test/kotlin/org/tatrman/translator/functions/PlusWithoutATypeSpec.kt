@@ -1,15 +1,21 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.functions
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.tatrman.plan.v1.ParameterBinding
+import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translate.v1.Language
 import org.tatrman.translate.v1.SqlDialect
 import org.tatrman.translator.framework.InMemoryModelHandle
+import org.tatrman.translator.framework.ModelColumn
+import org.tatrman.translator.framework.PhysicalType
+import org.tatrman.translator.framework.SurfaceType
 import org.tatrman.translator.orchestrator.ParseResult
 import org.tatrman.translator.orchestrator.Translator
 import org.tatrman.translator.orchestrator.UnparseResult
@@ -17,6 +23,7 @@ import org.tatrman.translator.params.SqlParam
 import java.math.BigDecimal
 import java.net.URI
 import java.sql.DriverManager
+import java.sql.SQLException
 
 /**
  * A `+` with a parameter that is sent without a type. Beside a number it adds, beside a date it adds days, beside a
@@ -28,14 +35,18 @@ import java.sql.DriverManager
 class PlusWithoutATypeSpec :
     FunSpec({
         val translator =
-            Translator(
-                InMemoryModelHandle.fromJson(
+            InMemoryModelHandle
+                .fromJson(
                     """
                     {"tables": {"item": {"id": "INT", "grp": "INT", "qty": "INT", "price": "FLOAT", "name": "TEXT",
                                          "ts": "DATETIME"}}}
                     """.trimIndent(),
-                ),
-            )
+                ).let { model ->
+                    val decimal = PhysicalType(PhysicalType.Kind.DECIMAL, precision = 12, scale = 2)
+                    val amt = ModelColumn("amt", SurfaceType.FLOAT, physicalType = decimal)
+                    val tables = model.tables(SchemaCode.DB, "dbo").values
+                    Translator(InMemoryModelHandle(tables.map { it.copy(columns = it.columns + amt) }))
+                }
         val placeholder = Regex("""\{(\w+)}""")
 
         fun names(sql: String): List<String> =
@@ -308,6 +319,185 @@ class PlusWithoutATypeSpec :
             }
         }
 
+        // Two columns at once: each place is compared with the one at the same place on the other side.
+        context("in a comparison of pairs each place takes the value as it is") {
+            listOf(
+                "(qty, grp) = ({p}, {q})",
+                "({p}, {q}) = (qty, grp)",
+                "(qty, grp) <> ({p}, {q})",
+                "ROW(qty, grp) = ROW({p}, {q})",
+                "({p}, {q}) IN (SELECT qty, grp FROM item)",
+                "(qty, grp) IN (({p}, {q}))",
+                "(qty, grp) IN (({p}, {q}), (1, 9))",
+                "(qty, grp) NOT IN (({p}, {q}), (1, 9))",
+                "({p}, {q}) IN ((qty, grp), (grp, qty))",
+            ).forEach { condition ->
+                val sql = "SELECT id, name || {t} AS t FROM item WHERE $condition"
+                test(condition) { sameAs("int", sql) }
+            }
+            // One place with two types makes Calcite cast all places, so the parameter must not lose its decimals by that.
+            test("whatever stands at the other place, the parameter beside a whole number has no cast") {
+                listOf(
+                    "(qty, grp) = ({p}, 5)",
+                    "(qty, price) = ({p}, 5)",
+                    "(qty, name) = ({p}, 5)",
+                    "(qty, grp) = ({p}, '5')",
+                ).forEach { condition ->
+                    withClue(condition) {
+                        val sql = "SELECT id, name || {t} AS t FROM item WHERE $condition"
+                        text(sql, "", SqlDialect.POSTGRESQL) shouldContain """"qty" = ? AND"""
+                    }
+                }
+            }
+            test("a COALESCE of the parameter in a pair has no cast either") {
+                val sql = "SELECT id, name || {t} AS t FROM item WHERE (qty, grp) = (COALESCE({p}, 0), {q})"
+                text(sql, "", SqlDialect.POSTGRESQL) shouldNotContain "CAST("
+            }
+            test("a date keeps its cast beside a number without one") {
+                val sql = "SELECT id, name || {t} AS t FROM item WHERE (qty, ts) = ({p}, {q})"
+                text(sql, "", SqlDialect.POSTGRESQL).let {
+                    it shouldContain """"qty" = ? AND"""
+                    it shouldContain """"ts" = CAST(? AS TIMESTAMP"""
+                }
+            }
+            test("a text beside a number keeps its cast, and the number has none") {
+                val sql = "SELECT id, name || {t} AS t FROM item WHERE (qty, name) = ({p}, {q})"
+                text(sql, "", SqlDialect.POSTGRESQL) shouldContain """"qty" = ? AND"""
+            }
+            test("a parameter of an inner query keeps its decimals") {
+                val sql =
+                    "WITH a AS (SELECT {p} AS lim) SELECT i.id FROM item AS i, a WHERE (i.qty, i.grp) = (a.lim, 5)"
+                text(sql, "", SqlDialect.POSTGRESQL) shouldContain """"lim" AS DECIMAL(38, 19))"""
+            }
+            test("an inner query that selects a pair beside whole numbers is refused") {
+                parse("SELECT id FROM item WHERE (qty, grp) IN (SELECT {p}, {q})", "")
+                    .shouldBeInstanceOf<ParseResult.Failure>()
+                    .message shouldContain "An inner query selects it"
+            }
+        }
+
+        // Calcite takes these in the first try, before a parameter has a type, so a declared type did not help either.
+        val alone =
+            listOf(
+                "SELECT id FROM item WHERE (qty, grp) = ({p}, 5)",
+                "SELECT id FROM item WHERE (grp, qty) = (5, {p})",
+                "SELECT id FROM item WHERE (qty, name) = ({p}, 'cd')",
+                "SELECT id FROM item WHERE (qty, grp, id) = ({p}, 5, 3)",
+                "SELECT id FROM item WHERE id > 0 AND (qty, grp) = ({p}, 5)",
+                "SELECT id FROM item WHERE CASE WHEN (qty, grp) = ({p}, 5) THEN 1 ELSE 0 END = 1",
+                "SELECT MIN(id) AS id FROM item GROUP BY qty, grp HAVING (qty, grp) = ({p}, 5)",
+                "SELECT i.id FROM item i WHERE EXISTS (SELECT 1 FROM item j WHERE j.id = i.id AND (j.qty, j.grp) = ({p}, 5))",
+                "SELECT i.id FROM item i JOIN item j ON i.id = j.id AND (i.qty, i.grp) = ({p}, 5)",
+            )
+
+        context("a pair beside one known value, with nothing else in the question that asks for a type") {
+            alone.forEach { sql ->
+                test(sql) {
+                    listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB).forEach { dialect ->
+                        text(sql, "", dialect) shouldContain Regex("""["\]]?qty["\]]? = \?""")
+                        listOf("", "float").forEach {
+                            text(sql, it, dialect) shouldNotContain Regex("""CAST\(\? AS (BIGINT|INTEGER|INT)\)""")
+                        }
+                    }
+                }
+            }
+        }
+
+        context("such a pair is the same as its single comparisons, also for a text and a number sent as one") {
+            mapOf(
+                "(name, qty) = ({p}, 2)" to "name = {p} AND qty = 2",
+                "(qty, grp) = ({p}, 5)" to "qty = {p} AND grp = 5",
+            ).forEach { (pair, single) ->
+                listOf("", "text").forEach { type ->
+                    test("$pair, sent as '$type'") {
+                        listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB).forEach {
+                            text("SELECT id FROM item WHERE $pair", type, it) shouldBe
+                                text("SELECT id FROM item WHERE $single", type, it)
+                        }
+                    }
+                }
+            }
+        }
+
+        test("a comparison of pairs without a parameter keeps its text") {
+            listOf(
+                "(qty, grp) = (2, 5)",
+                "(qty, grp) IN ((2, 5), (7, 1))",
+                "(qty, grp) NOT IN ((2, 5), (7, 1))",
+            ).forEach {
+                sameAs("int", "SELECT id, name || {t} AS t FROM item WHERE $it")
+            }
+        }
+
+        context("a long list of pairs") {
+            fun list(
+                size: Int,
+                first: String,
+            ) = (2..size).joinToString(prefix = "($first, 5), ") { "($it, 5)" }
+            listOf("2.5", "{p}").forEach { first ->
+                listOf(1000, 3000).forEach { size ->
+                    test("$size pairs, the first with $first, have a text") {
+                        val sql = "SELECT id, name || {t} AS t FROM item WHERE (qty, grp) IN (${list(size, first)})"
+                        listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB).forEach {
+                            unparse(sql, "", it).output shouldContain "$size"
+                        }
+                    }
+                }
+            }
+        }
+
+        context("a parameter in VALUES is one of an inner query") {
+            listOf(
+                "qty IN (VALUES ({p}))",
+                "(qty, grp) IN (VALUES ({p}, {q}))",
+                "(qty, grp) IN (VALUES (7, 1), ({p}, 5))",
+            ).forEach {
+                test("$it is refused beside a whole number") {
+                    parse("SELECT id FROM item WHERE $it", "")
+                        .shouldBeInstanceOf<ParseResult.Failure>()
+                        .message shouldContain "Parameter '{p}' was sent without a type"
+                }
+            }
+            test("a join keeps its decimals") {
+                val sql = "SELECT i.id FROM item AS i JOIN (VALUES ({p})) AS v (x) ON i.qty < v.x"
+                text(sql, "", SqlDialect.POSTGRESQL) shouldContain "DECIMAL(38, 19)"
+            }
+        }
+
+        // Nothing tells the type, but these two take numbers only. PostgreSQL is right with these decimals, also for
+        // 0.1 * 3 beside a 0.30, which two floats would miss. On DuckDB most products end with an error.
+        context("a product and a quotient of two parameters keep their decimals") {
+            listOf("*", "/").forEach { operator ->
+                test("{p} $operator {q}") {
+                    val sql = "SELECT id, name || {t} AS t, {p} $operator {q} AS r FROM item"
+                    text(sql, "", SqlDialect.POSTGRESQL) shouldContain
+                        "CAST(? AS DECIMAL(38, 19)) $operator CAST(? AS DECIMAL(38, 19))"
+                }
+            }
+        }
+
+        test("an order between pairs is refused, as with declared types") {
+            listOf("", "int").forEach { type ->
+                parse("SELECT id FROM item WHERE (qty, grp) < ({p}, {q})", type)
+                    .shouldBeInstanceOf<ParseResult.Failure>()
+            }
+        }
+
+        context("the values of a COALESCE and of a CASE tell the type to each other") {
+            mapOf(
+                "COALESCE(qty, {p})" to "int",
+                "COALESCE({p}, qty)" to "int",
+                "COALESCE(price, {p})" to "float",
+                "CASE WHEN id > 1 THEN price ELSE {p} END" to "float",
+                "ISNULL(qty, {p})" to "int",
+                "COALESCE(ts, {p})" to "datetime",
+                "COALESCE(name, {p})" to "text",
+                "COALESCE({p}, {q})" to "text",
+            ).forEach { (value, type) ->
+                test("$value, beside $type") { sameAs(type, "SELECT id, name || {t} AS t, $value AS r FROM item") }
+            }
+        }
+
         context("a type that the translator does not know") {
             val texts = listOf("nvarchar", "NCHAR", "ntext", "clob", "character varying", "nvarchar(50)", "varchar(20)")
             texts.forEach { type ->
@@ -347,30 +537,26 @@ class PlusWithoutATypeSpec :
             DriverManager.getConnection("jdbc:postgresql://${at.host}:${at.port}${at.path}", user, password).use { c ->
                 c.createStatement().use { s ->
                     s.execute(
-                        "CREATE TEMP TABLE item (id int, grp int, qty int, price float8, name text, ts timestamp)",
+                        "CREATE TEMP TABLE item " +
+                            "(id int, grp int, qty int, price float8, name text, ts timestamp, amt numeric(12, 2))",
                     )
                     s.execute(
-                        "INSERT INTO item VALUES (1, 9, 1, 1.5, 'ab', null), (2, 1, 7, 2.5, 'zz', null), (3, 5, 2, 9.5, 'cd', null)",
+                        "INSERT INTO item VALUES (1, 9, 1, 1.5, 'ab', null, 0.30), (2, 1, 7, 2.5, 'zz', null, 4.35), " +
+                            "(3, 5, 2, 9.5, 'cd', null, 0.29)",
                     )
                 }
 
                 fun rows(
                     sql: String,
                     value: Any,
+                    q: Any = value,
+                    type: String = "",
                 ): List<String> {
-                    val question = unparse(sql, "", SqlDialect.POSTGRESQL)
+                    val question = unparse(sql, type, SqlDialect.POSTGRESQL)
                     return c.prepareStatement(question.output).use { s ->
                         question.parameters.forEachIndexed { at, it ->
-                            s.setObject(
-                                at + 1,
-                                if (it.name ==
-                                    "t"
-                                ) {
-                                    "x"
-                                } else {
-                                    value
-                                },
-                            )
+                            val sent = mapOf("t" to "x", "q" to q)[it.name] ?: value
+                            s.setObject(at + 1, sent)
                         }
                         s.executeQuery().use { r ->
                             buildList {
@@ -395,6 +581,12 @@ class PlusWithoutATypeSpec :
                 rows("SELECT CAST(qty / {p} AS FLOAT) AS r FROM item ORDER BY id", 2.5) shouldBe
                     listOf("0.4", "2.8", "0.8")
 
+                // 0.1 * 3 is a little more than 0.3 in floats.
+                rows("SELECT id FROM item WHERE amt = {p} * {q} ORDER BY id", 0.1, 3) shouldBe listOf("1")
+                rows("SELECT id FROM item WHERE amt < {p} * {q} ORDER BY id", 0.1, 3) shouldBe listOf("3")
+                rows("SELECT {p} * {q} AS r FROM item", 12345678901.5, 2) shouldBe List(3) { "24691357803" }
+                rows("SELECT {p} / {q} AS r FROM item", 7, 2) shouldBe List(3) { "3.5" }
+
                 fun where(condition: String) =
                     rows("SELECT id FROM item WHERE $condition AND name || {t} <> 'x' ORDER BY id", 2.5)
                 where("qty < {p}") shouldBe listOf("1", "3")
@@ -406,6 +598,36 @@ class PlusWithoutATypeSpec :
                 where("qty BETWEEN {p} AND 6") shouldBe emptyList()
                 where("qty IN ({p}, 7)") shouldBe listOf("2")
                 where("COALESCE({p}, 0) > qty") shouldBe listOf("1", "3")
+                where("(qty, grp) = ({p}, 5)") shouldBe emptyList()
+                where("({p}, 5) IN (SELECT qty, grp FROM item)") shouldBe emptyList()
+                alone.forEach { sql ->
+                    listOf("", "float").forEach { type ->
+                        withClue("'$type': $sql") {
+                            rows(sql, 2.5, type = type) shouldBe emptyList()
+                            rows(sql, 2, type = type) shouldBe listOf("3")
+                        }
+                    }
+                }
+                // A text with its type is compared without regard to case, and one without a type with it.
+                mapOf("" to emptyList(), "text" to listOf("3")).forEach { (type, found) ->
+                    rows("SELECT id FROM item WHERE (name, qty) = ({p}, 2)", "CD", type = type) shouldBe found
+                    rows("SELECT id FROM item WHERE (name, qty) = ({p}, 2)", "cd", type = type) shouldBe listOf("3")
+                    shouldThrow<SQLException> {
+                        rows("SELECT id FROM item WHERE (qty, grp) = ({p}, 5)", "2", type = type)
+                    }.message shouldContain "operator does not exist"
+                }
+                where("(qty, grp) IN (({p}, 5))") shouldBe emptyList()
+                where("(qty, grp) NOT IN (({p}, 5))") shouldBe listOf("1", "2", "3")
+                where("(qty, grp) IN ((7, 1), ({p}, 5))") shouldBe listOf("2")
+                rows("SELECT COALESCE(qty, {p}) AS r, name || {t} AS t FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("1", "7", "2")
+                // Where the parameter is the value, it keeps its decimals beside whole numbers, also outside the CASE.
+                val chosen = "CASE WHEN qty > 1 THEN qty ELSE {p} END"
+                rows("SELECT $chosen AS r FROM item ORDER BY id", 2.5) shouldBe listOf("2.5", "7", "2")
+                rows("SELECT COALESCE(NULLIF(qty, 7), {p}) AS r FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("1", "2.5", "2")
+                rows("SELECT SUM($chosen) AS r FROM item", 2.5) shouldBe listOf("11.5")
+                where("$chosen = CAST(2 AS BIGINT)") shouldBe listOf("3")
             }
         }
     })

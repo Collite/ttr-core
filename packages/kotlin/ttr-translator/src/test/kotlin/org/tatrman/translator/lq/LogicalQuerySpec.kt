@@ -381,6 +381,24 @@ class LogicalQuerySpec :
                     physical shouldBeBytes Corpus.reenter(ordered, off)
                 }
             }
+            // the same with a limit, an offset or both by name
+            for ((offset, limit) in listOf(null to "n", "skip" to "n", "skip" to null)) {
+                withClue("offset={$offset} limit={$limit}") {
+                    fun byName(plan: PlanNode): PlanNode {
+                        val lo = plan.limitOffset.toBuilder().clearLimit()
+                        limit?.let { lo.limitParameterBuilder.setName(it).setPositionalIndex(0) }
+                        offset?.let { lo.offsetParameterBuilder.setName(it).setPositionalIndex(1) }
+                        return plan.toBuilder().setLimitOffset(lo).build()
+                    }
+                    val on = byName(limitOverInput(Corpus.er(ordered, sql, expand = true), null, 5L))
+                    val physical = Corpus.reenter(ordered, on)
+                    physical.nodeCase shouldBe PlanNode.NodeCase.LIMIT_OFFSET
+                    physical.limitOffset.limitParameter.name shouldBe limit.orEmpty()
+                    physical.limitOffset.offsetParameter.name shouldBe offset.orEmpty()
+                    val off = byName(limitOverInput(Corpus.er(ordered, sql, expand = false), null, 5L))
+                    physical shouldBeBytes Corpus.reenter(ordered, off)
+                }
+            }
         }
 
         "H9 — an entity on a DB-lane query (the __filter shape), option on: not expanded in the ER half" {
