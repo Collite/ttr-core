@@ -278,9 +278,15 @@ class ChecksCommand(
         for (p in notRead) {
             say("NOT READ $p: the service cannot read its bundle; update the service, or build the piece again")
         }
-        if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
-        val undecided = if (open.isEmpty()) "" else ", ${open.size} not decided"
-        say("${cases.size} cases: ${ended.size - failed.size} passed, ${failed.size} failed$undecided")
+        // Who leaves `--measure` in a pipeline has to see too that the branch is not loaded or not built.
+        val onlyMeasured = measure.isNotEmpty() && slot != MAIN && calls.all { it in asked }
+        if (onlyMeasured && listOf(cases, none, notRead).all { it.isEmpty() }) {
+            say("nothing else to check: no other piece of $bundle differs from $MAIN's")
+        } else {
+            if (cases.isEmpty() && scores.isEmpty()) say("there was no golden case to run")
+            val undecided = if (open.isEmpty()) "" else ", ${open.size} not decided"
+            say("${cases.size} cases: ${ended.size - failed.size} passed, ${failed.size} failed$undecided")
+        }
         val unchecked = open.isNotEmpty() || without.isNotEmpty() || notRead.isNotEmpty() || measured.size < scores.size
         return if (failed.isEmpty() && !unchecked) 0 else 1
     }

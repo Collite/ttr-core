@@ -155,6 +155,28 @@ class ChecksCommandSpec :
             }
         }
 
+        // The line shows that the service has an older commit, or that nobody has built; the option stays in a pipeline.
+        "when nothing but the calls to measure was checked, the line says so and what was compared" {
+            val line = "nothing else to check: no other piece of b1 differs from main's"
+            val both = arrayOf("--measure", "typing=small-7", "--measure", "other=small-7")
+            Service(MEASURED).use { s ->
+                val r = s.checks(*both)
+                r.ends(0)
+                r.output shouldContain line
+                r.output shouldNotContain "0 cases"
+                // `other` was changed, so it is more than what was asked for.
+                s.checks("--measure", "typing=small-7").output shouldNotContain "nothing else"
+                s.checks("--slot", "main", *both).output shouldNotContain "nothing else"
+            }
+            for (more in listOf(
+                MEASURED.replace(NONE, """"withoutCases":["recipe:late"]"""),
+                MEASURED.replace(NONE, """$NONE,"notRead":["recipe:late"]"""),
+                MEASURED.replace(""""cases":[]""", """"cases":[{"piece":"recipe:late","case":"a","passed":true}]"""),
+            )) {
+                Service(more).use { s -> s.checks(*both).output shouldNotContain "nothing else" }
+            }
+        }
+
         "main has something to do when a call of it is to be measured" {
             Service(MEASURED).use { s ->
                 s.checks("--slot", "main", "--measure", "typing=small-7").ends(0)
