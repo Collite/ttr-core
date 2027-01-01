@@ -5,7 +5,10 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.shouldNotBe
+import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.conform.BundleInvoker
+import java.nio.file.Files
 
 /**
  * A `display` and a `store` have the rows that PostgreSQL gives: those of an SQL text, of a bare SQL file, and of an
@@ -17,17 +20,23 @@ import org.tatrman.ttrp.conform.BundleInvoker
  */
 class DatabaseResultsLiveTest :
     FunSpec({
+        /** A run of [bundle], or null without a database. */
+        fun run(bundle: BundleAssembler.BundleResult) =
+            if (System.getenv("TTRP_CONFORM_PG") != "1") {
+                System.err.println("SKIP: TTRP_CONFORM_PG != 1, the rows of a database were not compared.")
+                null
+            } else {
+                val conn =
+                    checkNotNull(System.getenv("TTR_CONN_ERP_PG")) { "TTRP_CONFORM_PG=1 without TTR_CONN_ERP_PG" }
+                BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn)).invoke(bundle.dir)
+            }
+
         /** The rows of each of the [files] after a run of [bundle], sorted, with slashes between the values. */
         fun rows(
             bundle: BundleAssembler.BundleResult,
             files: List<String>,
         ): Map<String, List<String>>? {
-            if (System.getenv("TTRP_CONFORM_PG") != "1") {
-                System.err.println("SKIP: TTRP_CONFORM_PG != 1, the rows of a database were not compared.")
-                return null
-            }
-            val conn = checkNotNull(System.getenv("TTR_CONN_ERP_PG")) { "TTRP_CONFORM_PG=1 without TTR_CONN_ERP_PG" }
-            val run = BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn)).invoke(bundle.dir)
+            val run = run(bundle) ?: return null
             withClue(run.output) { run.exitCode shouldBe 0 }
             return IslandRun.read(bundle.dir, files).mapValues { (_, file) ->
                 file.rows.map { row -> row.values.joinToString("/") { it ?: "-" } }.sorted()
@@ -156,10 +165,21 @@ class DatabaseResultsLiveTest :
             }
         }
 
+        // The models call the schema `dbo`, and no schema of the database has this name.
         test("a table of the model that is loaded and goes out as it came") {
-            val all = accounts.map { "$it/ACTIVE" } + "4/east/east/CLOSED"
+            val all = listOf("north/ann", "south/-")
             HandOverPrograms
-                .build("${few("out rows", "rows = load(erp.accounts)")}\n$next\n$everywhere", HandOverPrograms.seeded)
-                .shouldGive(shown to all, kept to all, "out/n.arrow" to listOf("4"))
+                .build("${few("out rows", "rows = load(erp.regions)")}\n$next\n$everywhere", HandOverPrograms.inPublic)
+                .shouldGive(shown to all, kept to all, "out/n.arrow" to listOf("2"))
+        }
+
+        test("a table of the model whose schema is not on the search path ends the run with its name") {
+            val program = "${few("out rows", "rows = load(erp.accounts)")}\nfew.rows -> display(shown)"
+            val bundle = HandOverPrograms.build(program, HandOverPrograms.inPublic)
+            run(bundle)?.let {
+                withClue(it.output) { it.exitCode shouldNotBe 0 }
+                val log = Files.readString(bundle.dir.resolve("logs/few.log"))
+                log shouldContain "relation \"accounts\" does not exist"
+            }
         }
     })

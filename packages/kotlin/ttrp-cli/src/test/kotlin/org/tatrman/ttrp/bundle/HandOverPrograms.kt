@@ -246,6 +246,21 @@ object HandOverPrograms {
         project { _, text -> text.replace("schema dbo", "schema erp").replace("db.dbo.", "db.erp.") }
     }
 
+    /**
+     * That project with the table `regions`. Its models call the schema `dbo`, and in the database it is `public`, as
+     * `modeler.toml` says.
+     */
+    val inPublic: Path by lazy {
+        val regions =
+            "\ndef table regions {\n    columns: [\n        def column region { type: string },\n" +
+                "        def column manager { type: string }\n    ]\n}\n"
+        val to = project { name, text -> if (name == "db") text + regions else text }
+        val manifest = to.resolve("modeler.toml")
+        val binding = "\n[schemas.dbo]\ndatabase = \"ttrp\"\ndb-schema = \"public\"\ndialect = \"postgres\"\n"
+        Files.writeString(manifest, Files.readString(manifest) + binding)
+        to
+    }
+
     /** A bare file with the SQL text [sql], for PostgreSQL. */
     fun bare(sql: String): BundleAssembler.BundleResult =
         BundleAssembler("1.0.0").build(

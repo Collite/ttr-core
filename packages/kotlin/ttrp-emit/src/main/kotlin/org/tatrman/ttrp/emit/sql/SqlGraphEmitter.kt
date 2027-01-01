@@ -130,8 +130,9 @@ class SqlGraphEmitter(
 
     /**
      * Each OUT port that somebody reads and whose rows no step makes: an input of the [container] or a `load`.
-     * An input and a file are tables of the script's own connection. A table of the model is read by its full name, and
-     * gives the columns that the model knows, by their names there.
+     * An input and a file are tables of the script's own connection. A table of the model is read by its name alone, as
+     * one in front of a container is: the model's schema is a name of its own, and the database may call it otherwise.
+     * It gives the columns that the model knows, by their names there.
      */
     fun passedOn(container: Container): Map<String, PassedOn> =
         buildMap {
@@ -169,8 +170,7 @@ class SqlGraphEmitter(
             table.columns.joinToString(", ") {
                 if (it.physical == it.name) quoted(it.name) else "${quoted(it.physical)} AS ${quoted(it.name)}"
             }
-        val name = listOf(table.namespace, table.name).filter { it.isNotEmpty() }.joinToString(".") { quoted(it) }
-        val sql = "SELECT ${columns.ifEmpty { "*" }}\nFROM $name"
+        val sql = "SELECT ${columns.ifEmpty { "*" }}\nFROM ${quoted(table.name)}"
         return PassedOn(sql, table.columns.map { EmitColumn(it.name, it.type) })
     }
 
