@@ -15,6 +15,7 @@ import org.tatrman.ttrp.emit.spi.ResolvedManifest
 import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.emit.polars.PolarsGraphEmitter
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
+import org.tatrman.ttrp.emit.core.PythonText
 import org.tatrman.ttrp.emit.sql.MdSourceIslandEmitter
 import org.tatrman.ttrp.emit.sql.PgAdbcIslandEmitter
 import org.tatrman.ttrp.emit.sql.SqlIslandEmitter
@@ -308,7 +309,8 @@ class BundleAssembler(
                             )
                     }
                 if (relPath.endsWith(".sql")) islandSql[island.id] = text
-                write(bundleDir, relPath, text, files)
+                val plain = invocation == "psql" && '\\' in text
+                write(bundleDir, relPath, if (plain) "${PgAdbcIslandEmitter.PLAIN_BACKSLASH};\n$text" else text, files)
                 IslandEntry(
                     name = island.name,
                     engine = island.engine,
@@ -740,12 +742,11 @@ class BundleAssembler(
             return PgAdbcIslandEmitter().emit(conn, emptyList(), emptyList(), listOf(output))
         }
         val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
-        val q = query.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
         return buildString {
             appendLine("import os")
             appendLine("import polars as pl")
             appendLine("uri = os.environ[\"$conn\"]")
-            appendLine("df = pl.read_database_uri(\"$q\", uri, engine=\"adbc\")")
+            appendLine("df = pl.read_database_uri(${PythonText.line(query)}, uri, engine=\"adbc\")")
             appendLine("df.write_ipc(\"$file\")")
         }.trimEnd('\n') + "\n"
     }

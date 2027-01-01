@@ -116,6 +116,18 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
   not run by us. A host that runs the SQL texts itself reads one container's output in the next, so there every way between databases is open.
 
+## Signs that a program does not take
+
+The check refuses these with their place, for every engine:
+
+- **The name of a `display`** has letters of any language, digits, spaces and `_ - . , ( )`, no `.` at its beginning and no `..`. It becomes the
+  name of the file in `out/` and stands in the scripts. Another one is refused with `TTRP-DSP-006`.
+- **In an SQL text:** a comment inside a comment (`TTRP-SQL-025`), a no-break space between two words (`-026`), and a letter right behind a
+  number, as in `1e5` (`-027`).
+- **In a bare file,** SQL, pandas or TTR-B: three double quotes in a row (`TTRP-FRG-006`).
+
+A backslash is a plain sign in a condition and in a literal of an SQL text: `'C:\new'` is looked for as it stands here.
+
 ## Another target for a text
 
 What a text may say depends on its engine, so it is checked for the one that the program names. When the target is changed after the

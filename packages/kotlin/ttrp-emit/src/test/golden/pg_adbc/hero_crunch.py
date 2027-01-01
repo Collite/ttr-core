@@ -16,6 +16,7 @@ def _numbers(_table):
 _conn = _dbapi.connect(os.environ["TTR_CONN_ERP_PG"])
 try:
     _cur = _conn.cursor()
+    _cur.execute("SET standard_conforming_strings = on")
     # temp table: accounts (from SQL)
     _cur.execute("""
 CREATE TEMP TABLE "accounts" AS

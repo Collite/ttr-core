@@ -1367,6 +1367,18 @@ class TtrpChecker(
 
         val out = LinkedHashMap<SourceLocation, DisplaySchema>()
         for ((name, group) in sites.groupBy { displayName(it.op) }) {
+            if (!isDisplayName(name)) {
+                group.mapTo(diags) { site ->
+                    val message =
+                        if (name.isBlank()) {
+                            "a display needs a name, for it becomes a file's name"
+                        } else {
+                            "the name of a display becomes a file's name, and `$name` cannot be one"
+                        }
+                    diag(TtrpDiagnosticId.DSP_006, message, site.op.location)
+                }
+                continue
+            }
             val candidates = modelIndex?.findRowSchemas(name, imports) ?: emptyList()
             if (candidates.size > 1) {
                 val all = candidates.joinToString(", ") { it.qualifiedName }
@@ -1585,6 +1597,13 @@ internal data class DisplaySite(
     val op: OpCall,
     val input: List<Column>?,
 )
+
+/** The name of a display is a file's name and stands in the scripts of every engine, so it has only signs named here. */
+private fun isDisplayName(name: String): Boolean =
+    DISPLAY_NAME.matches(name) && name.isNotBlank() && !name.startsWith(".") && ".." !in name
+
+/** Letters of any language with their marks, digits, a space and a few signs that no script reads as its own. */
+private val DISPLAY_NAME = Regex("""[\p{L}\p{M}\p{Nd} _.,()-]+""")
 
 /** The display name of a `display(<name>)` op — its first bare argument's text (`""` for `display()`). */
 fun displayName(op: OpCall): String {

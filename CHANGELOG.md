@@ -6,6 +6,26 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
+
+- **A backslash or a row of double quotes in an SQL text or in a condition reaches PostgreSQL as it is written.** Until now a flow form on
+  PostgreSQL, and an SQL text before one, could look for another text, and no error said so.
+- **An SQL text in a file with Windows line ends** can feed a container on Polars. Until now the run ended with an error of Python.
+- **A `load` of a quoted path** in a flow form on PostgreSQL gives a script that Python can read.
+
+A script whose text has none of these signs is the same as before. A bundle that is built already runs on as it is; build it again to get the repair.
+
+**What stops at its next build, in `ttrp check` and in the editor,** each with its place:
+
+- **The name of a `display`** may have letters, digits, spaces and `_ - . , ( )`. The check refuses another one with `TTRP-DSP-006`, for the
+  name becomes a file's name and stands in the scripts. A `display()` without a name is refused too; it wrote a file that was called `.arrow`.
+- **A comment inside a comment** in an SQL text of a program is refused, `TTRP-SQL-025`.
+- **A no-break space between two words** in an SQL text of a program, `TTRP-SQL-026`. It often comes with a text that was copied from a page.
+- **A letter right behind a number** in an SQL text, `TTRP-SQL-027`: `1e5` or `1_000`. Write `100000`, or `1 AS e5` for a name. This is so in
+  a recipe too.
+- **A zero character** in an SQL text.
+- **A bare SQL, pandas or TTR-B file with three double quotes in a row** is refused at their place, `TTRP-FRG-006`.
+
 ### Fixed — each container reads its own rows: some read those of another until now (after grammar 0.23.5)
 
 **Look at the programs with several containers of which one runs in Polars.** These gave wrong rows, and the run ended without an error. It was
@@ -253,9 +273,6 @@ not concerned.
 - **A `smallint` or `tinyint` column of a file.** It was read as text, so the `MAX` of 9 and 10 was 9. A `SUM` ended with an error.
 - **Numbers that are written in the text,** where no column stands beside them: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`.
 - **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
-
-**A condition with a backslash could look for another text.** In a flow form on PostgreSQL, `region = "C:\new"` asked for a line break in place of
-`\n`, and `\t`, `\b` and `\x41` changed as well. So it was in an SQL text that feeds a flow form on the same database. A backslash stays one now.
 
 A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
 

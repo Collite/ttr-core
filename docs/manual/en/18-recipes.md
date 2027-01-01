@@ -332,6 +332,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-SQL-022` | two columns with one name in a `SELECT` or a `GROUP BY` of a SQL island that the `SELECT` does not name apart, or that name alone in `HAVING` |
 | `TTRP-SQL-023` | a grouped `SELECT` or a `HAVING` in a SQL island that reads a column outside the `GROUP BY` and outside an aggregate |
 | `TTRP-SQL-024` | an `ORDER BY` in a SQL island by a column that the `SELECT` does not give out |
+| `TTRP-SQL-027` | a letter right behind a number in a SQL island, `1e5` or `1_000` |
 | `TTRP-EXP-002`, `-004` | an expression as a key of `sort`, or without a name in a `select` |
 | `TTRP-EXP-003` | a name that fits columns of two joined tables, where the join does not make the two equal |
 | `TTRP-EXP-005` | a column of a joined table that does not have it, while another one has |
