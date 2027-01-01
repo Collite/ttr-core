@@ -126,6 +126,13 @@ class RecipeRoundingSpec :
 
         fun sql(texts: List<String>) = recipe(texts.mapIndexed { i, text -> context(i, "${q}sql\n$text\n$q") })
 
+        /** The same with the one parameter, 0.40. */
+        fun withShare(texts: List<String>) =
+            recipe(
+                texts.mapIndexed { i, text -> context(i, "${q}sql\n$text\n$q") },
+                parameters = "parameters: [abuse_share]",
+            )
+
         fun ofLines(value: String) = "SELECT l.line_id AS k, $value AS x FROM $line l WHERE l.request_number = 990"
 
         fun ofGroups(value: String) =
@@ -227,13 +234,15 @@ class RecipeRoundingSpec :
         ): RecipeConform.EngineRun {
             val plan = RecipePlanted.planSource(source, "rounding.ttrp")
             val bound = RecipeBindings.of(requireNotNull(plan.recipe), RecipePlanted.AS_OF)
+            // A server is sent a decimal as a float and binds it as one.
+            val sent = bound.mapValues { (_, value) -> (value as? BigDecimal)?.toDouble() ?: value }
             val statements = RecipeStatements.plan(plan)
             val outputs = linkedMapOf<String, ConformTable>()
             val failures = linkedMapOf<String, String>()
             for (s in statements) {
                 runCatching {
                     val again = readAgain(change(s.sql), SqlDialect.POSTGRESQL)
-                    JdbcStatements.query(engine.connection, again, bound)
+                    JdbcStatements.query(engine.connection, again, sent)
                 }.onSuccess { outputs["${s.island}.${s.port}"] = it }
                     .onFailure { failures["${s.island}.${s.port}"] = it.message.orEmpty() }
             }
@@ -487,15 +496,62 @@ class RecipeRoundingSpec :
                 differences(runOn(sql(statements)), texts, wanted) shouldBe emptyList()
             }
 
-            test("$way: a decimal parameter is rounded like a decimal column") {
-                val half = "cast(:abuse_share * l.quantity * 1.25 as int)"
-                val source =
-                    recipe(
-                        listOf(context(0, "${q}sql\n${ofLines(half)}\n$q")),
-                        parameters = "parameters: [abuse_share]",
+            test("$way: a number with a decimal parameter in it rounds a half away from zero in every form") {
+                val written = if (way == "polars") forms.filter { it.digits >= 0 } else forms
+                val exact = quantities.mapValues { (_, n) -> BigDecimal(n) * BigDecimal("0.5") }
+                val product = ":abuse_share * l.quantity * 1.25"
+                val texts =
+                    mapOf<String, (Form) -> String>(
+                        "p * n" to { form -> ofLines(form.of(product)) },
+                        "p * n of an earlier step" to { form -> ofAnEarlierStep(product, form.of) },
+                        "p * n, or 0" to { form -> ofLines(form.of("coalesce($product, 0)")) },
                     )
-                val wanted = quantities.mapValues { (_, n) -> rounded(BigDecimal(n) * BigDecimal("0.5"), 0) }
-                differences(runOn(source), listOf(half), listOf(wanted)) shouldBe emptyList()
+                texts.flatMap { (name, text) ->
+                    differences(
+                        runOn(withShare(written.map(text))),
+                        written.map { "$name: ${it.of("x")}" },
+                        written.map { form -> exact.mapValues { (_, x) -> form.value(x) } },
+                    )
+                } shouldBe emptyList()
+            }
+
+            test("$way: a decimal parameter alone is rounded, and so is a total that it is in") {
+                val wanted =
+                    mapOf(
+                        "round(:abuse_share * 1.25)" to "1",
+                        "round(:abuse_share, 1)" to "0.4",
+                        "cast(:abuse_share as decimal(19, 1))" to "0.4",
+                    )
+                val alone = wanted.values.map { value -> quantities.mapValues { value } }
+                val total = "sum(:abuse_share * l.quantity * 1.25)"
+                val totals =
+                    groups.mapValues { (_, rows) ->
+                        rounded(BigDecimal(rows.sumOf { it.first }) * BigDecimal("0.5"), 0)
+                    }
+                val texts = listOf("round($total)", "cast($total as int)")
+                differences(
+                    runOn(withShare(wanted.keys.map(::ofLines) + texts.map(::ofGroups))),
+                    wanted.keys.toList() + texts,
+                    alone + texts.map { totals },
+                ) shouldBe emptyList()
+            }
+
+            test("$way: a decimal parameter that is given its digits keeps all the digits of the number") {
+                // The largest is 12346172728391.0494: to two digits it has 16 in all, and a float is read by 15.
+                val exact =
+                    quantities.mapValues { (_, n) -> BigDecimal(n) * BigDecimal("0.4") * BigDecimal("1234567890.1235") }
+                val value = "cast(:abuse_share as decimal(19, 4)) * l.quantity * 1234567890.1235"
+                val texts =
+                    buildList {
+                        // Polars takes a number with digits that the text has for a float, but not inside a cast.
+                        if (way != "polars") add("round($value, 2)")
+                        add("cast($value as decimal(19, 2))")
+                    }
+                differences(
+                    runOn(withShare(texts.map(::ofLines))),
+                    texts,
+                    texts.map { exact.mapValues { (_, x) -> rounded(x, 2) } },
+                ) shouldBe emptyList()
             }
         }
 
@@ -560,7 +616,10 @@ class RecipeRoundingSpec :
             )
         for ((way, runOn) in wholes.filterKeys { it in ways }) {
             test("$way: a float becomes the whole number that is nearest, also past 15 digits") {
-                val texts = listOf("round($float)", "cast($float as bigint)", "cast(round($float) as bigint)")
+                val decimals = "cast($float as decimal(19, 0))"
+                val texts =
+                    listOf("round($float)", "cast($float as bigint)", "cast(round($float) as bigint)") +
+                        listOf(decimals, "cast($decimals as bigint)")
                 val statements = texts.map { ofLines(it).replace("= 990", "= 880") }
                 val wanted = nearest.mapIndexed { i, (_, whole) -> 8800 + i to whole }.toMap()
                 differences(runOn(sql(statements)), texts, texts.map { wanted }) shouldBe emptyList()
@@ -582,6 +641,20 @@ class RecipeRoundingSpec :
                 differences(runOn(sql(statements)), texts, texts.map { wanted }) shouldBe emptyList()
             }
         }
+
+        test("pg: a float that is larger than a bigint ends with an error where a whole number is made of it")
+            .config(enabled = RecipePlanted.pgEnabled) {
+                val large =
+                    floatColumn + "INSERT INTO return_request_line " +
+                        "(rl_line_id, rl_request_number, rl_line_no, rl_item_sk, rl_quantity, rl_unit_price) VALUES " +
+                        "(8900, 880, 1, 101, 1, CAST('9.5e18' AS double precision));"
+                val texts = listOf("round($float)", "cast($float as bigint)", "cast($float as decimal(19, 0))")
+                val run =
+                    RecipePlanted.pgEngine("ttrp_rounding_large", scripts + large).use {
+                        direct(it, sql(texts.map { text -> ofLines(text).replace("= 990", "= 880") }))
+                    }
+                run.failures.values.map { "bigint out of range" in it } shouldBe texts.map { true }
+            }
 
         // A column that the model calls only a number can be a decimal, and then each of its digits counts.
         val exactly =
@@ -718,9 +791,10 @@ class RecipeRoundingSpec :
             dialect: SqlDialect,
             tier: SqlTier,
             texts: List<String>,
+            source: String = sql(texts),
             after: (String) -> String = { it },
         ): List<String> {
-            val plan = RecipePlanted.planSource(sql(texts), "rounding.ttrp")
+            val plan = RecipePlanted.planSource(source, "rounding.ttrp")
             val statements = RecipeStatements.plan(plan, tier, dialect).associate { it.island to it.sql }
             // A column has its own name or the attribute's, by the form of the statement; here they are the same.
             return texts.indices.map {
@@ -772,10 +846,39 @@ class RecipeRoundingSpec :
                     ofLines("round($float, 2)") to "CAST($column AS DECIMAL(19, 2))",
                     ofLines("round($float)") to "CAST($whole AS DECIMAL(19, 0))",
                     ofLines("cast($float as bigint)") to "CAST($whole AS BIGINT)",
+                    ofLines("cast($float as decimal(19, 0))") to "CAST($whole AS DECIMAL(19, 0))",
                 )
             val texts = values(SqlDialect.POSTGRESQL, SqlTier.DB, wanted.keys.toList())
             val missing = texts.zip(wanted.values).filterNot { (text, value) -> "$value AS \"x\"" in text }
             missing.map { (text, value) -> "$value is not in $text" } shouldBe emptyList()
+        }
+
+        test("a decimal parameter makes a float of a number on PostgreSQL alone, until it is given its digits") {
+            val rate = ":abuse_share"
+            val exact = "cast($rate as decimal(19, 4))"
+            val texts =
+                listOf("$rate * l.quantity", "round($rate * l.quantity, 2)", "round($exact * l.quantity, 2)")
+                    .map(::ofLines)
+            val given = "CAST($rate AS DECIMAL(19, 4))"
+            val wanted =
+                mapOf(
+                    SqlDialect.POSTGRESQL to
+                        listOf(
+                            "$rate * \"quantity\"",
+                            "CAST($rate * \"quantity\" AS DECIMAL(19, 2))",
+                            "ROUND($given * \"quantity\", 2)",
+                        ),
+                    SqlDialect.MSSQL to
+                        listOf(
+                            "$rate * \"quantity\"",
+                            "ROUND($rate * \"quantity\", 2)",
+                            "ROUND($given * \"quantity\", 2)",
+                        ),
+                )
+            for ((dialect, ends) in wanted) {
+                val found = values(dialect, SqlTier.ER, texts, withShare(texts))
+                found.zip(ends).filterNot { (text, end) -> "$end AS \"x\"" in text } shouldBe emptyList()
+            }
         }
 
         // No SQL Server runs here: what it is given is compared, after a query server has read it again.

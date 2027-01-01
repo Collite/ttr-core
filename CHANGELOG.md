@@ -6,6 +6,86 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
+
+**Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and
+turns over behind them: twice 2,000,000,000 was -294,967,296. The run ended without an error. It was so in every version until now. Recipes are
+not concerned.
+
+**These gave wrong numbers:**
+
+- **An `integer` column of a database** in a `SUM` or a product, and a `smallint` one in a product.
+- **A `smallint` or `tinyint` column of a file.** It was read as text, so the `MAX` of 9 and 10 was 9. A `SUM` ended with an error.
+- **Numbers that are written in the text,** where no column stands beside them: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`.
+- **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
+
+A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
+
+Now every whole number gets 64 bits where it enters a script. What moves with it:
+
+- **A display or a stored output can have another type:** `int64` where it was `int32`, `int16` or `uint32`. The values are the same but for those above.
+- **The script that hands the rows of a PostgreSQL text to Polars** asks through the driver itself, as a flow form on PostgreSQL does. It needs
+  `adbc-driver-postgresql` and `pyarrow`, as before.
+A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
+([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
+
+### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
+
+**Look at the programs on Polars that read or compute decimals, amounts above all.** The run ended without an error. It was so in every version
+until now. No recipe gets another statement or another fingerprint.
+
+**These gave wrong rows:**
+
+- **A product** kept only the digits after the point of the wider factor: `12.34 * 0.1234` was 1.5228 and is 1.522756.
+- **A number with a point in the text** was a `float`, so three times 1.1 was 3.3000000000000003 and not 3.3. `ROUND(price * 1.15, 2)` of 0.50 was
+  0.57, where a database has 0.58. Such a number is a decimal now, with the digits that it is written with. Beside a `float` column the result
+  stays a `float`.
+- **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
+  was empty.
+- **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
+  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
+- **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
+- **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
+- **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
+  number and was 2. On PostgreSQL it was so already.
+
+A join of two decimals with different digits, and a decimal `IN` a list of numbers with a point, ended with an error and run now.
+
+**What stops:**
+
+- **A script that is built anew does not run on a Polars before 2.0.0.** It ends with a sentence that says so before it reads anything. Install a
+  newer one, `pip install 'polars>=2.0.0'`. The manifests name this version too.
+- **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
+  column. With an older one the run ends with an error.
+- **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
+  after the point, and a `numeric` value that has more digits than its type here or is `NaN`.
+
+**A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
+a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
+
+A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
+
+### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
+
+**A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is
+2358.3049999999994 as a `float`, and `round(x, 2)` gave 2358.30 there and 2358.31 on PostgreSQL. It is 2358.31 on both now, in a recipe, in a
+rule set and in an expression of a workflow.
+
+- **Verdicts that are stored keep their values.** From this version on, the same text can give another last digit than before.
+- **Approvals:** a recipe whose own statement rounds a `float`, a quotient or an average on DuckDB, or makes a whole number of a `float` or
+  rounds a number with a `decimal` parameter in it on PostgreSQL, gets another statement and needs its approval again. A rule set keeps its
+  fingerprint. Its cases run on the new statement, so a case that expects the old last digit fails until it is corrected.
+- **Large amounts:** 15 digits have no room for the half of a cent from 10^12 on. DuckDB kept up to 17 digits until now and gives them up. Such amounts
+  belong in a `decimal` ([page 18](docs/manual/en/18-recipes.md#expressions-in-recipes)).
+- **A whole number that is made of a `float` keeps all its digits** from 10^13 on, also as a `decimal(19, 0)`. On DuckDB one of 17 digits could lose
+  its last one until now: 94374979251683024 became 94374979251683020. On PostgreSQL a cast to a `decimal` without digits after the point now ends
+  with an error above about 9.2 · 10^18, as `round(x)` does.
+- **A number with a `decimal` parameter in it** was rounded wrongly on PostgreSQL behind a query server, for the server sends the parameter as a
+  `float`: `cast(:rate * quantity as int)` gave 2 for 2.5, and `round(:rate * quantity, 2)` ended with an error. It is rounded like a `float`
+  there now, with 15 digits. `cast(:rate as decimal(19, 4))` gives the parameter its digits and stays exact. There is room for 19 digits
+  in all, so on PostgreSQL `round(x, 6)` of such a number ends with an error from 10^13 on, also without such a server, where it gave a
+  value until now.
+
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 
 - **A backslash or a row of double quotes in an SQL text or in a condition reaches PostgreSQL as it is written.** Until now a flow form on
@@ -260,80 +340,6 @@ Now both pass over every folder `.git`.
 - **A branch that is called like a model file, as `fix.ttr`, was read as one:** Git keeps a file of that name in `.git`. No more.
 - A walk that ends with an error leaves no folder open. Until now it could leave some open until the process ended.
 - An error anywhere else in the checkout still ends the load. No load has fewer files without a word.
-
-### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
-
-**Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and
-turns over behind them: twice 2,000,000,000 was -294,967,296. The run ended without an error. It was so in every version until now. Recipes are
-not concerned.
-
-**These gave wrong numbers:**
-
-- **An `integer` column of a database** in a `SUM` or a product, and a `smallint` one in a product.
-- **A `smallint` or `tinyint` column of a file.** It was read as text, so the `MAX` of 9 and 10 was 9. A `SUM` ended with an error.
-- **Numbers that are written in the text,** where no column stands beside them: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`.
-- **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
-
-A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
-
-Now every whole number gets 64 bits where it enters a script. What moves with it:
-
-- **A display or a stored output can have another type:** `int64` where it was `int32`, `int16` or `uint32`. The values are the same but for those above.
-- **The script that hands the rows of a PostgreSQL text to Polars** asks through the driver itself, as a flow form on PostgreSQL does. It needs
-  `adbc-driver-postgresql` and `pyarrow`, as before.
-A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
-([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
-
-### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
-
-**Look at the programs on Polars that read or compute decimals, amounts above all.** The run ended without an error. It was so in every version
-until now. No recipe gets another statement or another fingerprint.
-
-**These gave wrong rows:**
-
-- **A product** kept only the digits after the point of the wider factor: `12.34 * 0.1234` was 1.5228 and is 1.522756.
-- **A number with a point in the text** was a `float`, so three times 1.1 was 3.3000000000000003 and not 3.3. `ROUND(price * 1.15, 2)` of 0.50 was
-  0.57, where a database has 0.58. Such a number is a decimal now, with the digits that it is written with. Beside a `float` column the result
-  stays a `float`.
-- **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
-  was empty.
-- **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
-  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
-- **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
-- **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
-- **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
-  number and was 2. On PostgreSQL it was so already.
-
-A join of two decimals with different digits, and a decimal `IN` a list of numbers with a point, ended with an error and run now.
-
-**What stops:**
-
-- **A script that is built anew does not run on a Polars before 2.0.0.** It ends with a sentence that says so before it reads anything. Install a
-  newer one, `pip install 'polars>=2.0.0'`. The manifests name this version too.
-- **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
-  column. With an older one the run ends with an error.
-- **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
-  after the point, and a `numeric` value that has more digits than its type here or is `NaN`.
-
-**A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
-a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
-
-A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
-
-### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
-
-**A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is
-2358.3049999999994 as a `float`, and `round(x, 2)` gave 2358.30 there and 2358.31 on PostgreSQL. It is 2358.31 on both now, in a recipe, in a
-rule set and in an expression of a workflow.
-
-- **Verdicts that are stored keep their values.** From this version on, the same text can give another last digit than before.
-- **Approvals:** a recipe whose own statement rounds a `float`, a quotient or an average on DuckDB, or makes a whole number of a `float` on
-  PostgreSQL, gets another statement and needs its approval again. A rule set keeps its fingerprint. Its cases run on the new statement, so a case
-  that expects the old last digit fails until it is corrected.
-- **Large amounts:** 15 digits have no room for the half of a cent from 10^12 on. DuckDB kept up to 17 digits until now and gives them up. Such amounts
-  belong in a `decimal` ([page 18](docs/manual/en/18-recipes.md#expressions-in-recipes)).
-- **A whole number that is made of a `float` keeps all its digits** from 10^13 on. On DuckDB one of 17 digits could lose its last one until now:
-  94374979251683024 became 94374979251683020.
 
 ### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
 

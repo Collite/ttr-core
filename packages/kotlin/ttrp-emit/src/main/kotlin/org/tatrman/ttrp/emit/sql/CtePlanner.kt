@@ -54,6 +54,8 @@ data class EmitColumn(
     override val operand: String? = null,
     /** The join that gave the column its [operand]. */
     override val joined: String? = null,
+    /** An engine holds the number as a float, whatever its type says: a parameter went into it ([ParameterFloats]). */
+    val isFloat: Boolean = false,
 ) : NamedColumn {
     override val plain: Boolean get() = name == base
 }
