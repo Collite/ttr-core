@@ -237,7 +237,7 @@ class PreludeGenerator {
 
         private val CALLED =
             listOf(
-                listOf(" = ${PolarsCsv.CHECKED}(") to PolarsCsv.DIGITS,
+                listOf(" = ${PolarsCsv.CHECKED}(") to PolarsCsv.HELPER,
                 listOf("lambda s: $TO_NUMBER(s, ") to NUMBER,
                 listOf("$TIMES(") to PRODUCT,
                 listOf("$SUM(") to TOTAL,

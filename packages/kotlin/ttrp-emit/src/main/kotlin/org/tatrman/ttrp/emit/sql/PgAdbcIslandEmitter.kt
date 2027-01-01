@@ -84,7 +84,7 @@ class PgAdbcIslandEmitter {
                 appendLine()
             }
             if (csvTemps.any { PolarsCsv.checks(it.columns) }) {
-                PolarsCsv.DIGITS.forEach(::appendLine)
+                PolarsCsv.HELPER.forEach(::appendLine)
                 appendLine()
             }
             appendLine("_conn = _dbapi.connect(os.environ[${PythonText.line(connEnv)}])")

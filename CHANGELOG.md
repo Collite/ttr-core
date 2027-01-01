@@ -13,18 +13,24 @@ needs version 2.0.0 or newer, `pip install 'polars>=2.0.0'`, beside `adbc-driver
 before it connects or reads. A container on PostgreSQL that reads tables alone needs no Polars, and its script is the same, letter by letter. Recipes
 are not concerned.
 
-**Two things can end a program that runs today,** and both end it with an error that names the column:
+**Three things can end a program that runs today,** and each ends it with an error that names the column:
 
 - **A number with more digits after the point than its type has, on both engines.** `7.555` in a decimal with two digits was rounded to `7.56` on
   Polars, without a message. Zeros at the end do not count. Declare the digits that the file has,
   `{ type: decimal, length: 19, precision: 4 }`, or declare the column as a `float`.
 - **The same in a column declared `number`, on PostgreSQL.** It was a `float` there and is a decimal with two digits now, as on Polars.
+- **A date with a slash or a hyphen that does not begin with its year, on Polars:** `01/02/2026`, `01-02-2026`, `26-09-18`, and the same in a timestamp.
+  The first two were the first of February, without a message, also in a file with the month first, and the third was in the year 18 or 26. Such a
+  date ends the run whatever its day is. Write the year first, `2026-02-01`, or declare the column as a `string`. On PostgreSQL it ended the run
+  before.
 
 **Look at the programs on PostgreSQL that load a CSV.** They gave wrong rows without an error, in every version until now:
 
 - **The words `NA`, `N/A`, `n/a`, `#N/A`, `#NA`, `NULL`, `null`, `NaN`, `nan`** and a few like them were empty, in quotes too. In a column of texts they
   stay what they are now.
 - **A column that the file does not have** was empty in every row, so a misspelled name in the header was not seen.
+- **A long number in a decimal column** became another number: `78778670100551220177127241572` in a `decimal(38, 10)`, in every version since grammar
+  0.14.0. It has a digit too many before the point, and ends the run now.
 - **Two quotes, `""`,** were empty in a column of texts. They are a text without a sign now.
 - **An empty line** was left out. It is a row with nothing in it now.
 
@@ -48,8 +54,8 @@ are not concerned.
 **These went through with another value, or ended the run, and go as on Polars now:**
 
 - **A column declared `time` is a text.** It was a timestamp on PostgreSQL: declare it as `timestamp`.
-- **A date in another form than `2026-09-18` ended the run and is read now. Where it does not begin with a year of four digits, the day comes first.**
-  `01/02/2026` is the first of February, without a message, and `26-09-18` is in the year 18. Change a file with the month first before it is loaded.
+- **The dates `18.09.2026`, `2026/09/18` and `2026-9-18` ended the run and are read now.** With points the day comes first. One
+  column has one order: `2026-09-18` and `18.09.2026` below each other end the run.
 - **A timestamp without a zone (read as UTC), `+7`, a space for an empty number** and a row with a field less ended the run and are
   read now. So is a timestamp with more than six digits after the second, and the rest of them is cut off.
 

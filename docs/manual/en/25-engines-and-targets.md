@@ -75,9 +75,10 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
 - **An empty line is a row with nothing in it,** at the end of the file too.
 - **The header has the names of the schema,** in any order. A name that is missing and one that the schema does not have end the run.
 - **A `bool` is `true` or `false`.** A timestamp without a zone is in UTC.
-- **A date is `2026-09-18` or `18.09.2026`.** A date that does not begin with a year of four digits is read with the day first and the month second:
-  `01/02/2026` is the first of February, and no message says so. `09/18/2026` ends the run. Write a year with four digits, for `18.09.26` is in the year 26. Change a file with the
-  month first before you load it.
+- **A date is `2026-09-18` or `18.09.2026`,** and all dates of a column have the same order. `2026/09/18` and `2026-9-18` are read too.
+- **A date with a slash or a hyphen that does not begin with its year ends the run,** whatever its day is: `01/02/2026` can be read in two ways. So
+  does such a date in a timestamp. The error names the column and the row. Write the year first, or declare the column as a `string`.
+- **Write a year with four digits.** `18.09.26` is not in 2026, and no message says so.
 - **A decimal keeps its digits or the run ends.** `7.555` ends it in a column with two digits after the point, and the error names the column and the
   row. `7.500` does not, for zeros at the end do not count. `number` is a decimal with two digits. For more, declare them,
   `{ type: decimal, length: 19, precision: 4 }`, or declare the column as a `float`.

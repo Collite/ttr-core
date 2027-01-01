@@ -72,7 +72,7 @@ class CsvOnTwoEnginesSpec :
                     val script = CsvPrograms.script(CsvPrograms.build(CsvPrograms.files.first(), engine))
                     val read = script.lines().filter { "files/items.csv" in it }
                     read shouldHaveSize 1
-                    script shouldContain PolarsCsv.DIGITS.joinToString("\n")
+                    script shouldContain PolarsCsv.HELPER.joinToString("\n")
                     read.single().substringAfter(" = ")
                 }
             lines[1] shouldBe lines[0]
@@ -85,12 +85,15 @@ class CsvOnTwoEnginesSpec :
                 listOf("int64", "string", "int64", "double", "decimal128", "date32", "timestamp", "bool")
         }
 
-        test("the message about a number with too many digits does not tell the number") {
-            for (engine in engines) {
-                val csv = CsvPrograms.files.first { it.name.startsWith("a decimal with more digits") }
-                val (_, run) = run(csv, engine) ?: return@test
-                run.exitCode shouldBe 1
-                run.output shouldNotContain "7.555"
+        test("the message about a number with too many digits, or about a date, does not tell the value") {
+            val values = mapOf("a decimal with more digits" to "7.555", "01/02/2026" to "01/02", "09/18" to "09/18")
+            for ((name, value) in values) {
+                val csv = CsvPrograms.files.first { it.name.startsWith(name) }
+                for (engine in engines) {
+                    val (_, run) = run(csv, engine) ?: return@test
+                    run.exitCode shouldBe 1
+                    run.output shouldNotContain value
+                }
             }
         }
 
@@ -136,6 +139,9 @@ object CsvPrograms {
     /** What `GOOD` is on both engines. */
     private const val READ = "1/'x'/7/7.5/7.5/2026-09-18/2026-09-18 10:00:00+00:00/True"
 
+    /** As long as PostgreSQL hands a `numeric` without digits of its own over: 18 digits before the point. */
+    private const val LONG = "787786701005512201.77,787786701005512201.7127241572,7.8778670100551220177"
+
     private val WORLD =
         """
         package csv.worlds
@@ -151,6 +157,12 @@ object CsvPrograms {
                     id: int, word: string, n: int, f: float, m: decimal, d: date, t: timestamp, b: bool
                 }
                 def schema word_csv { word: string }
+                def schema date_csv { d: date }
+                def schema long_csv {
+                    a: { type: decimal, length: 38, precision: 2 },
+                    b: { type: decimal, length: 38, precision: 10 },
+                    c: { type: decimal, length: 20, precision: 19 }
+                }
                 def schema digits_csv { a: number, b: { type: decimal, length: 19, precision: 4 }, c: float }
             }
             def storage stage { type: local_dir, path: "/data/stage", staging: true }
@@ -180,6 +192,21 @@ object CsvPrograms {
         digits: Int,
         row: Int,
     ) = "the column $name has a number with more than $digits digits after the point, in row $row below the header"
+
+    private fun inTwoWays(
+        name: String,
+        row: Int,
+    ) = "the column $name has a date that can be read in two ways, in row $row below the header"
+
+    /** A file for each of the [values], with a slash or a hyphen where the year does not come first. */
+    private fun twoWays(
+        name: String,
+        values: String,
+    ): Array<Csv> =
+        values
+            .split('|')
+            .map { Csv("$it in the column $name", file(with(name, it)), ends = inTwoWays(name, 1)) }
+            .toTypedArray()
 
     private fun read(
         name: String,
@@ -246,7 +273,30 @@ object CsvPrograms {
                 schema = "word_csv",
                 casts = true,
             ),
-            Csv("a date of a day, a month and a year", file(with("d", "18.09.2026")), listOf(READ)),
+            Csv(
+                "a date begins with its year",
+                file(with("d", "2026/09/18"), with("d", "2026-9-18"), with("d", "\" 2026-09-18\"")),
+                List(3) { READ },
+            ),
+            Csv(
+                "a date with points begins with its day",
+                file(with("d", "18.09.2026"), with("d", "18.9.2026"), with("d", " 18. 9. 2026")),
+                List(3) { READ },
+            ),
+            Csv("a time begins with its year", file(with("t", "2026/09/18 10:00:00")), listOf(READ)),
+            Csv(
+                "a time with points begins with its day",
+                file(with("t", "18.09.2026 10:00:00"), with("t", "18.9.2026 10:00:00")),
+                List(2) { READ },
+            ),
+            *twoWays("d", "01/02/2026|01-02-2026|18/09/2026|09/18/2026|1/2/2026|26-09-18| 18-09-2026"),
+            *twoWays("t", "01/02/2026 10:00:00|18-09-2026 10:00|09/18/2026 10:00:00|01/02/2026"),
+            Csv(
+                "a date that can be read in two ways, below others and where no column is a decimal",
+                "d\n2026-09-18\n\n26-09-18\n",
+                ends = inTwoWays("d", 3),
+                schema = "date_csv",
+            ),
             Csv("a time without a zone", file(with("t", "2026-09-18 10:00:00")), listOf(READ)),
             Csv(
                 "a decimal with more digits than its type ends the run",
@@ -275,6 +325,20 @@ object CsvPrograms {
                 ends = "column 'm'",
             ),
             Csv(
+                "a long decimal keeps its digits",
+                "a,b,c\n$LONG\n-${LONG.replace(",", ",-")}\n",
+                listOf(LONG.replace(',', '/'), "-" + LONG.replace(",", "/-")),
+                schema = "long_csv",
+            ),
+            *listOf(
+                "a" to "7877867010055122017712724157278778670,1,1",
+                "b" to "1,78778670100551220177127241572,1",
+                "c" to "1,1,78",
+            ).map { (name, row) ->
+                val ends = "column '$name'"
+                Csv("a digit too many before the point, $name", "a,b,c\n$row\n", ends = ends, schema = "long_csv")
+            }.toTypedArray(),
+            Csv(
                 "a number has two digits after the point, a decimal as many as it declares, a float all",
                 "a,b,c\n7.55,7.5555,7.555555\n",
                 listOf("7.55/7.5555/7.555555"),
@@ -300,7 +364,8 @@ object CsvPrograms {
         val columns =
             when (csv.schema) {
                 "word_csv" -> "word"
-                "digits_csv" -> "a, b, c"
+                "date_csv" -> "d"
+                "digits_csv", "long_csv" -> "a, b, c"
                 else -> HEADER.replace(",", ", ")
             }
         val target = if (engine == "postgres") "pg" else "polars"
