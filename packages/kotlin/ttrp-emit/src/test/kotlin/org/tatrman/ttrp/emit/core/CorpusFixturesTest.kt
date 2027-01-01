@@ -22,15 +22,13 @@ class CorpusFixturesTest :
         test("the split matches the corpus partition minus the CSV-unsafe cases") {
             // accept rows (minus the one CR/LF value) + the explicit null row = processed.
             val usableAccept = spec.corpus.accept.count { v -> v.none { it == '\n' || it == '\r' } }
-            val usableReject = spec.corpus.reject.count { v -> v.isNotEmpty() && v.none { it == '\n' || it == '\r' } }
+            val usableReject = spec.corpus.reject.count { v -> v.none { it == '\n' || it == '\r' } }
             gen.expectedProcessed shouldBe usableAccept + 1
             gen.expectedRejects shouldBe usableReject
         }
 
         test("CSV-unsafe corpus values are excluded and reported, not silently miscounted") {
-            // the empty string (a reject that CSV would read as null ⇒ a success) + the one \n value.
-            gen.excluded shouldHaveSize 2
-            gen.excluded.any { it.contains("empty") } shouldBe true
+            gen.excluded shouldHaveSize 1
             gen.excluded.any { it.contains("CR/LF") } shouldBe true
         }
 

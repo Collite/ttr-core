@@ -6,6 +6,64 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
+
+**Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and
+needs version 2.0.0 or newer, `pip install 'polars>=2.0.0'`, beside `adbc-driver-postgresql` and `pyarrow` as before. It asks for the version
+before it connects or reads. A container on PostgreSQL that reads tables alone needs no Polars, and this change leaves its script as it is. Recipes
+are not concerned.
+
+**Three things can end a program that runs today,** and each ends it with an error that names the column:
+
+- **A number with more digits after the point than its type has, on both engines.** `7.555` in a decimal with two digits was rounded to `7.56` on
+  Polars, without a message. Zeros at the end do not count. Declare the digits that the file has,
+  `{ type: decimal, length: 19, precision: 4 }`, or declare the column as a `float`.
+- **The same in a column declared `number`, on PostgreSQL.** It was a `float` there and is a decimal with two digits now, as on Polars.
+- **A date with a slash or a hyphen that does not begin with its year, on Polars:** `01/02/2026`, `01-02-2026`, `26-09-18`, and the same in a timestamp.
+  The first two were the first of February, without a message, also in a file with the month first, and the third was in the year 18 or 26. Such a
+  date ends the run whatever its day is. Write the year first, `2026-02-01`, or declare the column as a `string`. On PostgreSQL it ended the run
+  before.
+
+**Look at the programs on PostgreSQL that load a CSV.** They gave wrong rows without an error, in every version until now:
+
+- **The words `NA`, `N/A`, `n/a`, `#N/A`, `#NA`, `NULL`, `null`, `NaN`, `nan`** and a few like them were empty, in quotes too. In a column of texts they
+  stay what they are now.
+- **A column that the file does not have** was empty in every row, so a misspelled name in the header was not seen.
+- **A long number in a decimal column** became another number: `78778670100551220177127241572` in a `decimal(38, 10)`, in every version since grammar
+  0.14.0. It has a digit too many before the point, and ends the run now.
+- **Two quotes, `""`,** were empty in a column of texts. They are a text without a sign now.
+- **An empty line** was left out. It is a row with nothing in it now.
+
+**An empty line at the end of a file gives one row more than before,** and a `COUNT(*)` counts it.
+
+**These files end a run on PostgreSQL now too,** with an error, as they do on Polars:
+
+- **One of those words in a column that is no text.** Only `nan` in a `float` goes on. Leave the field empty in the file, or
+  declare the column as `string` and cast it in a step. With an output for rejected rows the row goes there.
+- **A header without a name of the schema, or with one more.**
+- **`1` or `0` in a `bool`,** which takes `true` and `false`.
+- **A number or a date with a space behind it.**
+- **In a column declared `number`: `inf`, `nan` and a number with more than 17 digits before the point.**
+- **A single quote inside a text** that is not in quotes itself, as in `5" pipe`, and **a text in quotes with something behind them,** `"x" ` or `"x"y`.
+- **A file whose lines end with a carriage return alone.**
+- **Rare: `0x10` in a whole number,** which was 16, and a timestamp with the hour alone and a zone, `2026-09-18 10Z`.
+
+**`nan` in a `float` was empty on PostgreSQL and is not a number now,** as on Polars. A `SUM` or an `AVG` over it is `nan`, `f > 1` is true for it, and
+`COUNT(f)` counts it. Only a `MAX` still differs: `nan` on PostgreSQL, the greatest number on Polars.
+
+**These went through with another value, or ended the run, and go as on Polars now:**
+
+- **A column declared `time` is a text.** It was a timestamp on PostgreSQL: declare it as `timestamp`.
+- **The dates `18.09.2026`, `2026/09/18` and `2026-9-18` ended the run and are read now.** With points the day comes first. One
+  column has one order: `2026-09-18` and `18.09.2026` below each other end the run.
+- **A timestamp without a zone (read as UTC), `+7`, a space for an empty number** and a row with a field less ended the run and are
+  read now. So is a timestamp with more than six digits after the second, and the rest of them is cut off.
+
+A bundle that is built already runs on as it is, with the rows that it gave until now. What a field of a file means stands on
+[page 25](docs/manual/en/25-engines-and-targets.md#what-a-csv-means).
+
+For callers of `ttrp-emit`: `PgAdbcIslandEmitter.CsvTemp` takes its columns as name and type, and `PgColumn` and `pgColumn` are gone.
+
 ### Fixed — decimals stay beside a whole number: a query server cut them off until now (after grammar 0.23.6)
 
 **Look at the questions behind a query server that have a whole-number column and a number with decimals in one expression.** `ttr-translator` cut

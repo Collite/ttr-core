@@ -2,6 +2,8 @@
 package org.tatrman.ttrp.emit.sql
 
 import org.tatrman.ttrp.emit.core.PythonText
+import org.tatrman.ttrp.emit.polars.PolarsCsv
+import org.tatrman.ttrp.emit.polars.PolarsHead
 
 /**
  * Emits the runtime script for a **decomposed Postgres island** as a Python
@@ -15,7 +17,8 @@ import org.tatrman.ttrp.emit.core.PythonText
  *  1. one connection from `TTR_CONN_<ENGINE>`;
  *  2. [SqlTemp]s — `CREATE TEMP TABLE <t> AS <sql>` (e.g. the same-engine `accounts` handoff:
  *     acc_prep's fragment SQL inlined, no cross-session staging);
- *  3. [CsvTemp]s — `CREATE TEMP TABLE` + typed `pyarrow.csv.read_csv` + `adbc_ingest` (COPY);
+ *  3. [CsvTemp]s — the file read by the line of a script in Polars ([PolarsCsv]) + `adbc_ingest` (COPY into a temporary
+ *     table), so a CSV means the same on both engines. Only a script with one of them needs Polars;
  *  4. [Output]s — one `execute` + `fetch_arrow_table` + Arrow-IPC write per container OUT port
  *     (`out/…` display, `staging/…` store — the same sinks the Polars variant writes).
  *
@@ -28,17 +31,14 @@ class PgAdbcIslandEmitter {
         val sql: String,
     )
 
-    /** A temp table populated from a CSV via typed read + `adbc_ingest` (COPY, `temporary=True`). */
+    /**
+     * A temp table populated from a CSV via typed read + `adbc_ingest` (COPY, `temporary=True`). Each of the [columns] is
+     * a name and its type as the world spells it; PostgreSQL gets its types from what is read.
+     */
     data class CsvTemp(
         val table: String,
         val csvPath: String,
-        val columns: List<PgColumn>,
-    )
-
-    /** One CSV column: name + the pyarrow read type (the temp table's PG types are inferred from it). */
-    data class PgColumn(
-        val name: String,
-        val arrowType: String,
+        val columns: List<Pair<String, String>>,
     )
 
     /**
@@ -66,11 +66,14 @@ class PgAdbcIslandEmitter {
                 counts.flatMap { listOf(it.inCount, it.processed, it.rejects) }
         val readsNumbers = outputs.any { it.arrowSchema == null }
         return buildString {
+            // Before everything else, so that a run without it has read and written nothing.
+            if (csvTemps.isNotEmpty()) append(PolarsHead.TEXT)
             appendLine("import os")
             appendLine("import adbc_driver_postgresql.dbapi as _dbapi")
             appendLine("import pyarrow as _pa")
             if (readsNumbers) appendLine("import pyarrow.compute as _pc")
-            appendLine("import pyarrow.csv as _pacsv")
+            // Nothing uses it. It stays so that a script without a CSV is the one that it was.
+            if (csvTemps.isEmpty()) appendLine("import pyarrow.csv as _pacsv")
             appendLine("import pyarrow.ipc as _paipc")
             appendLine()
             appendLine("def _write_ipc(_table, _path):")
@@ -80,6 +83,10 @@ class PgAdbcIslandEmitter {
             appendLine()
             if (readsNumbers) {
                 NUMBERS.forEach(::appendLine)
+                appendLine()
+            }
+            if (csvTemps.any { PolarsCsv.checks(it.columns) }) {
+                PolarsCsv.HELPER.forEach(::appendLine)
                 appendLine()
             }
             appendLine("_conn = _dbapi.connect(os.environ[${PythonText.line(connEnv)}])")
@@ -92,16 +99,12 @@ class PgAdbcIslandEmitter {
             }
             csvTemps.forEach { t ->
                 val variable = "_t_${PythonText.name(t.table)}"
-                val types = t.columns.joinToString(", ") { "${PythonText.line(it.name)}: ${it.arrowType}" }
                 appendLine("    # temp table: ${t.table} (typed CSV → adbc_ingest COPY, temporary)")
-                // strings_can_be_null: an empty CSV field → null (matches Polars read_csv), so the
-                // crunch's `customer is not null` filter drops it on both engines.
+                appendLine("    $variable = ${PolarsCsv.read(t.csvPath, t.columns)}")
                 appendLine(
-                    "    $variable = _pacsv.read_csv(${PythonText.line(t.csvPath)}, " +
-                        "convert_options=_pacsv.ConvertOptions(column_types={$types}, strings_can_be_null=True))",
-                )
-                appendLine(
-                    "    _cur.adbc_ingest(${PythonText.line(t.table)}, $variable, mode=\"create\", temporary=True)",
+                    "    _cur.adbc_ingest(${PythonText.line(
+                        t.table,
+                    )}, $variable.to_arrow(), mode=\"create\", temporary=True)",
                 )
             }
             outputs.forEachIndexed { i, o ->
@@ -193,38 +196,5 @@ class PgAdbcIslandEmitter {
          * role has turned that off. So a script whose text has a backslash says it for its own connection.
          */
         const val PLAIN_BACKSLASH = "SET standard_conforming_strings = on"
-
-        /**
-         * db-schema type spelling → the pyarrow read type for a CSV temp column (PG type inferred). A decimal
-         * reads at its declared precision/scale, else the toolchain default `decimal128(19, 2)`
-         * ([org.tatrman.ttrp.resolve.ColumnType]) — the same type the Polars island reads the CSV as.
-         */
-        fun pgColumn(
-            name: String,
-            spelling: String,
-        ): PgColumn {
-            val type =
-                org.tatrman.ttrp.resolve.ColumnType
-                    .parse(spelling)
-            return when (
-                spelling
-                    .substringBefore('(')
-                    .trim()
-                    .lowercase()
-                    .removePrefix("{")
-            ) {
-                "int", "integer", "bigint", "smallint", "tinyint", "long" -> PgColumn(name, "_pa.int64()")
-                "float", "double", "real", "number" -> PgColumn(name, "_pa.float64()")
-                "bool", "boolean" -> PgColumn(name, "_pa.bool_()")
-                "date" -> PgColumn(name, "_pa.date32()")
-                "time", "timestamp", "datetime" -> PgColumn(name, "_pa.timestamp(\"us\", \"UTC\")")
-                else ->
-                    if (type?.kind == org.tatrman.ttrp.resolve.ColumnType.Kind.DECIMAL) {
-                        PgColumn(name, "_pa.decimal128(${type.precision}, ${type.scale})")
-                    } else {
-                        PgColumn(name, "_pa.string()")
-                    }
-            }
-        }
     }
 }

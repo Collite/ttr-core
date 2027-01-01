@@ -11,14 +11,12 @@ import org.tatrman.ttrp.expr.catalog.ValidityCatalog
  * [Generated.expectedProcessed] clean rows and [Generated.expectedRejects] reject rows on every
  * engine — the known-count fixture the live seal (5.2.3) exercises.
  *
- * **CSV round-trip honesty (no silent caps):** a delimited CSV read with `strings_can_be_null`
- * cannot represent two corpus cases, so they are **excluded** and reported in [Generated.excluded]
- * rather than silently miscounted:
- *  - the empty string `""` (a *reject* in the corpus) is indistinguishable from a null field, which
- *    is a *success* (`null_is_success`) — including it would flip a reject into a processed row;
- *  - a value containing CR or LF would break the one-row-per-line fixture.
- * Every other corpus value (leading/trailing ASCII-ws, tabs, Unicode look-alikes) round-trips
- * verbatim inside an RFC-4180 quoted field and keeps its corpus verdict.
+ * **CSV round-trip honesty (no silent caps):** a value containing CR or LF would break the
+ * one-row-per-line fixture, so it is **excluded** and reported in [Generated.excluded] rather than
+ * silently miscounted. Every other corpus value (the empty text, words such as `null`, leading/trailing
+ * ASCII-ws, tabs, Unicode look-alikes) round-trips verbatim inside an RFC-4180 quoted field and keeps its
+ * corpus verdict: of a column of texts only a field with nothing in it is a null
+ * ([org.tatrman.ttrp.emit.polars.PolarsCsv]).
  */
 object CorpusFixtures {
     data class Generated(
@@ -44,10 +42,6 @@ object CorpusFixtures {
 
         fun usable(v: String): Boolean =
             when {
-                v.isEmpty() -> {
-                    excluded += "\"\" (empty ≡ null under strings_can_be_null)"
-                    false
-                }
                 v.any { it == '\n' || it == '\r' } -> {
                     excluded += "${escapeForReport(v)} (embedded CR/LF)"
                     false

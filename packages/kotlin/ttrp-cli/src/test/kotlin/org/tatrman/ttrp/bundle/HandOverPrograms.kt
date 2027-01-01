@@ -218,6 +218,15 @@ object HandOverPrograms {
             "active -> a.accounts\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)\nb.all -> display(all)",
         ).joinToString("\n\n")
 
+    /** A container in the flow form on PostgreSQL that reads a table, and no file. */
+    val tableAlone =
+        listOf(
+            accounts("active", "ACTIVE"),
+            "container a(in accounts, out found) target erp_pg {\n" +
+                "    found = filter(accounts, region = \"south\")\n}",
+            "active -> a.accounts\na.found -> display(a)",
+        ).joinToString("\n\n")
+
     fun build(program: String): BundleAssembler.BundleResult {
         val built =
             BundleAssembler("1.0.0").build(

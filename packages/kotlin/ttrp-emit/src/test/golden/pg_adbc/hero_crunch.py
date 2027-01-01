@@ -1,8 +1,9 @@
+import polars as pl
+if int(pl.__version__.split(".")[0]) < 2: raise SystemExit("this script needs Polars 2.0.0 or newer, and this Python has " + pl.__version__ + ": pip install 'polars>=2.0.0'")
 import os
 import adbc_driver_postgresql.dbapi as _dbapi
 import pyarrow as _pa
 import pyarrow.compute as _pc
-import pyarrow.csv as _pacsv
 import pyarrow.ipc as _paipc
 
 def _write_ipc(_table, _path):
@@ -51,8 +52,8 @@ FROM erp.accounts
 WHERE status = 'ACTIVE'
 """)
     # temp table: sales_2026 (typed CSV → adbc_ingest COPY, temporary)
-    _t_sales_2026 = _pacsv.read_csv("files/sales_2026.csv", convert_options=_pacsv.ConvertOptions(column_types={"customer": _pa.string(), "region": _pa.string(), "amount": _pa.float64()}, strings_can_be_null=True))
-    _cur.adbc_ingest("sales_2026", _t_sales_2026, mode="create", temporary=True)
+    _t_sales_2026 = pl.read_csv("files/sales_2026.csv", schema={"customer": pl.String, "region": pl.String, "amount": pl.Float64})
+    _cur.adbc_ingest("sales_2026", _t_sales_2026.to_arrow(), mode="create", temporary=True)
     # output → out/main_result.arrow
     _cur.execute("""
 WITH "checked_guard" AS (

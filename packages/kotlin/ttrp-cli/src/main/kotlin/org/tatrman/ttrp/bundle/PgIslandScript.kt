@@ -172,16 +172,16 @@ object PgIslandScript {
         return "SELECT $cols\nFROM (\n${sql.trimEnd()}\n) AS \"_ttrp_display\""
     }
 
-    /** A member [Load]'s CSV columns from its world-declared schema (D-c), typed for the temp table. */
+    /** A member [Load]'s CSV columns from its world-declared schema (D-c): name and type. */
     private fun csvColumns(
         load: Load,
         bound: BoundWorld,
-    ): List<PgAdbcIslandEmitter.PgColumn>? {
+    ): List<Pair<String, String>>? {
         val ref = load.schemaRef ?: return null
 
         fun matches(name: String) = name == ref || name.substringAfterLast('.') == ref
         val storage = bound.world.storages.firstOrNull { s -> s.schemas.any { matches(it.qname.name) } } ?: return null
         val schema = storage.schemas.first { matches(it.qname.name) }
-        return schema.fields.entries.map { PgAdbcIslandEmitter.pgColumn(it.key, it.value) }
+        return schema.fields.entries.map { it.key to it.value }
     }
 }
