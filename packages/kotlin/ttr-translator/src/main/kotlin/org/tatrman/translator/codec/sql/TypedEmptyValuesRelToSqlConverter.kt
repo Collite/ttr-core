@@ -1,13 +1,19 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.codec.sql
 
+import org.apache.calcite.rel.core.Aggregate
+import org.apache.calcite.rel.core.Project
+import org.apache.calcite.rel.core.Sort
 import org.apache.calcite.rel.core.TableScan
 import org.apache.calcite.rel.core.Values
 import org.apache.calcite.rel.rel2sql.RelToSqlConverter
 import org.apache.calcite.rel.rel2sql.SqlImplementor
 import org.apache.calcite.rel.type.RelDataType
+import org.apache.calcite.sql.SqlCall
 import org.apache.calcite.sql.SqlDialect
+import org.apache.calcite.sql.SqlDynamicParam
 import org.apache.calcite.sql.SqlIdentifier
+import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.SqlLiteral
 import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.SqlNodeList
@@ -18,12 +24,16 @@ import org.apache.calcite.sql.`fun`.SqlInternalOperators
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.SqlTypeName
+import org.apache.calcite.sql.util.SqlBasicVisitor
+import org.apache.calcite.sql.validate.SqlValidatorUtil
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.translator.dialects.DuckDbSqlDialect
 import org.tatrman.translator.schema.PhysicalCalciteTable
+import java.util.IdentityHashMap
 
 /**
- * ttr-core#148 — Calcite's [RelToSqlConverter], except that an empty `Values` keeps its column types.
+ * Calcite's [RelToSqlConverter], except that an empty `Values` keeps its column types (ttr-core#148), and that a
+ * grouping computes a key with a parameter in it only once.
  *
  * An empty `Values` is how Calcite writes a relation it has proved empty (`RelBuilder.filter` folds an
  * always-false filter such as `a = 'x' AND a = 'y'` into one). The stock converter renders it as
@@ -43,6 +53,31 @@ import org.tatrman.translator.schema.PhysicalCalciteTable
  *
  * The stock converter skips the `AS t (a, b)` rename under a `TableModify`; the translator never unparses
  * one (DML is assembled around a SELECT by [StoreDmlUnparser]), so the rename always applies here.
+ *
+ * **A key with a parameter.** The stock converter writes a projection and the grouping above it as one `SELECT`, with
+ * the key's expression in the list and again in `GROUP BY`. With a parameter in it each has a `?` of its own. An engine
+ * binds each by itself, cannot know that the two are one value, and refuses the statement:
+ *
+ *     SELECT CASE WHEN a > ? THEN 1 ELSE 0 END AS s, COUNT(*) FROM t GROUP BY CASE WHEN a > ? THEN 1 ELSE 0 END
+ *
+ * So such a projection stays a statement of its own, and the grouping names its column:
+ *
+ *     SELECT s, COUNT(*) FROM (SELECT CASE WHEN a > ? THEN 1 ELSE 0 END AS s FROM t) AS t1 GROUP BY s
+ *
+ * `SELECT DISTINCT` is a grouping too. A grouping without a parameter in a key is written as before.
+ *
+ * **A sort by a name that two columns have.** In `ORDER BY`, an engine takes a bare name for an output column first:
+ *
+ *     SELECT a AS b, b AS a FROM t ORDER BY b
+ *
+ * sorts by the column `a`, while the stock converter means the table's own `b`. So the key gets its table there,
+ * `ORDER BY t.b`. The number of the column, which the stock converter writes where a dialect's conformance says
+ * `isSortByAlias`, would not do. A key that is not selected has a number past the last column, and a projection that is
+ * merged into the sorted statement gives the columns another order while the number stays. MySQL's statements keep the
+ * number: its conformance sorts by numbers, so the stock converter does not merge there.
+ *
+ * Two names that differ in capitals alone are one here. DuckDB, SQL Server and a query server that reads the text do not
+ * tell them apart; PostgreSQL does, and its rows are the same with the table written.
  */
 class TypedEmptyValuesRelToSqlConverter internal constructor(
     dialect: SqlDialect,
@@ -92,6 +127,89 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
         }
     }
 
+    /** A projection right below a grouping, and the columns of it that are the keys. */
+    private val groupedBy = IdentityHashMap<Project, List<Int>>()
+
+    override fun visit(e: Aggregate): SqlImplementor.Result {
+        (e.input as? Project)?.let { groupedBy[it] = e.groupSet.asList() }
+        return super.visit(e)
+    }
+
+    override fun visit(e: Project): SqlImplementor.Result {
+        val written = super.visit(e).also(::nameSortKeys)
+        val keys = groupedBy.remove(e) ?: return written
+        // The text decides, not the plan: a key that only names a column is written as what that column is below it.
+        val columns = written.asSelect().selectList
+        if (columns.size != e.rowType.fieldCount || keys.none { hasParameter(columns[it]) }) return written
+        // "S" and "s" are one name for DuckDB, for SQL Server and for a query server that reads the text.
+        val names = SqlValidatorUtil.uniquify(e.rowType.fieldNames, false)
+        written.asSelect().setSelectList(SqlNodeList(columns.zip(names, ::named), columns.parserPosition))
+        val type = e.cluster.typeFactory.createStructType(e.rowType.fieldList.map { it.type }, names)
+        val inner = e.copy(e.traitSet, e.input, e.projects, type)
+        val apart = written.subSelect()
+        val alias = requireNotNull(SqlValidatorUtil.alias(requireNotNull(apart.from)))
+        return result(apart, listOf(SqlImplementor.Clause.FROM), inner, mapOf(alias to type))
+    }
+
+    /** [column] of a list with the name [name]; it stays as it is where that is its name already. */
+    private fun named(
+        column: SqlNode?,
+        name: String,
+    ): SqlNode? {
+        if (column == null || SqlValidatorUtil.alias(column) == name) return column
+        val value = if (column.kind == SqlKind.AS) (column as SqlCall).operand<SqlNode>(0) else column
+        return SqlStdOperatorTable.AS.createCall(POS, value, SqlIdentifier(name, POS))
+    }
+
+    override fun visit(e: Sort): SqlImplementor.Result = super.visit(e).also(::nameSortKeys)
+
+    /** See "A sort by a name that two columns have" above. A projection over a sort has a say too: it names the output. */
+    private fun nameSortKeys(written: SqlImplementor.Result) {
+        if (dialect is MysqlSqlDialect) return
+        val select = written.asSelect()
+        val keys = select.orderList ?: return
+        val table = select.from?.let(SqlValidatorUtil::alias) ?: return
+        val others =
+            select.selectList
+                .filter { it.kind == SqlKind.AS }
+                .map { it as SqlCall }
+                .filterNot { it.operand<SqlNode>(0).bareName().equals(it.operand<SqlNode>(1).bareName(), true) }
+                .mapNotNull { it.operand<SqlNode>(1).bareName()?.lowercase() }
+                .toSet()
+        if (keys.none { it.sortedBy().bareName()?.lowercase() in others }) return
+        select.setOrderBy(SqlNodeList(keys.map { it.ofTable(table, others) }, keys.parserPosition))
+    }
+
+    /** The key itself, without its direction and the place of its empty values. */
+    private fun SqlNode?.sortedBy(): SqlNode? =
+        if (this != null && kind in DIRECTIONS) (this as SqlCall).operand<SqlNode>(0).sortedBy() else this
+
+    private fun SqlNode?.ofTable(
+        table: String,
+        names: Set<String>,
+    ): SqlNode? =
+        when {
+            this == null -> null
+            kind in DIRECTIONS ->
+                (this as SqlCall).operator.createCall(parserPosition, operand<SqlNode>(0).ofTable(table, names))
+            bareName()?.lowercase() in names -> SqlIdentifier(listOf(table, bareName()), parserPosition)
+            else -> this
+        }
+
+    private fun SqlNode?.bareName(): String? = (this as? SqlIdentifier)?.takeIf { it.isSimple }?.simple
+
+    private fun hasParameter(written: SqlNode): Boolean {
+        var found = false
+        written.accept(
+            object : SqlBasicVisitor<Unit>() {
+                override fun visit(param: SqlDynamicParam) {
+                    found = true
+                }
+            },
+        )
+        return found
+    }
+
     override fun visit(e: Values): SqlImplementor.Result {
         if (!Values.isEmpty(e)) return super.visit(e)
         val names = e.rowType.fieldNames
@@ -134,6 +252,9 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
 
     private companion object {
         val POS: SqlParserPos = SqlParserPos.ZERO
+
+        /** What stands around a key in `ORDER BY`. */
+        val DIRECTIONS = setOf(SqlKind.DESCENDING, SqlKind.NULLS_FIRST, SqlKind.NULLS_LAST)
 
         /** `1 = 0` rather than `FALSE`, which SQL Server does not accept (the stock converter's choice too). */
         fun alwaysFalse(): SqlNode =

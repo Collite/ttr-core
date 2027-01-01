@@ -178,6 +178,8 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
 - **`GROUP BY` and `ORDER BY` in a SQL island take columns only.** An expression, a function, an aggregate and a position (`GROUP BY 1`) are
   refused with `TTRP-SQL-016` and `-017`. Give the expression a name first, in a `WITH` for the grouping and in the `SELECT` for the order:
   `WITH named AS (SELECT upper(o.channel) AS channel FROM er.entity.order o) SELECT channel, count(*) AS n FROM named GROUP BY channel ORDER BY n LIMIT 10`.
+  The expression may have a parameter in it: `WITH v AS (SELECT l.line_id, CASE WHEN l.quantity > :limit THEN 1 ELSE 0 END AS large FROM …)
+  SELECT v.large, count(v.line_id) AS n FROM v GROUP BY v.large`.
 - **`ORDER BY` in a SQL island sorts upwards, with `DESC` downwards, and empty values stand last in both.** The largest ten are
   `ORDER BY n DESC LIMIT 10`. `NULLS FIRST` is refused with `TTRP-SQL-019`, `OFFSET` with `-020`, and a column that the `SELECT` does not
   give out with `-024`.
