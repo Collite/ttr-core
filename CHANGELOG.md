@@ -145,6 +145,39 @@ a text because PostgreSQL calls it `numeric`. An average of decimals stays a `fl
 
 A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
 
+### Fixed — a text that is no number was empty on Polars, without a word (after grammar 0.23.6)
+
+**Look at the programs in which the rejected rows of a step are read and another column of the same container is a cast.** A bad text there was
+empty on Polars, and the run ended without an error:
+
+```
+half    = sales -> calc { half = amount / 2 }
+rejects = half.rejects
+rows    = sales -> calc { paid = cast(note as decimal(10, 2)) }
+```
+
+With `12x` in `note` the column `paid` had no value. Now the run ends with an error, as it always did without `rejects`, and on PostgreSQL. It was so
+for a cast that stands alone in a column of a `calc`, above, below or beside the step whose rejected rows are read, and for a cast to `decimal` in this
+step itself. **A bad text in a cast to `int` of this step is a rejected row, as it was.**
+
+In the same places these were wrong, and are right now:
+
+- **A cast to `decimal(10, 2)` had four digits after the point,** 1.2350 in place of 1.24. This was so on PostgreSQL too, in the step whose rejected rows
+  are read and in the steps above and below it.
+- **A cast of a number,** `cast(amount as int)`, ended the run on Polars.
+- **A cast to `timestamp` was empty for every text** on Polars 1.42.1. It ends the run now, as it did without `rejects`.
+
+A run can end with an error now that ended without one:
+
+- at a text that is no number, as above;
+- **at a text with spaces around it that is cast to a `float`** on Polars, ` 2.5 `. Without `rejects` it always did;
+- **at a whole number above 2,147,483,647 that is cast to `int`** on PostgreSQL, above or below the step whose rejected rows are read. An `int` has
+  32 bits there, as it always had without `rejects`, and the column is an `int32` now and no `int64`. In the step itself it stays an `int64`;
+- **at a number with too many digits for its `decimal`,** 99999999999 cast to `decimal(10, 2)`. It came out in full, 99999999999.0000, or was empty.
+  This is so on both engines above, below and in the step whose rejected rows are read, and on Polars beside it too;
+- **at a large number that is cast to `number`** on PostgreSQL, `1e30`, above or below that step. The column is a `decimal128(38, 20)` there now, as
+  it always was without `rejects`, and no `double`: 1.50000000000000000000 where it was 1.5.
+
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 
 **A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is

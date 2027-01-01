@@ -51,7 +51,8 @@ sealed interface PolarsSource {
  * read later, each with the name of its copy, and the positions of the inputs whose copies end here. [suffix] is what a
  * join after a join adds to a name that both of its inputs have. A `union` puts its inputs together by the position of
  * their columns: [names] has, by the position of an input that names them in another way than the first one, each
- * column with the name that it has there.
+ * column with the name that it has there. [judged] has the positions of the columns whose cast a guard before the step
+ * has judged.
  */
 data class PolarsStep(
     val varName: String,
@@ -63,6 +64,7 @@ data class PolarsStep(
     val bare: Set<Int> = emptySet(),
     val suffix: String? = null,
     val names: Map<Int, List<Pair<String, String>>> = emptyMap(),
+    val judged: Set<Int> = emptySet(),
 )
 
 data class PolarsEmitResult(
@@ -186,7 +188,7 @@ class PolarsIslandEmitter(
         return when (val n = step.node) {
             is Load -> "$v = ${loadExpr(step)}"
             is Filter -> "$v = ${ins[0]}.filter(${expr.over(ins[0]).render(requirePred(n.predicate, n))})"
-            is Project -> "$v = ${project(n, ins[0], rejects, hasGuard)}"
+            is Project -> "$v = ${project(n, ins[0], rejects, hasGuard, step.judged)}"
             is Aggregate -> "$v = ${aggregate(n, ins[0])}"
             is Sort -> "$v = ${sort(n, ins[0])}"
             is Union -> "$v = ${PreludeGenerator.UNION}([${ins.joinToString(", ")}])"
@@ -239,6 +241,7 @@ class PolarsIslandEmitter(
         input: String,
         rejects: RejectsSupport,
         hasGuard: Boolean,
+        judged: Set<Int>,
     ): String {
         val expr = expr.over(input)
         val computed =
@@ -247,9 +250,9 @@ class PolarsIslandEmitter(
                     when {
                         RejectGuardPolars.isInternal(c) ->
                             RejectGuardPolars.render(c as FunctionCall, expr::render, rejects) ?: expr.render(c)
-                        // A reject-capable cast on the clean side of a guarded island degrades to a
-                        // non-strict cast (no whole-frame crash on a guard-narrower residual, R-P3).
-                        hasGuard && c is Cast ->
+                        // Behind its own guard a cast gives no value where the guard is wider than it is, and
+                        // the run goes on (R-P3). Any other cast ends the run at a bad text.
+                        i in judged && c is Cast ->
                             RejectGuardPolars.renderCleanCast(c, expr::render) ?: expr.render(c)
                         else -> expr.value(c)
                     }

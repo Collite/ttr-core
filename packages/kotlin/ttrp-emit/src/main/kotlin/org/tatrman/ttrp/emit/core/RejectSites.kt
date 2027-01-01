@@ -1,6 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.core
 
+import org.tatrman.ttrp.expr.Cast
+import org.tatrman.ttrp.expr.Expression
+import org.tatrman.ttrp.expr.FunctionCall
+import org.tatrman.ttrp.expr.Literal
+import org.tatrman.ttrp.expr.LiteralValue
+import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.PortRef
@@ -57,6 +63,44 @@ object RejectSites {
             )
         }
     }
+
+    /**
+     * The casts of [container] that a guard has judged: by the id of the step behind the guard the positions of their
+     * columns. A bad text there is a rejected row. Every other cast ends the run at one, also in a step behind a guard
+     * that judges something else, and whoever reads the rejected rows of another step.
+     */
+    fun judged(
+        graph: TtrpGraph,
+        container: Container,
+    ): Map<String, Set<Int>> =
+        container.memberIds
+            .mapNotNull { graph.nodes[it] as? Project }
+            .filter(::isGuard)
+            .mapNotNull { guard ->
+                val asked = guard.columns.mapNotNull(::castOf)
+                (graph.nodes[graph.synthProvenance[guard.id]] as? Project)?.let { step ->
+                    val casts = step.columns.map { c -> (c as? Cast)?.let { it.expr to suffixOf(it.target) } }
+                    step.id to casts.indices.filter { casts[it] in asked }.toSet()
+                }
+            }.toMap()
+
+    /** The text and the type that a validity flag asks for, `internal.is_castable(text, 'int64')`. */
+    private fun castOf(flag: Expression): Pair<Expression, String?>? {
+        if (flag !is FunctionCall || flag.function.value != "internal.is_castable") return null
+        return flag.args[0] to ((flag.args[1] as? Literal)?.value as? LiteralValue.Str)?.value
+    }
+
+    /** The name of a cast's target in the validity catalogue, or null where a cast to it never rejects. */
+    internal fun suffixOf(target: TtrpType): String? =
+        when (target) {
+            TtrpType.Integer -> "int64"
+            is TtrpType.Decimal -> "decimal18_4"
+            TtrpType.Float, TtrpType.Double, TtrpType.Number -> "float64"
+            TtrpType.Date -> "date"
+            TtrpType.Timestamp, TtrpType.Datetime -> "timestamp"
+            TtrpType.Bool -> "bool"
+            else -> null
+        }
 
     /** A guard Project computes at least one `_ttrp_v*` validity flag. */
     private fun isGuard(n: Project): Boolean =
