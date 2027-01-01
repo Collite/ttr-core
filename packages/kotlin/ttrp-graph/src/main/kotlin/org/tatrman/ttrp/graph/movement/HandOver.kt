@@ -127,7 +127,8 @@ object HandOver {
      * container's output in the next, so its containers are not looked at.
      *
      * A `load` outside every container before one on Polars passes: a file is read by the container itself, and of a
-     * table [unserved] warns.
+     * table [unserved] warns. Inside a container on a database a file needs the columns of its own storage: without
+     * them the script makes no table of it, and the database would read one of its own that is called like the file.
      *
      * A display or a store outside every container takes the rows of a container's output. Nothing runs a step that
      * stands outside, on no engine, so what reads from there gets none, and neither does one that nothing leads to.
@@ -137,7 +138,49 @@ object HandOver {
         bound: BoundWorld,
         invocations: InvocationResult,
         index: ModelIndex?,
-    ): List<TtrpDiagnostic> = unfed(graph) + unwritten(graph, bound, invocations, index)
+    ): List<TtrpDiagnostic> =
+        unfed(graph) + unwritten(graph, bound, invocations, index) + unknownFiles(graph, bound, invocations)
+
+    private fun unknownFiles(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        invocations: InvocationResult,
+    ): List<TtrpDiagnostic> =
+        graph.containers.values
+            .filter { isDatabase(bound, it) && invocations.byContainer[it.id]?.invocation?.delivery != SQL_TEXT }
+            .flatMap { container ->
+                val read = (graph.edges.map { it.from } + container.portMapping.values).map { it.nodeId }.toSet()
+                container.memberIds
+                    .filter { it in read }
+                    .mapNotNull { graph.nodes[it] as? Load }
+                    .filter { file(graph, bound, it) == null }
+                    .mapNotNull { load ->
+                        val storage = fileStorage(graph, bound, load) ?: return@mapNotNull null
+                        TtrpDiagnostic(
+                            TtrpDiagnosticId.MOV_005,
+                            Severity.ERROR,
+                            "`${container.target}` cannot read the file `${load.source}`: it has no `schema:` of " +
+                                "the world",
+                            load.location,
+                            schemaFor(load, storage),
+                        )
+                    }
+            }
+
+    /** How [load] gets a schema of its own [storage]. */
+    private fun schemaFor(
+        load: Load,
+        storage: ResolvedStorage,
+    ): String {
+        // `load(files.sales_csv)` passes the check by the schema of that name, and the script asks for the word.
+        val own = load.source.substringAfter('.').takeIf { load.schemaRef == null && schema(storage, it) != null }
+        return if (own != null) {
+            "write `schema: $own` behind the name of the file"
+        } else {
+            "declare the columns of the file as a `def schema` of the storage `${storage.qname.name}` " +
+                "in the world, and name it in `schema:`"
+        }
+    }
 
     private fun unfed(graph: TtrpGraph): List<TtrpDiagnostic> {
         val inside = graph.containers.values.flatMapTo(mutableSetOf()) { it.memberIds }
@@ -230,17 +273,10 @@ object HandOver {
         val storage =
             fileStorage(graph, bound, load)
                 ?: return unserved("${input}nobody writes the rows of `${load.source}` into a file, $end", at)
-        // `load(files.sales_csv)` passes the check by the schema of that name, and the script asks for the word.
-        val own = load.source.substringAfter('.').takeIf { load.schemaRef == null && schema(storage, it) != null }
         return unserved(
             "${input}nobody reads the file `${load.source}`, for it has no `schema:` of the world, $end",
             at,
-            if (own != null) {
-                "write `schema: $own` behind the name of the file"
-            } else {
-                "declare the columns of the file as a `def schema` of the storage `${storage.qname.name}` " +
-                    "in the world, and name it in `schema:`"
-            },
+            schemaFor(load, storage),
         )
     }
 

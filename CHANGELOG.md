@@ -21,6 +21,11 @@ Also:
 - **A file that is loaded in front of a container on Polars is read by that container.** Until now the program built, and its run ended with an error.
   Two containers that take one file read it twice, once each.
 - **A file is read by the `schema:` of its own storage.** Until now it was the first schema of that name in the world, also that of another storage.
+- **A file that has no `schema:` of its own storage is refused in a container on PostgreSQL** (`TTRP-MOV-005`), with its place: where the `schema:`
+  stands in the program alone, or in another storage of the world, and where there is none, `load(files.sales_csv)`. The script made no table of such
+  a file. Handed on whole, it was the database's own table of that name that was read, without a word, or the run ended with an error. Only with a
+  schema of another storage was the file read until now. **Who has to change something:** whoever has such a program declares the columns as a
+  `def schema` of the file's storage in the world.
 - **A `schema:` that stands in the program and, with other columns, in the file's storage is refused** (`TTRP-SCH-004`), on Polars and on PostgreSQL.
   The check took the columns of the program and the run those of the storage, so a sort or a comparison could give other rows without a word. **Who
   has to change something:** whoever has such a program gives its schema another name, or leaves it out. Two that are equal are no error.

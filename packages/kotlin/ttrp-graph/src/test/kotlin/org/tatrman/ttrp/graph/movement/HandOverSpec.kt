@@ -339,6 +339,44 @@ class HandOverSpec :
             told.suggestedAlternative shouldBe "write `schema: sales_csv` behind the name of the file"
         }
 
+        // The script makes no table of such a file, and the database would read its own of that name.
+        test("a file that has no schema of its own storage is refused on a database, at its load") {
+            val own = "def schema sales_csv { customer: string, region: string, amount: float }\n"
+            val columns = "{ customer: string, region: string, amount: float }"
+            val declare = { storage: String ->
+                "declare the columns of the file as a `def schema` of the storage `$storage` in the world, " +
+                    "and name it in `schema:`"
+            }
+            // The storage `files` has a `sales_csv`, and `stage` has no schema.
+            val files =
+                mapOf(
+                    "stage.kept, schema: sales_csv" to declare("stage"),
+                    "files.sales_2026, schema: $columns" to declare("files"),
+                    "files.sales_csv" to "write `schema: sales_csv` behind the name of the file",
+                )
+            for ((file, advice) in files) {
+                val filtered = "raw = load($file)\n    part = filter(raw, region is not null)"
+                for (steps in listOf(filtered, "part = load($file)")) {
+                    val text =
+                        "${own}container first(out part) target erp_pg {\n    $steps\n}\nfirst.part -> display(part)"
+                    withClue(text) {
+                        val error = theError(text)
+                        error.id shouldBe TtrpDiagnosticId.MOV_005
+                        "${error.location.line}:${error.location.column}" shouldBe "5:${4 + steps.indexOf("load")}"
+                        error.message shouldBe
+                            "`erp_pg` cannot read the file `${file.substringBefore(',')}`: " +
+                            "it has no `schema:` of the world"
+                        error.suggestedAlternative shouldBe advice
+                    }
+                }
+            }
+            // Nobody reads it, so nothing is lost; and a table is no file.
+            val unread = first("flow", "erp_pg").replace("{\n", "{\n    x = load(stage.kept, schema: sales_csv)\n")
+            errors("$own$unread\n\nfirst.part -> display(part)").shouldBeEmpty()
+            val table = "container first(out part) target erp_pg {\n    part = load(erp.accounts, schema: accounts)\n}"
+            errors("$table\nfirst.part -> display(part)").shouldBeEmpty()
+        }
+
         // The check would take the program's columns, and the run those of the storage.
         test("a schema of the program that differs from the one of the file's storage is refused at the load") {
             val file = "load(files.sales_2026, schema: sales_csv)"

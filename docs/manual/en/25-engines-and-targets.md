@@ -153,7 +153,8 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
     is with a file without `schema:` that is called like a schema of its storage, `load(files.sales_csv)`: write `schema: sales_csv` as well.
 
   A file that is one SQL or `pandas` text gets no such warning.
-- **A file is read by the `schema:` of its own storage.** Where the program has a schema of that name too, with other columns, other types or in
+- **A file is read by the `schema:` of its own storage.** A container on PostgreSQL that loads a file without one is refused (`TTRP-MOV-005`), for the
+  database would read its own table of that name. Where the program has a schema of that name too, with other columns, other types or in
   another order, `ttrp check`, the editor and the build refuse the `load` (`TTRP-SCH-004`): the run would not read the file as the program says. Give
   the program's schema another name, or leave it out.
 - **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
