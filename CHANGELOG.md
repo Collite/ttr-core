@@ -6,6 +6,36 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — words that PostgreSQL reads as its own are refused in an SQL text (after grammar 0.23.7)
+
+**Look at the programs with an SQL text on PostgreSQL.** Such a text goes to the database as it is written. Where PostgreSQL has a word of its own, the
+check read a name, and the program gave other rows or values without an error.
+
+**These stop at their next build,** each with its place and with the form to write:
+
+- **`user`, `current_date` and ten more such words as a column or a table** (`TTRP-SQL-028`). `SELECT user` gave the role that asks, not the column. Write
+  `"user"` or `a.user`. **Who meant the value has to change the text too:** `now()` is the time, `CAST(now() AS date)` is the day.
+- **`FROM only accounts`** (`TTRP-SQL-029`). It read `accounts` without the tables that inherit from it.
+- **`SELECT region isnull` and `notnull`** (`TTRP-SQL-030`). They gave true or false, not `region` under another name. Write `IS NULL`.
+- **The name of a table as a value,** `SELECT a FROM accounts a` (`TTRP-SQL-031`). It gave the whole row, where no column has this name.
+- **`ROLLUP` and `CUBE` in a `GROUP BY`** (`TTRP-SQL-034`), on every database. The database added rows with subtotals, of which the check knew nothing.
+  Write one `SELECT` for each total, with `UNION ALL` between them.
+
+**Two more ended with an error of the database,** and `ttrp check` says them now: a parameter that the program does not declare (`TTRP-SQL-032`, on
+every database), and `!=-1` without a space (`TTRP-SQL-033`).
+
+**Also:**
+
+- **A bare file with a table whose name a program cannot write,** such as `program` or `"order-items"`, is refused at the table (`TTRP-FRG-007`).
+- **A finding in a bare file** stands at its own place in the file and is said once. Some were said twice, or at a place of the program around the file.
+- **`Load erp.accounts` in a bare `.ttrb`** works. It did not parse.
+- **The sign U+FEFF** at the beginning or the end of a text, where some editors write it, is taken away.
+- **A place behind an emoji** was one sign too early.
+- **`INTERSECT` comes before `UNION` and `EXCEPT`** in the ports and in the origin of the columns, as in the database. No rows were wrong.
+
+On Polars and in a recipe nothing changes: there `user` is the column of this name. A bundle that is built already runs on as it is. Each word stands on
+[page 25](docs/manual/en/25-engines-and-targets.md#words-that-postgresql-has-for-itself).
+
 ### Known limits — questions to a query server, older than this release (after grammar 0.23.6 and translator 0.17.0)
 
 We found four while we tested this release. Translator 0.17.0 has them too, and they are not repaired yet. Recipes are not concerned, for a recipe takes

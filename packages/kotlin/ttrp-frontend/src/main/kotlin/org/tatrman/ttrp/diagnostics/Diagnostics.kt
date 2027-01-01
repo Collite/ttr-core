@@ -255,6 +255,7 @@ enum class TtrpDiagnosticId(
         "name the fragment file .ttrb / .ttrb-cs / .ttr.sql / .ttr.py, or start it with a `# ttr: dialect=…` line",
     ),
     FRG_006("TTRP-FRG-006", "take them out of the comment; a condition that needs them stands in a flow form"),
+    FRG_007("TTRP-FRG-007", "write its full name, with the schema and a dot before it, such as erp.program"),
 
     // ---- Stage 6.1 TTR-SQL dialect ids (SQL) — messages/suggestions come from the reject
     // table (ttr-sql.rejects.toml); the enum carries the DEFAULT suggestion, overridable per-site.
@@ -295,6 +296,34 @@ enum class TtrpDiagnosticId(
     SQL_025("TTRP-SQL-025", "end the first comment before the second one begins"),
     SQL_026("TTRP-SQL-026", "write an ordinary space"),
     SQL_027("TTRP-SQL-027", "write the number with digits and one point; put a space or AS before a name"),
+    SQL_028(
+        "TTRP-SQL-028",
+        "write the name in double quotes, or behind its table: a.user; for the day of today write CAST(now() AS date)",
+    ),
+    SQL_029(
+        "TTRP-SQL-029",
+        "leave `only` out; write a table of this name in double quotes",
+    ),
+    SQL_030(
+        "TTRP-SQL-030",
+        "write IS NULL or IS NOT NULL; for a name write AS before it",
+    ),
+    SQL_031(
+        "TTRP-SQL-031",
+        "write the columns: a.region, or a.* for all of them",
+    ),
+    SQL_032(
+        "TTRP-SQL-032",
+        "declare it at the beginning of the program: param wanted: string",
+    ),
+    SQL_033(
+        "TTRP-SQL-033",
+        "write a space before the minus, or <> for !=",
+    ),
+    SQL_034(
+        "TTRP-SQL-034",
+        "write a SELECT for each total with UNION ALL between them; write a function of this name in double quotes",
+    ),
 
     // ---- Stage 6.2 TTR-pandas dialect ids (PD) — messages from ttr-pandas.rejects.toml ----
     PD_001(

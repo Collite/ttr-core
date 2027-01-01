@@ -172,9 +172,41 @@ The check refuses these with their place, for every engine:
   name of the file in `out/` and stands in the scripts. Another one is refused with `TTRP-DSP-006`.
 - **In an SQL text:** a comment inside a comment (`TTRP-SQL-025`), a no-break space between two words (`-026`), and a letter right behind a
   number, as in `1e5` (`-027`).
-- **In a bare file,** SQL, pandas or TTR-B: three double quotes in a row (`TTRP-FRG-006`).
+- **In a bare file,** SQL, pandas or TTR-B: three double quotes in a row (`TTRP-FRG-006`), and a table whose name a program cannot write, such as
+  `program` or `"order-items"` (`TTRP-FRG-007`). Write its full name, `erp.program`. A name that a model cannot have either, such as `"order-items"`,
+  needs a view with a plain one.
 
 A backslash is a plain sign in a condition and in a literal of an SQL text: `'C:\new'` is looked for as it stands here.
+
+### Words that PostgreSQL has for itself
+
+An SQL text goes to PostgreSQL as it is written. Some words are a name for us and something else for PostgreSQL, so the rows would be others than the
+text says here. The check refuses them with their place:
+
+| In the text | What PostgreSQL reads | Write |
+|---|---|---|
+| `SELECT user`, `FROM user` (`TTRP-SQL-028`) | the role that asks, and a table of one row with it | `"user"`, or `a.user` for a column |
+| `FROM only accounts` (`-029`) | `accounts` without the tables that inherit from it | `FROM accounts`, or `"only"` for a table of this name |
+| `SELECT region isnull`, `notnull` (`-030`) | a condition, true or false | `region IS NULL`, or `region AS isnull` for a name |
+| `SELECT a FROM accounts a` (`-031`) | the whole row of the table as one value | `a.region`, or `a.*` |
+| `amount !=-1` (`-033`) | one sign, `!=-`, which it does not have | `amount != -1`, or `amount <> -1` |
+
+- **The words of the first row** are `current_catalog`, `current_date`, `current_role`, `current_schema`, `current_time`, `current_timestamp`, `current_user`,
+  `localtime`, `localtimestamp`, `session_user`, `system_user` and `user`. Behind a dot, behind `AS` and in double quotes each is a name for PostgreSQL too. For
+  the time of now write `now()`, and for the day of today `CAST(now() AS date)`.
+- **The name of a table alone** is refused where the model or the program says the table's columns, and none has this name. Of another table
+  nothing is said. `count(a)` counts its rows, and is free.
+- **Write `AS` in a `WITH`.** `WITH region AS (SELECT lower(region) FROM accounts) SELECT region FROM region` is refused too, for PostgreSQL calls that
+  column `lower`, and `region` is the whole row. With `lower(region) AS region` it is the column.
+
+Two more are refused on every database:
+
+- **A parameter that the program does not declare,** `region = :wanted` (`TTRP-SQL-032`). Declare it at the beginning, `param wanted: string`.
+- **`ROLLUP` and `CUBE` in a `GROUP BY`** (`TTRP-SQL-034`). A database adds rows with subtotals for them, and TTR-SQL has no such grouping. Write one `SELECT`
+  for each total, with `UNION ALL` between them.
+
+On Polars and in a recipe a statement is made from our reading of the text, so there `user` is the column of this name. SQL Server has words of
+its own too, and the check does not look for them.
 
 ## Another target for a text
 

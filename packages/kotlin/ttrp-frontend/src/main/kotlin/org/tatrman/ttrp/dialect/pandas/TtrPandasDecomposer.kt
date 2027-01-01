@@ -43,7 +43,7 @@ class TtrPandasDecomposer(
     private val exprFolder = TtrPandasExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
     private val cteNames = mutableSetOf<String>()
-    private val derivedSet = LinkedHashSet<String>()
+    private val derived = LinkedHashMap<String, SourceLocation>()
     private var synth = 0
     private val lost = mutableListOf<Pair<TtrpDiagnosticId, SourceLocation>>()
 
@@ -53,7 +53,8 @@ class TtrPandasDecomposer(
 
     data class Result(
         val statements: List<Statement>,
-        val derivedInPorts: List<String>,
+        /** Each receiver, right side and part of a union that is no value of the text, with its first place. */
+        val derivedInPorts: Map<String, SourceLocation>,
         /** Where the statements hold less than the text: a key that is no column, an order that a graph has not. */
         val lost: List<Pair<TtrpDiagnosticId, SourceLocation>> = emptyList(),
         /** Why the last value is no output's, and where it stands. */
@@ -89,7 +90,7 @@ class TtrPandasDecomposer(
                 noOutput = "`$only` has a value by name, and the last value would take its place"
             else -> out += Assignment(only, at, finalChain, at)
         }
-        return Result(out, derived(), lost.toList(), noOutput?.let { it to at })
+        return Result(out, derived.toMap(), lost.toList(), noOutput?.let { it to at })
     }
 
     /** What the chain at hand was made from: the names that it reads, and theirs. */
@@ -109,15 +110,19 @@ class TtrPandasDecomposer(
         return if (name.contains(".") && !isCte(name)) {
             loadOf(name, loc.of(ref))
         } else {
-            noteExternal(name) // a bare receiver is an in-port ref (the bare wrapper synthesizes it, T6.3.3)
+            // a bare receiver is an in-port ref (the bare wrapper synthesizes it, T6.3.3)
+            noteExternal(name, loc.of(ref))
             dref(name, loc.of(ref))
         }
     }
 
     /** A bare name used as a node reference (chain head, join `right:`, union arm) is an external in-port. */
-    private fun noteExternal(name: String) {
+    private fun noteExternal(
+        name: String,
+        at: SourceLocation,
+    ) {
         read += name
-        if (name !in cteNames && !name.contains(".")) derivedSet += name
+        if (name !in cteNames && !name.contains(".")) derived.putIfAbsent(name, at)
     }
 
     private fun methodCall(mc: P.MethodCallContext): ChainElem {
@@ -296,7 +301,8 @@ class TtrPandasDecomposer(
             return ColumnRef(null, name, at)
         }
         val folded = table(a)
-        if (folded is ColumnRef && folded.port == null) noteExternal(folded.column) // join right / union arm
+        // join right / union arm
+        if (folded is ColumnRef && folded.port == null) noteExternal(folded.column, loc.of(a.expr()))
         return folded
     }
 
@@ -344,8 +350,6 @@ class TtrPandasDecomposer(
     private fun isCte(name: String): Boolean = name in cteNames
 
     private fun synthName(): String = "_p${synth++}"
-
-    private fun derived(): List<String> = derivedSet.toList() // bare receiver/right/union in-ports (T6.3.3)
 
     private fun drainPre(): List<Statement> {
         val p = pre.toList()

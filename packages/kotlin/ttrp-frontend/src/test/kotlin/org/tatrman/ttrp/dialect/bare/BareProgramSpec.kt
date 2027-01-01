@@ -85,6 +85,7 @@ class BareProgramSpec :
                 "in a comment" to ("a.ttr.sql" to "SELECT account_id FROM accounts -- a note $q\n"),
                 "in pandas" to ("a.ttr.py" to "# a note $q\naccounts.filter(status == 'ACTIVE')\n"),
                 "in TTR-B" to ("a.ttrb" to "Load accounts as base.\n# a note $q\nShow the result as out.\n"),
+                "behind an emoji" to ("a.ttr.sql" to "SELECT '\uD83D\uDE00' AS e -- a note $q\nFROM accounts\n"),
                 "in TTR-B, the Czech words" to ("a.ttrb-cs" to "# a note $q\n" + BareFixtures.read("report.ttrb-cs")),
             )
         for ((where, file) in quoted) {
@@ -94,11 +95,78 @@ class BareProgramSpec :
                     TtrpChecker(BareFixtures.manifest(), ResolutionFixtures.modelsRoot()).check(source, name)
                 errors(report) shouldBe listOf("TTRP-FRG-006")
                 val at = report.errors.single().location
-                source.substring(at.offsetStart, at.offsetEnd) shouldBe q
-                val before = source.take(source.indexOf(q))
+                val before = source.substringBefore(q)
+                val points = { text: String -> text.codePointCount(0, text.length) }
+                (at.offsetStart to at.offsetEnd) shouldBe (points(before) to points(before) + 3)
                 (at.line to at.column) shouldBe
-                    (before.count { it == '\n' } + 1 to before.substringAfterLast('\n').length)
+                    (before.count { it == '\n' } + 1 to points(before.substringAfterLast('\n')))
             }
+        }
+
+        "a finding in a bare file is said once, at the file's own place" {
+            val source = "SELECT account_id,\n  1e5 AS n FROM accounts\n"
+            val report =
+                TtrpChecker(
+                    BareFixtures.manifest(),
+                    ResolutionFixtures.modelsRoot(),
+                ).check(source, "a.ttr.sql")
+            val at = report.errors.single().location
+            listOf(at.line, at.column, at.endLine, at.endColumn) shouldBe listOf(2, 2, 2, 5)
+            source.substring(at.offsetStart, at.offsetEnd) shouldBe "1e5"
+        }
+
+        // The program around a bare file calls each table by its name, and TTR-P has no name in quotes.
+        for ((where, file) in listOf(
+            "with a space" to ("a.ttr.sql" to "SELECT x FROM accounts a\nJOIN \"Order Items\" i ON a.x = i.x\n"),
+            "with a sign" to ("a.ttr.sql" to "SELECT x\nFROM \"order-items\"\n"),
+            "that is a word of TTR-P" to ("a.ttr.sql" to "SELECT x\nFROM target\n"),
+            "that is a port's" to ("a.ttr.sql" to "SELECT x\nFROM out\n"),
+            "that is the rule's own row" to ("a.ttr.sql" to "SELECT x\nFROM this\n"),
+            "that is a word of TTR-P, in pandas" to ("a.ttr.py" to "# note\ntarget.filter(x == 1)\n"),
+        )) {
+            "a table of a bare file has a name that TTR-P cannot write, $where" {
+                val (name, source) = file
+                val report = TtrpChecker(BareFixtures.manifest(), ResolutionFixtures.modelsRoot()).check(source, name)
+                errors(report) shouldBe listOf("TTRP-FRG-007")
+                val at = report.errors.single().location
+                val table = Regex("\"[^\"]+\"|target|out|this").find(source)!!.value
+                source.substring(at.offsetStart, at.offsetEnd) shouldBe table
+                (at.line to at.column) shouldBe (2 to source.lines()[1].indexOf(table))
+            }
+        }
+
+        "a table of a bare file with its full name goes on" {
+            for ((name, source) in listOf(
+                "a.ttr.sql" to "SELECT account_id FROM erp.accounts\n",
+                "a.ttr.py" to "erp.accounts.select(account_id)\n",
+                "a.ttrb" to "Load erp.accounts as base.\nShow the result as out.\n",
+            )) {
+                val report =
+                    TtrpChecker(BareFixtures.manifest(), ResolutionFixtures.modelsRoot()).check(source, name)
+                report.errors.map { name to it.message } shouldBe emptyList()
+            }
+        }
+
+        "a table that is not in the model has its place in the file" {
+            for ((name, source) in listOf(
+                "a.ttr.sql" to "SELECT a.x FROM accounts a\nJOIN \"nowhere\" n ON a.x = n.x\n",
+                "a.ttr.py" to "# note\nnowhere.filter(x == 1)\n",
+                "a.ttrb" to "# note\nLoad nowhere as base.\nShow the result as out.\n",
+            )) {
+                val report =
+                    TtrpChecker(BareFixtures.manifest(), ResolutionFixtures.modelsRoot()).check(source, name)
+                errors(report).distinct() shouldBe listOf("TTRP-RES-001")
+                val places = report.errors.map { it.location }
+                places.map { it.line }.distinct() shouldBe listOf(2)
+                places.all { "nowhere" in source.substring(it.offsetStart, it.offsetEnd) } shouldBe true
+            }
+        }
+
+        "a table in quotes that TTR-P can write goes on" {
+            val report =
+                TtrpChecker(BareFixtures.manifest(), ResolutionFixtures.modelsRoot())
+                    .check("SELECT account_id FROM \"accounts\"\n", "a.ttr.sql")
+            errors(report) shouldBe emptyList()
         }
 
         "S18 boundary: default-imports NEVER leak into a canonical .ttrp document" {
