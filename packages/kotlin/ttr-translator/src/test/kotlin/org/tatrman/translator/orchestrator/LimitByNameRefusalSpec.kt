@@ -87,6 +87,11 @@ class LimitByNameRefusalSpec :
             "SELECT product_id FROM item WHERE EXISTS ($sorted LIMIT {n})",
             "SELECT product_id, ($sorted LIMIT {n}) AS first_id FROM item",
             "($sorted LIMIT {n}) UNION ALL SELECT product_id FROM item",
+            "SELECT product_id FROM item UNION ALL ($sorted LIMIT {n})",
+            "($sorted LIMIT {n}) LIMIT 3",
+            "WITH x AS (WITH y AS ($sorted LIMIT {n}) SELECT * FROM y) SELECT * FROM x",
+            // another parameter stands before it
+            "SELECT product_id FROM item WHERE product_id > {skip} AND product_id IN ($sorted LIMIT {n})",
         )
 
         // A question over entities goes in two halves; the first one has the text, and has to say it.
@@ -116,6 +121,8 @@ class LimitByNameRefusalSpec :
             "$sorted FETCH NEXT {n} ROWS ONLY",
             "$sorted OFFSET 5 ROWS FETCH NEXT {n} ROWS ONLY",
             "WITH x AS (SELECT product_id FROM item) SELECT product_id FROM x ORDER BY product_id LIMIT {n}",
+            "WITH x AS ($sorted LIMIT 5) SELECT product_id FROM x LIMIT {n}",
+            "SELECT product_id FROM item UNION ALL SELECT product_id FROM item ORDER BY product_id LIMIT {n}",
         )
         taken("the outer limit by name", "$products LIMIT {n}", schema = SchemaCode.ER)
 

@@ -6,6 +6,20 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.6)
+
+**Look at the saved queries that take a page or a limit from a parameter.** In SQL with parameters these were lost without a message, on every
+database. They end with the code `limit_by_name` now, and the message names the parameter:
+
+- **`OFFSET {skip}`,** wherever it stands. The answer was always the first page.
+- **`LIMIT {n}` or `FETCH NEXT {n} ROWS ONLY` in an inner query:** in a derived table, a `WITH`, or one arm of a `UNION`. Every row of the inner query
+  went on, so the answer was wrong. In a condition it was refused before too, with a message that named neither the limit nor the parameter.
+
+Write a number there. A saved query with one of them does not parse any more.
+
+**Not solved yet:** a `LIMIT {n}` at the end of the whole statement is still lost without a message. The answer then has every row, up to the
+limit that the server sets itself.
+
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 
 **Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and
