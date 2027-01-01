@@ -14,6 +14,7 @@ import org.tatrman.ttrp.emit.spi.ProgramMeta
 import org.tatrman.ttrp.emit.spi.ResolvedManifest
 import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.emit.polars.PolarsGraphEmitter
+import org.tatrman.ttrp.emit.polars.PolarsHead
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
 import org.tatrman.ttrp.emit.core.PythonText
 import org.tatrman.ttrp.emit.sql.MdSourceIslandEmitter
@@ -47,8 +48,8 @@ import java.security.MessageDigest
  * world fingerprint), and `run.sh`. Everything is content-generated — no live engine is touched.
  *
  * **v1 cross-engine execution model (recorded for review):** a PG→Polars transfer reads the source
- * SQL island's result directly via ADBC — the transfer's query embeds the island SQL as a subquery
- * (`SELECT * FROM (<island-sql>) AS _ttrp_src`) — staging it to Arrow IPC. The island's `.sql`
+ * SQL island's result directly via ADBC — the transfer asks the database for the island SQL as it is
+ * written ([PgAdbcIslandEmitter]) — staging it to Arrow IPC. The island's `.sql`
  * file is retained for provenance and psql-direct inspection. Connection env names are derived
  * `TTR_CONN_<ENGINE>` (uppercased engine-instance name).
  */
@@ -359,7 +360,7 @@ class BundleAssembler(
                     )
                 }
                 val file = HandOver.file(HandOver.input(target, input))
-                write(bundleDir, relPath, transferScript(file, sourceEngine, srcSql), files)
+                write(bundleDir, relPath, transferScript(file, sourceEngine, bound, srcSql), files)
                 val targetEngine = exec.islands.firstOrNull { it.id == t.toIsland }?.engine
                 val transferConns =
                     listOfNotNull(sourceEngine, targetEngine)
@@ -733,13 +734,18 @@ class BundleAssembler(
     private fun transferScript(
         file: String,
         sourceEngine: String,
+        bound: BoundWorld,
         sourceSql: String,
     ): String {
         val conn = connEnv(sourceEngine)
+        if (bound.engines[sourceEngine]?.manifest?.type == "postgres") {
+            val output = PgAdbcIslandEmitter.Output(sourceSql, file)
+            return PgAdbcIslandEmitter().emit(conn, emptyList(), emptyList(), listOf(output))
+        }
         val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
         return buildString {
             appendLine("import os")
-            appendLine("import polars as pl")
+            append(PolarsHead.TEXT)
             appendLine("uri = os.environ[\"$conn\"]")
             appendLine("df = pl.read_database_uri(${PythonText.line(query)}, uri, engine=\"adbc\")")
             appendLine("df.write_ipc(\"$file\")")

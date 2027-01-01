@@ -22,6 +22,11 @@ object HandOverPrograms {
         $Q
         """.trimIndent()
 
+    fun onDatabase(
+        name: String,
+        sql: String,
+    ) = "container $name target erp_pg ${Q}sql\n    $sql\n$Q"
+
     /** A flow form on PostgreSQL: six of the seven sales have an amount above zero. */
     fun sales(name: String) =
         """
@@ -82,6 +87,62 @@ object HandOverPrograms {
             shows("a"),
             shows("b"),
             "active -> a.t\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)",
+        ).joinToString("\n\n")
+
+    /** Whole numbers of 32 and of 16 bits: each fits into them, the sum, the fourfold and the square do not. */
+    val wholeNumbers =
+        listOf(
+            onDatabase(
+                "numbers",
+                "select cast(account_id as int) as k, cast(account_id as int) * 500000000 as i, " +
+                    "cast(20000 + cast(account_id as int) as smallint) as j from erp.accounts where status = 'ACTIVE'",
+            ),
+            shows("total", "SUM(t.i) AS s, MAX(t.i) AS m, COUNT(t.i) AS n FROM t"),
+            shows("fourfold", "t.k, t.i * 4 AS f, t.j * t.j AS g FROM t"),
+            "numbers -> total.t\nnumbers -> fourfold.t\n" +
+                "total.found -> display(total)\nfourfold.found -> display(fourfold)",
+        ).joinToString("\n\n")
+
+    /** The fourfold, computed by the database. */
+    val fourfoldOnDatabase =
+        listOf(
+            onDatabase("fourfold", "select cast(account_id as int) * 500000000 * 4 as f from erp.accounts"),
+            "fourfold -> display(fourfold)",
+        ).joinToString("\n\n")
+
+    /** Decimals that PostgreSQL computes, so nobody knows their digits: a product, an average and [value]. */
+    fun computed(value: String) =
+        listOf(
+            onDatabase(
+                "money",
+                "select 12.34 * 0.1234 as p, avg(1 / 3.0) as a, $value as v from erp.accounts where status = 'ACTIVE'",
+            ),
+            shows("found", "t.p, t.a, t.v FROM t"),
+            "money -> found.t\nfound.found -> display(found)",
+        ).joinToString("\n\n")
+
+    /** Decimals of a database: as texts, 9.00 is the greatest of these and 120.50 the smallest. */
+    val decimals =
+        listOf(
+            onDatabase(
+                "money",
+                "select account_id, cast(case when account_id = '1' then 120.50 when account_id = '2' then 9.00 " +
+                    "else 1500.25 end as decimal(12, 2)) as amount from erp.accounts where status = 'ACTIVE'",
+            ),
+            shows("ends", "MAX(t.amount) AS a, MIN(t.amount) AS b, SUM(t.amount) AS c FROM t"),
+            shows("large", "t.account_id FROM t WHERE t.amount > 100"),
+            "money -> ends.t\nmoney -> large.t\nends.found -> display(ends)\nlarge.found -> display(large)",
+        ).joinToString("\n\n")
+
+    /** The text finds its row only where the database reads the backslash as a plain sign. */
+    val backslash =
+        listOf(
+            onDatabase(
+                "own",
+                "select account_id, 'C:\\new' as folder from erp.accounts where account_id = '1' and length('C:\\new') = 6",
+            ),
+            shows("next", "t.account_id, t.folder FROM t"),
+            "own -> next.t\nnext.found -> display(next)",
         ).joinToString("\n\n")
 
     /** Two containers store an output of one name; the second has an input that is called like it. */

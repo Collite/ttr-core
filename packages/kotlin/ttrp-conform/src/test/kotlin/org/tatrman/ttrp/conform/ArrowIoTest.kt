@@ -21,6 +21,12 @@ class ArrowIoTest :
             t.rows[3] shouldBe listOf(null, "d")
         }
 
+        test("a whole number is one type, whatever its bits") {
+            val t = fixture("whole.arrow")
+            t.columns.map { it.type } shouldBe List(4) { "int64" }
+            t.rows shouldBe listOf(listOf(1L, 30000L, 2000000000L, 4000000000L), listOf(null, null, null, null))
+        }
+
         test("reads decimal + timestamp[us, UTC] columns") {
             val t = fixture("typed.arrow")
             t.columns.map { it.type } shouldBe listOf("utf8", "decimal(19,2)", "timestamp(microsecond,UTC)")

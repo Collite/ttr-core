@@ -79,6 +79,13 @@ class PgAdbcIslandEmitterTest :
             PgAdbcIslandEmitter.pgColumn("a", "string").arrowType shouldBe "_pa.string()"
         }
 
+        test("the rows leave the database with whole numbers of 64 bits, and a decimal with the digits of its column") {
+            val output = PgAdbcIslandEmitter.Output("SELECT 1 AS n", "staging/t.arrow")
+            val script = PgAdbcIslandEmitter().emit("TTR_CONN_ERP_PG", emptyList(), emptyList(), listOf(output))
+            script shouldContain "_write_ipc(_numbers(_cur.fetch_arrow_table()), \"staging/t.arrow\")"
+            script shouldContain "POSTGRESQL:typmod"
+        }
+
         test("crunch ADBC script compiles (py_compile)") {
             val python3 = which("python3")
             if (python3 == null) {

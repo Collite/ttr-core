@@ -4,6 +4,7 @@ package org.tatrman.ttrp.bundle
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonPrimitive
@@ -76,7 +77,7 @@ class SqlTextAsWrittenSpec :
             }
 
             test("an SQL text before Polars: $value") {
-                asked(text(value, "polars")) shouldBe listOf("SELECT * FROM (\n$sql'$value'\n) AS _ttrp_src")
+                asked(text(value, "polars"))?.let { it shouldBe plain(value) + "$sql'$value'" }
             }
         }
 
@@ -114,7 +115,14 @@ class SqlTextAsWrittenSpec :
             fun windows(next: String) = asked(text("a", next).replace("\n", "\r\n"))?.first()
             val written = "$sql'a'".replace("\n", "\r\n")
             windows("erp_pg") shouldBe "CREATE TEMP TABLE \"accounts\" AS\n$written"
-            windows("polars") shouldBe "SELECT * FROM (\n$written\n) AS _ttrp_src"
+            windows("polars") shouldBe written
+        }
+
+        // The driver puts the text into brackets of its own, `COPY ( … )`, and a comment would take the closing one.
+        test("an SQL text before Polars that ends in a comment: a line break comes after it") {
+            val dir = HandOverPrograms.build(text("a", "polars").replace("$sql'a'", "$sql'a' -- north")).dir
+            val script = Files.list(dir.resolve("transfers")).use { files -> files.toList().single() }
+            Files.readString(script) shouldContain "where region = 'a' -- north\n$Q)"
         }
 
         test("an SQL text with carriage returns alone") {

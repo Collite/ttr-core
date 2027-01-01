@@ -42,7 +42,7 @@ jobs:
       # (packages/kotlin/ttrp-graph/src/main/resources/ttrp/manifests/bash.json); a package that is added there MUST be
       # added here. Its version here is the lowest that the comparison of two engines ran with. The other two are not in
       # the manifest: the scripts read and write PostgreSQL with them.
-      - run: pip install "polars>=1.42" adbc-driver-postgresql pyarrow
+      - run: pip install "polars>=2.0.0" "adbc-driver-postgresql>=1.13.0" pyarrow
       - run: psql "postgresql://postgres:ttrp@localhost:5432/ttrp" -f packages/kotlin/ttrp-conform/src/test/resources/seed/hero_seed.sql
       - name: ttrp-conform suite (offline comparator/invoker) + live A4 proof (HeroConformLiveTest)
         # The live A4 proof (HeroConformLiveTest) lives in ttrp-cli — it needs PlacementVariants

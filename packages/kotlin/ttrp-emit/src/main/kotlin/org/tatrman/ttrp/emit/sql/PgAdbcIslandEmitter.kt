@@ -45,7 +45,8 @@ class PgAdbcIslandEmitter {
      * One island output: the terminal SQL and the Arrow sink path (`out/…` / `staging/…`). An action display's
      * output carries its [arrowSchema] (`name → pyarrow type`, [org.tatrman.ttrp.emit.core.DisplayTypes.arrow]):
      * the fetched table is cast to it before it is written, so its file has the schema every other source of the
-     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`).
+     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`). Without one the
+     * numbers get the types of [NUMBERS].
      */
     data class Output(
         val sql: String,
@@ -75,6 +76,10 @@ class PgAdbcIslandEmitter {
             appendLine("        with _paipc.new_file(_f, _table.schema) as _w:")
             appendLine("            _w.write_table(_table)")
             appendLine()
+            if (outputs.any { it.arrowSchema == null }) {
+                NUMBERS.forEach(::appendLine)
+                appendLine()
+            }
             appendLine("_conn = _dbapi.connect(os.environ[${PythonText.line(connEnv)}])")
             appendLine("try:")
             appendLine("    _cur = _conn.cursor()")
@@ -104,7 +109,7 @@ class PgAdbcIslandEmitter {
                     o.arrowSchema?.let { fields ->
                         val schema = fields.joinToString(", ") { (name, type) -> "(${PythonText.line(name)}, $type)" }
                         "_cur.fetch_arrow_table().cast(_pa.schema([$schema]))"
-                    } ?: "_cur.fetch_arrow_table()"
+                    } ?: "_numbers(_cur.fetch_arrow_table())"
                 appendLine("    _write_ipc($table, ${PythonText.line(o.sinkPath)})")
             }
             if (counts.isNotEmpty()) appendCounts(counts)
@@ -141,6 +146,40 @@ class PgAdbcIslandEmitter {
     }
 
     companion object {
+        /**
+         * A whole number of the database gets 64 bits, for Polars adds up 32 of them without room for the sum. A
+         * `numeric` comes as a text and becomes a decimal with the digits of its column, which PostgreSQL tells in the
+         * type modifier. A computed one has none, and gets 20: an average or a quotient has 16 to 20 of them. The cast
+         * of `pyarrow` ends with an error where a value would be rounded.
+         */
+        private val NUMBERS =
+            """
+            def _numbers(_table):
+                for _i, _field in enumerate(_table.schema):
+                    _told = _field.metadata or {}
+                    if _pa.types.is_integer(_field.type):
+                        _to = _pa.int64()
+                    elif _told.get(b"ADBC:postgresql:typname") == b"numeric":
+                        if b"POSTGRESQL:typmod" not in _told:
+                            raise RuntimeError("the digits of the column " + _field.name + " are not known: "
+                                               "install adbc-driver-postgresql 1.13.0 or newer")
+                        _mod = int(_told[b"POSTGRESQL:typmod"]) - 4
+                        _to = _pa.decimal128(38, 20 if _mod < 0 else min(38, max(0, ((_mod & 2047) ^ 1024) - 1024)))
+                    else:
+                        continue
+                    _column = _table.column(_i)
+                    if isinstance(_column.type, _pa.BaseExtensionType):
+                        _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
+                    try:
+                        _column = _column.cast(_to)
+                    except _pa.ArrowInvalid:
+                        raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
+                                         + ": it has more digits, or it is no number. Cast it in the SQL text, to a "
+                                         "decimal with fewer digits or to a float") from None
+                    _table = _table.set_column(_i, _pa.field(_field.name, _to, _field.nullable), _column)
+                return _table
+            """.trimIndent().lines()
+
         /**
          * PostgreSQL reads a backslash in a plain literal as a plain sign, as the check does, unless a database or a
          * role has turned that off. So a script whose text has a backslash says it for its own connection.

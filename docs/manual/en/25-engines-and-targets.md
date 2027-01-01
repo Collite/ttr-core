@@ -14,11 +14,11 @@ refuses it for a database (`TTRP-EMT-006`).
 
 **For Polars a script is made from the text.** Either the script gives the columns and rows that a database gives, or the program is
 refused, with the place and what to write instead. The list [below](#where-two-engines-differ) has the exceptions. Where databases differ
-among themselves, the script goes one way. In two cases, sums of 32-bit numbers and decimals from
-PostgreSQL, the script can be wrong.
+among themselves, the script goes one way.
 
-The scripts are tried with Polars 1.42.1 and 2.2.0. With an older one a cast can give another last digit, and before 1.30 a `ROUND` ends the
-run with an error.
+**A script needs Polars 2.0.0 or newer,** `pip install 'polars>=2.0.0'`. On an older one it ends with a sentence that says so, before it reads
+anything: there two decimals with different digits could give an empty value without an error. The scripts are tried with 2.0.0 and 2.2.0. An SQL
+text on PostgreSQL that hands a `numeric` column to Polars needs `adbc-driver-postgresql` 1.13.0 or newer.
 
 ## What a program on Polars cannot say
 
@@ -61,13 +61,17 @@ The build refuses these:
 
 ## Where two engines differ
 
-- **A `numeric` column of PostgreSQL reaches Polars as text.** This is a fault that is still open. `MAX`, `MIN`, a sort and a join over it can be
-  wrong, and no error says so. Compute them in the SQL text on PostgreSQL, or cast the column there: `CAST(amount AS float)`. That
-  costs exact digits.
-- **A sum of 32-bit whole numbers can turn negative in Polars.** This is a fault that is still open. A database adds them up as `bigint`, and
-  Polars stays with 32 bits, up to 2,147,483,647. It concerns numbers that are written in the text, `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and
-  an `integer` column that comes from a database. A product `a * b` turns over in the same way. Write `SUM(CAST(n AS bigint))` and
-  `CAST(a AS bigint) * b`.
+- **A decimal has room for 38 digits in Polars,** as in DuckDB. PostgreSQL has room for more. A product with more than 38 digits after the point and
+  a sum that needs more of them end the run with an error. For a sum the script goes by an estimate, so it ends a little before the limit. A
+  product that is too long before the point ends it too, with "overflow in decimal multiplication". Give the value fewer digits before,
+  `CAST(x AS decimal(38, 6))`.
+- **A `numeric` of PostgreSQL has the digits of its column in Polars.** One that the SQL text computes, such as a sum or an average, and one whose
+  column has no digits get 20 after the point. A value with more of them ends the run with an error that names the column. Cast it in the SQL
+  text, `CAST(x AS decimal(38, 6))`, or to a `float`.
+- **A number with a point in the text is a decimal,** `1.1` with one digit after the point. Beside a `float` column the result is a `float`.
+- **A whole number has 64 bits in Polars,** whatever its column has. So `a * b` of two `integer` columns is right there past 2,147,483,647, where a
+  database ends with an error. Past 64 bits, about 9.2 * 10^18, a sum or a product turns over in Polars, and no error says so. A database adds
+  up further or ends with an error.
 - **An empty value in a downward sort stands last** in Polars, as in a recipe and in DuckDB. PostgreSQL puts it first where the text does
   not say `NULLS LAST`. Write it, and all of them give one order.
 - **Two whole numbers divided** give a number with a point in Polars and DuckDB, `5 / 2` is `2.5`. PostgreSQL gives `2`, and
@@ -75,9 +79,9 @@ The build refuses these:
 - **A division by zero** gives `inf` in Polars and DuckDB, and `0 / 0` gives `nan`. PostgreSQL ends with an error.
 - **A cast to a number rounds a half** away from zero, `120.5` to `121`. Only a float that is cast to a whole number goes to the even one,
   `120.5` to `120`. That is so in Polars as in DuckDB.
-- **A quotient on a half can be rounded to either side.** It is a float in Polars and DuckDB, whatever you cast before, and its last bit can
-  differ. `201 / 200` with two digits is `1.01` in Polars and `1.00` in DuckDB, both for `ROUND` and for `CAST`. Where the 200 is a column, it
-  is `1.00` in Polars too. PostgreSQL gives `1.01` for a decimal.
+- **A quotient on a half can be rounded to either side.** It is a float in Polars and DuckDB, whatever you cast before, and so is an average of
+  decimals. Its last bit can differ. `201 / 200` with two digits is `1.01` in Polars and `1.00` in DuckDB, both for `ROUND` and for `CAST`. Where
+  the 200 is a column, it is `1.00` in Polars too. PostgreSQL gives `1.01` for a decimal.
 - **`ROUND` of a float on a half** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`. A decimal goes
   to `3` on all of them.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.
@@ -110,6 +114,9 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   every container, and for a database's table that is loaded inside one.
 - **An output that feeds two containers is read twice,** once for each. When somebody writes the table between the two, the containers see
   different rows.
+- **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last
+  step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
+  so are rejected rows.
 - **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were

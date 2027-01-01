@@ -206,8 +206,11 @@ class ActionDisplayBundleTest :
             // a typed null; a frame missing a required column stops the island before it writes the file
             py shouldContain
                 "pl.col(\"recipient\").cast(pl.String), pl.col(\"subject\").cast(pl.String), " +
-                "pl.col(\"order_id\").cast(pl.Int64)"
-            py shouldContain "(pl.col(\"amount\").cast(pl.Decimal(19, 2)) if \"amount\" in"
+                "pl.col(\"order_id\").map_batches(lambda s: _to_number(s, pl.Int64, 0), " +
+                "return_dtype=pl.Int64, is_elementwise=True)"
+            py shouldContain
+                "(pl.col(\"amount\").map_batches(lambda s: _to_number(s, pl.Decimal(19, 2), 2), " +
+                "return_dtype=pl.Decimal(19, 2), is_elementwise=True) if \"amount\" in"
             py shouldContain "else pl.lit(None, dtype=pl.Decimal(19, 2)).alias(\"amount\"))"
             py shouldContain "else pl.lit(None, dtype=pl.String).alias(\"note\"))"
             py shouldContain "raise SystemExit(\"TTRP-DSP-001: display notify (schema shop.actions.notify)"

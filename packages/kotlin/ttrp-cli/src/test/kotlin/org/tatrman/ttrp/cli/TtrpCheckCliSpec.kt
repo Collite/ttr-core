@@ -85,6 +85,32 @@ class TtrpCheckCliSpec :
             }
         }
 
+        "check of one file refuses an output without a value, once and at its container" {
+            val sales = "load(files.sales_2026, schema: sales_csv)"
+            val several =
+                "container few(out a, out b) target polars {\n    s = $sales\n    %s = filter(s, amount > 0)\n}\n" +
+                    "few.a -> display(a)\nfew.b -> display(b)\n"
+            val refused =
+                listOf(
+                    several.replace("%s", "a") to "`few.b`",
+                    several.replace("%s", "b") to "`few.a`",
+                )
+            val project = Files.createTempDirectory("ttrp-check")
+            Files.writeString(project.resolve("modeler.toml"), "[ttrp]\nworld = \"acme.worlds.dev\"\n")
+            for ((program, output) in refused) {
+                val file = project.resolve("outputs.ttrp")
+                Files.writeString(file, "uses world \"acme.worlds.dev\"\n\n$program")
+                val lines = mutableListOf<String>()
+                val code = TtrpCli.runCheck(file, { lines += it }, modelsRootOverride = models)
+                withClue("$program\n---\n" + lines.joinToString("\n")) {
+                    code shouldBe 1
+                    lines.count { "TTRP-CTL-008" in it } shouldBe 1
+                    lines.single { "TTRP-CTL-008" in it } shouldContain "outputs.ttrp:3:"
+                    lines.single { "TTRP-CTL-008" in it } shouldContain output
+                }
+            }
+        }
+
         "dispatch rejects a non-check subcommand" {
             val lines = mutableListOf<String>()
             TtrpCli.dispatch(arrayOf("build"), { lines += it }) shouldBe 2

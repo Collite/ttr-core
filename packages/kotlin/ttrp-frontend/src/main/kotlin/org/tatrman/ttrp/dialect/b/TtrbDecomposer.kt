@@ -86,11 +86,13 @@ class TtrbDecomposer(
         outPort: String?,
     ): Result {
         for (item in program.item()) item(item, depth = 0)
-        // A pipeline not terminated by Show/Store is the container's default out (C4-b-iv).
+        // A pipeline not terminated by Show/Store is the container's default out (C4-b-iv): its only output, and that
+        // only where no sentence gave it a value. Anywhere else nothing reads the pipeline, and B-113 says so.
         if (elems.isNotEmpty()) {
             val at = elems.first().location
             val last = elems.last()
-            if (outPort != null) {
+            val given = out.any { it is Assignment && it.target == outPort }
+            if (outPort != null && !given && (outPorts == null || outPorts.size == 1)) {
                 out += assign(outPort, Chain(elems.toList(), at), at)
             } else {
                 val trailing = ChainStmt(Chain(elems.toList(), at), at)
@@ -979,13 +981,13 @@ class TtrbDecomposer(
      * TTRP-B-113: a value a sentence produces that nothing downstream reads — no later sentence, port or
      * display. A rule author reads the sentence as applied; dropping it silently changes the rule. Flagged:
      * a pending chain the next sentence abandons ([dangling]); a named value (a load, a join, a block's
-     * filter, a named result, …) no later statement references. A container's default OUT port reads its
+     * filter, a named result, …) no later statement references. A container's only OUT port reads its
      * final value; with the ports unknown (a corpus / bare first pass) the final value is not judged.
      */
     private fun unusedResults(outPort: String?): List<TtrpDiagnostic> {
         val ports = outPorts.orEmpty() + outputs + actions.map { it.port } + listOfNotNull(decisionInput)
         val assigned = out.filterIsInstance<Assignment>().map { it.target }.toSet()
-        val defaultOut = outPorts?.firstOrNull()
+        val defaultOut = outPorts?.singleOrNull()
         val finalRead =
             outPorts == null ||
                 (outPorts.isEmpty() && inPorts.isEmpty()) ||

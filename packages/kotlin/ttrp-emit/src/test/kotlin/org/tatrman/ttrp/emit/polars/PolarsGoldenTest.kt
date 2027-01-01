@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.emit.polars
 
 import io.kotest.core.spec.style.FunSpec
+import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.emit.GoldenSupport
 import org.tatrman.ttrp.emit.core.SsaNames
@@ -62,6 +63,15 @@ class PolarsGoldenTest :
                     )
                 }
             return emitter.emit(island, list).text
+        }
+
+        test("every whole number of a file has 64 bits") {
+            val types = listOf("int", "integer", "bigint", "smallint", "tinyint", "long")
+            val source = PolarsSource.Csv("files/n.csv", types.map { it to it })
+            val step =
+                PolarsStep(varName = "n", node = load("n", "n", "files.n"), inputVars = emptyList(), source = source)
+            val fields = types.joinToString(", ") { "\"$it\": pl.Int64" }
+            PolarsIslandEmitter().emit("i", listOf(step)).text shouldContain "schema={$fields}"
         }
 
         test("straight_line_ssa — Load(csv)→Filter→Project, one statement per node") {

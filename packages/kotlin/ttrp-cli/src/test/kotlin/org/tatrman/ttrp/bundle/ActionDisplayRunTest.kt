@@ -6,6 +6,8 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import org.tatrman.ttrp.project.TtrpManifestReader
+import org.tatrman.ttrp.resolve.DisplaySchema
+import org.tatrman.ttrp.resolve.DisplaySchemaColumn
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -127,22 +129,18 @@ class ActionDisplayRunTest :
 
         // A row type the checker cannot see (here: a staged IN port) reaches the Polars island unchecked; the island
         // still never NULL-fills a REQUIRED schema column — it stops with TTRP-DSP-001 before writing the file.
-        fun stagedDisplayIsland(dir: Path): String {
+        fun stagedDisplayIsland(
+            dir: Path,
+            columns: List<DisplaySchemaColumn> =
+                listOf(
+                    DisplaySchemaColumn("recipient", "text", false),
+                    DisplaySchemaColumn("subject", "text", false),
+                    DisplaySchemaColumn("note", "text", true),
+                ),
+        ): String {
             val loc =
                 org.tatrman.ttrp.ast.SourceLocation.UNKNOWN
-            val schema =
-                org.tatrman.ttrp.resolve.DisplaySchema(
-                    "notify",
-                    "shop.actions.notify",
-                    listOf(
-                        org.tatrman.ttrp.resolve
-                            .DisplaySchemaColumn("recipient", "text", false),
-                        org.tatrman.ttrp.resolve
-                            .DisplaySchemaColumn("subject", "text", false),
-                        org.tatrman.ttrp.resolve
-                            .DisplaySchemaColumn("note", "text", true),
-                    ),
-                )
+            val schema = DisplaySchema("notify", "shop.actions.notify", columns)
             val steps =
                 listOf(
                     org.tatrman.ttrp.emit.polars.PolarsStep(
@@ -212,6 +210,63 @@ class ActionDisplayRunTest :
             val out = IslandRun.read(dir, listOf("out/notify.arrow")).getValue("out/notify.arrow")
             out.fields.map { it.first } shouldBe listOf("recipient", "subject", "note")
             out.rows.single() shouldBe mapOf("recipient" to "a@x", "subject" to "hi", "note" to null)
+        }
+
+        // As `CAST(… AS NUMERIC(12, 2))` and `CAST(… AS BIGINT)` do it for the same display on PostgreSQL.
+        val numbers =
+            listOf(
+                DisplaySchemaColumn("price", "decimal", false, 12, 2),
+                DisplaySchemaColumn("half", "decimal", true, 12, 2),
+                DisplaySchemaColumn("n", "int", false),
+                DisplaySchemaColumn("m", "bigint", false),
+            )
+
+        test("Polars: a display rounds a number to its declared type, a half away from zero") {
+            if (skip()) return@test
+            val dir = Files.createTempDirectory("ttrp-polars-rounds")
+            val island = stagedDisplayIsland(dir, numbers)
+            val two = "pl.Series(['1.005', '-1.005', None]).cast(pl.Decimal(38, 3))"
+            val one = "pl.Series(['2.7', '-2.5', None]).cast(pl.Decimal(38, 1))"
+            stage(dir, "'price': $two, 'half': [0.125, -0.125, 7.0], 'n': $one, 'm': [2.7, -2.7, None]")
+            val run = IslandRun.run(dir, island)
+            withClue(run.output) { run.exitCode shouldBe 0 }
+            val out = IslandRun.read(dir, listOf("out/notify.arrow")).getValue("out/notify.arrow")
+            out.fields.map { it.second } shouldBe listOf("decimal128(12, 2)", "decimal128(12, 2)", "int64", "int64")
+            out.rows.map { it.values.toList() } shouldBe
+                listOf(
+                    listOf("1.01", "0.13", "3", "3"),
+                    listOf("-1.01", "-0.13", "-3", "-3"),
+                    listOf(null, "7.00", null, null),
+                )
+        }
+
+        test("Polars: a number that does not fit its declared type ends the run, names the column and writes no file") {
+            if (skip()) return@test
+            val dir = Files.createTempDirectory("ttrp-polars-too-long")
+            val island = stagedDisplayIsland(dir, numbers)
+            stage(dir, "'price': pl.Series(['12345678901.5']).cast(pl.Decimal(38, 1)), 'n': [1], 'm': [1]")
+            val run = IslandRun.run(dir, island)
+            withClue(run.output) {
+                (run.exitCode != 0) shouldBe true
+                run.output shouldContain "price"
+            }
+            Files.exists(dir.resolve("out/notify.arrow")) shouldBe false
+        }
+
+        // A `polars` with nothing but its version: whatever the script did before it asks would end in another error.
+        test("an older Polars ends the run before the script reads anything") {
+            val dir = Files.createTempDirectory("ttrp-polars-old")
+            val island = stagedDisplayIsland(dir)
+            val old = Files.createDirectories(dir.resolve("old"))
+            Files.writeString(old.resolve("polars.py"), "__version__ = '1.42.1'\n")
+            val run =
+                runCatching { IslandRun.run(dir, island, mapOf("PYTHONPATH" to "$old")) }.getOrElse {
+                    System.err.println("SKIP: python3 not runnable: ${it.message}")
+                    return@test
+                }
+            run.exitCode shouldBe 1
+            run.output.trim() shouldBe
+                "this script needs Polars 2.0.0 or newer, and this Python has 1.42.1: pip install 'polars>=2.0.0'"
         }
 
         // One display, two sources (`late` carries `amount`, `large` does not): every column is cast to the schema's

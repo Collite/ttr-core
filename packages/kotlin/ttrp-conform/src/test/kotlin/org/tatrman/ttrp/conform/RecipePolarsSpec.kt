@@ -3,11 +3,17 @@ package org.tatrman.ttrp.conform
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
+import org.tatrman.ttrp.emit.recipe.RecipePolarsEmitter
 
 /** The same planted rows and seven-point gate as the SQL engines, executed by real Polars. */
 class RecipePolarsSpec :
     FunSpec({
         for (recipe in RecipePlanted.RECIPES) {
+            test("$recipe asks for the version of Polars once") {
+                val script = RecipePolarsEmitter(RecipePlanted.plan(recipe)).emit()
+                script.lines().count { "raise SystemExit" in it } shouldBe 1
+            }
+
             test(
                 "$recipe executes on Polars and agrees with DuckDB on every output",
             ).config(enabled = RecipePolars.enabled) {

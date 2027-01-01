@@ -4,7 +4,7 @@ package org.tatrman.ttrp.bundle
 /**
  * A text of [TwoEnginesSpec] over the tables `o` and `l`. It gives the same rows on both engines, or the build
  * [refused] it with these words. [onDatabase] is what DuckDB runs where [text] is no SQL. A text that [fails] ends with
- * an error on both, for its values are what it cannot read.
+ * an error on both, for its values are what it cannot read; the one in Polars has the words [says].
  */
 class TwoEnginesText(
     val name: String,
@@ -14,6 +14,7 @@ class TwoEnginesText(
     val refused: String? = null,
     val onDatabase: String? = null,
     val fails: Boolean = false,
+    val says: String = "",
 )
 
 object TwoEnginesTexts {
@@ -39,7 +40,8 @@ object TwoEnginesTexts {
     private fun fails(
         name: String,
         text: String,
-    ) = TwoEnginesText(name, text, fails = true)
+        says: String = "",
+    ) = TwoEnginesText(name, text, fails = true, says = says)
 
     private fun flow(
         name: String,
@@ -342,6 +344,185 @@ object TwoEnginesTexts {
             ),
         )
 
+    /** Five rows with the greatest number that a decimal has room for. */
+    private const val GREATEST =
+        "WITH t AS (SELECT a.order_id, a.email, CASE WHEN a.order_id > 0 THEN 'x' ELSE a.email END AS k, " +
+            "CAST('99999999999999999999999999999999999999' AS decimal(38, 0)) AS n FROM o a)\n"
+    private const val TOO_LONG = "has more than 38 digits"
+
+    /** One table with a number with a point to join by, and one with a float. */
+    private const val KEYS =
+        "WITH t AS (SELECT b.order_id, 1.5 AS k FROM l b), u AS (SELECT a.order_id, a.order_id / 2 AS f FROM o a)\n"
+
+    /** `amount` has two digits after the point. Polars by itself keeps those of one side, a database keeps them all. */
+    private val decimals =
+        listOf(
+            same("a product of two decimals", "SELECT a.order_id, a.amount * a.amount AS p FROM o a"),
+            same("a product of three decimals", "SELECT a.order_id, a.amount * a.amount * a.amount AS p FROM o a"),
+            same("a SUM of a product of decimals", "SELECT SUM(a.amount * a.amount) AS p FROM o a"),
+            same(
+                "a SUM of a product of decimals by a key",
+                "SELECT a.email, SUM(a.amount * a.amount) AS p FROM o a GROUP BY a.email",
+            ),
+            // By a key Polars turns such a sum over and says nothing: two of these give a negative number, five another one.
+            fails(
+                "a SUM of two too long ones",
+                "${GREATEST}SELECT t.email, SUM(t.n) AS s FROM t GROUP BY t.email",
+                TOO_LONG,
+            ),
+            fails(
+                "a SUM of five too long ones",
+                "${GREATEST}SELECT t.k, SUM(t.n) AS s FROM t GROUP BY t.k",
+                TOO_LONG,
+            ),
+            fails("a SUM of all that is too long", "${GREATEST}SELECT SUM(t.n) AS s FROM t", TOO_LONG),
+            same(
+                "a SUM of long ones by a key",
+                "WITH t AS (SELECT a.order_id, CAST('90000000000000000000000000000000000000' AS decimal(38, 0)) AS n " +
+                    "FROM o a)\nSELECT t.order_id, SUM(t.n) AS s FROM t GROUP BY t.order_id",
+            ),
+            fails(
+                "a product with more than 38 digits after the point",
+                "SELECT CAST(a.amount AS decimal(38, 20)) * CAST(a.amount AS decimal(38, 20)) AS p FROM o a",
+                "40 digits after the point",
+            ),
+            same("a product of a decimal and a whole number", "SELECT a.order_id, a.amount * a.status AS p FROM o a"),
+            same("a product of a decimal and a number", "SELECT a.order_id, a.amount * 1.215 AS p FROM o a"),
+            same(
+                "a CAST of a product of a decimal and a number",
+                "SELECT a.order_id, CAST(a.amount * 1.0049 AS decimal(19, 4)) AS p FROM o a",
+            ),
+            same("a sum of a decimal and a number", "SELECT a.order_id, a.amount + 0.125 AS p FROM o a"),
+            // As floats, 3 * 1.1 is 3.3000000000000003 and 0.50 * 1.15 is a little less than 0.575.
+            same("a whole number times a number with a point", "SELECT a.order_id, a.order_id * 1.1 AS p FROM o a"),
+            same("the same in WHERE", "SELECT a.order_id FROM o a WHERE a.order_id * 1.1 = 3.3"),
+            same("the same in a SUM", "SELECT SUM(a.order_id * 1.1) AS p, SUM(1.1) AS q FROM o a"),
+            same("the same in a SUM by a key", "SELECT a.email, SUM(1.1) AS p FROM o a GROUP BY a.email"),
+            same("a price with tax, rounded", "SELECT a.order_id, ROUND((a.amount - 120) * 1.15, 2) AS p FROM o a"),
+            same(
+                "a rate that a step before chose",
+                "WITH t AS (SELECT a.order_id, a.amount - 120 AS d, " +
+                    "CASE WHEN a.status = 1 THEN 1.15 ELSE 1 END AS rate FROM o a)\n" +
+                    "SELECT t.order_id, ROUND(t.d * t.rate, 2) AS p FROM t",
+            ),
+            same(
+                "a number with a point beside a float, in CASE and COALESCE",
+                "SELECT a.order_id, CASE WHEN a.order_id = 1 THEN 1.1 ELSE a.order_id / 2 END AS k, " +
+                    "COALESCE(a.status / 2, 1.1) AS m, CASE WHEN a.order_id = 1 THEN a.order_id / 2 END AS n FROM o a",
+            ),
+            same(
+                "a float beside a decimal column in CASE, and one BETWEEN numbers with a point",
+                "SELECT a.order_id, CASE WHEN a.status = 1 THEN a.order_id / 2 ELSE a.amount END AS k, " +
+                    "NULLIF(a.order_id / 2, 0.5) AS m FROM o a WHERE a.order_id / 2 BETWEEN 0.5 AND 1.5",
+            ),
+            same(
+                "a number with a point times a float",
+                "SELECT a.order_id, a.order_id / 3 * 1.1 AS k, 1.1 / a.order_id AS m FROM o a",
+            ),
+            same(
+                "a number with a point as a text",
+                "SELECT CONCAT('x', 1.50) AS k, CAST(1.10 AS varchar) AS m FROM o a",
+            ),
+            same(
+                "a number that has more digits than a decimal",
+                "SELECT a.order_id * 0.5000000000000000000000000000000000000000 AS k FROM o a",
+            ),
+            same("an average of decimals", "SELECT AVG(a.amount) AS k, ROUND(AVG(a.amount), 2) AS m FROM o a"),
+            same("a product in WHERE", "SELECT a.order_id FROM o a WHERE a.amount * a.amount = 2250750.0625"),
+            same("a decimal beside a number with more digits", "SELECT a.order_id FROM o a WHERE a.amount < 120.504"),
+            same("a decimal IN a list with more digits", "SELECT a.order_id FROM o a WHERE a.amount IN (120.504, 10)"),
+            same("a decimal NOT IN such a list", "SELECT a.order_id FROM o a WHERE a.amount NOT IN (120.504)"),
+            same(
+                "a UNION of decimals of two and three digits",
+                "SELECT a.amount AS k FROM o a UNION ALL SELECT CAST(1.125 AS decimal(19, 3)) AS k FROM l b",
+            ),
+            same(
+                "a UNION of decimals of three and two digits",
+                "SELECT CAST(1.125 AS decimal(19, 3)) AS k FROM l b UNION ALL SELECT a.amount FROM o a",
+            ),
+            same(
+                "a UNION with a decimal of more digits before the point",
+                "SELECT a.amount AS k FROM o a UNION ALL " +
+                    "SELECT CAST('12345678901234567890.5' AS decimal(38, 2)) AS k FROM l b",
+            ),
+            same(
+                "a UNION of decimals with an empty value between them",
+                "SELECT a.amount AS k FROM o a UNION ALL SELECT NULL AS k FROM l b UNION ALL " +
+                    "SELECT CAST(1.125 AS decimal(19, 3)) AS k FROM l c",
+            ),
+            same(
+                "a UNION of a float and a number with a point",
+                "SELECT a.order_id / 2 AS k FROM o a UNION ALL SELECT 1.5 AS k FROM l b",
+            ),
+            same(
+                "a UNION of a number with a point and a float",
+                "SELECT a.order_id * 1.1 AS k FROM o a UNION ALL SELECT b.order_id / 2 AS k FROM l b",
+            ),
+            same(
+                "a UNION of a whole number, a number with a point and a decimal",
+                "SELECT a.order_id AS k FROM o a UNION ALL SELECT 1.5 AS k FROM l b UNION ALL SELECT c.amount AS k FROM l c",
+            ),
+            same(
+                "a UNION of a float and a decimal column",
+                "SELECT a.order_id / 2 AS k FROM o a UNION ALL SELECT b.amount AS k FROM l b",
+            ),
+            same(
+                "a SUM over a UNION of a float and a number with a point",
+                "WITH t AS (SELECT a.order_id / 2 AS k FROM o a UNION ALL SELECT 0.5 AS k FROM l b)\n" +
+                    "SELECT SUM(t.k) AS s FROM t",
+            ),
+            same(
+                "a COALESCE of decimals of two and three digits",
+                "SELECT a.order_id, COALESCE(a.amount, CAST(1.125 AS decimal(19, 3))) AS k FROM o a",
+            ),
+            same(
+                "a join of decimals of two and three digits",
+                "WITH t AS (SELECT b.order_id, CAST(b.amount AS decimal(19, 3)) AS k FROM l b)\n" +
+                    "SELECT t.order_id FROM t JOIN l c ON c.amount = t.k",
+            ),
+            same(
+                "a join of a number with a point and a whole number, beside a column called like the key and _right",
+                "WITH t AS (SELECT a.order_id AS k, a.status AS k_right FROM o a), " +
+                    "u AS (SELECT b.order_id * 1.0 AS k, b.amount FROM l b)\n" +
+                    "SELECT t.k, t.k_right, u.amount FROM t JOIN u ON u.k = t.k",
+            ),
+            // The keys are compared as floats, and each column keeps its type: as a float, 1.5 * 1.1 is 1.6500000000000001.
+            same(
+                "a join of a number with a point and a float",
+                "${KEYS}SELECT t.order_id, t.k * 1.1 AS p, u.f, u.order_id AS n FROM t JOIN u ON t.k = u.f",
+            ),
+            same(
+                "a join of a float and a number with a point",
+                "${KEYS}SELECT t.order_id, t.k * 1.1 AS p, u.f, u.order_id AS n FROM u JOIN t ON u.f = t.k",
+            ),
+            same(
+                "a left join of a float and a number with a point",
+                "${KEYS}SELECT u.order_id, u.f, t.k * 1.1 AS p, t.order_id AS n FROM u LEFT JOIN t ON u.f = t.k",
+            ),
+            same(
+                "a full join of a float and a number with a point",
+                "${KEYS}SELECT u.order_id, u.f, t.k * 1.1 AS p, t.order_id AS n FROM u FULL JOIN t ON u.f = t.k",
+            ),
+            same(
+                "a join by one name of a float and a number with a point",
+                "WITH t AS (SELECT b.order_id, 1.5 AS k FROM l b), u AS (SELECT a.order_id / 2 AS k FROM o a)\n" +
+                    "SELECT t.order_id, t.k * 1.1 AS p, u.k AS m FROM t JOIN u ON t.k = u.k",
+            ),
+            same(
+                "a join of a whole number and a number with a point",
+                "WITH t AS (SELECT b.order_id, 2.0 AS k FROM l b)\n" +
+                    "SELECT a.order_id, t.k * 1.1 AS p FROM o a JOIN t ON a.order_id = t.k",
+            ),
+            same(
+                "a float IN (SELECT a number with a point)",
+                "${KEYS}SELECT u.order_id, u.f FROM u WHERE u.f IN (SELECT t.k FROM t)",
+            ),
+            same(
+                "a number with a point NOT IN (SELECT a float)",
+                "${KEYS}SELECT t.order_id FROM t WHERE t.k NOT IN (SELECT u.f FROM u WHERE u.order_id > 3)",
+            ),
+        )
+
     private const val OF_CONSTANTS =
         "COUNT(1) AS n, SUM(2) AS m, MIN(3) AS k, MAX('x') AS p, AVG(1.5) AS q, COUNT(DISTINCT 1) AS r, " +
             "SUM(DISTINCT 2) AS s, SUM(CASE WHEN 1 = 1 THEN 2 ELSE 0 END) AS t, SUM(CAST('2' AS int)) AS u"
@@ -379,6 +560,23 @@ object TwoEnginesTexts {
             same("SUM of empty values", "SELECT a.status, SUM(a.amount) AS n FROM o a GROUP BY a.status"),
             same("AVG", "SELECT AVG(a.amount) AS n FROM o a"),
             same("SUM of a CASE", "SELECT SUM(CASE WHEN a.email = 'ann' THEN 1 ELSE 0 END) AS n FROM o a"),
+            // Polars gives a number of the text 32 bits, and a sum of such ones turns negative there.
+            same(
+                "a SUM of a CASE that is too long for 32 bits",
+                "SELECT SUM(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END) AS n FROM o a",
+            ),
+            same("a SUM of a number that is too long for 32 bits", "SELECT SUM(2000000000) AS n FROM o a"),
+            same(
+                "a SUM of a COALESCE that is too long for 32 bits",
+                "SELECT SUM(COALESCE(NULLIF(1, 1), 2000000000)) AS n FROM o a",
+            ),
+            same(
+                "a SUM by a key of a CASE that is too long for 32 bits",
+                "SELECT a.email, SUM(CASE WHEN a.order_id > 0 THEN 2000000000 ELSE 0 END) AS n " +
+                    "FROM o a GROUP BY a.email",
+            ),
+            same("LENGTH less a number", "SELECT LENGTH(a.email) - 5 AS n FROM o a"),
+            same("a UNION of a number and a column", "SELECT 1 AS k FROM o a UNION ALL SELECT b.order_id FROM l b"),
             same("two aggregates in one item", "SELECT MAX(a.order_id) - MIN(a.order_id) AS n FROM o a"),
             same("a constant beside an aggregate", "SELECT 'all' AS kind, COUNT(a.order_id) AS n FROM o a"),
             same(
@@ -456,6 +654,62 @@ object TwoEnginesTexts {
                     "SELECT SUM(t.order_id) AS n FROM t",
             ),
         )
+
+    /** What can stand around a number of the text, each function that Polars has among it. */
+    private val around: Map<String, (String) -> String> =
+        mapOf(
+            "the number itself" to { n: String -> n },
+            "a minus" to { n: String -> "-($n)" },
+            "ABS" to { n: String -> "ABS($n)" },
+            "CEIL" to { n: String -> "CEIL($n)" },
+            "ROUND" to { n: String -> "ROUND($n)" },
+            "ROUND to no digits" to { n: String -> "ROUND($n, 0)" },
+            "NULLIF with a column" to { n: String -> "NULLIF($n, a.order_id)" },
+            "NULLIF with a number" to { n: String -> "NULLIF($n, 5)" },
+            "COALESCE with a number" to { n: String -> "COALESCE($n, 1)" },
+            "COALESCE behind an empty value" to { n: String -> "COALESCE(NULLIF(1, 1), $n)" },
+            "COALESCE with a column" to { n: String -> "COALESCE($n, a.order_id)" },
+            "CASE" to { n: String -> "CASE WHEN a.order_id > 1 THEN $n ELSE 0 END" },
+            "CASE without ELSE" to { n: String -> "CASE WHEN a.order_id > 1 THEN $n END" },
+            "CASE with a column" to { n: String -> "CASE WHEN a.order_id > 1 THEN $n ELSE a.order_id END" },
+            "a sum" to { n: String -> "($n + 1)" },
+            "a difference" to { n: String -> "(1 - $n)" },
+            "a product" to { n: String -> "($n * 1)" },
+            "a quotient" to { n: String -> "($n / 1)" },
+            "a sum with LENGTH" to { n: String -> "($n + LENGTH(a.email))" },
+            "CAST" to { n: String -> "CAST($n AS bigint)" },
+        )
+
+    /**
+     * 2,000,000,000 is the greatest round number that Polars keeps in 32 bits, and behind them it turns over. Each way
+     * to write it stands in each other one, and is added up and multiplied. DuckDB has 32 bits for such a number too
+     * and ends with an error where it needs more, so there the number is a `bigint`.
+     */
+    private val wholeNumbers =
+        around.flatMap { (name, outer) ->
+            fun text(use: (String) -> String): String {
+                val columns = around.values.withIndex().map { (i, inner) -> "${use(outer(inner(BIG)))} AS c$i" }
+                return "SELECT ${columns.joinToString(",\n")} FROM o a"
+            }
+            listOf(
+                "its SUM" to text { "SUM($it)" },
+                "its MAX twice" to text { "MAX($it) * 2" },
+                "twice" to text { "$it * 2" },
+            ).map { (use, text) ->
+                TwoEnginesText(
+                    "a great number of the text in 32 bits, $name, $use",
+                    text,
+                    onDatabase = text.replace(BIG, "CAST($BIG AS bigint)"),
+                )
+            }
+        } +
+            flow(
+                "a great number of the text in a step, and its sum in the next",
+                "x = o -> calc { k = ceil($BIG) }\nx -> aggregate { n = sum(k) } -> found",
+                "SELECT SUM(CAST($BIG AS bigint)) AS n FROM o",
+            )
+
+    private const val BIG = "2000000000"
 
     private const val COUNTS = "SELECT COUNT(a.order_id) AS n FROM o a GROUP BY a.status"
     private const val OTHER_COUNTS = "SELECT COUNT(b.order_id) AS n FROM l b GROUP BY b.status"
@@ -837,6 +1091,6 @@ object TwoEnginesTexts {
         )
 
     val all: List<TwoEnginesText> =
-        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames + unions +
-            arguments
+        selects + conditions + subqueries + joins + decimals + groups + wholeNumbers + sorts + sets + otherLanguages +
+            tableNames + unions + arguments
 }

@@ -95,6 +95,7 @@ class PolarsIslandEmitter(
     ofSql: Boolean = false,
 ) {
     private val expr = PolarsExprRenderer(mdStaging, bindings = bindings, ofSql = ofSql)
+    private val ofRecipe = bindings != null
 
     companion object {
         /** What Polars calls a value that begins with a constant and has no name. */
@@ -120,9 +121,11 @@ class PolarsIslandEmitter(
         // scripts stay byte-clean of `_ttrp_` (R-P3) — no defensive `exclude` is emitted.
         val hasGuard = steps.any { (it.node as? Project)?.let(::computesValidityFlag) == true }
         val statements = steps.map { statement(it, rejects, hasGuard) }
-        val prelude = PreludeGenerator().let { it.forCalls(statements) + it.forSteps(steps) }
+        // A recipe makes one script out of many steps, so it has the helpers that they call once, at its head.
+        val prelude =
+            PreludeGenerator().let { (if (ofRecipe) emptyList() else it.forCalls(statements)) + it.forSteps(steps) }
         val sb = StringBuilder()
-        sb.append("import polars as pl\n")
+        sb.append(PolarsHead.TEXT)
         if (prelude.isNotEmpty()) {
             sb.append("# --- ttrp prelude (generated; only helpers this program needs) ---\n")
             prelude.forEach { sb.append(it).append('\n') }
@@ -182,11 +185,11 @@ class PolarsIslandEmitter(
         }
         return when (val n = step.node) {
             is Load -> "$v = ${loadExpr(step)}"
-            is Filter -> "$v = ${ins[0]}.filter(${expr.render(requirePred(n.predicate, n))})"
+            is Filter -> "$v = ${ins[0]}.filter(${expr.over(ins[0]).render(requirePred(n.predicate, n))})"
             is Project -> "$v = ${project(n, ins[0], rejects, hasGuard)}"
             is Aggregate -> "$v = ${aggregate(n, ins[0])}"
             is Sort -> "$v = ${sort(n, ins[0])}"
-            is Union -> "$v = pl.concat([${ins.joinToString(", ")}])"
+            is Union -> "$v = ${PreludeGenerator.UNION}([${ins.joinToString(", ")}])"
             is Join -> "$v = ${join(n, ins, step)}"
             is Limit -> "$v = ${ins[0]}.head(${n.count ?: error("Limit needs a count")})"
             is Store -> "${ins[0]}.write_ipc(${quote(step.sinkPath ?: "staging/$v.arrow")}$IPC_COMPAT)"
@@ -237,6 +240,7 @@ class PolarsIslandEmitter(
         rejects: RejectsSupport,
         hasGuard: Boolean,
     ): String {
+        val expr = expr.over(input)
         val computed =
             n.columns.mapIndexed { i, c ->
                 val body =
@@ -247,7 +251,7 @@ class PolarsIslandEmitter(
                         // non-strict cast (no whole-frame crash on a guard-narrower residual, R-P3).
                         hasGuard && c is Cast ->
                             RejectGuardPolars.renderCleanCast(c, expr::render) ?: expr.render(c)
-                        else -> expr.render(c)
+                        else -> expr.value(c)
                     }
                 n.aliases.getOrNull(i)?.let { "$body.alias(${quote(it)})" } ?: body
             }
@@ -319,7 +323,7 @@ class PolarsIslandEmitter(
             }
         val aggs =
             n.aggregations.joinToString(", ") { a ->
-                "${expr.render(a.value)}.alias(${quote(a.name)})"
+                "${expr.over(input, keys).value(a.value)}.alias(${quote(a.name)})"
             }
         return if (n.groupBy.isEmpty()) "$input.select([$aggs])" else "$input.group_by([$keys]).agg([$aggs])"
     }
@@ -391,7 +395,7 @@ class PolarsIslandEmitter(
                 "$first.filter(pl.lit($second.height == 0) | " +
                     "(pl.lit($second[$rightOn].null_count() == 0) & pl.col($leftOn).is_not_null()))"
             }
-        return "$kept.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
+        return "${PreludeGenerator.JOIN}($kept, $second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
     }
 
     /**
@@ -510,7 +514,7 @@ class PolarsIslandEmitter(
         // column the frame carries is cast, an absent `optional` one is a null of that type. A Polars frame has no
         // static columns at emit time, so a REQUIRED column the frame lacks (a row type the checker could not see
         // — TTRP-DSP-001 is reported at check time whenever it can) stops the island before it writes the file;
-        // it is never NULL-filled.
+        // it is never NULL-filled. A number is rounded as a cast rounds it, and one that does not fit ends the run.
         val required = schema.columns.filterNot { it.optional }.map { quote(it.name) }
         val guard =
             if (required.isEmpty()) {
@@ -528,12 +532,15 @@ class PolarsIslandEmitter(
         val columns =
             schema.columns.joinToString(", ") { c ->
                 val q = quote(c.name)
-                val dtype = DisplayTypes.polars(DisplayTypes.of(c))
-                if (c.optional) {
-                    "(pl.col($q).cast($dtype) if $q in $input.columns else pl.lit(None, dtype=$dtype).alias($q))"
-                } else {
-                    "pl.col($q).cast($dtype)"
-                }
+                val type = DisplayTypes.of(c)
+                val dtype = DisplayTypes.polars(type)
+                val cast =
+                    if (type.isInteger || type.kind == ColumnType.Kind.DECIMAL) {
+                        PreludeGenerator.toNumber("pl.col($q)", dtype, type.scale ?: 0)
+                    } else {
+                        "pl.col($q).cast($dtype)"
+                    }
+                if (c.optional) "($cast if $q in $input.columns else pl.lit(None, dtype=$dtype).alias($q))" else cast
             }
         return "$guard$input.select([$columns])$write"
     }
@@ -573,7 +580,7 @@ class PolarsIslandEmitter(
             return "pl.Decimal(${it.precision}, ${it.scale})"
         }
         return when (spelling.substringBefore('(').trim().lowercase()) {
-            "int", "integer", "bigint", "long" -> "pl.Int64"
+            "int", "integer", "bigint", "smallint", "tinyint", "long" -> "pl.Int64"
             "float", "double", "real" -> "pl.Float64"
             "bool", "boolean" -> "pl.Boolean"
             "date" -> "pl.Date"

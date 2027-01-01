@@ -4,6 +4,7 @@ package org.tatrman.ttrp.emit.transfer
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.emit.core.PythonText
+import org.tatrman.ttrp.emit.polars.PolarsHead
 
 /** RLS egress policy (`[ttrp] rls-egress`, contracts §2). */
 enum class RlsEgress { WARN, ERROR }
@@ -87,7 +88,7 @@ class TransferScriptEmitter {
         val cols = spec.columns.joinToString(", ")
         val sb = StringBuilder()
         sb.append("import os\n")
-        sb.append("import polars as pl\n")
+        sb.append(PolarsHead.TEXT)
         sb.append("uri = os.environ[${q(spec.connectionEnv)}]\n")
         sb.append("df = pl.read_database_uri(${q("SELECT $cols FROM ${spec.table}")}, uri, engine=\"adbc\")\n")
         appendDatetimeBoundary(sb, spec)
@@ -98,7 +99,7 @@ class TransferScriptEmitter {
     private fun stagingToEngine(spec: TransferSpec): String {
         val sb = StringBuilder()
         sb.append("import os\n")
-        sb.append("import polars as pl\n")
+        sb.append(PolarsHead.TEXT)
         sb.append("df = pl.read_ipc(${q("staging/${spec.edge}.arrow")})\n")
         appendDatetimeBoundary(sb, spec)
         sb.append(

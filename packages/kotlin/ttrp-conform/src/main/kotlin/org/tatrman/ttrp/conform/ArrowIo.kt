@@ -8,7 +8,9 @@ import org.apache.arrow.vector.DecimalVector
 import org.apache.arrow.vector.Float8Vector
 import org.apache.arrow.vector.IntVector
 import org.apache.arrow.vector.LargeVarCharVector
+import org.apache.arrow.vector.SmallIntVector
 import org.apache.arrow.vector.TimeStampMicroTZVector
+import org.apache.arrow.vector.TinyIntVector
 import org.apache.arrow.vector.VarCharVector
 import org.apache.arrow.vector.VectorSchemaRoot
 import org.apache.arrow.vector.ipc.ArrowFileReader
@@ -67,6 +69,8 @@ object ArrowIo {
         return when (vector) {
             is BigIntVector -> vector.get(row)
             is IntVector -> vector.get(row).toLong()
+            is SmallIntVector -> vector.get(row).toLong()
+            is TinyIntVector -> vector.get(row).toLong()
             is Float8Vector -> vector.get(row)
             is DecimalVector -> vector.getObject(row) as BigDecimal
             is BitVector -> vector.get(row) != 0
@@ -81,7 +85,8 @@ object ArrowIo {
 
     private fun canonicalType(t: ArrowType): String =
         when (t) {
-            is ArrowType.Int -> if (t.bitWidth >= 64) "int64" else "int${t.bitWidth}"
+            // A container on Polars has every whole number in 64 bits, a database in as many as its column.
+            is ArrowType.Int -> "int64"
             is ArrowType.FloatingPoint -> "float64"
             // All UTF-8 string encodings are one logical type for conformance (Q9): Postgres/pyarrow
             // emit `utf8`, Polars emits `large_string` (oldest compat) / `string_view` (default).

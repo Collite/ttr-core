@@ -6,6 +6,69 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
+
+**Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and
+turns over behind them: twice 2,000,000,000 was -294,967,296. The run ended without an error. It was so in every version until now. Recipes are
+not concerned.
+
+**These gave wrong numbers:**
+
+- **An `integer` column of a database** in a `SUM` or a product, and a `smallint` one in a product.
+- **A `smallint` or `tinyint` column of a file.** It was read as text, so the `MAX` of 9 and 10 was 9. A `SUM` ended with an error.
+- **Numbers that are written in the text,** where no column gives them its type: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and also
+  `SUM(NULLIF(1000000, order_id))`, for `NULLIF`, `ROUND`, `CEIL` and `ABS` have the type of what stands first in them.
+- **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
+
+A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
+
+Now every whole number gets 64 bits where it enters a script. What moves with it:
+
+- **A display or a stored output can have another type:** `int64` where it was `int32`, `int16` or `uint32`. The values are the same but for those above.
+- **The script that hands the rows of a PostgreSQL text to Polars** asks through the driver itself, as a flow form on PostgreSQL does. It needs
+  `adbc-driver-postgresql` and `pyarrow`, as before.
+A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
+([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
+
+### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
+
+**Look at the programs on Polars that read or compute decimals, amounts above all.** The run ended without an error. It was so in every version
+until now. No recipe gets another statement or another fingerprint.
+
+**These gave wrong rows:**
+
+- **A product** kept only the digits after the point of the wider factor: `12.34 * 0.1234` was 1.5228 and is 1.522756.
+- **A number with a point in the text** was a `float`, so three times 1.1 was 3.3000000000000003 and not 3.3. `ROUND(price * 1.15, 2)` of 0.50 was
+  0.57, where a database has 0.58. Such a number is a decimal now, with the digits that it is written with. Beside a `float` column the result
+  stays a `float`.
+- **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
+  was empty.
+- **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
+  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
+- **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
+- **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
+- **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
+  number and was 2. A decimal is the same as on PostgreSQL now. A `float` that lies on a half can still have another last digit there.
+
+A union or a join of two kinds of numbers ended with an error and runs now: two decimals with different digits, a decimal beside a whole number or a
+`float`, a whole number beside a `float`. They meet in one type as on a database, and a joined column keeps its own. A decimal `IN` a list of numbers with a
+point ended with an error too and runs now.
+
+**What stops:**
+
+- **A script that is built anew does not run on a Polars before 2.0.0.** It ends with a sentence that says so before it reads anything. Install a
+  newer one, `pip install 'polars>=2.0.0'`. The manifests name this version too.
+- **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
+  column. With an older one the run ends with an error.
+- **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
+  after the point, and a `numeric` value that has more digits than its type here or is `NaN`. A product that is too long before the point ends it
+  with an error of Polars, "overflow in decimal multiplication".
+
+**A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
+a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
+
+A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
+
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 
 **A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is
@@ -26,6 +89,46 @@ rule set and in an expression of a workflow.
   there now, with 15 digits. `cast(:rate as decimal(19, 4))` gives the parameter its digits and stays exact. There is room for 19 digits
   in all, so on PostgreSQL `round(x, 6)` of such a number ends with an error from 10^13 on, also without such a server, where it gave a
   value until now.
+
+### Fixed — rejected rows, or those of another step, in place of an output (after grammar 0.23.6)
+
+**Look at the recipes and programs in which a container declares `err rejects`.** It can have given other rows, in 0.23.6 and before, and no error
+said so, if one of these is so too:
+
+- `err rejects` stands before the output in the container's head;
+- the container's last step fills the rejected rows, `rejects = …` or an arrow to them, and the output has no value by name:
+
+```
+context overdue(in orders, out rows, err rejects) target erp {
+    …
+    j -> filter(status = "open")
+    rejects = j -> filter(status = "paid")
+}
+```
+
+What was read in place of the output:
+
+- **A recipe's decision read the rejected rows of such a context,** or the rows of its last step, and it decided by them. Where `err rejects` stands
+  first, the context's own statement in the bundle was right, so a look at it did not show it.
+- **A recipe's candidates** were the rejected rows in the same way.
+- **In a program** the output had the rejected rows, or the rejected rows had those of the last step.
+- **The first of several outputs, if it got no value,** had the rows of the container's last step, without any rejected rows too.
+- **In a TTR-B text a last step without a name** went to the first of several outputs, and it took the place of an output that a sentence had
+  filled already.
+
+Now rejected rows are read only by their name. The last step is the value of a container's only output, unless it fills the rejected rows. In a
+container that is written in steps, an output with a value by name was right where `err rejects` stands behind it, and its statements are the same as
+before.
+
+**A bundle that is built decides as it did until now: build it again.** A recipe of the forms above gets other statements then, and with them it needs
+a new approval. The old approval rested on the wrong rows.
+
+**A text that was built until now can be refused,** by `ttrp check` and at its next build:
+
+- **An output that somebody reads and that gets no value,** `TTRP-CTL-008`, at its container. Until now the run named a file that nobody wrote, or
+  showed the rows of another step. An output that nobody reads may stay without one.
+- **In TTR-B a last step without a name,** `TTRP-B-113`, at its sentence, if the container has several outputs, or if a sentence has filled its only one
+  already.
 
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 

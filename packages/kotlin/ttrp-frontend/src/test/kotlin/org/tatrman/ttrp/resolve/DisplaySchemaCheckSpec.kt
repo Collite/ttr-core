@@ -100,6 +100,23 @@ class DisplaySchemaCheckSpec :
                 listOf("TTRP-DSP-001", "TTRP-DSP-001")
         }
 
+        "an output without a value has no columns, and those of the last step are not judged in its place" {
+            // The plan refuses the output itself (TTRP-CTL-008).
+            val forgotten = review(large = "select(order_id)").replace("    late  = n ->", "    other = n ->")
+            dsp(forgotten + "review.late -> display(notify)\n").shouldBeEmpty()
+        }
+
+        "a last step that fills the rejected rows is not judged as the output's" {
+            fun rejected(last: String) =
+                review(large = "LAST")
+                    .replace("out large", "err rejects")
+                    .replace("    late  = n ->", "    n ->")
+                    .replace("    large = n -> filter(amount > 1000) -> LAST", "    $last")
+            for (last in listOf("rejects = n -> select(order_id)", "n -> select(order_id) -> rejects")) {
+                dsp(rejected(last) + "review.late -> display(notify)\n").shouldBeEmpty()
+            }
+        }
+
         "a non-assignable column type is TTRP-DSP-002 (error)" {
             // `order_id` re-typed to a date: date → int is not assignable.
             val src =
