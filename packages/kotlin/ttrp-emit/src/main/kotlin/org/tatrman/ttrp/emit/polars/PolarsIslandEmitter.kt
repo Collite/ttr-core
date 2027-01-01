@@ -121,7 +121,9 @@ class PolarsIslandEmitter(
         // scripts stay byte-clean of `_ttrp_` (R-P3) — no defensive `exclude` is emitted.
         val hasGuard = steps.any { (it.node as? Project)?.let(::computesValidityFlag) == true }
         val statements = steps.map { statement(it, rejects, hasGuard) }
-        val prelude = PreludeGenerator().let { it.forCalls(statements) + it.forSteps(steps) }
+        // A recipe makes one script out of many steps, so it has the helpers that they call once, at its head.
+        val prelude =
+            PreludeGenerator().let { (if (ofRecipe) emptyList() else it.forCalls(statements)) + it.forSteps(steps) }
         val sb = StringBuilder()
         sb.append("import polars as pl\n")
         if (prelude.isNotEmpty()) {
@@ -187,7 +189,7 @@ class PolarsIslandEmitter(
             is Project -> "$v = ${project(n, ins[0], rejects, hasGuard)}"
             is Aggregate -> "$v = ${aggregate(n, ins[0])}"
             is Sort -> "$v = ${sort(n, ins[0])}"
-            is Union -> "$v = ${if (ofRecipe) "pl.concat" else PreludeGenerator.UNION}([${ins.joinToString(", ")}])"
+            is Union -> "$v = ${PreludeGenerator.UNION}([${ins.joinToString(", ")}])"
             is Join -> "$v = ${join(n, ins, step)}"
             is Limit -> "$v = ${ins[0]}.head(${n.count ?: error("Limit needs a count")})"
             is Store -> "${ins[0]}.write_ipc(${quote(step.sinkPath ?: "staging/$v.arrow")}$IPC_COMPAT)"
@@ -321,7 +323,7 @@ class PolarsIslandEmitter(
             }
         val aggs =
             n.aggregations.joinToString(", ") { a ->
-                "${expr.over(input).value(a.value)}.alias(${quote(a.name)})"
+                "${expr.over(input, keys).value(a.value)}.alias(${quote(a.name)})"
             }
         return if (n.groupBy.isEmpty()) "$input.select([$aggs])" else "$input.group_by([$keys]).agg([$aggs])"
     }
@@ -393,8 +395,7 @@ class PolarsIslandEmitter(
                 "$first.filter(pl.lit($second.height == 0) | " +
                     "(pl.lit($second[$rightOn].null_count() == 0) & pl.col($leftOn).is_not_null()))"
             }
-        val rest = "left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
-        return if (ofRecipe) "$kept.join($second, $rest" else "${PreludeGenerator.JOIN}($kept, $second, $rest"
+        return "${PreludeGenerator.JOIN}($kept, $second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
     }
 
     /**

@@ -102,6 +102,9 @@ class PreludeGenerator {
         /** A product. */
         const val TIMES = "_times"
 
+        /** A sum over groups. */
+        const val SUM = "_sum"
+
         /** The tables of a union, one below the other. */
         const val UNION = "_union"
 
@@ -140,9 +143,30 @@ class PreludeGenerator {
                     digits = left.scale + right.scale
                     if digits > 38:
                         raise ValueError(f"{a} * {b} has {digits} digits after the point, and a decimal has room for 38: "
-                                         "give one of them fewer digits before, CAST(x AS decimal(38, 6))")
+                                         "give one of them fewer digits before, CAST(x AS decimal(38, 6)), here or in "
+                                         "the SQL text that reads it")
                     a = a.cast(pl.Decimal(38, digits))
                 return a * b
+            """.trimIndent().lines()
+
+        /**
+         * Past 38 digits a sum of decimals turns over in Polars, and by a key no version of it says so. So the script
+         * adds them up as floats beside it, and ends where that sum has more digits. A float cannot tell 38 nines from
+         * the next number, and it may not refuse a sum that fits: hence one part in a hundred of room. Polars turns
+         * over from 1.7 times the limit on, so a sum in between is still right.
+         */
+        private val TOTAL =
+            """
+            def $SUM(df, keys, values):
+                kind = df.head(0).select(values.alias("")).dtypes[0]
+                if kind == pl.Decimal:
+                    about = values.cast(pl.Float64).sum().abs().alias("")
+                    found = df.group_by(keys).agg(about) if keys else df.select(about)
+                    if (found[""].max() or 0) > 1.01 * 10.0 ** (38 - kind.scale):
+                        raise ValueError(f"the sum of {values} has more than 38 digits, and a decimal has no room for "
+                                         "them: give it fewer digits after the point before, CAST(x AS decimal(38, 6)), "
+                                         "or make it a float, CAST(x AS float), here or in the SQL text that reads it")
+                return pl.when(values.count() > 0).then(values.sum()).otherwise(None)
             """.trimIndent().lines()
 
         /**
@@ -177,6 +201,7 @@ class PreludeGenerator {
             listOf(
                 "lambda s: $TO_NUMBER(s, " to NUMBER,
                 "$TIMES(" to PRODUCT,
+                "$SUM(" to TOTAL,
                 " = $UNION([" to TABLES,
                 " = $JOIN(" to KEYS,
             )

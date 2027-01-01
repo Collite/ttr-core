@@ -172,10 +172,10 @@ class PgAdbcIslandEmitter {
                         _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
                     try:
                         _column = _column.cast(_to)
-                    except _pa.ArrowInvalid as _e:
+                    except _pa.ArrowInvalid:
                         raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
-                                         + ": " + str(_e) + ". Cast it in the SQL text, to a decimal with fewer "
-                                         "digits or to a float") from None
+                                         + ": it has more digits, or it is no number. Cast it in the SQL text, to a "
+                                         "decimal with fewer digits or to a float") from None
                     _table = _table.set_column(_i, _pa.field(_field.name, _to, _field.nullable), _column)
                 return _table
             """.trimIndent().lines()

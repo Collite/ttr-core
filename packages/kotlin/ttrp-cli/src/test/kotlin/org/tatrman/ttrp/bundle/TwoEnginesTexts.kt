@@ -4,7 +4,7 @@ package org.tatrman.ttrp.bundle
 /**
  * A text of [TwoEnginesSpec] over the tables `o` and `l`. It gives the same rows on both engines, or the build
  * [refused] it with these words. [onDatabase] is what DuckDB runs where [text] is no SQL. A text that [fails] ends with
- * an error on both, for its values are what it cannot read.
+ * an error on both, for its values are what it cannot read; the one in Polars has the words [says].
  */
 class TwoEnginesText(
     val name: String,
@@ -14,6 +14,7 @@ class TwoEnginesText(
     val refused: String? = null,
     val onDatabase: String? = null,
     val fails: Boolean = false,
+    val says: String = "",
 )
 
 object TwoEnginesTexts {
@@ -39,7 +40,8 @@ object TwoEnginesTexts {
     private fun fails(
         name: String,
         text: String,
-    ) = TwoEnginesText(name, text, fails = true)
+        says: String = "",
+    ) = TwoEnginesText(name, text, fails = true, says = says)
 
     private fun flow(
         name: String,
@@ -342,6 +344,12 @@ object TwoEnginesTexts {
             ),
         )
 
+    /** Five rows with the greatest number that a decimal has room for. */
+    private const val GREATEST =
+        "WITH t AS (SELECT a.order_id, a.email, CASE WHEN a.order_id > 0 THEN 'x' ELSE a.email END AS k, " +
+            "CAST('99999999999999999999999999999999999999' AS decimal(38, 0)) AS n FROM o a)\n"
+    private const val TOO_LONG = "has more than 38 digits"
+
     /** `amount` has two digits after the point. Polars by itself keeps those of one side, a database keeps them all. */
     private val decimals =
         listOf(
@@ -351,6 +359,27 @@ object TwoEnginesTexts {
             same(
                 "a SUM of a product of decimals by a key",
                 "SELECT a.email, SUM(a.amount * a.amount) AS p FROM o a GROUP BY a.email",
+            ),
+            // By a key Polars turns such a sum over and says nothing: two of these give a negative number, five another one.
+            fails(
+                "a SUM of two too long ones",
+                "${GREATEST}SELECT t.email, SUM(t.n) AS s FROM t GROUP BY t.email",
+                TOO_LONG,
+            ),
+            fails(
+                "a SUM of five too long ones",
+                "${GREATEST}SELECT t.k, SUM(t.n) AS s FROM t GROUP BY t.k",
+                TOO_LONG,
+            ),
+            fails("a SUM of all that is too long", "${GREATEST}SELECT SUM(t.n) AS s FROM t", TOO_LONG),
+            same(
+                "a SUM of long ones by a key",
+                "${GREATEST}SELECT t.order_id, SUM(t.n) AS s FROM t GROUP BY t.order_id",
+            ),
+            fails(
+                "a product with more than 38 digits after the point",
+                "SELECT CAST(a.amount AS decimal(38, 20)) * CAST(a.amount AS decimal(38, 20)) AS p FROM o a",
+                "40 digits after the point",
             ),
             same("a product of a decimal and a whole number", "SELECT a.order_id, a.amount * a.status AS p FROM o a"),
             same("a product of a decimal and a number", "SELECT a.order_id, a.amount * 1.215 AS p FROM o a"),

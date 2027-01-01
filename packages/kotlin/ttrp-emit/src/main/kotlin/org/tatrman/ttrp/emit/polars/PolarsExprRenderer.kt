@@ -43,14 +43,19 @@ class PolarsExprRenderer(
     private val ofSql: Boolean = false,
     /** The table in the script that the columns are read from; without it nobody asks for their types. */
     private val frame: String? = null,
+    /** What the rows of [frame] are grouped by, as its `group_by` has it. */
+    private val keys: String = "",
 ) {
     /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
-    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql, frame) }
+    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql, frame, keys) }
 
     private val ofRecipe = bindings != null
 
-    /** The same for values over the table [frame] of the script. */
-    fun over(frame: String) = PolarsExprRenderer(mdStaging, column, bindings, exact, ofSql, frame)
+    /** The same for values over the table [frame] of the script, grouped by [keys]. */
+    fun over(
+        frame: String,
+        keys: String = "",
+    ) = PolarsExprRenderer(mdStaging, column, bindings, exact, ofSql, frame, keys)
 
     /** [e] as a column of its own or as what an aggregate reads: nothing beside it gives a number of the text its size. */
     fun value(e: Expression): String = render(e, whole = !ofRecipe && onlyWholeNumbers(e))
@@ -129,7 +134,7 @@ class PolarsExprRenderer(
         val target = render(e.expr)
         val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
         // `is_in` rounds a number with a point to the digits of a decimal column, `==` compares the two as they are.
-        val rounded = !ofRecipe && values.any { it is LiteralValue.Num && !isWhole(it) }
+        val rounded = values.any { it is LiteralValue.Num && !isWhole(it) }
         if (null !in values && !rounded) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
         return e.items.joinToString(" | ", "(", ")") { "($target == ${render(it)})" }
     }
@@ -150,7 +155,12 @@ class PolarsExprRenderer(
         // Each different value once; an empty one counts in none of them.
         val base = if (e.distinct && e.function.name != "count") "$values.unique()" else values
         return when (e.function.name) {
-            "sum" -> "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
+            "sum" ->
+                if (frame != null && canBeDecimal(arg)) {
+                    "${PreludeGenerator.SUM}($frame, [$keys], $base)"
+                } else {
+                    "pl.when($base.count() > 0).then($base.sum()).otherwise(None)"
+                }
             "avg" -> "$base.mean()"
             "min" -> "$base.min()"
             "max" -> "$base.max()"
@@ -173,7 +183,7 @@ class PolarsExprRenderer(
         val name = e.function.name
         val a = e.args.map { if (whole) render(it, whole = true) else render(it) }
         if (name == "div") return "(${a[0]}.cast(pl.Float64) / ${a[1]}.cast(pl.Float64))"
-        if (name == "mul" && !ofRecipe && frame != null && e.args.all(::canBeDecimal)) {
+        if (name == "mul" && frame != null && e.args.all(::canBeDecimal)) {
             return "${PreludeGenerator.TIMES}($frame, ${a[0]}, ${a[1]})"
         }
         BINARY[name]?.let { op -> return "(${a[0]} $op ${a[1]})" }

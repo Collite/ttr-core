@@ -43,10 +43,11 @@ class PreludeGeneratorTest :
             PreludeGenerator().forCalls(listOf("a = b.select([pl.col(\"_to_number\")])")) shouldBe emptyList()
         }
 
-        test("a product, a union and a join → the helper of each") {
+        test("a product, a sum, a union and a join → the helper of each") {
             fun first(call: String) = PreludeGenerator().forCalls(listOf(call)).first()
             first("a = b.select([_times(b, pl.col(\"x\"), pl.col(\"y\")).alias(\"z\")])") shouldBe
                 "def _times(df, a, b):"
+            first("a = b.select([_sum(b, [], pl.col(\"x\")).alias(\"z\")])") shouldBe "def _sum(df, keys, values):"
             first("a = _union([b, c])") shouldBe "def _union(tables):"
             first("a = _join(b, c, left_on=[\"x\"], right_on=[\"y\"], how=\"inner\")") shouldBe
                 "def _join(left, right, left_on, right_on, **rest):"

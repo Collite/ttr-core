@@ -1,5 +1,15 @@
 import polars as pl
 # --- ttrp prelude (generated; only helpers this program needs) ---
+def _sum(df, keys, values):
+    kind = df.head(0).select(values.alias("")).dtypes[0]
+    if kind == pl.Decimal:
+        about = values.cast(pl.Float64).sum().abs().alias("")
+        found = df.group_by(keys).agg(about) if keys else df.select(about)
+        if (found[""].max() or 0) > 1.01 * 10.0 ** (38 - kind.scale):
+            raise ValueError(f"the sum of {values} has more than 38 digits, and a decimal has no room for "
+                             "them: give it fewer digits after the point before, CAST(x AS decimal(38, 6)), "
+                             "or make it a float, CAST(x AS float), here or in the SQL text that reads it")
+    return pl.when(values.count() > 0).then(values.sum()).otherwise(None)
 def _join(left, right, left_on, right_on, **rest):
     for a, b in zip(left_on, right_on):
         types = {left.schema[a], right.schema[b]}
@@ -18,7 +28,7 @@ checked_1 = checked_branch_t.with_columns([pl.col("customer").str.strip_chars(" 
 checked_reject = checked_branch_f.with_columns([pl.when((~pl.col("_ttrp_v1"))).then(pl.lit("TTRP-RJ-001")).otherwise(None).alias("_ttrp_reject_code"), pl.when((~pl.col("_ttrp_v1"))).then(pl.lit("customer_id")).otherwise(None).alias("_ttrp_reject_expr")]).select(pl.all().exclude("^_ttrp_v[0-9]+$"))
 sales_1 = checked_1.filter(((pl.col("amount") > pl.lit(0)) & pl.col("customer").is_not_null()))
 j_1 = _join(accounts, sales_1, left_on=["account_id", "branch_code"], right_on=["customer", "region"], how="inner")
-sums_1 = j_1.group_by(["region"]).agg([pl.when(pl.col("amount").count() > 0).then(pl.col("amount").sum()).otherwise(None).alias("total"), pl.col("amount").mean().alias("avg_amt")])
+sums_1 = j_1.group_by(["region"]).agg([_sum(j_1, ["region"], pl.col("amount")).alias("total"), pl.col("amount").mean().alias("avg_amt")])
 b_1_t = sums_1.filter((pl.col("total") > pl.lit(100000)))
 b_1_f = sums_1.filter((~pl.coalesce([(pl.col("total") > pl.lit(100000)), pl.lit(False)])))
 b_1_t.write_ipc("out/main_result.arrow", compat_level=pl.CompatLevel.oldest())

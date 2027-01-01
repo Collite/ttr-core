@@ -53,6 +53,7 @@ class TwoEnginesSpec :
                     withClue(run.script(text)) {
                         if (text.fails) {
                             found.error shouldNotBe null
+                            found.error.orEmpty() shouldContain text.says
                             shouldThrow<SQLException> { run.database(text) }
                         } else {
                             found shouldBe run.database(text)

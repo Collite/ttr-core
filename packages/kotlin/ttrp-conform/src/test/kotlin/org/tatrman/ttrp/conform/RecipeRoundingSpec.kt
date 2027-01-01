@@ -417,6 +417,31 @@ class RecipeRoundingSpec :
                 }
             }
 
+            val one = "FROM $line l WHERE l.request_number = 9911"
+            val joined = "FROM $line a JOIN $line b ON b.line_id = a.line_id AND a.unit_price * b.unit_price = 1.0201"
+            val exact =
+                mapOf(
+                    "a product of two decimals" to
+                        "SELECT l.line_id AS k, l.unit_price * l.unit_price AS x $one" to
+                        mapOf(99110 to "1", 99111 to "1.0201"),
+                    "a sum of a product" to
+                        "SELECT l.request_number AS k, sum(l.unit_price * l.unit_price) AS x $one " +
+                        "GROUP BY l.request_number" to
+                        mapOf(9911 to "2.0201"),
+                    "a join on a product" to
+                        "SELECT a.line_id AS k, a.unit_price AS x $joined WHERE a.request_number = 9911" to
+                        mapOf(99111 to "1.01"),
+                    "a list with more digits than the column" to
+                        "SELECT l.line_id AS k, l.unit_price AS x $one AND l.unit_price IN (1.011, 1)" to
+                        mapOf(99110 to "1"),
+                )
+            for ((named, wanted) in exact) {
+                val (name, text) = named
+                test("$way: $name keeps every digit") {
+                    found(runOn(sql(listOf(text))), 0).getOrThrow() shouldBe wanted
+                }
+            }
+
             test("$way: a quotient that a reason shows is rounded in the same way") {
                 val portion =
                     "context portion(in lines, out rows) target erp ${q}sql\n" +

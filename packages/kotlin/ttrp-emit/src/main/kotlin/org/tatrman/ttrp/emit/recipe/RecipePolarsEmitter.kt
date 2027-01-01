@@ -57,6 +57,7 @@ class RecipePolarsEmitter(
                 PreludeGenerator.AS_DECIMAL_OF_RECIPE.forEach { append(it).append('\n') }
             }
             if (casts) PreludeGenerator.NUMBER_OF_RECIPE.forEach { append(it).append('\n') }
+            PreludeGenerator().forCalls(lines).forEach { append(it).append('\n') }
             lines.forEach { append(it).append('\n') }
             outputs.forEach { (name, v) ->
                 append(
@@ -108,8 +109,10 @@ class RecipePolarsEmitter(
                                 is EmitInput.BaseTable -> i.columns
                             }.map { it.name }
                         }
+                    // The condition reads the columns of both sides, which no table of the script has before the join.
+                    val both = "${v}_on"
                     val renderer =
-                        PolarsExprRenderer(bindings = "bindings", column = { r ->
+                        PolarsExprRenderer(bindings = "bindings", frame = both, column = { r ->
                             if (r.port ==
                                 "right"
                             ) {
@@ -119,6 +122,11 @@ class RecipePolarsEmitter(
                             }
                         })
                     val pred = node.on?.let(renderer::render) ?: "pl.lit(True)"
+                    if ("$both," in pred) {
+                        lines +=
+                            "$both = pl.DataFrame(schema={**${ins[0]}.schema, " +
+                            "**{f\"_ttrp_r_{i}\": t for i, t in enumerate(${ins[1]}.schema.values())}})"
+                    }
                     val survivors =
                         if (node.type in setOf(JoinType.SEMI, JoinType.ANTI)) {
                             cols[0].mapIndexed { i, n -> i to n }
