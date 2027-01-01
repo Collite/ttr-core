@@ -159,6 +159,8 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   is an error, for a recipe's statement has no rejected rows.
 - **A text that is no number ends the run,** or it is a rejected row. It is a rejected row only for a cast to `int` in a `calc` whose own rejected rows
   are read. Whoever reads them changes nothing in the other steps, and nothing in a cast to `decimal` beside it.
+- **On PostgreSQL a path into the multidimensional model has no place beside a cast** in the same `calc`. The build refuses it (`TTRP-EMT-006`):
+  put the cast into a `calc` of its own.
 - **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were

@@ -6,6 +6,26 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a `case`, an `in` or an `is null` beside a cast builds on PostgreSQL (after grammar 0.23.7)
+
+A `calc` in a container on PostgreSQL with a cast as one of its columns and a `case`, an `in` or an `is null` beside it or inside it ended the build
+with "reject guard operand not renderable to PG SQL" and a dump of the expression. It builds now, and gives the rows that Polars gives:
+
+```
+k = s -> calc { n = cast(customer as int)  size = case when amount > 100 then 'large' else 'small' end }
+```
+
+- **It did not depend on the rejected rows:** a cast alone was enough, whether somebody reads `k.rejects` or not.
+- **What still has no form beside a cast there,** such as a path into the multidimensional model, ends the build with `TTRP-EMT-006`, which names it. Put the
+  cast into a `calc` of its own.
+- This repair changes no script that was built before.
+
+### Fixed — `concat` beside a cast is empty on PostgreSQL where one side is (after grammar 0.23.7)
+
+**The value changes on PostgreSQL.** In a `calc` with a cast as one of its columns `concat(a, b)` gave `b` where `a` is empty, and `a` where `b`
+is. It is empty now, as in every `calc` without a cast and as on Polars. Look at the programs with both in one `calc`, and write
+`concat(coalesce(a, ''), b)` where the other side has to stay. Their scripts have to be built again.
+
 ### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
