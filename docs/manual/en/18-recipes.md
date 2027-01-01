@@ -229,7 +229,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     So `round(:rate * amount, 2)` has 15 digits there, though the model calls both a `decimal`. Give the parameter its digits where more are
     needed: `round(cast(:rate as decimal(19, 4)) * amount, 2)` is exact. On SQL Server always write it so.
   - **`coalesce(avg(quantity), 0)` of whole numbers loses its digits on PostgreSQL** where a query server runs the statement: it gives 4 for
-    3.5. Average a decimal there, `coalesce(avg(cast(quantity as decimal(19, 4))), 0)`.
+    3.5. Average a decimal there, `coalesce(avg(cast(quantity as decimal(19, 4))), 0)`. Up to grammar 0.23.6 that left a group without any
+    quantity empty, on DuckDB too. There, write
+    `CASE WHEN avg(quantity) IS NULL THEN 0 ELSE avg(cast(quantity as decimal(19, 4))) END`.
   - **On SQL Server a `float` has room for 13 digits before the point,** less those that a `round` or a cast keeps after it. Past them the
     statement ends with an error. It is read there with six digits more than are kept, so a large one that lies on a half can round
     differently: from about 250 thousand on with four digits after the point, and from about 20 million on with two. These sizes are
@@ -239,6 +241,13 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     first, `round(cast(x as decimal(19, 4)), :digits)`.
   - **A value whose type the build does not know is rounded in the engine's own way,** and SQL Server cuts it off in a cast to `int`. Give it
     a type first: `cast(cast(x as decimal(19, 4)) as int)`.
+- **An empty value can be checked wherever it stands,** in a column, a parameter, a cast or a calculation. `coalesce(cast(quantity as float), 0)`
+  gives 0 for it, `count(cast(quantity as float))` leaves it out, and `:p is null or quantity = :p` gives every row when the parameter is empty.
+  - **Behind a query server on PostgreSQL** the last one holds for a parameter of the type `text`, `int`, `float`, `bool` or `datetime` that is sent
+    with its type. An empty one that is declared `date`, `decimal`, `bigint` or `timestamp` ends with an error there, and so does an empty one
+    that is sent without a type and compared with a column that is not a text.
+  - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `:p is null or day = :p`, which finds the rows of
+    that day. `day = coalesce(:p, day)` finds none, for it compares the time too.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
