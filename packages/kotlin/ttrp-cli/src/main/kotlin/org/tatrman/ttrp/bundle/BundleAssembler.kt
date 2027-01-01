@@ -14,6 +14,7 @@ import org.tatrman.ttrp.emit.spi.ProgramMeta
 import org.tatrman.ttrp.emit.spi.ResolvedManifest
 import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.emit.polars.PolarsGraphEmitter
+import org.tatrman.ttrp.emit.polars.PolarsHead
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
 import org.tatrman.ttrp.emit.core.PythonText
 import org.tatrman.ttrp.emit.sql.MdSourceIslandEmitter
@@ -744,7 +745,7 @@ class BundleAssembler(
         val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
         return buildString {
             appendLine("import os")
-            appendLine("import polars as pl")
+            append(PolarsHead.TEXT)
             appendLine("uri = os.environ[\"$conn\"]")
             appendLine("df = pl.read_database_uri(${PythonText.line(query)}, uri, engine=\"adbc\")")
             appendLine("df.write_ipc(\"$file\")")

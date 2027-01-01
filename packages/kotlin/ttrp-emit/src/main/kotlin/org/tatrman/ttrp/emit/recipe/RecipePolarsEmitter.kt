@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.recipe
 
 import kotlinx.serialization.json.JsonPrimitive
 import org.tatrman.ttrp.emit.polars.PolarsExprRenderer
+import org.tatrman.ttrp.emit.polars.PolarsHead
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
 import org.tatrman.ttrp.emit.polars.PolarsStep
 import org.tatrman.ttrp.emit.polars.PreludeGenerator
@@ -50,13 +51,14 @@ class RecipePolarsEmitter(
                 }.forEach { p -> outputs["${island.name}.${p.name}"] = output(c.id, p.name) }
         }
         return buildString {
-            append("import polars as pl\n")
+            append(PolarsHead.TEXT)
             append(JOIN_HELPER).append('\n')
             val casts = lines.any { "${PreludeGenerator.TO_NUMBER_OF_RECIPE}(" in it }
             if (casts || lines.any { "${PreludeGenerator.AS_DECIMAL}(" in it }) {
                 PreludeGenerator.AS_DECIMAL_OF_RECIPE.forEach { append(it).append('\n') }
             }
             if (casts) PreludeGenerator.NUMBER_OF_RECIPE.forEach { append(it).append('\n') }
+            PreludeGenerator().forCalls(lines).forEach { append(it).append('\n') }
             lines.forEach { append(it).append('\n') }
             outputs.forEach { (name, v) ->
                 append(
@@ -108,8 +110,10 @@ class RecipePolarsEmitter(
                                 is EmitInput.BaseTable -> i.columns
                             }.map { it.name }
                         }
+                    // The condition reads the columns of both sides, which no table of the script has before the join.
+                    val both = "${v}_on"
                     val renderer =
-                        PolarsExprRenderer(bindings = "bindings", column = { r ->
+                        PolarsExprRenderer(bindings = "bindings", frame = both, column = { r ->
                             if (r.port ==
                                 "right"
                             ) {
@@ -119,6 +123,11 @@ class RecipePolarsEmitter(
                             }
                         })
                     val pred = node.on?.let(renderer::render) ?: "pl.lit(True)"
+                    if ("$both," in pred) {
+                        lines +=
+                            "$both = pl.DataFrame(schema={**${ins[0]}.schema, " +
+                            "**{f\"_ttrp_r_{i}\": t for i, t in enumerate(${ins[1]}.schema.values())}})"
+                    }
                     val survivors =
                         if (node.type in setOf(JoinType.SEMI, JoinType.ANTI)) {
                             cols[0].mapIndexed { i, n -> i to n }
@@ -137,13 +146,14 @@ class RecipePolarsEmitter(
                             node.type.name.lowercase(),
                         )}).select([$projection])"
                 } else {
-                    // Keep the established node emitter (including reject and aggregate semantics).
+                    // Keep the established node emitter (including reject and aggregate semantics), without its head.
+                    val head = PolarsHead.TEXT.trim().lines()
                     lines +=
                         PolarsIslandEmitter(bindings = "bindings")
                             .emit("recipe", listOf(PolarsStep(v, node, ins)))
                             .text
                             .lineSequence()
-                            .filterNot { it.startsWith("import ") || it.startsWith("#") }
+                            .filterNot { it in head || it.startsWith("import ") || it.startsWith("#") }
                             .joinToString("\n")
                 }
                 built[node.id] = v
