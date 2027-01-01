@@ -237,7 +237,7 @@ class CtePlanner(
     ): String =
         when (input) {
             is EmitInput.BaseTable ->
-                listOfNotNull(input.dbSchema, input.name).joinToString(".") { "\"$it\"" }
+                listOfNotNull(input.dbSchema, input.name).joinToString(".") { "\"${it.replace("\"", "\"\"")}\"" }
             is EmitInput.Cte -> "\"${cteById[input.producerNodeId]?.cteName ?: input.producerNodeId}\""
             is EmitInput.Model, is EmitInput.Upstream -> sqlTextOnly(input)
         }

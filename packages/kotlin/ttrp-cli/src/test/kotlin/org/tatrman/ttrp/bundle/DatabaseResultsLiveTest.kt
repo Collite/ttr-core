@@ -179,7 +179,8 @@ class DatabaseResultsLiveTest :
 
         // `elsewhere` has an `accounts` too, with one row, and the connection finds that one first.
         val first = "elsewhere,erp"
-        val before = "load(erp.accounts) -> few.accounts\nfew.rows -> display(shown)"
+        val seen = "few.rows -> display(shown)"
+        val before = "load(erp.accounts) -> few.accounts\n$seen"
         val north = "rows = filter(accounts, region <> \"south\")"
 
         test("a table of the model is read from the schema that modeler.toml gives it") {
@@ -188,7 +189,10 @@ class DatabaseResultsLiveTest :
                 mapOf(
                     few("in accounts, out rows", north) + "\n$before" to all.filter { "south" !in it },
                     few("in accounts, out rows", "rows = accounts") + "\n$before" to all,
-                    few("out rows", "rows = load(erp.accounts)") + "\nfew.rows -> display(shown)" to all,
+                    few("out rows", "rows = load(erp.accounts)") + "\n$seen" to all,
+                    few("out rows", "a = load(erp.accounts)", "rows = limit(a, 10)") + "\n$seen" to all,
+                    few("out rows", "accounts = load(erp.accounts, schema: accounts)", north) + "\n$seen" to
+                        all.filter { "south" !in it },
                 )
             for ((program, expected) in programs) {
                 withClue(program) {
@@ -206,24 +210,33 @@ class DatabaseResultsLiveTest :
 
         test("the rows that a container counts are those of that schema") {
             val body = arrayOf("k = accounts -> calc { n = cast(account_id as int) }", "rows = k", "odd = k.rejects")
-            val program = few("in accounts, out rows, out odd", *body) + "\n$before\nfew.odd -> display(odd)"
-            rows(HandOverPrograms.build(program, HandOverPrograms.inErp), listOf(shown, "out/odd.arrow"), first)?.let {
-                it.getValue(shown) shouldHaveSize 4
-                it.getValue("out/odd.arrow") shouldHaveSize 0
+            val outside = few("in accounts, out rows, out odd", *body) + "\n$before"
+            val load = "accounts = load(erp.accounts, schema: accounts)"
+            val inside = few("out rows, out odd", load, *body) + "\n$seen"
+            for (program in listOf(outside, inside)) {
+                val built = HandOverPrograms.build("$program\nfew.odd -> display(odd)", HandOverPrograms.inErp)
+                withClue(program) {
+                    rows(built, listOf(shown, "out/odd.arrow"), first)?.let {
+                        it.getValue(shown) shouldHaveSize 4
+                        it.getValue("out/odd.arrow") shouldHaveSize 0
+                    }
+                }
             }
         }
 
         test("an input that is called like a table of the model stands beside it") {
             val closed = HandOverPrograms.accounts("closed", "CLOSED")
-            val body = few("in accounts, out rows, out mine", "rows = load(erp.accounts)", "mine = accounts")
-            val results = "few.rows -> display(shown)\nfew.mine -> display(mine)"
-            val program = "$closed\n$body\nclosed -> few.accounts\n$results"
-            HandOverPrograms
-                .build(program, HandOverPrograms.inErp)
-                .shouldGive(
-                    shown to accounts.map { "$it/ACTIVE" } + "4/east/east/CLOSED",
-                    "out/mine.arrow" to listOf("4/east/east"),
-                )
+            val results = "$seen\nfew.mine -> display(mine)"
+            val load = "load(erp.accounts)"
+            for (table in listOf(listOf("rows = $load"), listOf("a = $load", "rows = limit(a, 10)"))) {
+                val body = few("in accounts, out rows, out mine", *table.toTypedArray(), "mine = accounts")
+                HandOverPrograms
+                    .build("$closed\n$body\nclosed -> few.accounts\n$results", HandOverPrograms.inErp)
+                    .shouldGive(
+                        shown to accounts.map { "$it/ACTIVE" } + "4/east/east/CLOSED",
+                        "out/mine.arrow" to listOf("4/east/east"),
+                    )
+            }
         }
 
         test("a table that its schema does not have ends the run with both names") {

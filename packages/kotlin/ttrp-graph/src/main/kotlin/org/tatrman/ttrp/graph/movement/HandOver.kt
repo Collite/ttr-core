@@ -451,13 +451,9 @@ object HandOver {
                 if (container.verbatimFragment != null) {
                     before.mapNotNull { (arrow, load) -> withoutItsSchema(graph, container, arrow, load) }
                 } else {
-                    val handed =
-                        container.portMapping.values
-                            .filter { it in read }
-                            .mapNotNull { graph.nodes[it.nodeId] }
-                    (before.map { it.second } + handed.filterIsInstance<Load>()).mapNotNull {
-                        withoutSchema(graph, container, it)
-                    }
+                    val readNodes = read.map { it.nodeId }.toSet()
+                    val inside = container.memberIds.filter { it in readNodes }.mapNotNull { graph.nodes[it] as? Load }
+                    (before.map { it.second } + inside).mapNotNull { withoutSchema(graph, container, it) }
                 }
             }.distinct()
 

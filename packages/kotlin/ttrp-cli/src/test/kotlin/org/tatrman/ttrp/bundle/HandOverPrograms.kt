@@ -248,9 +248,9 @@ object HandOverPrograms {
 
     /**
      * That project with the table `regions`. Its models call the schema `dbo`; in the database it is [schema], as
-     * `modeler.toml` says.
+     * `modeler.toml` says; written as it stands there.
      */
-    private fun bound(schema: String): Path {
+    fun bound(schema: String): Path {
         val regions =
             "\ndef table regions {\n    columns: [\n        def column region { type: string },\n" +
                 "        def column manager { type: string }\n    ]\n}\n"

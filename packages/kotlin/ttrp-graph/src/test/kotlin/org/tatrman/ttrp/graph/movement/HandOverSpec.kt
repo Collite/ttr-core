@@ -475,6 +475,12 @@ class HandOverSpec :
                     "\nraw -> second.accounts\nraw -> third.accounts\n" +
                     "second.found -> display(a)\nthird.found -> display(b)"
             nameAlone(twice) shouldBe listOf("3:6 $told")
+            // Inside, where a step reads it, and once if it is handed on too.
+            val limited =
+                "container first(out part) target erp_pg {\n    a = load(erp.accounts)\n    part = limit(a, 1)\n}"
+            nameAlone("$limited\nfirst.part -> display(part)") shouldBe listOf("4:8 $told")
+            val both = limited.replace("out part", "out part, out all").replace("\n}", "\n    all = a\n}")
+            nameAlone("$both\nfirst.part -> display(part)\nfirst.all -> display(all)") shouldBe listOf("4:8 $told")
             // A container on Polars reads no table.
             nameAlone("${second("flow", "polars")}\n\n$before").shouldBeEmpty()
         }
@@ -483,6 +489,8 @@ class HandOverSpec :
             val models = withSchema("sales")
             nameAlone("${second("flow", "erp_pg")}\n\n$before", models).shouldBeEmpty()
             nameAlone(handed, models).shouldBeEmpty()
+            val limited = handed.replace("part = load(erp.accounts)", "a = load(erp.accounts)\n    part = limit(a, 1)")
+            nameAlone(limited, models).shouldBeEmpty()
         }
 
         test("an SQL text that reads a loaded table without its schema is told so") {
