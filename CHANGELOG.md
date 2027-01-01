@@ -39,7 +39,7 @@ For SQL Server we read the statements and did not run them.
 - **An empty parameter that is declared `decimal`** needs a query server whose PostgreSQL worker sends it as a number. With an older worker
   `COALESCE({p}, amount)` ends with an error where it gave rows.
 
-The repair works as soon as the query server has this version. A recipe does not have to be built again for it.
+The repair works as soon as the query server has this version. Only a recipe that casts to more than 19 digits has to be built again for it.
 
 ### Fixed — a check for an empty value is kept (after grammar 0.23.6)
 

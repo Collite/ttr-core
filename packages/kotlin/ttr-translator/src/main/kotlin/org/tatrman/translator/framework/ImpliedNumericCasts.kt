@@ -25,9 +25,9 @@ import org.tatrman.translator.wire.KeptCast
  * finds the common type of two exact numbers itself, and loses nothing. So the statement has the casts that its
  * author wrote, and no others between exact numbers.
  *
- * Calcite adds such casts in three places, and each asks [isNeedless]: the validator ([TsqlTypeCoercion.needToCast]),
- * the step from the syntax tree to the plan (the convertlets here), and its rewriting of a `COALESCE`, whose casts are
- * left out as the plan is written ([withoutNeverNull]).
+ * Calcite adds such casts in three places. The validator ([TsqlTypeCoercion.needToCast]) and the step from the syntax
+ * tree to the plan (the convertlets here) ask [isNeedless]. Those that it writes into a `COALESCE` are left out as the
+ * plan is written ([withoutNeverNull]).
  */
 internal object ImpliedNumericCasts : SqlRexConvertletTable {
     /**
