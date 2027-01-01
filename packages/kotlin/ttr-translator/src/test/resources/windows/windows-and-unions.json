@@ -1,0 +1,214 @@
+{
+  "cases": [
+    {
+      "id": "an average of whole numbers in a group",
+      "question": "SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([quantity]) OVER (PARTITION BY [request_number]) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average of whole numbers over all rows",
+      "question": "SELECT line_id, AVG(quantity) OVER () AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"quantity\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([quantity]) OVER () AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a running average of whole numbers",
+      "question": "SELECT line_id, AVG(quantity) OVER (ORDER BY line_id) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"quantity\") OVER (ORDER BY \"line_id\" NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([quantity]) OVER (ORDER BY [line_id] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average of whole numbers over two rows",
+      "question": "SELECT line_id, AVG(quantity) OVER (ORDER BY line_id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"quantity\") OVER (ORDER BY \"line_id\" NULLS FIRST ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([quantity]) OVER (ORDER BY [line_id] ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average whose sum is too long for the column",
+      "question": "SELECT line_id, AVG(unit_price) OVER () AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"unit_price\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([unit_price]) OVER () AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average of floats",
+      "question": "SELECT line_id, AVG(CAST(quantity AS FLOAT)) OVER (PARTITION BY request_number) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(CAST(\"quantity\" AS DOUBLE PRECISION)) OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG(CAST([quantity] AS FLOAT)) OVER (PARTITION BY [request_number]) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "half of an average",
+      "question": "SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) / 2 AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) / 2 AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], (AVG([quantity]) OVER (PARTITION BY [request_number])) / 2 AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "how far a number is from its average",
+      "question": "SELECT line_id, quantity - AVG(quantity) OVER (PARTITION BY request_number) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", \"quantity\" - (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], [quantity] - (AVG([quantity]) OVER (PARTITION BY [request_number])) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average or zero",
+      "question": "SELECT line_id, COALESCE(AVG(quantity) OVER (PARTITION BY request_number), 0) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) IS NOT NULL THEN AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE 0 END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (AVG([quantity]) OVER (PARTITION BY [request_number])) IS NOT NULL THEN AVG([quantity]) OVER (PARTITION BY [request_number]) ELSE 0 END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average with one digit",
+      "question": "SELECT line_id, ROUND(AVG(quantity) OVER (PARTITION BY request_number), 1) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", ROUND(AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING), 1) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], ROUND(AVG([quantity]) OVER (PARTITION BY [request_number]), 1) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average as a whole number",
+      "question": "SELECT line_id, CAST(AVG(quantity) OVER (PARTITION BY request_number) AS INTEGER) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CAST(AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS INTEGER) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CAST(AVG([quantity]) OVER (PARTITION BY [request_number]) AS INTEGER) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "the rows above their average",
+      "question": "SELECT line_id FROM (SELECT line_id, quantity, AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) AS t WHERE quantity > m",
+      "postgresql": "SELECT \"line_id\" FROM (SELECT \"line_id\", \"quantity\", AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"m\" FROM \"return_request_line\") AS \"t\" WHERE \"quantity\" > \"m\"",
+      "mssql": "SELECT [line_id] FROM (SELECT [line_id], [quantity], AVG([quantity]) OVER (PARTITION BY [request_number]) AS [m] FROM [dbo].[return_request_line]) AS [t] WHERE [quantity] > [m]"
+    },
+    {
+      "id": "an average of sums",
+      "question": "SELECT request_number, AVG(SUM(quantity)) OVER () AS v FROM return_request_line GROUP BY request_number",
+      "postgresql": "SELECT \"request_number\", AVG(SUM(\"quantity\")) OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\" GROUP BY \"request_number\"",
+      "mssql": "SELECT [request_number], AVG(SUM([quantity])) OVER () AS [v] FROM [dbo].[return_request_line] GROUP BY [request_number]"
+    },
+    {
+      "id": "an average without a window",
+      "question": "SELECT AVG(quantity) AS v FROM return_request_line",
+      "postgresql": "SELECT AVG(\"quantity\") AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT AVG([quantity]) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a sum in a group",
+      "question": "SELECT line_id, SUM(quantity) OVER (PARTITION BY request_number) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER (PARTITION BY [request_number])) > 0 THEN SUM([quantity]) OVER (PARTITION BY [request_number]) ELSE NULL END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a count of all rows",
+      "question": "SELECT line_id, COUNT(*) OVER () AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", COUNT(*) OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], COUNT(*) OVER () AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a maximum in a group",
+      "question": "SELECT line_id, MAX(unit_price) OVER (PARTITION BY request_number) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", MAX(\"unit_price\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], MAX([unit_price]) OVER (PARTITION BY [request_number]) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a share of the whole",
+      "question": "SELECT line_id, unit_price / SUM(unit_price) OVER () AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", \"unit_price\" / CASE WHEN (COUNT(\"unit_price\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(\"unit_price\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], [unit_price] / CASE WHEN (COUNT([unit_price]) OVER ()) > 0 THEN SUM([unit_price]) OVER () ELSE NULL END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a share of the sums",
+      "question": "SELECT request_number, SUM(quantity) AS q, SUM(quantity) * 100.0 / SUM(SUM(quantity)) OVER () AS pct FROM return_request_line GROUP BY request_number",
+      "postgresql": "SELECT \"request_number\", SUM(\"quantity\") AS \"q\", SUM(\"quantity\") * 100.0 / CASE WHEN (COUNT(SUM(\"quantity\")) OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(SUM(\"quantity\")) OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"pct\" FROM \"return_request_line\" GROUP BY \"request_number\"",
+      "mssql": "SELECT [request_number], SUM([quantity]) AS [q], SUM([quantity]) * 100.0 / CASE WHEN (COUNT(SUM([quantity])) OVER ()) > 0 THEN SUM(SUM([quantity])) OVER () ELSE NULL END AS [pct] FROM [dbo].[return_request_line] GROUP BY [request_number]"
+    },
+    {
+      "id": "a total under a sort",
+      "question": "SELECT line_id, SUM(quantity) OVER () AS v FROM return_request_line ORDER BY line_id",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(\"quantity\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"v\" FROM \"return_request_line\" ORDER BY \"line_id\" NULLS FIRST",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER ()) > 0 THEN SUM([quantity]) OVER () ELSE NULL END AS [v] FROM [dbo].[return_request_line] ORDER BY [line_id]"
+    },
+    {
+      "id": "a window with a name",
+      "question": "SELECT line_id, SUM(quantity) OVER w AS v, AVG(quantity) OVER w AS u FROM return_request_line WINDOW w AS (PARTITION BY request_number)",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"v\", AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"u\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER (PARTITION BY [request_number])) > 0 THEN SUM([quantity]) OVER (PARTITION BY [request_number]) ELSE NULL END AS [v], AVG([quantity]) OVER (PARTITION BY [request_number]) AS [u] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an author's ROWS over the whole group",
+      "question": "SELECT line_id, SUM(quantity) OVER (PARTITION BY request_number ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER (PARTITION BY [request_number])) > 0 THEN SUM([quantity]) OVER (PARTITION BY [request_number]) ELSE NULL END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an author's ROWS that ends at the row",
+      "question": "SELECT line_id, SUM(quantity) OVER (PARTITION BY request_number ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (PARTITION BY \"request_number\" ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)) > 0 THEN SUM(\"quantity\") OVER (PARTITION BY \"request_number\" ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ELSE NULL END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER (PARTITION BY [request_number] ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)) > 0 THEN SUM([quantity]) OVER (PARTITION BY [request_number] ROWS BETWEEN 1 PRECEDING AND CURRENT ROW) ELSE NULL END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a running sum",
+      "question": "SELECT line_id, SUM(quantity) OVER (PARTITION BY request_number ORDER BY line_id) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (PARTITION BY \"request_number\" ORDER BY \"line_id\" NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)) > 0 THEN SUM(\"quantity\") OVER (PARTITION BY \"request_number\" ORDER BY \"line_id\" NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) ELSE NULL END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER (PARTITION BY [request_number] ORDER BY [line_id] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW)) > 0 THEN SUM([quantity]) OVER (PARTITION BY [request_number] ORDER BY [line_id] RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW) ELSE NULL END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "a whole frame with an order",
+      "question": "SELECT line_id, SUM(quantity) OVER (PARTITION BY request_number ORDER BY line_id ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (COUNT(\"quantity\") OVER (PARTITION BY \"request_number\" ORDER BY \"line_id\" NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM(\"quantity\") OVER (PARTITION BY \"request_number\" ORDER BY \"line_id\" NULLS FIRST RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (COUNT([quantity]) OVER (PARTITION BY [request_number] ORDER BY [line_id] RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 0 THEN SUM([quantity]) OVER (PARTITION BY [request_number] ORDER BY [line_id] RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE NULL END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "two parts",
+      "question": "SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION SELECT item AS x FROM return_request_line WHERE request_number = 990",
+      "postgresql": "SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION SELECT \"item\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990",
+      "mssql": "SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION SELECT [item] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990"
+    },
+    {
+      "id": "three parts",
+      "question": "SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION SELECT item AS x FROM return_request_line WHERE request_number = 990 UNION SELECT line_id AS x FROM return_request_line WHERE request_number = 990",
+      "postgresql": "SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION SELECT \"item\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t\" UNION SELECT \"line_id\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990",
+      "mssql": "SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION SELECT [item] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t] UNION SELECT [line_id] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990"
+    },
+    {
+      "id": "three parts of different types, with all rows",
+      "question": "SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION ALL SELECT quantity * 0.5 AS x FROM return_request_line WHERE request_number = 990 UNION ALL SELECT 0.125 AS x FROM return_request_line WHERE request_number = 990",
+      "postgresql": "SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION ALL SELECT \"quantity\" * 0.5 AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t\" UNION ALL SELECT 0.125 AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990",
+      "mssql": "SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION ALL SELECT [quantity] * 0.5 AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t] UNION ALL SELECT 0.125 AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990"
+    },
+    {
+      "id": "five parts",
+      "question": "SELECT item AS x FROM return_request_line UNION ALL SELECT quantity AS x FROM return_request_line UNION ALL SELECT line_id AS x FROM return_request_line UNION ALL SELECT request_number AS x FROM return_request_line UNION ALL SELECT item AS x FROM return_request_line",
+      "postgresql": "SELECT * FROM (SELECT * FROM (SELECT * FROM (SELECT \"item\" AS \"x\" FROM \"return_request_line\" UNION ALL SELECT \"quantity\" AS \"x\" FROM \"return_request_line\") AS \"t\" UNION ALL SELECT \"line_id\" AS \"x\" FROM \"return_request_line\") AS \"t\" UNION ALL SELECT \"request_number\" AS \"x\" FROM \"return_request_line\") AS \"t\" UNION ALL SELECT \"item\" AS \"x\" FROM \"return_request_line\"",
+      "mssql": "SELECT * FROM (SELECT * FROM (SELECT * FROM (SELECT [item] AS [x] FROM [dbo].[return_request_line] UNION ALL SELECT [quantity] AS [x] FROM [dbo].[return_request_line]) AS [t] UNION ALL SELECT [line_id] AS [x] FROM [dbo].[return_request_line]) AS [t] UNION ALL SELECT [request_number] AS [x] FROM [dbo].[return_request_line]) AS [t] UNION ALL SELECT [item] AS [x] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "UNION, then UNION ALL",
+      "question": "SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION SELECT item AS x FROM return_request_line WHERE request_number = 990 UNION ALL SELECT line_id AS x FROM return_request_line WHERE request_number = 990",
+      "postgresql": "SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION SELECT \"item\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t\" UNION ALL SELECT \"line_id\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990",
+      "mssql": "SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION SELECT [item] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t] UNION ALL SELECT [line_id] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990"
+    },
+    {
+      "id": "brackets of the author",
+      "question": "SELECT item AS x FROM return_request_line UNION ALL (SELECT quantity AS x FROM return_request_line UNION SELECT line_id AS x FROM return_request_line)",
+      "postgresql": "SELECT \"item\" AS \"x\" FROM \"return_request_line\" UNION ALL SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" UNION SELECT \"line_id\" AS \"x\" FROM \"return_request_line\") AS \"t\"",
+      "mssql": "SELECT [item] AS [x] FROM [dbo].[return_request_line] UNION ALL SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] UNION SELECT [line_id] AS [x] FROM [dbo].[return_request_line]) AS [t]"
+    },
+    {
+      "id": "three parts with an order",
+      "question": "SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION SELECT item AS x FROM return_request_line WHERE request_number = 990 UNION SELECT line_id AS x FROM return_request_line WHERE request_number = 990 ORDER BY x",
+      "postgresql": "SELECT * FROM (SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION SELECT \"item\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t\" UNION SELECT \"line_id\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t6\" ORDER BY \"x\" NULLS FIRST",
+      "mssql": "SELECT * FROM (SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION SELECT [item] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t] UNION SELECT [line_id] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t6] ORDER BY [x]"
+    },
+    {
+      "id": "three parts in FROM",
+      "question": "SELECT COUNT(*) AS n FROM (SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION SELECT quantity * 0.5 AS x FROM return_request_line WHERE request_number = 990 UNION SELECT 0.125 AS x FROM return_request_line WHERE request_number = 990) t",
+      "postgresql": "SELECT COUNT(*) AS \"n\" FROM (SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION SELECT \"quantity\" * 0.5 AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t\" UNION SELECT 0.125 AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t6\"",
+      "mssql": "SELECT COUNT(*) AS [n] FROM (SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION SELECT [quantity] * 0.5 AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t] UNION SELECT 0.125 AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t6]"
+    },
+    {
+      "id": "three parts in IN",
+      "question": "SELECT line_id FROM return_request_line WHERE quantity IN (SELECT quantity AS x FROM return_request_line WHERE request_number = 990 UNION SELECT quantity * 0.5 AS x FROM return_request_line WHERE request_number = 990 UNION SELECT 0.125 AS x FROM return_request_line WHERE request_number = 990)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"quantity\" IN (SELECT * FROM (SELECT \"quantity\" AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990 UNION SELECT \"quantity\" * 0.5 AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990) AS \"t\" UNION SELECT 0.125 AS \"x\" FROM \"return_request_line\" WHERE \"request_number\" = 990)",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE [quantity] IN (SELECT * FROM (SELECT [quantity] AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990 UNION SELECT [quantity] * 0.5 AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990) AS [t] UNION SELECT 0.125 AS [x] FROM [dbo].[return_request_line] WHERE [request_number] = 990)"
+    },
+    {
+      "id": "three parts in a join",
+      "question": "SELECT r.line_id FROM return_request_line AS r JOIN (SELECT item AS x FROM return_request_line UNION SELECT quantity AS x FROM return_request_line UNION SELECT line_id AS x FROM return_request_line) AS t ON r.line_id = t.x",
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" INNER JOIN (SELECT * FROM (SELECT \"item\" AS \"x\" FROM \"return_request_line\" UNION SELECT \"quantity\" AS \"x\" FROM \"return_request_line\") AS \"t\" UNION SELECT \"line_id\" AS \"x\" FROM \"return_request_line\") AS \"t3\" ON \"return_request_line\".\"line_id\" = \"t3\".\"x\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] INNER JOIN (SELECT * FROM (SELECT [item] AS [x] FROM [dbo].[return_request_line] UNION SELECT [quantity] AS [x] FROM [dbo].[return_request_line]) AS [t] UNION SELECT [line_id] AS [x] FROM [dbo].[return_request_line]) AS [t3] ON [return_request_line].[line_id] = [t3].[x]"
+    }
+  ]
+}
