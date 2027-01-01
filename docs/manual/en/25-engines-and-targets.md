@@ -110,6 +110,9 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   every container, and for a database's table that is loaded inside one.
 - **An output that feeds two containers is read twice,** once for each. When somebody writes the table between the two, the containers see
   different rows.
+- **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last
+  step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
+  so are rejected rows.
 - **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
