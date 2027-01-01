@@ -32,6 +32,20 @@ Now every whole number gets 64 bits where it enters a script. What moves with it
 A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
 ([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
 
+### Fixed — a grouping by a column that a parameter helps to compute (after grammar 0.23.6 and translator 0.17.0)
+
+`WITH v AS (SELECT l.line_id, CASE WHEN l.quantity > :limit THEN 1 ELSE 0 END AS large FROM …) SELECT v.large, count(v.line_id) AS n FROM v
+GROUP BY v.large` was taken by `check`, and DuckDB, PostgreSQL and SQL Server refused the statement: "column quantity must appear in the GROUP BY
+clause". The expression stood in it twice, each time with a placeholder of its own, and an engine cannot know that the two are one value. Now it
+is computed once, in an inner `SELECT`, and grouped by its name. No run gave wrong rows, and Polars was right.
+
+- **The same holds** for `SELECT DISTINCT`, for `HAVING` and `ORDER BY` with such a key, and for the steps that group on their own: `aggregate`,
+  `latest` with `per:`, `working_days`, and a `join` of `kind: semi` or `anti`.
+- **A query server writes each statement again,** so it needs the new translator too. Until then such a recipe ends there with the error that it had.
+- **A recipe gets another statement, and so another fingerprint,** only if it groups by such a column. Nearly all of these did not run. Two forms
+  did: the parameter alone as the key on PostgreSQL, and a key whose columns are keys of the same grouping too. Every other statement stays as it
+  is, letter by letter.
+
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 
 **A rounded `float` can have another last digit.** A `float` that was computed and lies on half a cent was rounded down on DuckDB: 2050.70 * 1.15 is

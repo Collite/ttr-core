@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.codec.sql
 
+import org.apache.calcite.rel.core.Aggregate
+import org.apache.calcite.rel.core.Project
 import org.apache.calcite.rel.core.TableScan
 import org.apache.calcite.rel.core.Values
 import org.apache.calcite.rel.rel2sql.RelToSqlConverter
 import org.apache.calcite.rel.rel2sql.SqlImplementor
 import org.apache.calcite.rel.type.RelDataType
 import org.apache.calcite.sql.SqlDialect
+import org.apache.calcite.sql.SqlDynamicParam
 import org.apache.calcite.sql.SqlIdentifier
 import org.apache.calcite.sql.SqlLiteral
 import org.apache.calcite.sql.SqlNode
@@ -18,12 +21,16 @@ import org.apache.calcite.sql.`fun`.SqlInternalOperators
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
 import org.apache.calcite.sql.type.SqlTypeName
+import org.apache.calcite.sql.util.SqlBasicVisitor
+import org.apache.calcite.sql.validate.SqlValidatorUtil
 import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.translator.dialects.DuckDbSqlDialect
 import org.tatrman.translator.schema.PhysicalCalciteTable
+import java.util.IdentityHashMap
 
 /**
- * ttr-core#148 — Calcite's [RelToSqlConverter], except that an empty `Values` keeps its column types.
+ * Calcite's [RelToSqlConverter], except that an empty `Values` keeps its column types (ttr-core#148), and that a
+ * grouping computes a key with a parameter in it only once.
  *
  * An empty `Values` is how Calcite writes a relation it has proved empty (`RelBuilder.filter` folds an
  * always-false filter such as `a = 'x' AND a = 'y'` into one). The stock converter renders it as
@@ -43,6 +50,18 @@ import org.tatrman.translator.schema.PhysicalCalciteTable
  *
  * The stock converter skips the `AS t (a, b)` rename under a `TableModify`; the translator never unparses
  * one (DML is assembled around a SELECT by [StoreDmlUnparser]), so the rename always applies here.
+ *
+ * **A key with a parameter.** The stock converter writes a projection and the grouping above it as one `SELECT`, with
+ * the key's expression in the list and again in `GROUP BY`. With a parameter in it each has a `?` of its own. An engine
+ * binds each by itself, cannot know that the two are one value, and refuses the statement:
+ *
+ *     SELECT CASE WHEN a > ? THEN 1 ELSE 0 END AS s, COUNT(*) FROM t GROUP BY CASE WHEN a > ? THEN 1 ELSE 0 END
+ *
+ * So such a projection stays a statement of its own, and the grouping names its column:
+ *
+ *     SELECT s, COUNT(*) FROM (SELECT CASE WHEN a > ? THEN 1 ELSE 0 END AS s FROM t) AS t1 GROUP BY s
+ *
+ * `SELECT DISTINCT` is a grouping too. A grouping without a parameter in a key is written as before.
  */
 class TypedEmptyValuesRelToSqlConverter internal constructor(
     dialect: SqlDialect,
@@ -90,6 +109,37 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
                         "${identity.first}.${identity.second} in one statement because both render as the $written",
                 )
         }
+    }
+
+    /** A projection right below a grouping, and the columns of it that are the keys. */
+    private val groupedBy = IdentityHashMap<Project, List<Int>>()
+
+    override fun visit(e: Aggregate): SqlImplementor.Result {
+        (e.input as? Project)?.let { groupedBy[it] = e.groupSet.asList() }
+        return super.visit(e)
+    }
+
+    override fun visit(e: Project): SqlImplementor.Result {
+        val written = super.visit(e)
+        val keys = groupedBy.remove(e) ?: return written
+        // The text decides, not the plan: a key that only names a column is written as what that column is below it.
+        val columns = written.asSelect().selectList
+        if (columns.size != e.rowType.fieldCount || keys.none { hasParameter(columns[it]) }) return written
+        val apart = written.subSelect()
+        val alias = requireNotNull(SqlValidatorUtil.alias(requireNotNull(apart.from)))
+        return result(apart, listOf(SqlImplementor.Clause.FROM), e, mapOf(alias to e.rowType))
+    }
+
+    private fun hasParameter(written: SqlNode): Boolean {
+        var found = false
+        written.accept(
+            object : SqlBasicVisitor<Unit>() {
+                override fun visit(param: SqlDynamicParam) {
+                    found = true
+                }
+            },
+        )
+        return found
     }
 
     override fun visit(e: Values): SqlImplementor.Result {
