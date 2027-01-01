@@ -483,6 +483,10 @@ enum class TtrpDiagnosticId(
         "TTRP-SCH-003",
         "use a TTR db-schema type (S23): int/integer, decimal, string/text/char/varchar, bool/boolean, float, double, number, date, timestamp, datetime, object, list",
     ),
+    SCH_004(
+        "TTRP-SCH-004",
+        "give the program's schema another name, or leave it out",
+    ),
     CFG_001(
         "TTRP-CFG-001",
         "check the allowed values for this [ttrp] key (contracts §2)",

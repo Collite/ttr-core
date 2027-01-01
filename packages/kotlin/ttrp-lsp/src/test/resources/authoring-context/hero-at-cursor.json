@@ -395,6 +395,10 @@
       "suggestedAlternative": "use a TTR db-schema type (S23): int/integer, decimal, string/text/char/varchar, bool/boolean, float, double, number, date, timestamp, datetime, object, list"
     },
     {
+      "id": "TTRP-SCH-004",
+      "suggestedAlternative": "give the program's schema another name, or leave it out"
+    },
+    {
       "id": "TTRP-CFG-001",
       "suggestedAlternative": "check the allowed values for this [ttrp] key (contracts §2)"
     },

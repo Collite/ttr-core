@@ -280,8 +280,11 @@ class HandOverSpec :
         }
 
         test("an input that no arrow leads to: a database reads its own table, and the plan says so at the input") {
-            val told = "3:17 no arrow leads to `second.accounts`: `erp_pg` reads its own table `accounts`"
-            listOf("flow", "sql").forEach { nobodyBrings("${second(it, "erp_pg")}\n\n$shown") shouldBe listOf(told) }
+            val reads = "`erp_pg` reads its own table `accounts`"
+            for ((form, then) in mapOf("flow" to reads, "sql" to "where the text reads it, $reads")) {
+                nobodyBrings("${second(form, "erp_pg")}\n\n$shown") shouldBe
+                    listOf("3:17 no arrow leads to `second.accounts`: $then")
+            }
         }
 
         test("an input of a database that no arrow leads to and no step reads") {
@@ -299,6 +302,11 @@ class HandOverSpec :
                     .replace("in accounts, ", "")
                     .replace("filter(accounts", "filter(load(erp.accounts)")
             nobodyBrings("$inside\n\n$shown") shouldBe listOf("4:19 $nobody")
+            // A `schema:` makes no file of a table, also where a storage of files has one of that name.
+            val typed = "load(erp.accounts, schema: sales_csv)"
+            nobodyBrings("${second("flow", "polars")}\n\n$typed -> second.accounts\n$shown") shouldBe
+                listOf("7:41 `second.accounts`: $nobody")
+            nobodyBrings("${inside.replace("load(erp.accounts)", typed)}\n\n$shown") shouldBe listOf("4:19 $nobody")
         }
 
         test("a file whose columns stand in the program, and not in the world") {
@@ -310,6 +318,60 @@ class HandOverSpec :
             nobodyBrings("def schema mine $columns\n$own\n\nfirst.part -> display(part)") shouldBe listOf("5:11 $told")
             val literal = first("flow", "polars").replace("sales_csv", columns)
             nobodyBrings("$literal\n\nfirst.part -> display(part)") shouldBe listOf("4:11 $told")
+            // The advice under the warning is the one that helps a file.
+            val advice =
+                plan("$literal\n\nfirst.part -> display(part)").diagnostics.single { it.id == TtrpDiagnosticId.MOV_007 }
+            advice.suggestedAlternative shouldBe
+                "declare the columns of the file as a `def schema` of the storage `files` in the world, " +
+                "and name it in `schema:`"
+        }
+
+        test("a file that is called like a schema of the world and does not name it") {
+            val program =
+                first("flow", "polars").replace("files.sales_2026, schema: sales_csv", "files.sales_csv") +
+                    "\n\nfirst.part -> display(part)"
+            nobodyBrings(program) shouldBe
+                listOf(
+                    "4:11 nobody reads the file `files.sales_csv`, for it has no `schema:` of the world, " +
+                        "and the run on `polars` ends with an error",
+                )
+            val told = plan(program).diagnostics.single { it.id == TtrpDiagnosticId.MOV_007 }
+            told.suggestedAlternative shouldBe "write `schema: sales_csv` behind the name of the file"
+        }
+
+        // The check would take the program's columns, and the run those of the storage.
+        test("a schema of the program that differs from the one of the file's storage is refused at the load") {
+            val file = "load(files.sales_2026, schema: sales_csv)"
+            val outside = { engine: String -> "${second("flow", engine)}\n\n$file -> second.accounts\n$shown" }
+            val inside = { engine: String -> "${first("flow", engine)}\n\nfirst.part -> display(part)" }
+            val programs = mapOf(outside("polars") to "8:0", inside("polars") to "5:11", inside("erp_pg") to "5:11")
+            val others =
+                listOf(
+                    "{ customer: int, region: string, amount: float }",
+                    "{ region: string, customer: string, amount: float }",
+                    "{ customer: string, region: string, amount: float, note: string }",
+                )
+            for (columns in others) {
+                for ((program, place) in programs) {
+                    withClue("$columns\n$program") {
+                        val error = theError("def schema sales_csv $columns\n$program")
+                        error.id shouldBe TtrpDiagnosticId.SCH_004
+                        "${error.location.line}:${error.location.column}" shouldBe place
+                        error.message shouldBe
+                            "`sales_csv` is a schema of the program and, with other columns, one of the storage " +
+                            "`files`: the run would read `files.sales_2026` by those of the storage"
+                    }
+                }
+            }
+        }
+
+        test("a schema of the program that is equal to the one of the file's storage is nothing to say") {
+            for (columns in listOf("{ customer: string, region: text, amount: float }")) {
+                for (engine in listOf("polars", "erp_pg")) {
+                    val program = "${first("flow", engine)}\n\nfirst.part -> display(part)"
+                    nobodyBrings("def schema sales_csv $columns\n$program").shouldBeEmpty()
+                }
+            }
         }
 
         test("rows that somebody brings get no warning") {

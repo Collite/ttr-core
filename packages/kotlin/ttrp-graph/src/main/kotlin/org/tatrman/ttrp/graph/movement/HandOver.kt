@@ -3,11 +3,13 @@ package org.tatrman.ttrp.graph.movement
 
 import org.tatrman.ttr.metadata.world.ResolvedStorage
 import org.tatrman.ttrp.ast.ContainerDecl
+import org.tatrman.ttrp.ast.SchemaDecl
 import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.capability.InvocationResult
 import org.tatrman.ttrp.graph.model.Container
@@ -181,6 +183,9 @@ object HandOver {
                         val then =
                             when {
                                 !onDatabase -> "nobody writes its rows, and the run on `$engine` ends with an error"
+                                // Whether a text reads its input, or has a `WITH` of that name, we do not know.
+                                container.verbatimFragment != null ->
+                                    "where the text reads it, `$engine` reads its own table `${input.name}`"
                                 isRead(graph, container, input.name) -> "`$engine` reads its own table `${input.name}`"
                                 else -> return@mapNotNull null
                             }
@@ -192,40 +197,90 @@ object HandOver {
                                     arrow to
                                         it
                                 }
-                            }?.takeUnless { (_, load) -> onDatabase || file(bound, load) != null }
+                            }?.takeUnless { (_, load) -> onDatabase || file(graph, bound, load) != null }
                             ?.let { (arrow, load) ->
                                 val at = arrow.location.takeUnless { it == SourceLocation.UNKNOWN } ?: load.location
-                                unserved("$name: ${unwritten(graph, bound, load, engine)}", at)
+                                unwritten(graph, bound, load, engine, at, "$name: ")
                             }
                     }
                 }
             val loads = if (onDatabase) emptyList() else container.memberIds.mapNotNull { graph.nodes[it] as? Load }
             inputs +
-                loads.filter { file(bound, it) == null }.map {
-                    unserved(unwritten(graph, bound, it, engine), it.location)
-                }
+                loads
+                    .filter { file(graph, bound, it) == null }
+                    .map { unwritten(graph, bound, it, engine, it.location) }
         }
     }
 
     private fun unserved(
         message: String,
         at: SourceLocation,
-    ) = TtrpDiagnostic(TtrpDiagnosticId.MOV_007, Severity.WARNING, message, at)
+        suggestion: String? = TtrpDiagnosticId.MOV_007.suggestedAlternative,
+    ) = TtrpDiagnostic(TtrpDiagnosticId.MOV_007, Severity.WARNING, message, at, suggestion)
 
     private fun unwritten(
         graph: TtrpGraph,
         bound: BoundWorld,
         load: Load,
         engine: String,
-    ): String {
-        val storage = storage(graph, bound, load)
-        val why =
-            if (storage != null && storage.via == null) {
-                "nobody reads the file `${load.source}`, for it has no `schema:` of the world"
+        at: SourceLocation,
+        input: String = "",
+    ): TtrpDiagnostic {
+        val end = "and the run on `$engine` ends with an error"
+        val storage =
+            fileStorage(graph, bound, load)
+                ?: return unserved("${input}nobody writes the rows of `${load.source}` into a file, $end", at)
+        // `load(files.sales_csv)` passes the check by the schema of that name, and the script asks for the word.
+        val own = load.source.substringAfter('.').takeIf { load.schemaRef == null && schema(storage, it) != null }
+        return unserved(
+            "${input}nobody reads the file `${load.source}`, for it has no `schema:` of the world, $end",
+            at,
+            if (own != null) {
+                "write `schema: $own` behind the name of the file"
             } else {
-                "nobody writes the rows of `${load.source}` into a file"
-            }
-        return "$why, and the run on `$engine` ends with an error"
+                "declare the columns of the file as a `def schema` of the storage `${storage.qname.name}` " +
+                    "in the world, and name it in `schema:`"
+            },
+        )
+    }
+
+    /**
+     * The files that are loaded by a `schema:` which the program and the file's storage both have, with other columns,
+     * other types or in another order. By the program's own columns nobody reads a file yet: the check would take them,
+     * and the run those of the storage. So the rows would be other ones without a word, on every engine.
+     */
+    fun twoSchemas(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        document: TtrpDocument,
+    ): List<TtrpDiagnostic> {
+        val own = document.statements.filterIsInstance<SchemaDecl>().associateBy { it.name }
+        return graph.nodes.values.filterIsInstance<Load>().mapNotNull { load ->
+            val name = load.schemaRef ?: return@mapNotNull null
+            val written = own[name]?.columns?.map { it.name to typeOf(it.type) } ?: return@mapNotNull null
+            val read = file(graph, bound, load)?.map { it.first to typeOf(it.second) } ?: return@mapNotNull null
+            if (written == read) return@mapNotNull null
+            TtrpDiagnostic(
+                TtrpDiagnosticId.SCH_004,
+                Severity.ERROR,
+                "`$name` is a schema of the program and, with other columns, one of the storage " +
+                    "`${load.source.substringBefore(
+                        '.',
+                    )}`: the run would read `${load.source}` by those of the storage",
+                load.location,
+            )
+        }
+    }
+
+    /** A type as a schema writes it, `decimal(19, 4)`; two names of one type are one. */
+    private fun typeOf(written: String): TtrpType {
+        val digits =
+            written
+                .substringAfter('(', "")
+                .substringBefore(')')
+                .split(',')
+                .map { it.trim().toIntOrNull() }
+        return TtrpType.parse(written.substringBefore('(').trim(), digits.getOrNull(0), digits.getOrNull(1))
     }
 
     /** Does a step of [container] read its [input]? Of a text that is sent as it stands we do not know it. */
@@ -238,18 +293,30 @@ object HandOver {
             graph.edges.any { it.from == PortRef(container.id, input) } ||
             container.portMapping.values.any { it == PortRef(container.id, input) }
 
-    /** The columns of the file that [load] reads by a schema of the world, with their types; null where it reads none. */
+    /**
+     * The columns of the file that [load] reads by a schema of its own storage, with their types. Null where it reads
+     * none: a table is no file, also with a `schema:`.
+     */
     fun file(
+        graph: TtrpGraph,
         bound: BoundWorld,
         load: Load,
     ): List<Pair<String, String>>? {
         val name = load.schemaRef ?: return null
-        return bound.world.storages
-            .flatMap { it.schemas }
-            .firstOrNull { it.qname.name == name || it.qname.name.substringAfterLast('.') == name }
-            ?.fields
-            ?.map { it.key to it.value }
+        val storage = fileStorage(graph, bound, load) ?: return null
+        return schema(storage, name)?.fields?.map { it.key to it.value }
     }
+
+    private fun fileStorage(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        load: Load,
+    ): ResolvedStorage? = storage(graph, bound, load)?.takeIf { it.via == null }
+
+    private fun schema(
+        storage: ResolvedStorage,
+        name: String,
+    ) = storage.schemas.firstOrNull { it.qname.name.substringAfterLast('.') == name }
 
     /** A display or a store as a program writes it. */
     fun called(sink: Node): String =

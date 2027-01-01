@@ -147,10 +147,15 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   is refused as well: write its SELECT into an SQL text.
 - **Some programs build although nobody brings the rows.** `ttrp check`, the editor and the build warn of each at its place (`TTRP-MOV-007`):
   - An input that no arrow leads to. On Polars the run ends with an error. A database reads its own table of that name, which can be meant.
-  - A table that is loaded in front of a container on Polars or inside it. The run ends with an error that names the missing file.
-  - A file that a container on Polars loads and whose `schema:` stands in the program, not in the world. The run ends with such an error too.
+  - A table that is loaded in front of a container on Polars or inside it, also with a `schema:`. The run ends with an error that names the missing
+    file.
+  - A file that a container on Polars loads and whose `schema:` stands in the program, not in the world. The run ends with such an error too. So it
+    is with a file without `schema:` that is called like a schema of its storage, `load(files.sales_csv)`: write `schema: sales_csv` as well.
 
   A file that is one SQL or `pandas` text gets no such warning.
+- **A file is read by the `schema:` of its own storage.** Where the program has a schema of that name too, with other columns, other types or in
+  another order, `ttrp check`, the editor and the build refuse the `load` (`TTRP-SCH-004`): the run would not read the file as the program says. Give
+  the program's schema another name, or leave it out.
 - **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
   different rows. The rows of an SQL text are [read once for all](#the-rows-of-an-sql-text-on-postgresql).
 - **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last

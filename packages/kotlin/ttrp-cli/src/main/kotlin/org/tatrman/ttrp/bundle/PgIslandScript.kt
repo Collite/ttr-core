@@ -76,7 +76,7 @@ object PgIslandScript {
             container.memberIds
                 .mapNotNull { graph.nodes[it] as? Load }
                 .mapNotNull { load ->
-                    val cols = csvColumns(load, bound) ?: return@mapNotNull null
+                    val cols = HandOver.file(graph, bound, load) ?: return@mapNotNull null
                     PgAdbcIslandEmitter.CsvTemp(
                         table = load.source.substringAfterLast('.'),
                         csvPath = load.source.replace('.', '/') + ".csv",
@@ -167,18 +167,5 @@ object PgIslandScript {
                 }
             }
         return "SELECT $cols\nFROM (\n${sql.trimEnd()}\n) AS \"_ttrp_display\""
-    }
-
-    /** A member [Load]'s CSV columns from its world-declared schema (D-c): name and type. */
-    private fun csvColumns(
-        load: Load,
-        bound: BoundWorld,
-    ): List<Pair<String, String>>? {
-        val ref = load.schemaRef ?: return null
-
-        fun matches(name: String) = name == ref || name.substringAfterLast('.') == ref
-        val storage = bound.world.storages.firstOrNull { s -> s.schemas.any { matches(it.qname.name) } } ?: return null
-        val schema = storage.schemas.first { matches(it.qname.name) }
-        return schema.fields.entries.map { it.key to it.value }
     }
 }

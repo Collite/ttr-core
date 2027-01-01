@@ -58,11 +58,11 @@ class PolarsGraphEmitter(
         // 1. Staged reads for each IN port (fed by an upstream transfer). A file that is loaded before the container is
         //    read here: nobody else would bring its rows.
         inPorts.forEach { port ->
-            val outside = loadBefore(container, port)?.takeIf { HandOver.file(world, it) != null }
+            val outside = loadBefore(container, port)?.takeIf { HandOver.file(graph, world, it) != null }
             steps +=
                 PolarsStep(
                     varName = port,
-                    node = stagedReadNode(container, port).copy(schemaRef = outside?.schemaRef),
+                    node = stagedReadNode(container, port),
                     source = outside?.let(::loadSource) ?: PolarsSource.Staged(HandOver.input(container, port)),
                 )
         }
@@ -99,8 +99,7 @@ class PolarsGraphEmitter(
     ): Map<String, Set<String>> =
         steps
             .mapNotNull { step ->
-                val load = step.node as? Load ?: return@mapNotNull null
-                HandOver.file(world, load)?.let { schema -> step.varName to schema.map { it.first }.toSet() }
+                (step.source as? PolarsSource.Csv)?.let { file -> step.varName to file.schema.map { it.first }.toSet() }
             }.toMap()
 
     /**
@@ -195,7 +194,7 @@ class PolarsGraphEmitter(
 
     private fun loadSource(load: Load): PolarsSource {
         // A member Load reads its world storage. Resolve the declared schema (D-c) for read_csv.
-        val schema = HandOver.file(world, load)
+        val schema = HandOver.file(graph, world, load)
         val path = load.source.replace('.', '/') + ".csv"
         return if (schema !=
             null
