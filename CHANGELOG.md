@@ -20,7 +20,8 @@ wrong without an error: 3 for 3 and 4, where 3.5 is right. It is the first of th
   running average of decimals, one with an `ORDER BY` in the window, has 6 digits after the point where it had 13. That is SQL Server's own rule for an
   average; we have not run it there.
 
-The repair works as soon as the query server has the new version. No program and no recipe is concerned, for neither takes an `OVER`.
+The repair works as soon as the query server has the new version. **Restart its query service after the translate service:** it keeps compiled questions
+for up to an hour, and they still have the old average. No program and no recipe is concerned, for neither takes an `OVER`.
 
 ### Fixed — totals beside single rows, and unions of three parts, on SQL Server (after grammar 0.23.7 and translator 0.18.0)
 
