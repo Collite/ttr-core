@@ -36,6 +36,7 @@ import org.tatrman.translator.joiner.JoinerPhysical
 import org.tatrman.translator.params.FoundParameterTypes
 import org.tatrman.translator.params.ParameterBridge
 import org.tatrman.translator.params.ParameterInStringLiteralException
+import org.tatrman.translator.params.ParameterPairs
 import org.tatrman.translator.params.PositionalParameters
 import org.tatrman.translator.params.PreparedSql
 import org.tatrman.translator.params.SqlParam
@@ -480,13 +481,20 @@ class Translator(
         }
 
         fun validateAgainst(schema: SchemaCode): Attempt {
-            val first = attempt(schema, effectiveSql)
+            val hasParameters = prepared != null && prepared.parameterOrder.isNotEmpty()
+            val first =
+                attempt(schema, effectiveSql, if (hasParameters) listOf(ParameterPairs.beforeTypes()) else emptyList())
             return when (first.result) {
                 is ValidateResult.Success -> first
                 is ValidateResult.Failure ->
-                    if (prepared != null && prepared.parameterOrder.isNotEmpty()) {
+                    if (hasParameters) {
                         val typed = ParameterBridge.prepareSqlForCalcite(preSource, parameters, typed = true)
-                        val retry = attempt(schema, typed.sql, listOf(UndeclaredParameter.Marker(typed)))
+                        val retry =
+                            attempt(
+                                schema,
+                                typed.sql,
+                                listOf(UndeclaredParameter.Marker(typed), ParameterPairs.ofUndeclared()),
+                            )
                         if ((retry.result as? ValidateResult.Failure)?.error?.asksForType == false) first else retry
                     } else {
                         first

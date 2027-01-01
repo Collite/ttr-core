@@ -6,6 +6,25 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a parameter in a pair keeps its decimals (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions, recipes and reports that compare a pair with a parameter,** as in `(quantity, store) = ({p}, 5)`. 2.5 beside a whole number
+counted as 2, and the answer was wrong without an error.
+
+- **With `=` also where the parameter is sent with its type:** a declared `float` was compared as a whole number too. Such a question gets another
+  text now. So does a recipe or a report that reads a saved query with one: build it again, and a recipe needs its approval again. To find such a
+  query, search your model for `) = (`, with or without spaces and across a line end; it is one if a parameter in braces stands in either pair.
+  - **A text in such a pair that is sent with its type** is compared without regard to upper and lower case now, as `name = {p}` always was:
+    `(name, quantity) = ({p}, 2)` with CD finds cd. Without a type the case counts, in both.
+  - **A number or a date that is sent as a text** is no longer cast to the type of the column there, and PostgreSQL ends with an error, as it does for
+    `quantity = {p}`. Send it as a number or a date.
+- **Without a type also with `<>`, `IN` and `NOT IN`,** against a list of pairs and an inner question. Each value is taken as it is sent now. Some lists
+  with more than one pair were refused and are answered now.
+- **Refused now: `(quantity, store) IN (SELECT {p}, {q})`** with a whole number on the left, as `quantity IN (SELECT {p})` is, and the same two with
+  `VALUES`. The message names the parameter. Send the type with the value.
+
+Every other recipe and report keeps its text.
+
 ### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
@@ -42,7 +61,6 @@ does every parameter that is sent with its type.
   values were right there, and 2.5 counted as 2. Send the type with the value.
 - **A number that is sent as a text** is no longer cast to the type of the column. PostgreSQL may refuse to compare it with a number. Send it as
   a number.
-- **Not repaired:** two columns that are compared at once, `(quantity, store_id) = ({p}, {q})`. Declare the types there.
 
 ### Changed — an `OFFSET {p}` and a `LIMIT {p}` in an inner query are refused (after grammar 0.23.7 and translator 0.18.0)
 
