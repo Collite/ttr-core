@@ -143,7 +143,7 @@ class SqlGraphEmitter(
                 val read = graph.edges.any { it.from == PortRef(container.id, port) }
                 when {
                     !read || ref.port == PortNames.REJECTS || relation == null -> Unit
-                    table != null -> put(port, fromModel(table, load))
+                    table != null -> put(port, fromModel(table, load, container))
                     else -> {
                         val columns = schemaCols(if (load == null) relation else resolveSchemaName(load))
                         put(port, PassedOn("SELECT *\nFROM ${quoted(relation)}", columns))
@@ -155,6 +155,7 @@ class SqlGraphEmitter(
     private fun fromModel(
         table: org.tatrman.ttrp.resolve.LoadSource,
         load: Load,
+        container: Container,
     ): PassedOn {
         // Its text can name entities, which no database knows, and here nobody translates it.
         if (table.sql != null) {
@@ -166,12 +167,38 @@ class SqlGraphEmitter(
                 location = load.location,
             )
         }
+        tempTable(container, table.name)?.let { other ->
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail =
+                    "`${container.label}` has $other `${table.name}` too, and the database would read that one in " +
+                        "place of the table of `${load.source}`: give it another name",
+                location = load.location,
+            )
+        }
         val columns =
             table.columns.joinToString(", ") {
                 if (it.physical == it.name) quoted(it.name) else "${quoted(it.physical)} AS ${quoted(it.name)}"
             }
         val sql = "SELECT ${columns.ifEmpty { "*" }}\nFROM ${quoted(table.name)}"
         return PassedOn(sql, table.columns.map { EmitColumn(it.name, it.type) })
+    }
+
+    /**
+     * What makes a temporary table [name] in the script of [container], or null where nothing does. The database finds
+     * it before every schema. An input that a `load` fills has none: it is the database's own table.
+     */
+    private fun tempTable(
+        container: Container,
+        name: String,
+    ): String? {
+        val filled = graph.edges.any { it.to == PortRef(container.id, name) && it.from.nodeId in graph.containers }
+        val files = container.memberIds.mapNotNull { graph.nodes[it] as? Load }.filter { it.id !in graph.loadSources }
+        return when {
+            filled -> "an input"
+            files.any { tableOf(it) == name } -> "a file"
+            else -> null
+        }
     }
 
     private fun quoted(name: String) = "\"" + name.replace("\"", "\"\"") + "\""

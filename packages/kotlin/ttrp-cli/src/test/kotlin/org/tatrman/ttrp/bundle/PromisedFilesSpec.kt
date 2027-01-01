@@ -127,6 +127,24 @@ class PromisedFilesSpec :
                 HandOverPrograms.build("import erp.*\n$other", project)
             }
 
+            // The input and the file are temporary tables of the script, and PostgreSQL finds these first.
+            test("erp_pg, a table that goes out beside an input or a file of its name is refused at its load, $sink") {
+                val table = "rows = load(erp.accounts)"
+                val beside = few("erp_pg", "in accounts, out rows, out mine", table, "mine = accounts")
+                val input = "${prep}${beside}prep -> few.accounts\n$sink\nfew.mine -> display(mine)"
+                val sales = "s = load(files.accounts, schema: sales_csv)"
+                val file =
+                    few("erp_pg", "out rows, out mine", sales, table, "mine = s") + "$sink\nfew.mine -> display(mine)"
+                for ((program, other) in mapOf(input to "an input", file to "a file")) {
+                    val refused = shouldThrow<TtrpEmitException> { HandOverPrograms.build(program) }
+                    program.lines()[refused.location!!.line - 3] shouldContain table
+                    refused.message.orEmpty() shouldContain "`few` has $other `accounts` too"
+                }
+                // Before the container a load gives the input no table of its own: the database's is read.
+                val same = "${beside}load(erp.accounts) -> few.accounts\n$sink\nfew.mine -> display(mine)"
+                written(same, sink)
+            }
+
             test("erp_pg, an input and a file go out beside a step, $sink") {
                 val body = arrayOf("s = $file", "all = s", "same = accounts", "rows = filter(s, amount > 0)")
                 val through = few("erp_pg", "in accounts, out rows, out all, out same", *body)

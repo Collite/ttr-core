@@ -394,8 +394,8 @@ Check, build and run ended without an error, and nobody had written the file:
   container on the same PostgreSQL. Until now `close after prep` could run beside the last two. Where `close` called a function that changes the
   table, they got the rows from after the change, without a word.
 - **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. The database looks for the
-  table by its name alone, so its schema has to be on the search path. An entity that stands for a query of the model is refused there, with its
-  place.
+  table by its name alone, so its schema has to be on the search path. Such a table is refused, with its place, beside an input or a file of its
+  name, and so is an entity that stands for a query of the model.
 - **An input that a container hands on as it came,** `rows = accounts`, is written now. On Polars it was lost, and for PostgreSQL the build had
   refused it.
 - **A `display` or a `store` behind a step outside every container,** or behind nothing, is refused by `ttrp check` and at the build (`TTRP-MOV-005`).

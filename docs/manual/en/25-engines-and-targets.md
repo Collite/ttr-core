@@ -141,8 +141,9 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
 - **A container on a database can hand on what it loads,** `rows = load(erp.accounts)`. The database looks for this table by its name alone too, so
   its schema has to be on the search path. Where the path finds another table of this name, that one is read, and no error says so. Where it finds
-  none, the run ends with an error that names the table. An entity that stands for a query or a view of the model is refused: write its SELECT
-  into an SQL text.
+  none, the run ends with an error that names the table. Where the container has an input or a file of the table's name too, the build refuses the
+  `load`, for the database would read that one: give the input or the file another name. An entity that stands for a query or a view of the model
+  is refused as well: write its SELECT into an SQL text.
 - **On Polars a `load` that nobody serves builds, and its run ends with an error** that names the missing file. This is so for a `load` outside
   every container, and for a database's table that is loaded inside one.
 - **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
