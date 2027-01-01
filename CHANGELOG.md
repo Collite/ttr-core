@@ -47,6 +47,41 @@ For SQL Server we read the statements and did not run them.
 
 The repair works as soon as the query server has this version. Only a recipe with such a cast has to be built again for it.
 
+### Changed — an empty parameter can take the type of its column (after grammar 0.23.6)
+
+- **The plan names the type that a parameter gets from what stands beside it.** Where no type is declared, `quantity = {p}` has `unknown:int` as the
+  `result_type` of `{p}`, where it had `unknown:ANY`. A query server can bind an empty value with it. The type that is declared goes first, as before.
+- **No text changes, and no answer.** It is `unknown:ANY` as before in a check (`{p} IS NULL`), in a cast, and for a parameter that stands beside two
+  types. A reader that asks for `unknown:` at the beginning needs no change; one that compares with the whole `unknown:ANY` does.
+
+### Fixed — a `CASE` with conditions in its branches (after grammar 0.23.6)
+
+- **`WHERE CASE WHEN late THEN quantity = 7 ELSE quantity = 8 END`** was refused behind a query server: "Operator 'is not true' is not in the v1 wire
+  format". The same goes for `IS TRUE`, `IS NOT TRUE`, `IS FALSE`, `IS NOT FALSE` and `IS DISTINCT FROM`, on every database. They are answered now.
+  `IS NOT DISTINCT FROM` in the condition of a join is still refused.
+
+### Fixed — a step without a name was lost without a word (after grammar 0.23.6)
+
+**Look at the containers and the recipes that have a step without a name in front of another step.** It was left out, and no error said so:
+
+```
+s -> filter(amount > 60000)
+other = filter(s, amount > 0)
+```
+
+The only output had the rows of `other` then. In a recipe's candidates or context the decision read those rows.
+
+**What stops at its next build, in `ttrp check` and in the editor,** at the place of the step:
+
+- **A step without a name whose rows nobody gets,** `TTRP-CTL-009`. It stands in front of another step, a `display` and a `store` among them, or
+  in front of a decision's `switch`. Or it is the last one, and the output has its value by name, or there are several outputs or none. Give it a
+  name and read it by that, write its rows to an output, `rows = …`, or take it away.
+- **A name alone on its line, `k`,** is such a step too where no output takes its rows, also if another step reads `k`. Take the line away. The
+  name of an output that has its value may stand alone.
+
+The last step still needs no name where a container has one output and nothing else gives it a value. A `display` and a `store` need none. A bundle
+that is built already runs on, with the rows that it gave until now. A recipe that gets another statement needs its approval again.
+
 ### Fixed — a check for an empty value is kept (after grammar 0.23.6)
 
 **Look at the statements that check a parameter or a cast for an empty value.** The check was lost, on every database, and the statement gave wrong
@@ -148,7 +183,8 @@ until now. No recipe gets another statement or another fingerprint.
 - **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
   was empty.
 - **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
-  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
+  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point, which leaves room for 18
+  before it.
 - **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
 - **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
 - **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
@@ -165,8 +201,8 @@ point ended with an error too and runs now.
 - **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
   column. With an older one the run ends with an error.
 - **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
-  after the point, and a `numeric` value that has more digits than its type here or is `NaN`. A product that is too long before the point ends it
-  with an error of Polars, "overflow in decimal multiplication".
+  after the point, and a `numeric` value that has more digits than its type here, before the point or after it, or is `NaN`. A product that is too
+  long before the point ends it with an error of Polars, "overflow in decimal multiplication".
 
 **A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
 a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.

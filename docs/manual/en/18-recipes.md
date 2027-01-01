@@ -330,6 +330,7 @@ place in the recipe block it is an ordinary name, so existing columns and variab
 | `TTRP-PRS-012` | the line `package <name>` after another line, a second time, inside a block, without a name, with a word of the model's language in it, or in a document without a recipe; on a Markdown page another package than the first lines name |
 | `TTRP-PRS-013` | a name alone at the top of a document, or several on one line, as `imports hartland.model` for `import hartland.model`; also one left over behind a statement |
 | `TTRP-PRS-014` | an argument that the step does not read: a second condition of a `filter`, an unknown name, one given twice, a kind of join that there is not; a word that is no step; a step with nothing in it; a `join` without `on:`; a step inside another one |
+| `TTRP-CTL-009` | a step without a name whose rows nobody gets: in front of another step or of the decision's `switch`, or the last one where the output has its value by name |
 | `TTRP-REC-000` | the recipe's shape: two recipes in a file, a `program` header beside one, no or two `candidates`, no or two decisions, an `in` port nothing feeds |
 | `TTRP-REC-004` | the candidates do not project the key, or it has a type that a recipe does not take (`time` among them) |
 | `TTRP-REC-005` | the candidates filter on the key — the program's port picks single keys |

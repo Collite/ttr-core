@@ -66,8 +66,8 @@ The build refuses these:
   product that is too long before the point ends it too, with "overflow in decimal multiplication". Give the value fewer digits before,
   `CAST(x AS decimal(38, 6))`.
 - **A `numeric` of PostgreSQL has the digits of its column in Polars.** One that the SQL text computes, such as a sum or an average, and one whose
-  column has no digits get 20 after the point. A value with more of them ends the run with an error that names the column. Cast it in the SQL
-  text, `CAST(x AS decimal(38, 6))`, or to a `float`.
+  column has no digits get 20 after the point, which leaves room for 18 before it. A value with more digits, before the point or after it, ends the
+  run with an error that names the column. Cast it in the SQL text, `CAST(x AS decimal(38, 6))`, or to a `float`.
 - **A number with a point in the text is a decimal,** `1.1` with one digit after the point. Beside a `float` column the result is a `float`.
 - **A whole number has 64 bits in Polars,** whatever its column has. So `a * b` of two `integer` columns is right there past 2,147,483,647, where a
   database ends with an error. Past 64 bits, about 9.2 * 10^18, a sum or a product turns over in Polars, and no error says so. A database adds
@@ -120,6 +120,11 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
   so are rejected rows. A `pandas` text with several outputs ends with the name of one of them. With one output its last value is the output's, and
   it never takes the place of a value that the output has by name (`TTRP-PD-008`).
+- **A step has a name, or an output takes its rows** (`TTRP-CTL-009`). `filter(sales, amount > 100)` in front of another step has neither, so nobody
+  can read it, and it is refused at its place. So is the last step where the output has its value by name already, and a step with a `display` or a
+  `store` behind it. These two need no name themselves. In a recipe it is the same for the candidates, the contexts and the decision, whose
+  `switch` reads a name. A name alone on its line, `k`, is refused where no output takes its rows, also if another step reads `k`: take the line
+  away. Only the name of an output that has its value may stand alone. A step that has a name is not refused when nobody reads it.
 - **A `display` and a `store` take the output of a container,** or stand inside one on Polars. Behind a step outside every container they would get no
   rows, and are refused (`TTRP-MOV-005`).
 - **Only a `calc` rejects rows,** where it casts a text to `int` or divides. Whoever reads `k.rejects` of another step gets no rows, with the columns of
