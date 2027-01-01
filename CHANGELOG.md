@@ -34,6 +34,7 @@ For SQL Server we read the statements and did not run them.
   of up to 15 digits and refuses one with more. Round what goes into it.
 - **Approvals:** a recipe that casts to a decimal with more than 19 digits, `cast(share as decimal(38, 4))`, gets another statement and needs its
   approval again. So does one with two casts, one in the other, where the inner one was left out: `cast(cast(quantity as bigint) as decimal(19, 4))`.
+  And so does one whose SQL text has an `EXISTS` for each row beside a check like `CAST(x + y AS DECIMAL(10, 2)) IS NOT NULL`; its rows stay the same.
   In a `because:` that does not count, for the approval does not cover the text of a reason. None of our samples needs a new one.
 - **Not repaired yet:** an average of whole numbers that is multiplied or divided by `1.0`, or has `0.0` added, loses digits. `AVG(quantity) * 1.0`
   keeps one after the point. Leave the `* 1.0` away. The same goes for `COALESCE(AVG(line_id), 0.5)` of a column that is never empty. A number that
@@ -166,8 +167,34 @@ text stays as it is.
 
 - **Such a statement gets another text, and a recipe with one another fingerprint,** on PostgreSQL, DuckDB and SQL Server, also where its rows were
   right. Every other sort stays as it is, letter by letter.
-- **Not repaired yet: an expression in `ORDER BY` with a name that an output column has too,** when a query server reads the text:
-  `SELECT 0 - quantity AS quantity … ORDER BY quantity`. Give the computed column a name that no column of its table has.
+- **This entry and the next one belong to one release.** With this one alone `SELECT -quantity AS quantity … ORDER BY -quantity` would go wrong on a
+  query server with PostgreSQL, where two faults had cancelled each other.
+
+### Fixed — a sort by an expression with a name that an output column has too: wrong rows until now (after grammar 0.23.6 and translator 0.17.0)
+
+**Look at the questions and recipes where a computed column keeps the name of its source, and the sort computes with it.** They got their rows in a
+wrong order, and with a `LIMIT` other rows, without a message. It was so in 0.16.0 and in 0.23.6.
+
+- **A question:** `SELECT id, price / quantity AS price FROM sales ORDER BY price / quantity DESC LIMIT 3` was sorted by
+  `price / quantity / quantity`. Inside an expression the databases take `price` for the table's column, and we took it for the output column. With a
+  total, `SUM(quantity) AS quantity … ORDER BY SUM(quantity)`, the database refused our statement.
+- **A recipe behind a query server:** `SELECT l.request_number, 0 - l.quantity AS quantity … ORDER BY quantity LIMIT 2`. The compiler's text was right,
+  `ORDER BY 0 - "quantity"`, and the server read it in the other way. On DuckDB without a server the rows were right.
+
+Now a name that stands alone in `ORDER BY` is the output column, and a name inside an expression is the table's column. It is the output column there
+only where no table has the name, or where a grouping has left nothing else. `"Price"` counts as the same name as `price`.
+
+- **The text has the table in it too:** `ORDER BY 0 - "sales"."quantity"`, on every database. So a query server that is not updated yet reads the
+  expressions of a new recipe right, and an updated server those of an old recipe. MySQL takes the output column inside an expression, and there
+  `ORDER BY quantity IS NULL` looked at the wrong one.
+- **Such a statement gets another text, and a recipe with one another fingerprint.** Every other sort stays as it is, letter by letter.
+- **Refused now:** `SELECT DISTINCT 0 - store AS store … ORDER BY abs(store)`. PostgreSQL refuses it too, and DuckDB sorts by a column that we cannot
+  name there; we had sorted by another one. Select the expression too, and sort by the name that it has there. An expression that is selected can be
+  sorted by as before, if its column has a name: also with a `CASE`, a list of `IN` or an inner query, some of which were refused until now.
+- **A key of a grouping that the `SELECT` does not give out** can be sorted by too: `SELECT SUM(quantity) AS store … GROUP BY CASE WHEN store > 1 …`
+  with the same `CASE` in `ORDER BY` was sorted by the total. With a list of `IN` in it, it was refused.
+- A column of `USING` is read in the same way.
+- SQL Server and MySQL are known from the text only. They have not been run.
 
 ### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
 

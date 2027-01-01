@@ -55,7 +55,7 @@ class TranslatorFramework(
      */
     val functionCatalog: FunctionCatalog by lazy { FunctionCatalog.forTable(operatorTable) }
 
-    private val frameworkConfig: FrameworkConfig =
+    internal val frameworkConfig: FrameworkConfig =
         Frameworks
             .newConfigBuilder()
             // CalciteExtParser (decision D7) — use the generated custom parser so the T-SQL
@@ -125,7 +125,7 @@ class TranslatorFramework(
      * Hand back a fresh [Planner] for a single query stage. Callers must NOT
      * reuse the returned instance beyond the stage that constructed it.
      */
-    fun newPlanner(): Planner = Frameworks.getPlanner(frameworkConfig)
+    fun newPlanner(): Planner = ColumnFirstPlanner(frameworkConfig)
 
     /**
      * Hand back a fresh [RelBuilder] anchored to the framework's root schema.
