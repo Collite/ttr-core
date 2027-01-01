@@ -6,6 +6,41 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — decimals stay beside a whole number: a query server cut them off until now (after grammar 0.23.6)
+
+**Look at the questions behind a query server that have a whole-number column and a number with decimals in one expression.** `ttr-translator` cut
+the decimals off, and the answer was wrong without an error. It was so at least since version 0.12.4.
+
+**These gave wrong values or rows:**
+
+- **A choice between the two:** `CASE WHEN quantity > 5 THEN quantity ELSE 4.7 END` gave 4 for 4.7. The same goes for `COALESCE`, `GREATEST`,
+  `LEAST`, a `UNION ALL` of a whole number and a decimal, and a `SUM` over one of them.
+- **A limit for a computed number:** `quantity * 0.1 < 0.47` was asked as `< 0.4`.
+- **A limit that is computed with a parameter:** `quantity > {share} * 10` with 0.47 was asked as more than 5, not as more than 4.7.
+- **An average or a parameter in a `COALESCE`:** `COALESCE(AVG(quantity), 0)` of 3 and 4 gave 4 and gives 3.5. `COALESCE(quantity - {share}, 0)` and
+  `COALESCE(SUM(quantity * {share}), 0)` gave whole numbers.
+- **A cast to a whole number that was left out:** `CAST(AVG(quantity) AS BIGINT) + 1` was asked without its cast.
+- **Large numbers** ended with an error, `numeric field overflow`: a `CAST(x AS DECIMAL(38, 2))` was sent with 19 digits.
+
+Now the translator sends the casts that the text has, and adds none between whole numbers and decimals. A question gives the rows that the database
+gives when it is asked directly. We compared more than 6,000 questions on PostgreSQL, digit for digit; where decimals still differ is named below.
+For SQL Server we read the statements and did not run them.
+
+- **A cast keeps up to 38 digits,** on PostgreSQL, SQL Server and DuckDB.
+- **A column of an answer can have another type:** a decimal with up to 38 digits where it had 19, and with digits after the point where it had none.
+  `COALESCE(SUM(x), 0)` of a `bigint` column is a decimal on PostgreSQL, as `SUM(x)` alone is there. The verdict table of a recipe takes a decimal
+  of up to 15 digits and refuses one with more. Round what goes into it.
+- **Approvals:** a recipe that casts to a decimal with more than 19 digits, `cast(share as decimal(38, 4))`, gets another statement and needs its
+  approval again. In a `because:` that does not count, for the approval does not cover the text of a reason. None of our samples needs a new one.
+- **Not repaired yet:** a quotient that is multiplied or divided by one, or has zero added, loses digits. `quantity / 7.0 * 1.0` keeps seven after
+  the point. Leave the `* 1.0` away. One such question was right by accident and is not now: `quantity * 0.1234567 / 1 = quantity * 0.1234567` finds
+  no row, for only its left side is cut. A number that is written with 17 digits or more can lose its last ones, and `CAST(4.7 AS INTEGER)` of a
+  number in the text gives 4, where PostgreSQL gives 5. Of two casts, one in the other, the inner one can be left out.
+- **An empty parameter that is declared `decimal`** needs a query server whose PostgreSQL worker sends it as a number. With an older worker
+  `COALESCE({p}, amount)` ends with an error where it gave rows.
+
+The repair works as soon as the query server has this version. A recipe does not have to be built again for it.
+
 ### Fixed — a check for an empty value is kept (after grammar 0.23.6)
 
 **Look at the statements that check a parameter or a cast for an empty value.** The check was lost, on every database, and the statement gave wrong
@@ -15,7 +50,7 @@ rows without an error. It was so in every version that we tried, from 0.12.11 on
   `quantity = COALESCE({p}, quantity)`. The first one gives every row now, the second one every row that has a quantity.
 - **A value in place of an empty one** was not taken: `COALESCE(CAST(x AS FLOAT), 0)` stayed empty. It gives 0 now. The same goes for
   `COALESCE(x * 1.0, 0)` and, in each group, for `COALESCE(SUM(CAST(x AS FLOAT)), 0)` and for
-  `COALESCE(AVG(CAST(x AS DECIMAL(19, 4))), 0)`, which page 18 advises. `GREATEST(price, quantity)` and `LEAST(price, quantity)` of a
+  `COALESCE(AVG(CAST(x AS DECIMAL(19, 4))), 0)`, which page 18 advised. `GREATEST(price, quantity)` and `LEAST(price, quantity)` of a
   `float` and a whole number leave out an empty `quantity` now, as PostgreSQL does.
 - **`CAST(x AS FLOAT) IS NULL`** was never true. It finds the empty values now, with `TRY_CAST` also those that it cannot read.
 - **`COUNT(CAST(x AS FLOAT))`** counted every row. It counts the values now.

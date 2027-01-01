@@ -228,10 +228,17 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   - **A number with a `decimal` parameter in it is rounded like a `float` on PostgreSQL,** for a query server sends such a parameter as one.
     So `round(:rate * amount, 2)` has 15 digits there, though the model calls both a `decimal`. Give the parameter its digits where more are
     needed: `round(cast(:rate as decimal(19, 4)) * amount, 2)` is exact. On SQL Server always write it so.
-  - **`coalesce(avg(quantity), 0)` of whole numbers loses its digits on PostgreSQL** where a query server runs the statement: it gives 4 for
-    3.5. Average a decimal there, `coalesce(avg(cast(quantity as decimal(19, 4))), 0)`. Up to grammar 0.23.6 that left a group without any
-    quantity empty, on DuckDB too. There, write
+  - **`coalesce(avg(quantity), 0)` of whole numbers keeps its digits,** 3.5 for 3 and 4. Up to grammar 0.23.6 it gave 4 on PostgreSQL where a
+    query server runs the statement. For such a server write
     `CASE WHEN avg(quantity) IS NULL THEN 0 ELSE avg(cast(quantity as decimal(19, 4))) END`.
+  - **A whole number beside a number with decimals leaves it its decimals.** Up to grammar 0.23.6 a query server cut them off without an error:
+    `CASE WHEN quantity > 5 THEN quantity ELSE 4.7 END` gave 4 for 4.7, and `quantity > :share * 10` was compared with a whole number. For such a
+    server give the column digits where it stands in such an expression, `cast(quantity as decimal(19, 4))`. In `coalesce`, `greatest` and
+    `least` ask for the empty column first:
+    `CASE WHEN quantity IS NULL THEN 4.7 ELSE greatest(4.7, cast(quantity as decimal(19, 4))) END`.
+  - **A quotient that is multiplied or divided by one, or has zero added, loses digits behind a query server.** `quantity / 7.0 * 1.0` keeps
+    seven after the point. Leave the `* 1.0`, the `/ 1` or the `+ 0` away.
+  - **A verdict table takes a decimal of up to 15 digits** and refuses one with more. Round what goes into it, `round(x, 4)`.
   - **On SQL Server a `float` has room for 13 digits before the point,** less those that a `round` or a cast keeps after it. Past them the
     statement ends with an error. It is read there with six digits more than are kept, so a large one that lies on a half can round
     differently: from about 250 thousand on with four digits after the point, and from about 20 million on with two. These sizes are
