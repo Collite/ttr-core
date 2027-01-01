@@ -118,6 +118,10 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
   so are rejected rows. A `pandas` text with several outputs ends with the name of one of them. With one output its last value is the output's, and
   it never takes the place of a value that the output has by name (`TTRP-PD-008`).
+- **A step has a name, or an output takes its rows** (`TTRP-CTL-009`). `filter(sales, amount > 100)` in front of another step has neither, so nobody
+  can read it, and it is refused at its place. So is the last step where the output has its value by name already, and a step with a `display` or a
+  `store` behind it. These two need no name themselves. In a recipe it is the same for the candidates, the contexts and the decision, whose
+  `switch` reads a name. A step that has a name is not refused when nobody reads it.
 - **A `display` and a `store` take the output of a container,** or stand inside one on Polars. Behind a step outside every container they would get no
   rows, and are refused (`TTRP-MOV-005`).
 - **Only a `calc` rejects rows,** where it casts a text to `int` or divides. Whoever reads `k.rejects` of another step gets no rows, with the columns of
