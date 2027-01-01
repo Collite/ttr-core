@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.sql
 
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
+import org.tatrman.ttrp.emit.core.RejectSites
 import org.tatrman.ttrp.emit.core.SsaNames
 import org.tatrman.ttrp.emit.core.StepInputs
 import org.tatrman.ttrp.expr.AggregateCall
@@ -270,6 +271,7 @@ class SqlGraphEmitter(
             inputsOf(n, container, cteNames, outCols),
             outCols.getValue(n.id),
             if (n is Join && ins.size == 2) joinKeep(n, ins[0], ins[1]) else emptySet(),
+            judged = RejectSites.judged(graph, container)[n.id].orEmpty(),
         )
     }
 

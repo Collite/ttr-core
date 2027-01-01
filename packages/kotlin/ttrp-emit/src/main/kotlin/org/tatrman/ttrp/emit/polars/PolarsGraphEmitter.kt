@@ -48,6 +48,7 @@ class PolarsGraphEmitter(
         StepInputs.check(graph, container, members)
         val ordered = topoOrder(container, members)
         val names = SsaNames.assign(ordered, inputs(container))
+        val judged = RejectSites.judged(graph, container)
 
         // Container IN ports → staged reads. Var name = the port name.
         val inPorts = inputs(container)
@@ -73,6 +74,7 @@ class PolarsGraphEmitter(
                     source = (node as? Load)?.let { loadSource(it) },
                     // One of several displays of a name has a file of its own, also inside a container.
                     sinkPath = (node as? Display)?.let { "out/${DisplayLeaves.stemOf(graph, it)}.arrow" },
+                    judged = judged[node.id].orEmpty(),
                 )
         }
         // 3. Sinks for each mapped OUT port. An elaborated rejects producer is re-wired to a
