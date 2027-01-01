@@ -22,3 +22,11 @@ INSERT INTO erp.accounts (account_id, branch_code, region, status) VALUES
     ('2', 'south', 'south', 'ACTIVE'),
     ('3', 'north', 'north', 'ACTIVE'),
     ('4', 'east',  'east',  'CLOSED');   -- filtered by status = 'ACTIVE' (acc_prep fragment)
+
+-- A table in the schema that every search path has, for a model that calls its schema otherwise.
+DROP TABLE IF EXISTS public.regions;
+CREATE TABLE public.regions (
+    region  text NOT NULL,
+    manager text
+);
+INSERT INTO public.regions (region, manager) VALUES ('north', 'ann'), ('south', NULL);

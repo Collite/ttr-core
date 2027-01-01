@@ -14,9 +14,7 @@ import org.tatrman.ttrp.emit.spi.ProgramMeta
 import org.tatrman.ttrp.emit.spi.ResolvedManifest
 import org.tatrman.ttrp.emit.spi.TtrEmitPlugin
 import org.tatrman.ttrp.emit.polars.PolarsGraphEmitter
-import org.tatrman.ttrp.emit.polars.PolarsHead
 import org.tatrman.ttrp.emit.polars.PolarsIslandEmitter
-import org.tatrman.ttrp.emit.core.PythonText
 import org.tatrman.ttrp.emit.sql.MdSourceIslandEmitter
 import org.tatrman.ttrp.emit.sql.PgAdbcIslandEmitter
 import org.tatrman.ttrp.emit.sql.SqlIslandEmitter
@@ -346,25 +344,40 @@ class BundleAssembler(
             }
 
         // --- transfers ---
+        // A step without a script of its own has the one of the step that asks the database for both of them. A wave
+        // names an island or a script, so no script is called like an island.
+        val scriptNames =
+            exec.transfers.associate { t ->
+                t.id to generateSequence(tokenFor(t.with ?: t.id)) { "${it}_" }.first { it !in islandNameById.values }
+            }
         val transferEntries =
             exec.transfers.map { t ->
-                val token = tokenFor(t.id)
-                val relPath = "transfers/$token.py"
+                val relPath = "transfers/${scriptNames.getValue(t.id)}.py"
                 val sourceIslandName = t.fromIsland?.let { islandNameById[it] } ?: "src"
                 val sourceEngine = exec.islands.firstOrNull { it.id == t.fromIsland }?.engine
                 val srcSql = t.fromIsland?.let { islandSql[it] }
                 val target = t.toIsland?.let { graph.containers[it] }
                 val input = t.via
+                val handsOver = target != null || t.sinks.isNotEmpty()
                 // A transfer reads what a text on a database says. Without that text it would hand over other rows.
-                if (sourceEngine == null || srcSql == null || target == null || input == null) {
+                if (sourceEngine == null || srcSql == null || !handsOver || input == null) {
                     throw org.tatrman.ttrp.emit.TtrpEmitException(
                         org.tatrman.ttrp.emit.EmitDiagnosticId.UNSUPPORTED_NODE,
                         detail = "nobody hands the rows of `$sourceIslandName` to `${target?.label}.$input`",
                         location = target?.location,
                     )
                 }
-                val file = HandOver.file(HandOver.input(target, input))
-                write(bundleDir, relPath, transferScript(file, sourceEngine, bound, srcSql), files)
+                if (t.with == null) {
+                    val inputs =
+                        exec.transfers.filter { it.id == t.id || it.with == t.id }.mapNotNull { step ->
+                            val to = step.toIsland?.let { graph.containers[it] } ?: return@mapNotNull null
+                            HandOver.file(HandOver.input(to, step.via ?: return@mapNotNull null)) to null
+                        }
+                    val results = TextRows.results(graph, t)
+                    val type = bound.engines[sourceEngine]?.manifest?.type
+                    val script = TextRows.script(inputs + results, connEnv(sourceEngine), srcSql, type)
+                    write(bundleDir, relPath, script, files)
+                }
                 val targetEngine = exec.islands.firstOrNull { it.id == t.toIsland }?.engine
                 val transferConns =
                     listOfNotNull(sourceEngine, targetEngine)
@@ -374,7 +387,8 @@ class BundleAssembler(
                         .sorted()
                 TransferEntry(
                     from = sourceIslandName,
-                    to = t.toIsland?.let { islandNameById[it] } ?: "dst",
+                    // The rows of a display or a store stay with the container: a reader looks for an island here.
+                    to = t.toIsland?.let { islandNameById[it] } ?: sourceIslandName,
                     via = input,
                     file = relPath,
                     sha256 = files.getValue(relPath),
@@ -383,7 +397,7 @@ class BundleAssembler(
             }
 
         // --- schemas (one per staging boundary; minimal Arrow-schema JSON + fingerprint) ---
-        exec.transfers.forEach { t ->
+        exec.transfers.filter { it.toIsland != null }.forEach { t ->
             val name = t.via ?: "stage"
             val rel = "schemas/${tokenFor(t.id)}.json"
             write(bundleDir, rel, schemaJson(name), files)
@@ -392,7 +406,7 @@ class BundleAssembler(
         // --- waves: island ids → names, transfer ids → file tokens ---
         val waves =
             exec.waves.map { wave ->
-                wave.map { id -> islandNameById[id] ?: tokenFor(id) }
+                wave.map { id -> islandNameById[id] ?: scriptNames.getValue(id) }
             }
         val connections =
             exec.islands
@@ -425,14 +439,6 @@ class BundleAssembler(
                         },
                 )
             }
-        val lost =
-            if (hostExecuted) {
-                PromisedFiles.withoutStatement(graph, displays, islandEntries)
-            } else {
-                val scripts = islandEntries.map { it.file } + transferEntries.map { it.file }
-                PromisedFiles.missing(graph, bound, scripts.map { Files.readString(bundleDir.resolve(it)) })
-            }
-        if (lost.isNotEmpty()) throw BundleRefused(said + lost)
         val rejectSites = rejectSites(graph)
         // MD compile parameters for bind-time staleness (S4-B5, decision 13). Recorded only for an MD
         // program (mdModel present) with something to anchor on — else null, and omitted from the JSON,
@@ -510,7 +516,10 @@ class BundleAssembler(
                         connectionByIsland = connectionByIsland,
                     ),
                 islandPayloads = islandEntries.map { payloadOf(bundleDir, it.name, it.file, it.sha256) },
-                transferPayloads = transferEntries.map { payloadOf(bundleDir, fileToken(it.file), it.file, it.sha256) },
+                transferPayloads =
+                    transferEntries.distinctBy { it.file }.map {
+                        payloadOf(bundleDir, fileToken(it.file), it.file, it.sha256)
+                    },
                 executorType = ResolvedManifest(emitPlugin.executorTypeManifest()),
                 // PL-P5.S4 — the world's executor INSTANCE entry for this target, rendered to TTR-M text (contracts
                 // §7/§8). Empty when the world declares no matching executor (the standalone default). Plugins that
@@ -529,6 +538,15 @@ class BundleAssembler(
                 emitPlugin.emit(request)
             }
         CoreOwnedPaths.check(emitted)
+        // After the launcher, which says it better where the world has nobody to run an island.
+        val lost =
+            if (hostExecuted) {
+                PromisedFiles.withoutStatement(graph, displays, islandEntries)
+            } else {
+                val scripts = islandEntries.map { it.file } + transferEntries.map { it.file }
+                PromisedFiles.missing(graph, scripts.distinct().map { Files.readString(bundleDir.resolve(it)) })
+            }
+        if (lost.isNotEmpty()) throw BundleRefused(said + lost)
         val launcherHashes = sortedMapOf<String, String>()
         emitted.files.forEach { (rel, bytes) ->
             val p = bundleDir.resolve(rel)
@@ -744,27 +762,6 @@ class BundleAssembler(
             graph.mdStaging,
             ofSql = container.fragment?.tag == "sql",
         ).emit(island.name, steps, rejects, emitter.partitions(container)).text
-    }
-
-    private fun transferScript(
-        file: String,
-        sourceEngine: String,
-        bound: BoundWorld,
-        sourceSql: String,
-    ): String {
-        val conn = connEnv(sourceEngine)
-        if (bound.engines[sourceEngine]?.manifest?.type == "postgres") {
-            val output = PgAdbcIslandEmitter.Output(sourceSql, file)
-            return PgAdbcIslandEmitter().emit(conn, emptyList(), emptyList(), listOf(output))
-        }
-        val query = "SELECT * FROM (\n${sourceSql.trimEnd()}\n) AS _ttrp_src"
-        return buildString {
-            appendLine("import os")
-            append(PolarsHead.TEXT)
-            appendLine("uri = os.environ[\"$conn\"]")
-            appendLine("df = pl.read_database_uri(${PythonText.line(query)}, uri, engine=\"adbc\")")
-            appendLine("df.write_ipc(\"$file\")")
-        }.trimEnd('\n') + "\n"
     }
 
     private fun schemaJson(name: String): String =

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.bundle
 
+import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.collections.shouldBeEmpty
@@ -11,6 +12,7 @@ import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.tatrman.ttr.metadata.fixtures.MetadataFixtures
+import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Path
@@ -75,19 +77,79 @@ class PromisedFilesSpec :
             }
         }
 
+        /** [program] is built, and every promised file is written. */
+        fun written(
+            program: String,
+            sink: String,
+        ) {
+            withClue(program) { HandOverPrograms.build(program) }
+            keepsItsPromise(program, sink)
+        }
+
         val shown = "few.rows -> display(shown)"
         val kept = "few.rows -> store(files.kept)"
 
         for (sink in listOf(shown, kept)) {
-            test("an input that goes out as it came, $sink") {
-                for (body in listOf("rows = accounts", "accounts -> rows")) {
-                    val through = few("polars", "in accounts, out rows", body)
-                    keepsItsPromise("${prep}${through}prep -> few.accounts\n$sink", sink)
+            for (engine in listOf("polars", "erp_pg")) {
+                test("$engine, an input that goes out as it came, $sink") {
+                    for (body in listOf("rows = accounts", "accounts -> rows")) {
+                        val through = few(engine, "in accounts, out rows", body)
+                        written("${prep}${through}prep -> few.accounts\n$sink", sink)
+                    }
+                }
+
+                test("$engine, a file that is loaded and goes out, $sink") {
+                    written(few(engine, "out rows", "rows = $file") + sink, sink)
                 }
             }
 
-            test("a file that is loaded and goes out, $sink") {
-                keepsItsPromise(few("polars", "out rows", "rows = $file") + sink, sink)
+            test("erp_pg, a table that is loaded and goes out, $sink") {
+                written(few("erp_pg", "out rows", "rows = load(erp.accounts)") + sink, sink)
+            }
+
+            test("erp_pg, a query of the model that is loaded and goes out is refused at its load, $sink") {
+                val query =
+                    "def query north { description: \"x\", sourceText: ${q}sql\n" +
+                        "SELECT c.id FROM er.entity.customer c\n$q }\n" +
+                        "def entity northern { binding: { target: { query: er.query.north } }, " +
+                        "attributes: [ def attribute id { type: integer, isKey: true } ] }\n"
+                val project = HandOverPrograms.project { name, text -> if (name == "er") "$text\n$query" else text }
+                val load = "rows = load(er.entity.northern)"
+                val refused =
+                    shouldThrow<TtrpEmitException> {
+                        HandOverPrograms.build("import erp.*\n" + few("erp_pg", "out rows", load) + sink, project)
+                    }
+                refused.location?.line shouldBe 5
+                refused.message.orEmpty() shouldContain "`er.entity.northern` stands for a query or a view"
+                // Nobody reads it here, so nothing is lost.
+                val step = arrayOf(load, "s = $file", "other = filter(s, amount > 0)")
+                val other = few("erp_pg", "out rows, out other", *step) + "few.other -> display(x)"
+                HandOverPrograms.build("import erp.*\n$other", project)
+            }
+
+            // The input and the file are temporary tables of the script, and PostgreSQL finds these first.
+            test("erp_pg, a table that goes out beside an input or a file of its name is refused at its load, $sink") {
+                val table = "rows = load(erp.accounts)"
+                val beside = few("erp_pg", "in accounts, out rows, out mine", table, "mine = accounts")
+                val input = "${prep}${beside}prep -> few.accounts\n$sink\nfew.mine -> display(mine)"
+                val sales = "s = load(files.accounts, schema: sales_csv)"
+                val file =
+                    few("erp_pg", "out rows, out mine", sales, table, "mine = s") + "$sink\nfew.mine -> display(mine)"
+                for ((program, other) in mapOf(input to "an input", file to "a file")) {
+                    val refused = shouldThrow<TtrpEmitException> { HandOverPrograms.build(program) }
+                    program.lines()[refused.location!!.line - 3] shouldContain table
+                    refused.message.orEmpty() shouldContain "`few` has $other `accounts` too"
+                }
+                // Before the container a load gives the input no table of its own: the database's is read.
+                val same = "${beside}load(erp.accounts) -> few.accounts\n$sink\nfew.mine -> display(mine)"
+                written(same, sink)
+            }
+
+            test("erp_pg, an input and a file go out beside a step, $sink") {
+                val body = arrayOf("s = $file", "all = s", "same = accounts", "rows = filter(s, amount > 0)")
+                val through = few("erp_pg", "in accounts, out rows, out all, out same", *body)
+                val more = "few.all -> display(all)\nfew.same -> display(same)"
+                written("${prep}${through}prep -> few.accounts\n$sink\n$more", sink)
             }
 
             test("nothing but a load outside every container, ${sink.substringAfter("-> ")}") {
@@ -122,6 +184,19 @@ class PromisedFilesSpec :
             }
         }
 
+        for (sink in listOf("prep -> display(shown)", "prep -> store(files.kept)")) {
+            test("an SQL text on a database, $sink") {
+                written("$prep$sink", sink)
+            }
+
+            test("an SQL text on a database that feeds a container too, $sink") {
+                for (engine in listOf("polars", "erp_pg")) {
+                    val next = few(engine, "in accounts, out rows", "rows = filter(accounts, region = \"north\")")
+                    written("${prep}${next}prep -> few.accounts\n$sink\nfew.rows -> display(north)", sink)
+                }
+            }
+        }
+
         test("a display and a store inside a container are written") {
             val program =
                 few("polars", "out rows", "s = $file", "rows = filter(s, amount > 0)", "rows -> display(inner)") + shown
@@ -139,7 +214,7 @@ class PromisedFilesSpec :
             val plan =
                 TtrpPipeline(manifest, MetadataFixtures.erpModelsRoot())
                     .plan("uses world \"acme.worlds.dev\"\n\n$program\n", "hand-over.ttrp")
-            return PromisedFiles.missing(plan.graph!!, plan.bound!!, scripts).map {
+            return PromisedFiles.missing(plan.graph!!, scripts).map {
                 "${it.location.line} ${it.id.id} ${it.message}"
             }
         }

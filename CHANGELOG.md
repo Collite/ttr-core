@@ -6,6 +6,26 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — the rows of an SQL text on PostgreSQL were lost without a word (after grammar 0.23.7)
+
+**Who has to install something:** whoever sends the rows of an SQL text on PostgreSQL to a `display` or a `store`, or runs a program that is one SQL
+file. That needed `psql` alone and needs `python3` too now, with `pyarrow` and `adbc-driver-postgresql` 1.13.0 or newer.
+
+Check, build and run ended without an error, and nobody had written the file:
+
+- **The rows of an SQL text on PostgreSQL** reach a `display` and a `store` now, and so do those of a program that is one SQL file. `psql` had printed
+  them into the log of the run. A script asks the database for them, so the text
+  [runs twice](docs/manual/en/25-engines-and-targets.md#the-rows-of-an-sql-text-on-postgresql).
+- **What runs `after` such a text waits for everybody who asks the database for its rows again:** that script, one that hands the rows to Polars, and a
+  container on the same PostgreSQL. Until now `close after prep` could run beside the last two. Where `close` called a function that changes the
+  table, they got the rows from after the change, without a word.
+- **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. The database looks for the
+  table by its name alone, so its schema has to be on the search path. Such a table is refused, with its place, beside an input or a file of its
+  name, and so is an entity that stands for a query of the model.
+- **An input that a container on PostgreSQL hands on as it came,** `rows = accounts`, is written now. The build had refused it.
+- **The build looks for the file of each `display` and `store` on PostgreSQL too,** and refuses the program where no script writes it
+  (`TTRP-MOV-006`). Until now it did not look at rows that come from a database.
+
 ### Fixed — a `case`, an `in` or an `is null` beside a cast builds on PostgreSQL (after grammar 0.23.7)
 
 A `calc` in a container on PostgreSQL with a cast as one of its columns and a `case`, an `in` or an `is null` beside it or inside it ended the build

@@ -185,7 +185,6 @@ class ImpactReferencesSpec :
                     $target
                     x -> result
                 }
-                c.result -> display(d)
                 """.trimIndent(),
             )
 
