@@ -32,16 +32,25 @@ are not concerned.
 
 **These files end a run on PostgreSQL now too,** with an error, as they do on Polars:
 
-- **One of those words in a column that is no text.** Only `nan` in a `float` goes on, as not a number. Leave the field empty in the file, or
+- **One of those words in a column that is no text.** Only `nan` in a `float` goes on. Leave the field empty in the file, or
   declare the column as `string` and cast it in a step. With an output for rejected rows the row goes there.
 - **A header without a name of the schema, or with one more.**
-- **`1` or `0` in a `bool`,** which takes `true` and `false`; **a number with a space behind it;** and **a single quote inside a text** that is
-  not in quotes itself, as in `5" pipe`.
+- **`1` or `0` in a `bool`,** which takes `true` and `false`.
+- **A number or a date with a space behind it.**
+- **In a column declared `number`: `inf`, `nan` and a number with more than 17 digits before the point.**
+- **A single quote inside a text** that is not in quotes itself, as in `5" pipe`, and **a text in quotes with something behind them,** `"x" ` or `"x"y`.
+- **A file whose lines end with a carriage return alone.**
+- **Rare: `0x10` in a whole number,** which was 16, and a timestamp with the hour alone and a zone, `2026-09-18 10Z`.
+
+**`nan` in a `float` was empty on PostgreSQL and is not a number now,** as on Polars. A `SUM` or an `AVG` over it is `nan`, `f > 1` is true for it, and
+`COUNT(f)` counts it. Only a `MAX` still differs: `nan` on PostgreSQL, the greatest number on Polars.
 
 **These went through with another value, or ended the run, and go as on Polars now:**
 
 - **A column declared `time` is a text.** It was a timestamp on PostgreSQL: declare it as `timestamp`.
-- **A date `18.09.2026`, a timestamp without a zone (read as UTC), `+7`, a space for an empty number** and a row with a field less ended the run and are
+- **A date in another form than `2026-09-18` ended the run and is read now. Where it does not begin with a year of four digits, the day comes first.**
+  `01/02/2026` is the first of February, without a message, and `26-09-18` is in the year 18. Change a file with the month first before it is loaded.
+- **A timestamp without a zone (read as UTC), `+7`, a space for an empty number** and a row with a field less ended the run and are
   read now. So is a timestamp with more than six digits after the second, and the rest of them is cut off.
 
 A bundle that is built already runs on as it is, with the rows that it gave until now. What a field of a file means stands on
