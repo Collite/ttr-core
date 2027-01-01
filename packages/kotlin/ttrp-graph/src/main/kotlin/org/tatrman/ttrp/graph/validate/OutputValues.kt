@@ -8,6 +8,7 @@ import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.TtrpGraph
+import org.tatrman.ttrp.graph.model.outputs
 
 /**
  * An output of a container that somebody reads has a value (`TTRP-CTL-008`). The last step is the value of a
@@ -32,15 +33,25 @@ object OutputValues {
                 if (ofRecipe && container.memberIds.isEmpty()) return@mapNotNull null
                 if (isOpaque(container) || isInput(container, output.port)) return@mapNotNull null
                 if (output.port in container.portMapping) return@mapNotNull null
-                val declared = container.declaredPorts.any { it.name == output.port }
-                val what = if (declared) "`${container.label}.${output.port}`" else "`${container.label}`"
                 TtrpDiagnostic(
                     TtrpDiagnosticId.CTL_008,
                     Severity.ERROR,
-                    "$what is read and has no ${if (declared) "value" else "output"}",
+                    lack(container, output.port),
                     container.location,
                 )
             }
+
+    private fun lack(
+        container: Container,
+        port: String,
+    ): String {
+        val read = "`${container.label}.$port` is read and"
+        return when {
+            container.declaredPorts.any { it.name == port } -> "$read has no value"
+            container.declaredPorts.outputs().isEmpty() -> "`${container.label}` is read and has no output"
+            else -> "$read `${container.label}` has no output of this name"
+        }
+    }
 
     /** A text that was not taken apart: what its outputs are is not known here. */
     private fun isOpaque(container: Container) =

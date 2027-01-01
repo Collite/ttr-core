@@ -137,6 +137,18 @@ class OutputValuesSpec :
             refused(program, "TTRP-CTL-008", program.lines().first(), "`few` is read and has no output")
         }
 
+        test("a name that the head does not have is said to be none of its outputs") {
+            val program =
+                few("out rows", "rows = filter(s, amount > 0)") +
+                    "few.rows -> display(a)\nfew.row -> display(b)"
+            refused(
+                program,
+                "TTRP-CTL-008",
+                program.lines().first(),
+                "`few.row` is read and `few` has no output of this name",
+            )
+        }
+
         test("an output without a value that two arrows read is named once") {
             val program =
                 few("out rows, out other", "rows = filter(s, amount > 0)") +
