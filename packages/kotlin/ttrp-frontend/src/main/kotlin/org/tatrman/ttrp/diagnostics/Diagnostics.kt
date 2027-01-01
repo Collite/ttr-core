@@ -50,6 +50,11 @@ enum class TtrpDiagnosticId(
             "take it out of the container's head; the last step is the value of a container's only output, unless it " +
             "fills the rejected rows",
     ),
+    CTL_009(
+        "TTRP-CTL-009",
+        "give the step a name and read it by that name, write its rows to an output, `<output> = …`, or take the " +
+            "step away; only the last step needs no name, where there is one output and nothing else gives it a value",
+    ),
 
     // ---- RJ-P1 rejects producer diagnostics (contracts §9). Row codes TTRP-RJ-0xx are
     // string literals sourced from the validity YAMLs (not enum ids); these are the
