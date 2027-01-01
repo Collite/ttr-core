@@ -84,6 +84,19 @@ object SurfaceTypeMapping {
     fun sqlTypeNameOrNull(surfaceType: String): SqlTypeName? = TABLE[surfaceType.lowercase()]
 
     /**
+     * Names of text types that are not in [TABLE]: the model and the databases have them, with or without a length. The
+     * typed retry takes each unknown name for a text anyway, so these only have to be told from a name that says nothing.
+     */
+    private val OTHER_TEXTS =
+        setOf("nvarchar", "nchar", "ntext", "clob", "nclob", "character", "character varying", "bpchar", "citext")
+
+    /** Whether [surfaceType] names a text, as in `text`, `nvarchar` or `varchar(20)`. */
+    fun isText(surfaceType: String): Boolean {
+        val name = surfaceType.substringBefore('(').trim().lowercase()
+        return name in OTHER_TEXTS || TABLE[name] == SqlTypeName.VARCHAR
+    }
+
+    /**
      * The type of the typed retry's validation crutch for a parameter declared [surfaceType] — the one
      * `CAST(? AS <type>)` [ParameterBridge] writes ([crutchKeyword]) and [ParameterTyper] unwraps. The mapped type
      * ([TABLE], DECIMAL with [DECIMAL_PRECISION]/[DECIMAL_SCALE]); VARCHAR ([UNKNOWN_SQL_KEYWORD]) for an unknown one.

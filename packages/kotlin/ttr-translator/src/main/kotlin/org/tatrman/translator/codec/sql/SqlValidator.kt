@@ -8,6 +8,7 @@ import org.apache.calcite.sql.validate.SqlValidatorException
 import org.apache.calcite.tools.Planner
 import org.apache.calcite.tools.RelConversionException
 import org.apache.calcite.tools.ValidationException
+import org.tatrman.translator.params.UndeclaredParameterException
 
 /**
  * Parse + validate + convert SQL text to a logical [RelNode].
@@ -99,7 +100,10 @@ object SqlValidator {
     private fun toError(
         code: String,
         ex: Throwable,
-    ): SqlValidationError = SqlValidationError(code = code, message = describeCauseChain(ex))
+    ): SqlValidationError {
+        val undeclared = generateSequence(ex) { it.cause }.firstNotNullOfOrNull { it as? UndeclaredParameterException }
+        return SqlValidationError(code, undeclared?.message ?: describeCauseChain(ex), asksForType = undeclared != null)
+    }
 
     private fun describeCauseChain(ex: Throwable): String {
         val messages = LinkedHashSet<String>()
@@ -130,4 +134,6 @@ sealed interface ValidateResult {
 data class SqlValidationError(
     val code: String,
     val message: String,
+    /** The author has to declare the type of a parameter, and [message] names it. */
+    val asksForType: Boolean = false,
 )
