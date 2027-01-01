@@ -22,20 +22,26 @@ import org.tatrman.ttrp.expr.catalog.ValidityCatalog
 import org.tatrman.ttrp.graph.model.Aggregation
 import org.tatrman.ttrp.graph.model.Branch
 import org.tatrman.ttrp.graph.model.Calc
+import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.Edge
 import org.tatrman.ttrp.graph.model.EdgeKind
+import org.tatrman.ttrp.graph.model.Filter
 import org.tatrman.ttrp.graph.model.Join
 import org.tatrman.ttrp.graph.model.Node
 import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.PortRef
+import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.TtrpGraph
 
 /**
- * RJ-P1 rejects elaboration (contracts §5, R-E1-α), as revised by the RJ-P5 review. One rule runs in
+ * RJ-P1 rejects elaboration (contracts §5, R-E1-α), as revised by the RJ-P5 review. Two rules run in
  * the [Stratum.REJECT_ELABORATION] stratum — [GuardAndBranch], the guard-and-branch elaboration of a
  * **supported** single-in Calc reject site (declared BEFORE sugar — the single-pass engine cannot
  * re-lower the name-bearing guard/reject Calcs this stratum synthesizes if it ran after sugar;
- * a conscious amendment to contracts §5's "after sugar", recorded in the design log).
+ * a conscious amendment to contracts §5's "after sugar", recorded in the design log), and
+ * [EmptyStream] for a step that can never reject: who reads its rejected rows gets none, with the
+ * columns that they would have. An emitter looks for the rows of a step and not for its port, so a
+ * wire left on `rejects` would hand over the step's own rows.
  *
  * Two positions are **fail-closed** in v1 rather than emitted (the former join-ON decomposition rule
  * was removed — it silently dropped rows): a reject-capable cast whose type v1 does not render
@@ -48,6 +54,11 @@ import org.tatrman.ttrp.graph.model.TtrpGraph
  */
 object RejectElaboration {
     private const val PREFIX = "_ttrp_"
+    private const val REJECT_CODE = "${PREFIX}reject_code"
+    private const val REJECT_EXPR = "${PREFIX}reject_expr"
+
+    /** The ending of the step that lets no row through, behind the id of the step that can never reject. */
+    private const val NONE = "_none"
 
     // ---- reject-capability (shared with RewriteEngine.measure and the diagnostics pass) ----
 
@@ -181,19 +192,38 @@ object RejectElaboration {
     }
 
     /**
-     * The count of un-elaborated wired reject sites [GuardAndBranch] WILL elaborate — the leading,
-     * strictly-decreasing measure term. Only **supported** single-in Calc sites qualify: a wired reject
-     * on an unsupported cast type or inside a join `on:` is fail-closed to a compile error by
-     * [diagnostics] (RJ-107 / RJ-108, RJ-P5 review), never elaborated — so it must not count as
+     * The count of un-elaborated wired reject sites [GuardAndBranch] and [EmptyStream] WILL elaborate — the
+     * leading, strictly-decreasing measure term. Of the sites that can reject only **supported** single-in Calc
+     * sites qualify: a wired reject on an unsupported cast type or inside a join `on:` is fail-closed to a compile
+     * error by [diagnostics] (RJ-107 / RJ-108, RJ-P5 review), never elaborated — so it must not count as
      * "pending" or the T8 measure would never reach zero.
      */
     fun pendingSites(g: TtrpGraph): Int =
         g.nodes.values.count { n ->
-            n is Calc &&
+            isReadForNothing(g, n) ||
+                n is Calc &&
                 n.id !in g.synthProvenance &&
                 hasWiredRejects(g, n.id) &&
                 rejectSites(n).let { sites -> sites.isNotEmpty() && sites.all { it.supported } }
         }
+
+    /**
+     * True where somebody reads the rejected rows of [node], a step that can never reject. A projection that keeps its
+     * columns was a `calc` before the next stratum: if it is still read here, [diagnostics] refuses it.
+     */
+    private fun isReadForNothing(
+        g: TtrpGraph,
+        node: Node,
+    ): Boolean {
+        if (node is Container || (node is Project && node.passthrough)) return false
+        return node.id !in g.synthProvenance && !isRejectCapable(node) && hasWiredRejects(g, node.id)
+    }
+
+    /** True where [EmptyStream] made the rejected rows of the step [nodeId]: a run has none to count. */
+    fun neverRejects(
+        g: TtrpGraph,
+        nodeId: String,
+    ): Boolean = "$nodeId$NONE" in g.synthProvenance
 
     // ---- the rules ----
 
@@ -228,7 +258,75 @@ object RejectElaboration {
     // fail-closed: [diagnostics] raises TTRP-RJ-108 for any reject-capable join `on:` with a wired
     // rejects port. Author the `cast`/`op.div` in a `calc` before the join instead.
 
-    val RULES: List<RewriteRule> = listOf(GuardAndBranch)
+    /**
+     * The rejected rows of a step that can never reject, where somebody reads them: the rows that the step reads, none
+     * of them, and the two columns of a rejection. So a program stays whole when its last cast goes, and a `union` with
+     * the rejected rows of another step finds the same columns. A step with no input or with several gives its own.
+     */
+    val EmptyStream: RewriteRule =
+        object : RewriteRule {
+            override val name = "reject-empty-stream"
+            override val stratum = Stratum.REJECT_ELABORATION
+
+            override fun apply(
+                node: Node,
+                graph: TtrpGraph,
+                ctx: RewriteContext,
+            ): RewriteResult {
+                if (!isReadForNothing(graph, node)) return RewriteResult.Unchanged
+                val loc = node.location
+                val ssa = node.label.substringBefore('#')
+                val none = Filter("${node.id}$NONE", "${ssa}_none", loc, predicate = never(loc))
+                val reject =
+                    Calc(
+                        "${node.id}_reject",
+                        "${ssa}_reject",
+                        loc,
+                        assignments =
+                            listOf(REJECT_CODE, REJECT_EXPR).map { Aggregation(it, strLit("", loc)) },
+                    )
+                val rows =
+                    graph.edges
+                        .firstOrNull { it.kind == EdgeKind.DATA && it.to == PortRef(node.id, PortNames.IN) }
+                        ?.from ?: PortRef(node.id, PortNames.OUT)
+                val containerId = GraphOps.containerIdOf(graph, node.id)
+                var ng = GraphOps.addNode(graph, none, containerId)
+                ng = GraphOps.addNode(ng, reject, containerId)
+                ng =
+                    GraphOps.addEdges(
+                        ng,
+                        listOf(
+                            Edge(rows, PortRef(none.id, PortNames.IN), EdgeKind.DATA, loc),
+                            Edge(PortRef(none.id, PortNames.OUT), PortRef(reject.id, PortNames.IN), EdgeKind.DATA, loc),
+                        ),
+                    )
+                ng = rewireRejects(ng, node.id, PortRef(reject.id, PortNames.OUT))
+                return RewriteResult.Replaced(
+                    ng.copy(
+                        synthProvenance = ng.synthProvenance + mapOf(none.id to node.id, reject.id to node.id),
+                    ),
+                    AppliedRewrite(
+                        name,
+                        stratum,
+                        node.label,
+                        "${ssa}_none/reject",
+                        null,
+                        loc,
+                        "wired rejects of a step that can never reject → no rows",
+                    ),
+                )
+            }
+
+            /** `1 = 0`, which every engine can say; a constant `false` is none in some dialects. */
+            private fun never(loc: SourceLocation): Expression =
+                FunctionCall(
+                    CatalogId.EQ,
+                    listOf("1", "0").map { Literal(LiteralValue.Num(it), loc) },
+                    loc,
+                )
+        }
+
+    val RULES: List<RewriteRule> = listOf(GuardAndBranch, EmptyStream)
 
     private fun elaborate(
         node: Calc,
@@ -262,8 +360,8 @@ object RejectElaboration {
                 loc,
                 assignments =
                     listOf(
-                        Aggregation("${PREFIX}reject_code", codeLadder),
-                        Aggregation("${PREFIX}reject_expr", exprLadder),
+                        Aggregation(REJECT_CODE, codeLadder),
+                        Aggregation(REJECT_EXPR, exprLadder),
                     ),
             )
 
@@ -316,7 +414,7 @@ object RejectElaboration {
             // A Container forwarding an inner producer's rejects (its `rejects` port maps to a
             // synth reject node's out) is legitimately wired — it is not a leaf that "can never
             // reject", so it must not draw the RJ-101 dead-wire warning (RJ-P3 fix).
-            if (n is org.tatrman.ttrp.graph.model.Container) continue
+            if (n is Container) continue
             if (!hasWiredRejects(g, n.id)) continue
             when {
                 // B2 (RJ-P5 review): a reject-capable join `on:` does not produce rejects in v1.
@@ -349,7 +447,7 @@ object RejectElaboration {
                         TtrpDiagnostic(
                             TtrpDiagnosticId.RJ_101,
                             Severity.WARNING,
-                            "`${n.label}` can never reject — the `rejects` wire is dead (empty stream)",
+                            "`${n.label}` never hands over a rejected row — the `rejects` wire is dead (empty stream)",
                             n.location,
                         )
             }

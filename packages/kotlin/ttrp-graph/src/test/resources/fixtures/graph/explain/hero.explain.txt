@@ -13,6 +13,8 @@ leaves:
   store files.low_regions
 
 applied rewrites:
+  reject-empty-stream  (-): j#1
+  calc->project  (-): j_reject
   branch->filter  (polars): b#1
 
 placements:
@@ -22,6 +24,8 @@ placements:
   sales#1 -> crunch/polars
   sales#2 -> crunch/polars
   j#1 -> crunch/polars
+    ↳ j_none (rejects)
+    ↳ j_reject (rejects)
   sums#1 -> crunch/polars
   b#1~t -> crunch/polars
   b#1~f -> crunch/polars

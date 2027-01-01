@@ -27,9 +27,9 @@ import org.tatrman.ttrp.graph.movement.HandOver
  * **Rejects (RJ-P4):** a **wired** `rejects` port is elaborated by the RJ-P1 stratum into a real
  * reject terminal (guard-calc → branch → reject-project) and re-wired onto a normal `.out`
  * producer, so it flows through the member walk like any output — its guard-calc renders the
- * canonical validity mask via [RejectGuardPolars] in [PolarsIslandEmitter]. An OUT port **still**
- * mapped literally to a node's `rejects` is a *dead wire* (a node that can never reject, RJ-101)
- * and is skipped — an empty erroneous-rows stream is not emitted, matching the SQL emitter.
+ * canonical validity mask via [RejectGuardPolars] in [PolarsIslandEmitter]. So do the rejected rows
+ * of a node that can never reject: the stratum makes them a stream without a row. An OUT port
+ * **still** mapped literally to a node's `rejects` is one that nobody reads, and is skipped.
  */
 class PolarsGraphEmitter(
     private val graph: TtrpGraph,
@@ -47,10 +47,10 @@ class PolarsGraphEmitter(
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         StepInputs.check(graph, container, members)
         val ordered = topoOrder(container, members)
-        val names = SsaNames.assign(ordered)
+        val names = SsaNames.assign(ordered, inputs(container))
 
         // Container IN ports → staged reads. Var name = the port name.
-        val inPorts = container.declaredPorts.filter { it.direction.name == "IN" }.map { it.name }
+        val inPorts = inputs(container)
         val portVar = inPorts.associateWith { it }
 
         val steps = mutableListOf<PolarsStep>()
@@ -71,15 +71,17 @@ class PolarsGraphEmitter(
                     node = node,
                     inputVars = inputVarsOf(node, container, names, portVar),
                     source = (node as? Load)?.let { loadSource(it) },
+                    // One of several displays of a name has a file of its own, also inside a container.
+                    sinkPath = (node as? Display)?.let { "out/${DisplayLeaves.stemOf(graph, it)}.arrow" },
                 )
         }
         // 3. Sinks for each mapped OUT port. An elaborated rejects producer is re-wired to a
-        //    normal `.out` (RJ-P1), so it flows here; a port still literally mapped to `.rejects`
-        //    is a dead wire (RJ-101) — an empty erroneous-rows stream is not emitted (matches SQL).
+        //    normal `.out` (RJ-P1), so it flows here; nobody reads a port still mapped to `.rejects`.
+        //    An input that goes out as it came is the variable of its staged read.
         container.portMapping.forEach { (port, ref) ->
-            if (ref.port == "rejects") return@forEach // dead wire (RJ-101)
-            val producer = graph.nodes[ref.nodeId] ?: return@forEach
-            val producerVar = names[producer.id] ?: return@forEach
+            if (ref.port == "rejects") return@forEach
+            val producerVar =
+                (if (ref.nodeId == container.id) portVar[ref.port] else names[ref.nodeId]) ?: return@forEach
             sinksFor(container, port).forEach { steps += it.copy(inputVars = listOf(producerVar)) }
         }
         // 4. A column that is named by its table after a join is read from that table.
@@ -121,7 +123,7 @@ class PolarsGraphEmitter(
     fun partitions(container: Container): List<PolarsPartition> {
         val members = container.memberIds.mapNotNull { graph.nodes[it] }
         val ordered = topoOrder(container, members)
-        val names = SsaNames.assign(ordered)
+        val names = SsaNames.assign(ordered, inputs(container))
         return RejectSites.of(graph, container).mapNotNull { site ->
             val inVar =
                 if (site.inFrom.nodeId == container.id) site.inFrom.port else names[site.inFrom.nodeId]
@@ -136,6 +138,13 @@ class PolarsGraphEmitter(
             )
         }
     }
+
+    /** The inputs of [container]: each is a variable of the script by its own name, and no step may take it. */
+    private fun inputs(container: Container): Set<String> =
+        container.declaredPorts
+            .filter { it.direction.name == "IN" }
+            .map { it.name }
+            .toSet()
 
     /** Order members by internal DATA edges (Kahn's); container-port inputs count as external. */
     private fun topoOrder(

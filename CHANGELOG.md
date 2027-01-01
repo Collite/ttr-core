@@ -6,6 +6,32 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a check for an empty value is kept (after grammar 0.23.6)
+
+**Look at the statements that check a parameter or a cast for an empty value.** The check was lost, on every database, and the statement gave wrong
+rows without an error. It was so in every version that we tried, from 0.12.11 on.
+
+- **An optional filter** behind a query server gave no row when its parameter was empty: `{p} IS NULL OR quantity = {p}` and
+  `quantity = COALESCE({p}, quantity)`. The first one gives every row now, the second one every row that has a quantity.
+- **A value in place of an empty one** was not taken: `COALESCE(CAST(x AS FLOAT), 0)` stayed empty. It gives 0 now. The same goes for
+  `COALESCE(x * 1.0, 0)` and, in each group, for `COALESCE(SUM(CAST(x AS FLOAT)), 0)` and for
+  `COALESCE(AVG(CAST(x AS DECIMAL(19, 4))), 0)`, which page 18 advises. `GREATEST(price, quantity)` and `LEAST(price, quantity)` of a
+  `float` and a whole number leave out an empty `quantity` now, as PostgreSQL does.
+- **`CAST(x AS FLOAT) IS NULL`** was never true. It finds the empty values now, with `TRY_CAST` also those that it cannot read.
+- **`COUNT(CAST(x AS FLOAT))`** counted every row. It counts the values now.
+
+A statement whose checks stand on columns alone, and that mixes no whole numbers with other numbers, is the same as before.
+
+- **Behind a query server on PostgreSQL** an empty parameter can be of the type `text`, `int`, `float`, `bool` or `datetime`, and has to be sent with
+  its type. An empty one that is declared `date`, `decimal`, `bigint` or `timestamp` ends with an error, as until now.
+- **SQL Server** has no boolean value and refused a statement with a condition where a value belongs, or with a value where a condition belongs:
+  `WHERE COALESCE(quantity > 5, FALSE)`, `CASE WHEN quantity > 5 THEN 1 ELSE 0 END = 0`, a yes/no column as a filter, a condition in the
+  `SELECT` list, and an `EXISTS` that is joined by a key. These are written for SQL Server now, with `CASE … END = 1` where it needs that, and a
+  condition in the `SELECT` list is a `BIT`. A condition that becomes a text, `CAST(quantity > 5 AS VARCHAR)`, stays refused.
+- **Approvals:** a recipe that checks a cast for an empty value gets another statement and needs its approval again. Its parameters and `:as_of`
+  always have a value, so a check of them changes nothing and asks for no approval. A bundle that is built already runs on as it is; build
+  it again to get the repair.
+
 ### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
 
 **Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and
@@ -126,6 +152,55 @@ rule set and in an expression of a workflow.
   there now, with 15 digits. `cast(:rate as decimal(19, 4))` gives the parameter its digits and stays exact. There is room for 19 digits
   in all, so on PostgreSQL `round(x, 6)` of such a number ends with an error from 10^13 on, also without such a server, where it gave a
   value until now.
+
+### Fixed — all rows of a step, in place of its rejected rows (after grammar 0.23.6)
+
+**Look at the recipes and programs in which a step reads the rejected rows of another step of its container,** `k.rejects -> filter(…)`. Only a `calc`
+rejects rows, where it casts a text to `int` or divides. For any other `k` the reader got **all rows of `k`**, in 0.23.6 and before, where it should
+have got none:
+
+```
+k    = orders -> filter(status = "open")
+rows = k.rejects -> select(order_number)
+```
+
+- **In a recipe** a context or the candidates could have these rows, and the decision was made on them. `ttrp check` only warned that the rejected
+  rows are empty (`TTRP-RJ-101`), and that was not true. It is an error there now. A recipe that is built already decides as it did: correct
+  it, build it again and approve it again.
+- **In a program** the reader gets no rows now, and a `display` or a `store` of such rows gets a file without a row, where none was written. The columns
+  are those that the step reads, and the two of a rejection. The warning stands in `ttrp check`, in the editor and in `ttrp build --json`.
+- **A step that can reject is as it was,** also in a run in which it rejects nothing.
+
+**An input or a loaded file could have the name that a script gives to a step:** `k_1` beside a step `k`, and `k_guard`, `k_reject` or `k_none` where
+somebody reads the rejected rows of `k`. On Polars who read such an input after the step got the rows of the step, without a word. On PostgreSQL it was the
+same with a file, or the build ended with an error. The step gets another name there now. No other script changes by it.
+
+**In a `pandas` text the last value took the place of the first output,** also where this one had a value by name. The display of `north` showed the south
+here:
+
+```
+north = accounts.filter(region == "north")
+accounts.filter(region == "south")
+```
+
+This is refused now, at the last value (`TTRP-PD-008`). A text with several outputs gives each its value by name and ends with one of the names.
+
+### Fixed — a result that was lost without a word (after grammar 0.23.6)
+
+Check, build and run ended without an error, and nobody had written the file:
+
+- **An input that a container on Polars hands on as it came,** `rows = accounts`, is written now.
+- **A `display` or a `store` behind a step outside every container,** or behind nothing, is refused by `ttrp check` and at the build (`TTRP-MOV-005`).
+- **Two sources of one action display, one of them inside its container on Polars,** have a file each now. They had written into one file, and one of
+  them was lost.
+- **The build looks for itself whether a script writes the file of each `display` and `store`,** and refuses the program otherwise (`TTRP-MOV-006`).
+  It does not look at rows that come from a database yet.
+
+Also:
+
+- **`ttrp check` of one file says what the build says on rejected rows,** `TTRP-RJ-107` and `TTRP-RJ-108` too. Until now only the build refused them.
+- **`ttrp build --json` prints the warnings of a program,** as it did for a recipe.
+- **A recipe's context with an output that has no value** gets this one message, and no advice on a `window` before it.
 
 ### Fixed — rejected rows, or those of another step, in place of an output (after grammar 0.23.6)
 

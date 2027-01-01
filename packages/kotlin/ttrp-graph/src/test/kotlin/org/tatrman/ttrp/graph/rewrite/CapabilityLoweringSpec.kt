@@ -154,7 +154,8 @@ class CapabilityLoweringSpec :
             nodes["c0"] = container
             val g = TtrpGraph(nodes, edges, linkedMapOf("c0" to container))
 
-            val r = RewriteSupport.engine().normalize(g)
+            // The lowering by itself: with all rules a stream without a row stands there first, as no Branch rejects.
+            val r = RewriteSupport.engine(listOf(Rules.BranchToFilters)).normalize(g)
             r.graph.nodes["m1"] shouldBe null // Branch lowered away.
             // The rejects consumer survives, redirected to the true-side filter `m1~t`.
             r.graph.edges.any {

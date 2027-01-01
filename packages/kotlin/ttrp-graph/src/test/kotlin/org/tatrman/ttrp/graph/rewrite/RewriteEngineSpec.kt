@@ -19,19 +19,21 @@ import org.tatrman.ttrp.graph.model.TtrpGraph
 class RewriteEngineSpec :
     StringSpec({
 
-        "the hero normalizes with exactly one Branch→Filter lowering on polars" {
+        // The hero stores the rejected rows of a join that never rejects: a stream without a row takes their place.
+        "the hero normalizes with the stream without rows and exactly one Branch→Filter lowering on polars" {
             val g = GraphFixtures.graphOf(GraphFixtures.program("hero.ttrp"))
             val r = RewriteSupport.engine().normalize(g)
-            r.log.map { it.rule } shouldBe listOf("branch->filter")
-            r.log.single().engine shouldBe "polars"
+            r.log.map { it.rule } shouldBe listOf("reject-empty-stream", "calc->project", "branch->filter")
+            r.log.last().engine shouldBe "polars"
             r.graph.nodes.values
                 .filterIsInstance<Branch>() shouldBe emptyList()
             // The Branch became two Filters (true partition + 3VL-correct false partition),
             // on top of the hero's one authored `sales` filter and the acc_prep sql
-            // fragment's decomposed `where status = 'ACTIVE'` filter (P6) ⇒ 4 filters total.
+            // fragment's decomposed `where status = 'ACTIVE'` filter (P6), and the one that lets no row through as the
+            // join's rejected rows ⇒ 5 filters total.
             r.graph.nodes.values
                 .filterIsInstance<Filter>()
-                .size shouldBe 4
+                .size shouldBe 5
             r.graph.nodes.values.filterIsInstance<Filter>().count {
                 it.id.endsWith(
                     "~t",
@@ -55,8 +57,7 @@ class RewriteEngineSpec :
                     .engine()
                     .normalize(g)
                     .log
-                    .single()
-            entry.rule shouldBe "branch->filter"
+                    .single { it.rule == "branch->filter" }
             entry.before shouldContain "b" // the SSA label of the branch (b#1)
             entry.reason shouldContain "Branch not native"
         }

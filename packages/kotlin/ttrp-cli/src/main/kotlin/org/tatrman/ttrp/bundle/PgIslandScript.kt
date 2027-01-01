@@ -29,8 +29,8 @@ import org.tatrman.ttrp.graph.movement.HandOver
  *  - **CSV temps** — each member [Load] of a CSV storage becomes a typed temp from `files/<leaf>.csv`;
  *  - **outputs** — each OUT port's SQL (via [SqlIslandEmitter.emitOutputs]) written to its sink
  *    (`out/<display>.arrow`, or a file of [HandOver] in `staging/`). An elaborated **wired** `rejects` port is
- *    re-wired onto a normal `.out` producer (RJ-P1), so it exports here like any port; only a
- *    literal, un-elaborated `rejects` mapping (a dead wire, RJ-101) is skipped.
+ *    re-wired onto a normal `.out` producer (RJ-P1), so it exports here like any port; a literal,
+ *    un-elaborated `rejects` mapping is one that nobody reads, and is skipped.
  */
 object PgIslandScript {
     fun build(
@@ -50,7 +50,7 @@ object PgIslandScript {
 
         val outputs =
             container.portMapping.entries.flatMap { (port, ref) ->
-                // Dead-wire rejects only (elaborated rejects are re-wired to a `.out`, RJ-P1).
+                // Rejects that nobody reads (the others are re-wired to a `.out`, RJ-P1).
                 if (ref.port == "rejects") return@flatMap emptyList()
                 val sql = outSql[port]?.text ?: return@flatMap emptyList()
                 sinks(container, port, graph, bound).map { (sink, leaf) ->
