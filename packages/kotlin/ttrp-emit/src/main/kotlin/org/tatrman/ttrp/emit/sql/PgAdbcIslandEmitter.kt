@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.sql
 
+import org.tatrman.ttrp.emit.core.PythonText
+
 /**
  * Emits the runtime script for a **decomposed Postgres island** as a Python
  * `adbc_driver_postgresql` program (S3.5 T3.5.4). A PG island that must both ingest a CSV and
@@ -17,8 +19,7 @@ package org.tatrman.ttrp.emit.sql
  *  4. [Output]s — one `execute` + `fetch_arrow_table` + Arrow-IPC write per container OUT port
  *     (`out/…` display, `staging/…` store — the same sinks the Polars variant writes).
  *
- * SQL is embedded in Python triple-quoted strings (the SQL uses `"` for identifiers and `'` for
- * literals — never `\"\"\"`), so no escaping is needed.
+ * SQL stands in the script as a string over several lines that Python reads back as it was ([PythonText.sql]).
  */
 class PgAdbcIslandEmitter {
     /** A temp table materialized from a SQL query (`CREATE TEMP TABLE <table> AS <sql>`). */
@@ -58,8 +59,11 @@ class PgAdbcIslandEmitter {
         csvTemps: List<CsvTemp>,
         outputs: List<Output>,
         counts: List<SiteCountQueries> = emptyList(),
-    ): String =
-        buildString {
+    ): String {
+        val texts =
+            sqlTemps.map { it.sql } + outputs.map { it.sql } +
+                counts.flatMap { listOf(it.inCount, it.processed, it.rejects) }
+        return buildString {
             appendLine("import os")
             appendLine("import adbc_driver_postgresql.dbapi as _dbapi")
             appendLine("import pyarrow as _pa")
@@ -71,39 +75,44 @@ class PgAdbcIslandEmitter {
             appendLine("        with _paipc.new_file(_f, _table.schema) as _w:")
             appendLine("            _w.write_table(_table)")
             appendLine()
-            appendLine("_conn = _dbapi.connect(os.environ[${pyStr(connEnv)}])")
+            appendLine("_conn = _dbapi.connect(os.environ[${PythonText.line(connEnv)}])")
             appendLine("try:")
             appendLine("    _cur = _conn.cursor()")
+            if (texts.any { '\\' in it }) appendLine("    _cur.execute(${PythonText.line(PLAIN_BACKSLASH)})")
             sqlTemps.forEach { t ->
                 appendLine("    # temp table: ${t.table} (from SQL)")
-                appendLine("    _cur.execute(${pySql("CREATE TEMP TABLE \"${t.table}\" AS\n${t.sql}")})")
+                appendLine("    _cur.execute(${PythonText.sql("CREATE TEMP TABLE \"${t.table}\" AS\n${t.sql}")})")
             }
             csvTemps.forEach { t ->
-                val types = t.columns.joinToString(", ") { "${pyStr(it.name)}: ${it.arrowType}" }
+                val variable = "_t_${PythonText.name(t.table)}"
+                val types = t.columns.joinToString(", ") { "${PythonText.line(it.name)}: ${it.arrowType}" }
                 appendLine("    # temp table: ${t.table} (typed CSV → adbc_ingest COPY, temporary)")
                 // strings_can_be_null: an empty CSV field → null (matches Polars read_csv), so the
                 // crunch's `customer is not null` filter drops it on both engines.
                 appendLine(
-                    "    _t_${t.table} = _pacsv.read_csv(${pyStr(t.csvPath)}, " +
+                    "    $variable = _pacsv.read_csv(${PythonText.line(t.csvPath)}, " +
                         "convert_options=_pacsv.ConvertOptions(column_types={$types}, strings_can_be_null=True))",
                 )
-                appendLine("    _cur.adbc_ingest(${pyStr(t.table)}, _t_${t.table}, mode=\"create\", temporary=True)")
+                appendLine(
+                    "    _cur.adbc_ingest(${PythonText.line(t.table)}, $variable, mode=\"create\", temporary=True)",
+                )
             }
             outputs.forEachIndexed { i, o ->
                 appendLine("    # output → ${o.sinkPath}")
-                appendLine("    _cur.execute(${pySql(o.sql)})")
+                appendLine("    _cur.execute(${PythonText.sql(o.sql)})")
                 val table =
                     o.arrowSchema?.let { fields ->
-                        val schema = fields.joinToString(", ") { (name, type) -> "(${pyStr(name)}, $type)" }
+                        val schema = fields.joinToString(", ") { (name, type) -> "(${PythonText.line(name)}, $type)" }
                         "_cur.fetch_arrow_table().cast(_pa.schema([$schema]))"
                     } ?: "_cur.fetch_arrow_table()"
-                appendLine("    _write_ipc($table, ${pyStr(o.sinkPath)})")
+                appendLine("    _write_ipc($table, ${PythonText.line(o.sinkPath)})")
             }
             if (counts.isNotEmpty()) appendCounts(counts)
             appendLine("    _conn.commit()")
             appendLine("finally:")
             appendLine("    _conn.close()")
         }
+    }
 
     /**
      * A run-time `counts.json` writer (RJ-P5 eighth conform point): per reject site, run the three
@@ -116,14 +125,14 @@ class PgAdbcIslandEmitter {
         appendLine("    import json as _json")
         appendLine("    _ttrp_sites = []")
         counts.forEach { c ->
-            appendLine("    _cur.execute(${pySql(c.inCount)})")
+            appendLine("    _cur.execute(${PythonText.sql(c.inCount)})")
             appendLine("    _ttrp_in = _cur.fetchone()[0]")
-            appendLine("    _cur.execute(${pySql(c.processed)})")
+            appendLine("    _cur.execute(${PythonText.sql(c.processed)})")
             appendLine("    _ttrp_proc = _cur.fetchone()[0]")
-            appendLine("    _cur.execute(${pySql(c.rejects)})")
+            appendLine("    _cur.execute(${PythonText.sql(c.rejects)})")
             appendLine("    _ttrp_rej = _cur.fetchone()[0]")
             appendLine(
-                "    _ttrp_sites.append({\"site\": ${pyStr(c.site)}, \"in\": _ttrp_in, " +
+                "    _ttrp_sites.append({\"site\": ${PythonText.line(c.site)}, \"in\": _ttrp_in, " +
                     "\"processed\": _ttrp_proc, \"rejects\": _ttrp_rej})",
             )
         }
@@ -131,12 +140,13 @@ class PgAdbcIslandEmitter {
         appendLine("        _json.dump({\"sites\": _ttrp_sites}, _ttrp_f, indent=2)")
     }
 
-    private fun pyStr(s: String): String = "\"" + s.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
-
-    /** SQL in a Python triple-quoted string (SQL never contains `\"\"\"`). */
-    private fun pySql(sql: String): String = "\"\"\"\n${sql.trimEnd()}\n\"\"\""
-
     companion object {
+        /**
+         * PostgreSQL reads a backslash in a plain literal as a plain sign, as the check does, unless a database or a
+         * role has turned that off. So a script whose text has a backslash says it for its own connection.
+         */
+        const val PLAIN_BACKSLASH = "SET standard_conforming_strings = on"
+
         /**
          * db-schema type spelling → the pyarrow read type for a CSV temp column (PG type inferred). A decimal
          * reads at its declared precision/scale, else the toolchain default `decimal128(19, 2)`

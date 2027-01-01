@@ -7,6 +7,7 @@ import org.antlr.v4.runtime.CommonTokenStream
 import org.antlr.v4.runtime.RecognitionException
 import org.antlr.v4.runtime.Recognizer
 import org.antlr.v4.runtime.Token
+import org.antlr.v4.runtime.misc.Interval
 import org.tatrman.ttrp.ast.Chain
 import org.tatrman.ttrp.ast.FragmentDecomposition
 import org.tatrman.ttrp.ast.OpCall
@@ -81,6 +82,10 @@ object TtrSql {
             return FragmentDecomposition(emptyList(), listOf(TtrSqlRejectScanner.generic(rejectTable, it)), emptyList())
         }
 
+        elsewhere(tokenStream.tokens, loc, asWritten = !compiled)?.let { (id, at) ->
+            return FragmentDecomposition(emptyList(), listOf(reject(id, at)), emptyList())
+        }
+
         // 2) Parse.
         val parser = TTRSqlParser(tokenStream)
         parser.removeErrorListeners()
@@ -122,6 +127,38 @@ object TtrSql {
             compiled = compiled,
         )
     }
+
+    /**
+     * The first place where a database cuts the text into other words than our lexer: it counts comments inside
+     * comments, takes a no-break space for a letter of a name, and `1e5` for one number. The first two matter only
+     * where the database gets the text [asWritten]. A zero character ends a text for the drivers of a database.
+     */
+    private fun elsewhere(
+        tokens: List<Token>,
+        loc: TtrSqlLoc,
+        asWritten: Boolean,
+    ): Pair<TtrpDiagnosticId, SourceLocation>? {
+        val words = tokens.filter { it.type != Token.EOF }
+        for ((i, word) in words.withIndex()) {
+            val zero = word.text.indexOf('\u0000')
+            if (zero >= 0) return TtrpDiagnosticId.SQL_015 to loc.within(word, zero)
+            val inner = if (asWritten && word.type == TTRSqlLexer.BLOCK_COMMENT) word.text.indexOf("/*", 2) else -1
+            if (inner >= 0) return TtrpDiagnosticId.SQL_025 to loc.within(word, inner)
+            val next = words.getOrNull(i + 1) ?: break
+            val adjacent = next.startIndex == word.stopIndex + 1
+            if (asWritten && !adjacent) {
+                val space = word.inputStream.getText(Interval.of(word.stopIndex + 1, next.startIndex - 1))
+                if (space.any { it in NO_BREAK }) return TtrpDiagnosticId.SQL_026 to loc.of(next)
+            }
+            if (adjacent && word.type == TTRSqlLexer.NUMBER && next.text.first().let { it == '_' || it.isLetter() }) {
+                return TtrpDiagnosticId.SQL_027 to loc.of(word, next)
+            }
+        }
+        return null
+    }
+
+    /** U+00A0 and U+FEFF. */
+    private const val NO_BREAK = "\u00A0\uFEFF"
 
     private fun reject(
         id: TtrpDiagnosticId,

@@ -102,8 +102,8 @@ class RecipeReviewSpec :
                 .contains("column=a\"b") shouldBe true
         }
 
-        "M3: a BOM, a no-break space and a form feed are whitespace" {
-            sqlBody("SELECT amount\u000CFROM a")
+        "M3: a BOM at the beginning and a form feed are whitespace; a no-break space is refused (TtrSqlAsWrittenSpec)" {
+            sqlBody("\uFEFFSELECT amount\u000CFROM a")
         }
 
         "M3: bracket quoting is still the named reject" {
