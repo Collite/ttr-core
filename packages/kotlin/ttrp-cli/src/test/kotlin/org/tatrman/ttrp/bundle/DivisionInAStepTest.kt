@@ -127,6 +127,30 @@ class DivisionInAStepTest :
                 }
             }
 
+            test("$engine: a float is rounded to its digits, and a half goes away from zero") {
+                // The amounts are 1.5, 2.5, 4.5, 2 and 3.
+                for ((rounded, expected) in mapOf(
+                    "round(amount)" to "2 3 5 2 3",
+                    "round(amount, 0)" to "2 3 5 2 3",
+                    "round(0 - amount)" to "-2 -3 -5 -2 -3",
+                    "round(amount / 4, 1)" to "0.4 0.6 1.1 0.5 0.8",
+                    "round(amount / 4, 2)" to "0.38 0.63 1.13 0.5 0.75",
+                    "round(amount) / 2" to "1 1.5 2.5 1 1.5",
+                    "round(amount * 2)" to "3 5 9 4 6",
+                )) {
+                    val keyed = listOf("1.5", "2.5", "4.5", "2", "3").zip(expected.split(" ")) { k, v -> "$k $v" }
+                    withClue(rounded) {
+                        run(engine, "r = w -> calc { z = $rounded }", "amount z")?.let {
+                            it shouldBe rows(*keyed.toTypedArray())
+                        }
+                    }
+                }
+            }
+
+            test("$engine: a condition on a rounded float takes the same rows") {
+                run(engine, "r = filter(w, round(amount) = 3)", "amount")?.let { it shouldBe rows("2.5", "3") }
+            }
+
             test("$engine: a count, a sum and a greatest of whole numbers divided") {
                 for ((made, expected) in mapOf(
                     "count(a)" to arrayOf("2 1.5", "7 0.5"),
