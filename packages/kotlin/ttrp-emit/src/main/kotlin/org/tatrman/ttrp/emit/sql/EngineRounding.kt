@@ -36,14 +36,22 @@ import org.tatrman.ttrp.resolve.ColumnType
  * SQL Server averages whole numbers to a whole one. PostgreSQL does not, but the server that reads the statement again
  * takes the average, and what is computed of it, for a whole number and leaves a cast to one out; a `ROUND` stays. That
  * server would drop DuckDB's step too, so a float of PostgreSQL takes the one cast to its digits, which reads 15 of the
- * number. A whole number may have more, so a float becomes one in a way of its own ([nearest]).
+ * number. A whole number may have more, so a float becomes one in a way of its own ([nearest]), also as a decimal
+ * without digits after the point.
  *
- * It goes by the type that the recipe's lowering has written on the number ([Expression.type]). A number without one is
- * left to the engine, and so is everything in a program, where nobody writes any.
+ * It goes by the type that the recipe's lowering has written on the number ([Expression.type]), and by the parameters
+ * in it, for a server makes a float of a decimal one ([ParameterFloats]). A number without a type is left to the engine,
+ * and so is everything in a program, where nobody writes any.
  */
 internal class EngineRounding(
     private val engine: SqlDialect,
+    /** The statement's parameters: a decimal one makes a float of a number ([ParameterFloats]). */
+    params: Map<String, PlanParam>,
+    /** The rows that the expressions read. */
+    private val inputs: List<List<EmitColumn>>,
 ) {
+    private val floats = ParameterFloats(engine, params)
+
     /** [node] with its roundings written for the engine. */
     fun of(node: Node): Node = NodeExpressions.map(node, ::of)
 
@@ -57,9 +65,15 @@ internal class EngineRounding(
             else -> null
         }
 
+    /** How the engine holds [value]. SQL Server keeps the text that it has for the type. */
+    private fun held(value: Expression): Held? {
+        val held = Held.of(value.type) ?: return null
+        return if (engine != SqlDialect.MSSQL && floats.holds(value, inputs)) Held.Float else held
+    }
+
     private fun round(e: FunctionCall): Expression? {
         val value = e.args.firstOrNull() ?: return null
-        val held = Held.of(value.type) ?: return null
+        val held = held(value) ?: return null
         val places = RecipeTime.places(e) ?: 0
         val isFloat = held == Held.Float
         val made =
@@ -81,7 +95,7 @@ internal class EngineRounding(
     }
 
     private fun cast(e: Cast): Expression? {
-        val held = Held.of(e.expr.type) ?: return null
+        val held = held(e.expr) ?: return null
         val target = ColumnType.plain(e.target)
         val digits =
             when (target) {
@@ -96,7 +110,7 @@ internal class EngineRounding(
                     when {
                         digits != 0 -> null
                         held.isComputed -> FunctionCall(ROUND, listOf(e.expr), e.expr.location)
-                        else -> e.expr.takeIf { held == Held.Float && target == TtrpType.Integer }?.let(::nearest)
+                        else -> e.expr.takeIf { held == Held.Float }?.let(::nearest)
                     }
                 SqlDialect.MSSQL ->
                     if (target == TtrpType.Integer) whole(e.expr, held) else fewer(e.expr, held, digits)

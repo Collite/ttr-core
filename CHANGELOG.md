@@ -176,13 +176,17 @@ Now both pass over every folder `.git`.
 rule set and in an expression of a workflow.
 
 - **Verdicts that are stored keep their values.** From this version on, the same text can give another last digit than before.
-- **Approvals:** a recipe whose own statement rounds a `float`, a quotient or an average on DuckDB, or makes a whole number of a `float` on
-  PostgreSQL, gets another statement and needs its approval again. A rule set keeps its fingerprint. Its cases run on the new statement, so a case
-  that expects the old last digit fails until it is corrected.
+- **Approvals:** a recipe whose own statement rounds a `float`, a quotient or an average on DuckDB, or makes a whole number of a `float` or
+  rounds a number with a `decimal` parameter in it on PostgreSQL, gets another statement and needs its approval again. A rule set keeps its
+  fingerprint. Its cases run on the new statement, so a case that expects the old last digit fails until it is corrected.
 - **Large amounts:** 15 digits have no room for the half of a cent from 10^12 on. DuckDB kept up to 17 digits until now and gives them up. Such amounts
   belong in a `decimal` ([page 18](docs/manual/en/18-recipes.md#expressions-in-recipes)).
-- **A whole number that is made of a `float` keeps all its digits** from 10^13 on. On DuckDB one of 17 digits could lose its last one until now:
-  94374979251683024 became 94374979251683020.
+- **A whole number that is made of a `float` keeps all its digits** from 10^13 on, also as a `decimal(19, 0)`. On DuckDB one of 17 digits could lose
+  its last one until now: 94374979251683024 became 94374979251683020. On PostgreSQL a cast to a `decimal` without digits after the point now ends
+  with an error above about 9.2 · 10^18, as `round(x)` does.
+- **A number with a `decimal` parameter in it** was rounded wrongly on PostgreSQL behind a query server, for the server sends the parameter as a
+  `float`: `cast(:rate * quantity as int)` gave 2 for 2.5, and `round(:rate * quantity, 2)` ended with an error. It is rounded like a `float`
+  there now, with 15 digits. `cast(:rate as decimal(19, 4))` gives the parameter its digits and stays exact.
 
 ### Fixed — a step in Polars read a column that two joined tables both have from the first one (after grammar 0.23.4)
 

@@ -219,6 +219,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     from 10^12 on, and with four from 10^10 on, a `float` that lies on a half can be off in its last digit. From 10^15 on `round(x, 2)`
     also gives two values: PostgreSQL keeps 15 digits there and DuckDB all, so 1234567890123456 is 1234567890123460 on PostgreSQL. A
     cast to a whole number keeps every digit on both.
+  - **A number with a `decimal` parameter in it is rounded like a `float` on PostgreSQL,** for a query server sends such a parameter as one.
+    So `round(:rate * amount, 2)` has 15 digits there, though the model calls both a `decimal`. Give the parameter its digits where more are
+    needed: `round(cast(:rate as decimal(19, 4)) * amount, 2)` is exact. On SQL Server always write it so.
   - **`coalesce(avg(quantity), 0)` of whole numbers loses its digits on PostgreSQL** where a query server runs the statement: it gives 4 for
     3.5. Average a decimal there, `coalesce(avg(cast(quantity as decimal(19, 4))), 0)`.
   - **On SQL Server a `float` has room for 13 digits before the point,** less those that a `round` or a cast keeps after it. Past them the
