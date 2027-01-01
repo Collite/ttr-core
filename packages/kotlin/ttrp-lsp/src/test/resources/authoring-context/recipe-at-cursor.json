@@ -3940,6 +3940,11 @@
       "suggestedAlternative": "in a recipe: write the digits as a number, round(x, 2), or give the value its digits first, round(cast(x as decimal(19, 4)), n)"
     },
     {
+      "id": "TTRP-EXP-010",
+      "area": "EXP",
+      "suggestedAlternative": "say the type of the column: with its table in the model or the schema of its file, or here with a cast, cast(total as decimal(19, 2)) / 100"
+    },
+    {
       "id": "TTRP-TYP-001",
       "area": "TYP",
       "suggestedAlternative": "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)"

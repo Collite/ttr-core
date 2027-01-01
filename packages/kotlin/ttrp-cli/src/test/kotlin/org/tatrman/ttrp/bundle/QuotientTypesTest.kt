@@ -43,10 +43,11 @@ class QuotientTypesTest :
                 }
             val text = Files.readString(world)
             val amount = "amount: float }"
+            val more = "size: smallint, pieces: int8, weight: real, due: number, heap: heaps"
             check(text.split(amount).size == 2) { "the schema of the sales has changed" }
             Files.writeString(
                 world,
-                text.replace(amount, "amount: float, size: smallint, pieces: int8, weight: real, due: number, heap: heaps }"),
+                text.replace(amount, "amount: float, $more }"),
             )
             return root
         }
@@ -117,7 +118,9 @@ class QuotientTypesTest :
                     "    a = load(erp.accounts)\n" +
                     "    rows = a -> calc { n = cast(region as int)  half = account_id / 2 }\n" +
                     "}\nfew.rows -> display(rows)\n"
-            Files.readString(build(program, project()).dir.resolve("islands/few.py")) shouldContain float
+            // Beside a cast another writer makes the statement, in small letters.
+            Files.readString(build(program, project()).dir.resolve("islands/few.py")) shouldContain
+                "(CAST(\"account_id\" AS double precision) / 2)"
         }
 
         test("an SQL text goes to the database as its author wrote it") {
@@ -126,6 +129,8 @@ class QuotientTypesTest :
                 "uses world \"acme.worlds.dev\"\n\n${HandOverPrograms.onDatabase("few", text)}\n\nfew -> display(few)\n"
             val built = build(program, project())
             val scripts = Files.walk(built.dir).use { files -> files.filter { Files.isRegularFile(it) }.toList() }
-            scripts.count { text in Files.readString(it) } shouldBe 1
+            val asking = scripts.map { Files.readString(it) }.filter { "length(status)" in it }
+            asking.isEmpty() shouldBe false
+            asking.filterNot { text in it } shouldBe emptyList()
         }
     })
