@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.polars
 
+import org.tatrman.ttrp.emit.core.RejectSites
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.Literal
 import org.tatrman.ttrp.expr.LiteralValue
-import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.expr.catalog.ValidityCatalog
 import org.tatrman.ttrp.expr.catalog.ValiditySpec
 import org.tatrman.ttrp.graph.capability.RejectDomain
@@ -86,7 +86,7 @@ object RejectGuardPolars {
         }
 
     /**
-     * The clean-side rendering of a reject-capable [Cast] inside a **guarded** island. Two guarantees
+     * The clean-side rendering of a reject-capable [Cast] **behind its guard**. Two guarantees
      * (RJ-P5 op-canonicalization + R-P3):
      *  - **strip then cast** — the clean value is canonicalized the same way the guard's acceptance
      *    set is (ASCII-ws `trim` from the canonical §2 domain), so a whitespace-padded ` 12 ` the
@@ -97,30 +97,19 @@ object RejectGuardPolars {
      *    the whole frame (no whole-frame crash on data the guard already partitioned).
      *
      * Null for a non-reject-capable cast (rendered strictly by the caller — correct fail-fast on bad
-     * data). Fail-fast (guard-free) islands never reach this — their strict cast stands.
+     * data). A cast that no guard has judged never reaches this — it stays strict, also where the container has a
+     * guard for something else.
      */
     fun renderCleanCast(
         cast: Cast,
         arg: (Expression) -> String,
     ): String? {
-        val suffix = typeSuffix(cast.target) ?: return null
+        val suffix = RejectSites.suffixOf(cast.target) ?: return null
         val spec = ValidityCatalog.rejectCapability("cast", canonicalPair(suffix)) ?: return null
         val x = arg(cast.expr)
         val base = if (spec.domain.trim == "ascii-ws") "$x.str.strip_chars($ASCII_WS)" else x
         return "$base.cast(${polarsType(suffix)}, strict=False)"
     }
-
-    /** A cast-target [TtrpType] → its canonical §2 suffix, or null if not a reject-capable target. */
-    private fun typeSuffix(t: TtrpType): String? =
-        when (t) {
-            TtrpType.Integer -> "int64"
-            is TtrpType.Decimal -> "decimal18_4"
-            TtrpType.Float, TtrpType.Double, TtrpType.Number -> "float64"
-            TtrpType.Date -> "date"
-            TtrpType.Timestamp, TtrpType.Datetime -> "timestamp"
-            TtrpType.Bool -> "bool"
-            else -> null
-        }
 
     /** Bare non-strict cast + mask (for a `domain: canonical` pair): raw is null OR the cast succeeds. */
     private fun bareCastMask(

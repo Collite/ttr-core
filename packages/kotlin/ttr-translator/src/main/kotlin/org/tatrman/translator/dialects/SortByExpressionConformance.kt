@@ -16,10 +16,16 @@ import org.apache.calcite.sql.validate.SqlDelegatingConformance
  * which SQL Server rejects (ORDER BY in a derived table without TOP) and no engine has to keep in order.
  * With the expression form the Project merges: `SELECT [ID] FROM [dbo].[A] ORDER BY LEN([NAME])`.
  *
+ * `isSortByAlias()` is the other way to an ordinal: with it a key that has the name of another output column renders as
+ * `ORDER BY 2`. A Project that merges then moves the columns under that number. Such a key gets its table instead, see
+ * [org.tatrman.translator.codec.sql.TypedEmptyValuesRelToSqlConverter].
+ *
  * Only unparse reads a dialect's conformance; parsing and validation keep their own.
  */
 internal class SortByExpressionConformance(
     delegate: SqlConformance,
 ) : SqlDelegatingConformance(delegate) {
     override fun isSortByOrdinal(): Boolean = false
+
+    override fun isSortByAlias(): Boolean = false
 }

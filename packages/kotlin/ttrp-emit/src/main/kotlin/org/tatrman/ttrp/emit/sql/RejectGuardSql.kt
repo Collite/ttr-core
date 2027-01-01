@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.sql
 
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
+import org.tatrman.ttrp.emit.core.RejectSites
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.ColumnRef
 import org.tatrman.ttrp.expr.Expression
@@ -161,34 +162,19 @@ object RejectGuardSql {
         }
 
     /**
-     * The clean-side rendering of a reject-capable [Cast] inside a **guarded** island: the canonical
+     * The clean-side rendering of a reject-capable [Cast] **behind its guard**: the canonical
      * §2 target type (`text->int64` ⇒ `bigint`, not the authored `integer`). This aligns the clean
      * *value* with the int64 guard domain — a value in `(int32max, int64max]` passes the guard, so a
      * narrower `AS integer` cast would overflow at runtime — and with the Polars `pl.Int64` clean
      * cast, so the two engines' clean streams conform on both schema and value (RJ-P5). Null for a
-     * non-reject-capable cast; the caller then keeps the authored spelling via [renderArg] (and the
-     * fail-fast twin, whose plan has no guard, never routes a cast here — R-P3 byte-identity).
+     * non-reject-capable cast; the caller then keeps the authored spelling via [renderArg] (and a cast
+     * that no guard has judged never comes here — R-P3 byte-identity).
      */
     fun renderCleanCast(cast: Cast): String? {
-        val suffix = typeSuffix(cast.target) ?: return null
+        val suffix = RejectSites.suffixOf(cast.target) ?: return null
         ValidityCatalog.rejectCapability("cast", canonicalPair(suffix)) ?: return null
         return "CAST(${renderArg(cast.expr)} AS ${pgType(suffix)})"
     }
-
-    /** A cast-target [org.tatrman.ttrp.expr.TtrpType] → its canonical §2 suffix, or null if not reject-capable. */
-    private fun typeSuffix(t: org.tatrman.ttrp.expr.TtrpType): String? =
-        when (t) {
-            org.tatrman.ttrp.expr.TtrpType.Integer -> "int64"
-            is org.tatrman.ttrp.expr.TtrpType.Decimal -> "decimal18_4"
-            org.tatrman.ttrp.expr.TtrpType.Float,
-            org.tatrman.ttrp.expr.TtrpType.Double,
-            org.tatrman.ttrp.expr.TtrpType.Number,
-            -> "float64"
-            org.tatrman.ttrp.expr.TtrpType.Date -> "date"
-            org.tatrman.ttrp.expr.TtrpType.Timestamp, org.tatrman.ttrp.expr.TtrpType.Datetime -> "timestamp"
-            org.tatrman.ttrp.expr.TtrpType.Bool -> "bool"
-            else -> null
-        }
 
     // ---- a minimal PG renderer for the validity call's operand (column / cast / literal) ----
 
