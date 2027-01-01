@@ -80,52 +80,85 @@ class SortNameUnparseSpec :
                 .substringBefore(" FETCH ")
                 .replace(Regex(" NULLS (FIRST|LAST)"), "")
 
-        val choice = "WITH v AS (SELECT ticket, quantity, CASE WHEN quantity > {many} THEN 1 ELSE 0 END AS s FROM sales)"
+        val choice =
+            "WITH v AS (SELECT ticket, quantity, CASE WHEN quantity > {many} THEN 1 ELSE 0 END AS s FROM sales)"
 
         // ---- another output column has the name ----
 
-        mapOf(
-            "two columns change their names" to
-                ("SELECT quantity AS ticket, ticket AS quantity FROM sales ORDER BY ticket DESC LIMIT 2" to
-                    """"sales"."quantity" DESC"""),
-            "a column takes the name of one that is not selected" to
-                ("SELECT store AS ticket FROM sales ORDER BY sales.ticket" to """"sales"."ticket""""),
-            "a rounded value keeps its name" to
-                ("SELECT round(price) AS price, ticket FROM sales ORDER BY sales.price, ticket" to
-                    """"sales"."price", "ticket""""),
-            "a text in capitals keeps its name" to
-                ("SELECT upper(name) AS name FROM sales ORDER BY sales.name, ticket" to
-                    """"sales"."name", "ticket""""),
-            "a turned value keeps its name" to
-                ("SELECT 0 - quantity AS quantity FROM sales ORDER BY sales.quantity" to """"sales"."quantity""""),
-            "a value in place of none keeps its name" to
-                ("SELECT coalesce(price, 0) AS price FROM sales ORDER BY sales.price" to """"sales"."price""""),
-            "a sum keeps its name, with a cut" to
-                ("SELECT quantity + 1 AS quantity, price FROM sales ORDER BY sales.quantity DESC LIMIT 2" to
-                    """"sales"."quantity" DESC"""),
-            "a converted key of a grouping keeps its name" to
-                ("SELECT CAST(price AS INT) AS price, count(*) AS n FROM sales GROUP BY price ORDER BY sales.price" to
-                    """"sales"."price""""),
-            "one key of a grouping takes the name of the other" to
-                ("SELECT s.store AS quantity, sum(s.price) AS x FROM sales s GROUP BY s.store, s.quantity " +
-                    "ORDER BY s.quantity, s.store" to """"sales"."quantity", "store""""),
-            "a total takes the name of a key" to
-                ("SELECT store, sum(price) AS quantity FROM sales GROUP BY store, quantity " +
-                    "ORDER BY sales.quantity, store" to """"sales"."quantity", "store""""),
-            "different rows" to
-                ("SELECT DISTINCT quantity AS store, store AS quantity FROM sales ORDER BY store DESC, quantity" to
-                    """"sales"."quantity" DESC, "sales"."store""""),
-            "a column has the name of the table" to
-                ("SELECT ticket AS sales, quantity AS ticket FROM sales ORDER BY sales.ticket DESC LIMIT 2" to
-                    """"sales"."ticket" DESC"""),
-            "a list of values, which has a name of its own" to
-                ("SELECT z.q AS p, z.p AS q FROM (VALUES (1, 9), (2, 8)) AS z (p, q) ORDER BY z.q LIMIT 1" to
-                    """"t"."q""""),
-            "a key with a parameter, which comes out of an inner statement" to
-                ("$choice SELECT quantity AS s, count(ticket) AS n FROM v GROUP BY v.s, quantity " +
-                    "ORDER BY v.s DESC, quantity LIMIT 3" to """"t"."s" DESC, "${'$'}f1""""),
-        ).forEach { (form, case) ->
-            val (sql, keys) = case
+        listOf(
+            Triple(
+                "two columns change their names",
+                "SELECT quantity AS ticket, ticket AS quantity FROM sales ORDER BY ticket DESC LIMIT 2",
+                """"sales"."quantity" DESC""",
+            ),
+            Triple(
+                "a column takes the name of one that is not selected",
+                "SELECT store AS ticket FROM sales ORDER BY sales.ticket",
+                """"sales"."ticket"""",
+            ),
+            Triple(
+                "a rounded value keeps its name",
+                "SELECT round(price) AS price, ticket FROM sales ORDER BY sales.price, ticket",
+                """"sales"."price", "ticket"""",
+            ),
+            Triple(
+                "a text in capitals keeps its name",
+                "SELECT upper(name) AS name FROM sales ORDER BY sales.name, ticket",
+                """"sales"."name", "ticket"""",
+            ),
+            Triple(
+                "a turned value keeps its name",
+                "SELECT 0 - quantity AS quantity FROM sales ORDER BY sales.quantity",
+                """"sales"."quantity"""",
+            ),
+            Triple(
+                "a value in place of none keeps its name",
+                "SELECT coalesce(price, 0) AS price FROM sales ORDER BY sales.price",
+                """"sales"."price"""",
+            ),
+            Triple(
+                "a sum keeps its name, with a cut",
+                "SELECT quantity + 1 AS quantity, price FROM sales ORDER BY sales.quantity DESC LIMIT 2",
+                """"sales"."quantity" DESC""",
+            ),
+            Triple(
+                "a converted key of a grouping keeps its name",
+                "SELECT CAST(price AS INT) AS price, count(*) AS n FROM sales GROUP BY price ORDER BY sales.price",
+                """"sales"."price"""",
+            ),
+            Triple(
+                "one key of a grouping takes the name of the other",
+                "SELECT s.store AS quantity, sum(s.price) AS x FROM sales s GROUP BY s.store, s.quantity " +
+                    "ORDER BY s.quantity, s.store",
+                """"sales"."quantity", "store"""",
+            ),
+            Triple(
+                "a total takes the name of a key",
+                "SELECT store, sum(price) AS quantity FROM sales GROUP BY store, quantity ORDER BY sales.quantity, store",
+                """"sales"."quantity", "store"""",
+            ),
+            Triple(
+                "different rows",
+                "SELECT DISTINCT quantity AS store, store AS quantity FROM sales ORDER BY store DESC, quantity",
+                """"sales"."quantity" DESC, "sales"."store"""",
+            ),
+            Triple(
+                "a column has the name of the table",
+                "SELECT ticket AS sales, quantity AS ticket FROM sales ORDER BY sales.ticket DESC LIMIT 2",
+                """"sales"."ticket" DESC""",
+            ),
+            Triple(
+                "a list of values, which has a name of its own",
+                "SELECT z.q AS p, z.p AS q FROM (VALUES (1, 9), (2, 8)) AS z (p, q) ORDER BY z.q LIMIT 1",
+                """"t"."q"""",
+            ),
+            Triple(
+                "a key with a parameter, which comes out of an inner statement",
+                "$choice SELECT quantity AS s, count(ticket) AS n FROM v GROUP BY v.s, quantity " +
+                    "ORDER BY v.s DESC, quantity LIMIT 3",
+                """"t"."s" DESC, "${'$'}f1"""",
+            ),
+        ).forEach { (form, sql, keys) ->
             "$form: the key has its table" { sort(postgres(sql)) shouldBe keys }
             "$form: the text can be read and written again" {
                 // A placeholder is a name again when a query server reads the text.
@@ -136,8 +169,8 @@ class SortNameUnparseSpec :
 
         "a sort in an inner statement" {
             postgres(
-                "WITH a AS (SELECT quantity AS ticket, ticket AS quantity FROM sales ORDER BY sales.quantity DESC LIMIT 3) " +
-                    "SELECT a.ticket AS x, a.quantity AS ticket FROM a ORDER BY x",
+                "WITH a AS (SELECT quantity AS ticket, ticket AS quantity FROM sales ORDER BY sales.quantity DESC " +
+                    "LIMIT 3) SELECT a.ticket AS x, a.quantity AS ticket FROM a ORDER BY x",
             ) shouldBe
                 """SELECT * FROM (SELECT "quantity" AS "x", "ticket" FROM "sales" ORDER BY "sales"."quantity" """ +
                 """DESC NULLS LAST FETCH NEXT 3 ROWS ONLY) AS "t1" ORDER BY "x" NULLS FIRST"""
@@ -145,24 +178,44 @@ class SortNameUnparseSpec :
 
         // ---- no other output column has the name: nothing moves ----
 
-        mapOf(
-            "a column as it is" to
-                ("SELECT ticket, quantity AS q FROM sales ORDER BY ticket DESC LIMIT 2" to """"ticket" DESC"""),
-            "a column under another name" to
-                ("SELECT ticket AS t, quantity AS q FROM sales ORDER BY t" to """"ticket""""),
-            "a column that is not selected" to ("SELECT ticket FROM sales ORDER BY quantity" to """"quantity""""),
-            "a name in capitals, which is another name" to
-                ("""SELECT ticket, quantity AS "TICKET2" FROM sales ORDER BY ticket""" to """"ticket""""),
-            "a total by its name" to
-                ("SELECT store, sum(quantity) AS n FROM sales GROUP BY store ORDER BY n DESC" to
-                    """SUM("quantity") DESC"""),
-            "an expression, in which PostgreSQL reads the table's column" to
-                ("SELECT 0 - quantity AS quantity FROM sales ORDER BY quantity" to """0 - "quantity""""),
-            "two tables: each key has its table already" to
-                ("SELECT a.store AS ticket, b.ticket AS store FROM sales a JOIN sales b ON a.ticket = b.ticket " +
-                    "ORDER BY a.ticket DESC LIMIT 2" to """"sales"."ticket" DESC"""),
-        ).forEach { (form, case) ->
-            val (sql, keys) = case
+        listOf(
+            Triple(
+                "a column as it is",
+                "SELECT ticket, quantity AS q FROM sales ORDER BY ticket DESC LIMIT 2",
+                """"ticket" DESC""",
+            ),
+            Triple(
+                "a column under another name",
+                "SELECT ticket AS t, quantity AS q FROM sales ORDER BY t",
+                """"ticket"""",
+            ),
+            Triple(
+                "a column that is not selected",
+                "SELECT ticket FROM sales ORDER BY quantity",
+                """"quantity"""",
+            ),
+            Triple(
+                "a name in capitals, which is another name",
+                """SELECT ticket, quantity AS "TICKET2" FROM sales ORDER BY ticket""",
+                """"ticket"""",
+            ),
+            Triple(
+                "a total by its name",
+                "SELECT store, sum(quantity) AS n FROM sales GROUP BY store ORDER BY n DESC",
+                """SUM("quantity") DESC""",
+            ),
+            Triple(
+                "an expression, in which PostgreSQL reads the table's column",
+                "SELECT 0 - quantity AS quantity FROM sales ORDER BY quantity",
+                """0 - "quantity"""",
+            ),
+            Triple(
+                "two tables: each key has its table already",
+                "SELECT a.store AS ticket, b.ticket AS store FROM sales a JOIN sales b ON a.ticket = b.ticket " +
+                    "ORDER BY a.ticket DESC LIMIT 2",
+                """"sales"."ticket" DESC""",
+            ),
+        ).forEach { (form, sql, keys) ->
             "$form: the sort stays as it was" { sort(postgres(sql)) shouldBe keys }
         }
 
