@@ -134,7 +134,14 @@ class OutputValuesSpec :
                 "container few(in accounts) target polars {\n    filter(accounts, account_id > 0)\n}\n" +
                     "container own target erp_pg ${q}sql\n    select account_id from erp.accounts\n$q\n" +
                     "own -> few.accounts\nfew -> display(shown)"
-            refused(program, "TTRP-CTL-008", program.lines().first(), "`few` is read and has no output")
+            // The step is named first, for it is lost whoever reads the container.
+            refused(program, "TTRP-CTL-009", "    filter(accounts, account_id > 0)")
+            refused(
+                program.replace("    filter", "    k = filter"),
+                "TTRP-CTL-008",
+                program.lines().first(),
+                "`few` is read and has no output",
+            )
         }
 
         test("a name that the head does not have is said to be none of its outputs") {
@@ -193,8 +200,13 @@ class OutputValuesSpec :
                         few(ports, cast, "k -> filter(n > 0)", last) +
                             "few.rows -> display(shown)\nfew.rejects -> display(bad)"
                     withClue("$ports · $last") {
-                        refused(program, "TTRP-CTL-008", program.lines().first(), "`few.rows`")
-                        passes(program.replace("few.rows -> display(shown)\n", ""))
+                        // One cause, one message: at the step, and not at the output that has no value for it.
+                        refused(program, "TTRP-CTL-009", "    k -> filter(n > 0)")
+                        refused(
+                            program.replace("few.rows -> display(shown)\n", ""),
+                            "TTRP-CTL-009",
+                            "    k -> filter(n > 0)",
+                        )
                         passes(program.replace("    k -> filter", "    rows = k -> filter"))
                     }
                 }
@@ -258,6 +270,77 @@ class OutputValuesSpec :
                 few("out big, out small", "s -> filter(amount > 60000) -> big", "small = filter(s, amount <= 60000)") +
                     "few.big -> display(big)\nfew.small -> display(small)",
             )
+        }
+
+        // ---- a step without a name ----
+
+        val big = "s -> filter(amount > 60000)"
+
+        for (engine in listOf("polars", "erp_pg")) {
+            test("on $engine a step without a name is refused at its place, where no output takes its rows") {
+                for ((outputs, body) in listOf(
+                    "out rows" to listOf(big, "other = filter(s, amount <= 60000)"),
+                    "out rows" to listOf(big, "rows = filter(s, amount <= 60000)"),
+                    "out rows" to listOf(big, "s -> filter(amount <= 60000)"),
+                    // The last step, where the output has its value by name, or an arrow gives it one.
+                    "out rows" to listOf("rows = filter(s, amount <= 60000)", big),
+                    "out rows" to listOf("s -> filter(amount <= 60000) -> rows", big),
+                    // Nothing says which of two outputs it is.
+                    "out rows, out more" to listOf("rows = filter(s, amount <= 60000)", big),
+                )) {
+                    val program = few(outputs, *body.toTypedArray(), engine = engine) + "few.rows -> display(shown)"
+                    refused(program, "TTRP-CTL-009", "    $big")
+                }
+            }
+        }
+
+        test("the output gets the rows of a display or of a store behind the step, so the step is refused") {
+            for (effect in listOf("s -> display(seen)", "s -> store(files.b)")) {
+                refused(few("out rows", big, effect) + "few.rows -> display(shown)", "TTRP-CTL-009", "    $big")
+            }
+        }
+
+        test("a name alone is refused too, where no output takes its rows") {
+            val k = "k = filter(s, amount > 1)"
+            val program = few("out rows", k, "k", "rows = filter(s, amount > 0)") + "few.rows -> display(shown)"
+            refused(program, "TTRP-CTL-009", "    k")
+            passes(few("out rows", k, "k") + "few.rows -> display(shown)")
+        }
+
+        test("the name of an output that has its value, alone on its line, loses nothing") {
+            val read = "few.rows -> display(shown)"
+            for (body in listOf(
+                listOf("rows = $big", "rows"),
+                listOf("$big -> rows", "rows"),
+                listOf("rows = $big", "rows", "s -> display(seen)"),
+            )) {
+                passes(few("out rows", *body.toTypedArray()) + read)
+            }
+            passes(few("out rows, out more", "rows = $big", "more = s -> sort(amount)", "rows") + read)
+            // The output's own name saves no other step, and no name of a step.
+            val behind = "rows -> filter(amount > 0)"
+            refused(few("out rows", "rows = $big", behind) + read, "TTRP-CTL-009", "    $behind")
+            refused(few("out rows", "k = $big", "rows = k -> sort(amount)", "k") + read, "TTRP-CTL-009", "    k")
+        }
+
+        test("each step that is lost is named, and an output without a value beside them is not") {
+            val program =
+                few("out rows, out more", big, "s -> sort(amount)") +
+                    "few.rows -> display(shown)\nfew.more -> display(more)"
+            errors(program).map { it.id.id to it.location.line } shouldBe
+                listOf("TTRP-CTL-009" to 5, "TTRP-CTL-009" to 6)
+        }
+
+        test("a display and a store have no name and lose nothing, wherever they stand") {
+            for (effect in listOf("s -> display(seen)", "$big -> store(files.b)")) {
+                val rows = "rows = filter(s, amount > 0)"
+                passes(few("out rows", effect, rows) + "few.rows -> display(shown)")
+                passes(few("out rows", rows, effect) + "few.rows -> display(shown)")
+            }
+        }
+
+        test("a step with a name that nobody reads passes") {
+            passes(few("out rows", "k = $big", "rows = filter(s, amount > 0)") + "few.rows -> display(shown)")
         }
 
         test("the output of an SQL text and of a bare file has a value") {

@@ -108,6 +108,8 @@ data class EmitNode(
     val outputColumns: List<EmitColumn>,
     /** AU-core-P2: for a join, the right equi-key columns its output keeps — a qualified reference reads them. */
     val joinKeep: Set<String> = emptySet(),
+    /** The positions of the columns whose cast a guard has judged ([org.tatrman.ttrp.emit.core.RejectSites.judged]). */
+    val judged: Set<Int> = emptySet(),
 )
 
 /**
@@ -138,14 +140,6 @@ class CtePlanner(
         val model = buildModel(plan)
         val f = facade(model)
         val cteById = plan.associateBy { it.node.id }
-        // A reject-elaborated plan carries a guard CTE (a Project computing an `internal.*` validity
-        // call). Only then does a reject-capable clean cast canonicalize to the §2 target type (int64
-        // ⇒ bigint) — a fail-fast plan has no guard, so its cast keeps the authored spelling (R-P3).
-        val guarded =
-            plan.any { en ->
-                (en.node as? org.tatrman.ttrp.graph.model.Project)?.columns?.any { RejectGuardSql.isInternal(it) } ==
-                    true
-            }
 
         // Non-terminal nodes → CTEs; terminal → outer query.
         val terminal = plan.last()
@@ -156,7 +150,7 @@ class CtePlanner(
             // that the translator/Calcite path cannot render (no regex operator, CastExpression
             // decode is TODO — RJ-P3 Option E) — emit those CTEs as raw dialect SQL. Every other
             // node still routes through the translator.
-            rawProjectBody(en, cteById, guarded) ?: run {
+            rawProjectBody(en, cteById) ?: run {
                 val inputs = en.inputs.map { scanFor(it, cteById) }
                 val raw =
                     f.unparse(
@@ -195,7 +189,6 @@ class CtePlanner(
     private fun rawProjectBody(
         en: EmitNode,
         cteById: Map<String, EmitNode>,
-        guarded: Boolean,
     ): String? {
         val node = en.node as? org.tatrman.ttrp.graph.model.Project ?: return null
         if (node.columns.none { RejectGuardSql.isInternal(it) || it is org.tatrman.ttrp.expr.Cast }) return null
@@ -217,9 +210,9 @@ class CtePlanner(
                     c is org.tatrman.ttrp.expr.FunctionCall ->
                         RejectGuardSql.render(c, RejectGuardSql::renderArg, rejectsSupport)
                             ?: RejectGuardSql.renderArg(c)
-                    // A reject-capable clean cast in a guarded plan canonicalizes to the §2 target
-                    // type (int64 ⇒ bigint); elsewhere it keeps the authored spelling (R-P3).
-                    guarded && c is org.tatrman.ttrp.expr.Cast ->
+                    // A reject-capable clean cast behind its guard canonicalizes to the §2 target type
+                    // (int64 ⇒ bigint); every other cast keeps the authored spelling (R-P3).
+                    i in en.judged && c is org.tatrman.ttrp.expr.Cast ->
                         RejectGuardSql.renderCleanCast(c) ?: RejectGuardSql.renderArg(c)
                     else -> RejectGuardSql.renderArg(c)
                 }

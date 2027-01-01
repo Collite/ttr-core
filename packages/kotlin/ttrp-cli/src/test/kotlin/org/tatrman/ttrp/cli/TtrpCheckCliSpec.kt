@@ -105,6 +105,8 @@ class TtrpCheckCliSpec :
                 listOf(
                     several.replace("%s", "a") to ("TTRP-CTL-008" to "`few.b`"),
                     several.replace("%s", "b") to ("TTRP-CTL-008" to "`few.a`"),
+                    "container few(out a) target polars { $sales -> filter(amount > 9)\n    a = $sales\n}\n" to
+                        ("TTRP-CTL-009" to "nobody gets the rows of this step"),
                     "$sales -> display(shown)\n" to ("TTRP-MOV-005" to "`display(shown)` gets no rows"),
                     "store(files.kept)\n" to ("TTRP-MOV-005" to "`store(files.kept)` gets no rows"),
                 )

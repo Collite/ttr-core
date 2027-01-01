@@ -6,6 +6,28 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a step without a name was lost without a word (after grammar 0.23.6)
+
+**Look at the containers and the recipes that have a step without a name in front of another step.** It was left out, and no error said so:
+
+```
+s -> filter(amount > 60000)
+other = filter(s, amount > 0)
+```
+
+The only output had the rows of `other` then. In a recipe's candidates or context the decision read those rows.
+
+**What stops at its next build, in `ttrp check` and in the editor,** at the place of the step:
+
+- **A step without a name whose rows nobody gets,** `TTRP-CTL-009`. It stands in front of another step, a `display` and a `store` among them, or
+  in front of a decision's `switch`. Or it is the last one, and the output has its value by name, or there are several outputs or none. Give it a
+  name and read it by that, write its rows to an output, `rows = …`, or take it away.
+- **A name alone on its line, `k`,** is such a step too where no output takes its rows, also if another step reads `k`. Take the line away. The
+  name of an output that has its value may stand alone.
+
+The last step still needs no name where a container has one output and nothing else gives it a value. A `display` and a `store` need none. A bundle
+that is built already runs on, with the rows that it gave until now. A recipe that gets another statement needs its approval again.
+
 ### Fixed — a check for an empty value is kept (after grammar 0.23.6)
 
 **Look at the statements that check a parameter or a cast for an empty value.** The check was lost, on every database, and the statement gave wrong
@@ -157,6 +179,39 @@ point ended with an error too and runs now.
 a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
 
 A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
+
+### Fixed — a text that is no number was empty on Polars, without a word (after grammar 0.23.6)
+
+**Look at the programs in which the rejected rows of a step are read and another column of the same container is a cast.** A bad text there was
+empty on Polars, and the run ended without an error:
+
+```
+half    = sales -> calc { half = amount / 2 }
+rejects = half.rejects
+rows    = sales -> calc { paid = cast(note as decimal(10, 2)) }
+```
+
+With `12x` in `note` the column `paid` had no value. Now the run ends with an error, as it always did without `rejects`, and on PostgreSQL. It was so
+for a cast that stands alone in a column of a `calc`, above, below or beside the step whose rejected rows are read, and for a cast to `decimal` in this
+step itself. **A bad text in a cast to `int` of this step is a rejected row, as it was.**
+
+In the same places these were wrong, and are right now:
+
+- **A cast to `decimal(10, 2)` had four digits after the point,** 1.2350 in place of 1.24. This was so on PostgreSQL too, in the step whose rejected rows
+  are read and in the steps above and below it.
+- **A cast of a number,** `cast(amount as int)`, ended the run on Polars.
+- **A cast to `timestamp` was empty for every text** on Polars 1.42.1. It ends the run now, as it did without `rejects`.
+
+A run can end with an error now that ended without one:
+
+- at a text that is no number, as above;
+- **at a text with spaces around it that is cast to a `float`** on Polars, ` 2.5 `. Without `rejects` it always did;
+- **at a whole number above 2,147,483,647 that is cast to `int`** on PostgreSQL, above or below the step whose rejected rows are read. An `int` has
+  32 bits there, as it always had without `rejects`, and the column is an `int32` now and no `int64`. In the step itself it stays an `int64`;
+- **at a number with too many digits for its `decimal`,** 99999999999 cast to `decimal(10, 2)`. It came out in full, 99999999999.0000, or was empty.
+  This is so on both engines above, below and in the step whose rejected rows are read, and on Polars beside it too;
+- **at a large number that is cast to `number`** on PostgreSQL, `1e30`, above or below that step. The column is a `decimal128(38, 20)` there now, as
+  it always was without `rejects`, and no `double`: 1.50000000000000000000 where it was 1.5.
 
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 
