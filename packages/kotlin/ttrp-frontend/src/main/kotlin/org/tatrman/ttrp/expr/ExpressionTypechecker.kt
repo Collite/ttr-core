@@ -62,6 +62,8 @@ data class TypedResult(
  */
 class ExpressionTypechecker(
     private val catalog: FunctionCatalog = CompositeCatalog(listOf(BuiltinCatalog)),
+    /** Whether 5 / 2 is a whole number, as in an SQL text that the database runs; in a step it is 2.5. */
+    private val wholeQuotients: Boolean = false,
 ) {
     /**
      * Typechecks [expr] against [inputSchema] (`port -> columns`; `""` = default
@@ -372,10 +374,17 @@ class ExpressionTypechecker(
                 e.args.forEach { type(it, ctx, aggAllowed, diags) } // typed for nested diagnostics; no kind-check
                 TtrpType.Bool
             }
-            CatalogId.ADD, CatalogId.SUB, CatalogId.MUL, CatalogId.DIV -> {
+            CatalogId.ADD, CatalogId.SUB, CatalogId.MUL -> {
                 val a = type(e.args[0], ctx, aggAllowed, diags)
                 val b = type(e.args[1], ctx, aggAllowed, diags)
                 arithmetic(a, b, e.location, diags)
+            }
+            CatalogId.DIV -> {
+                val a = type(e.args[0], ctx, aggAllowed, diags)
+                val b = type(e.args[1], ctx, aggAllowed, diags)
+                arithmetic(a, b, e.location, diags)?.let {
+                    if (it.canonical == INTEGER && !wholeQuotients) TtrpType.Number else it
+                }
             }
             CatalogId.NEG -> {
                 val a = type(e.args[0], ctx, aggAllowed, diags)

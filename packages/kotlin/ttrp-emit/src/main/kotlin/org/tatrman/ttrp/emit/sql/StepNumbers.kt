@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.emit.sql
 
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
+import org.tatrman.ttrp.emit.EmitDiagnosticId
+import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
@@ -43,15 +46,48 @@ internal class StepNumbers(
         NodeExpressions.rewrite(e) { x ->
             val call = x as? FunctionCall ?: return@rewrite null
             when {
-                call.function == CatalogId.DIV && call.args.all { kindOf(it, typeOf) == Kind.WHOLE } -> quotient(call)
+                call.function == CatalogId.DIV -> divided(call, typeOf)
                 call.function.name == "round" && kindOf(call.args.first(), typeOf) == Kind.FLOAT -> rounded(call)
                 else -> null
             }
         }
 
-    private fun quotient(e: FunctionCall): Expression {
+    /** Two whole numbers divided, written over a float; null where a side has a point and nothing is to be done. */
+    private fun divided(
+        e: FunctionCall,
+        typeOf: (ColumnRef) -> String?,
+    ): Expression? {
         val (above, below) = e.args
+        val kinds = e.args.map { kindOf(it, typeOf) }
+        if (Kind.DECIMAL in kinds || Kind.FLOAT in kinds) return null
+        e.args.firstNotNullOfOrNull { untyped(it, typeOf) }?.let { column ->
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNTYPED_QUOTIENT,
+                detail =
+                    "nothing says the type of `${column.column}`, and PostgreSQL cuts off what follows the point " +
+                        "where two whole numbers are divided",
+                location = column.location,
+                suggestedAlternative = TtrpDiagnosticId.EXP_010.suggestedAlternative,
+            )
+        }
+        if (null in kinds) return null
         return e.copy(args = listOf(Cast(above, TtrpType.Double, above.location), below))
+    }
+
+    /** The column that leaves the kind of [e] unknown. */
+    private fun untyped(
+        e: Expression,
+        typeOf: (ColumnRef) -> String?,
+    ): ColumnRef? {
+        if (kindOf(e, typeOf) != null) return null
+        return when (e) {
+            is ColumnRef -> e
+            is FunctionCall -> e.args.firstNotNullOfOrNull { untyped(it, typeOf) }
+            is AggregateCall -> e.args.firstNotNullOfOrNull { untyped(it, typeOf) }
+            is CaseWhen ->
+                (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).firstNotNullOfOrNull { untyped(it, typeOf) }
+            else -> null
+        }
     }
 
     /**
@@ -59,6 +95,8 @@ internal class StepNumbers(
      * one, a half upwards, and is divided again. Twice the number loses what follows its point, and the half of that
      * goes up: so nothing is added that a float would swallow, and infinity stays what it is. By way of a decimal the
      * last digit would be another where the product lies beside the half: 130.325 * 100 is 13032.499999999998.
+     *
+     * A number whose product is past the largest float, from about 10^303 on, ends the statement with an error.
      */
     private fun rounded(e: FunctionCall): Expression? {
         val digits = digits(e) ?: return null
@@ -116,13 +154,14 @@ internal class StepNumbers(
                     // Of a whole number too PostgreSQL makes a decimal; to no digits it is the number itself.
                     "round" -> first(e.args).let { if (it == Kind.WHOLE && digits(e) == null) Kind.DECIMAL else it }
                     "length" -> Kind.WHOLE
+                    "geo_distance_m" -> Kind.FLOAT
                     else -> null
                 }
             else -> null
         }
     }
 
-    /** What PostgreSQL makes of numbers that stand together: a float beside anything is one, a decimal beside a whole. */
+    /** What PostgreSQL makes of numbers that stand together: a float beside anything is one, else a decimal is. */
     private fun together(kinds: List<Kind?>): Kind? =
         when {
             Kind.FLOAT in kinds -> Kind.FLOAT
@@ -145,9 +184,9 @@ internal class StepNumbers(
         /** The kind of a type's [spelling], `bigint` or `decimal(19, 4)`; null for one that is no number. */
         fun kindOf(spelling: String?): Kind? =
             when (spelling?.substringBefore('(')?.trim()?.lowercase()) {
-                "int", "integer", "bigint", "smallint", "tinyint", "long" -> Kind.WHOLE
+                "int", "integer", "bigint", "smallint", "tinyint", "long", "int2", "int4", "int8" -> Kind.WHOLE
                 "decimal", "numeric", "number", "money" -> Kind.DECIMAL
-                "float", "double", "real" -> Kind.FLOAT
+                "float", "double", "double precision", "real", "float4", "float8" -> Kind.FLOAT
                 else -> null
             }
     }

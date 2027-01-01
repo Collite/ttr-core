@@ -93,6 +93,13 @@ class DisplaySchemaCheckSpec :
             dsp(quotient + "review.late -> display(notify)\n").map { it.id.id } shouldBe listOf("TTRP-DSP-002")
         }
 
+        "in an SQL text that the database runs a quotient of whole numbers is a whole number" {
+            val q = "\"\"\""
+            val text = "SELECT 'a' AS recipient, 'b' AS subject, 5 / 2 AS order_id"
+            val program = header + "container review(out late) target erp ${q}sql\n    $text\n$q\n\n"
+            dsp(program + "review.late -> display(notify)\n").shouldBeEmpty()
+        }
+
         "a quotient of whole numbers goes on in a calculation with whole numbers and decimals" {
             val later =
                 review(

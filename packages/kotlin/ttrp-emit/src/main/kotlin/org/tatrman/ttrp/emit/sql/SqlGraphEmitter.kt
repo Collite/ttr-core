@@ -303,7 +303,7 @@ class SqlGraphEmitter(
         return NodeExpressions.map(n) { e ->
             numbers.written(e) { ref ->
                 val row = if (ref.port == PortNames.RIGHT && ins.size == 2) listOf(ins[1]) else rows
-                row.firstNotNullOfOrNull { cols -> cols.lastOrNull { it.name == ref.column }?.type }
+                row.firstNotNullOfOrNull { cols -> cols.lastOrNull { it.name == ref.column }?.let(::known) }
             }
         }
     }
@@ -396,7 +396,7 @@ class SqlGraphEmitter(
             if (!integerRoundingIsIdentity(call)) return@rewrite null
             val arg = call.args.first()
             val byName = cols.associateBy { it.name }
-            val type = typeOf(numbers?.kindOf(arg) { byName[it.column]?.type }, computedType(arg, byName))
+            val type = typeOf(numbers?.kindOf(arg) { byName[it.column]?.let(::known) }, computedType(arg, byName))
             if (isNumber(type)) arg else null
         }
 
@@ -844,7 +844,8 @@ class SqlGraphEmitter(
         val keys =
             node.groupBy.map { key ->
                 val read = byName[keyColumn(node.source(key), input)]
-                read?.takeIf { it.base == key }?.copy(name = key, entry = null) ?: EmitColumn(key, read?.type ?: "text")
+                read?.takeIf { it.base == key }?.copy(name = key, entry = null)
+                    ?: EmitColumn(key, read?.type ?: "text", guessed = read?.guessed == true)
             }
         val aggs =
             node.aggregations.map { agg ->
@@ -857,7 +858,7 @@ class SqlGraphEmitter(
                 val type = aggType(fn, argType)
                 // PostgreSQL adds up whole numbers in 64 bits.
                 val known = if (fn == "sum" && kind == StepNumbers.Kind.WHOLE) "bigint" else type
-                EmitColumn(agg.name, typeOf(kind, known))
+                EmitColumn(agg.name, typeOf(kind, known), guessed = isGuess(kind, known))
             }
         return keys + aggs
     }
@@ -884,14 +885,17 @@ class SqlGraphEmitter(
                 val read = (c as? ColumnRef)?.let { byName[(resolveRef(it, input) ?: it).column] }
                 // A plain column carried under its own name keeps what qualifies it.
                 val carried = read?.takeIf { (c as ColumnRef).column == name }
+                val kind = numbers?.kindOf(c) { typeIn(it, input, byName) }
+                val computedAs = computedType(c, byName)
                 EmitColumn(
                     name,
-                    read?.type ?: typeOf(numbers?.kindOf(c) { typeIn(it, input, byName) }, computedType(c, byName)),
+                    read?.type ?: typeOf(kind, computedAs),
                     carried?.qualifiers.orEmpty(),
                     carried?.base ?: name,
                     carried?.entry,
                     carried?.operand,
                     carried?.joined,
+                    guessed = read?.guessed ?: isGuess(kind, computedAs),
                 )
             }
         if (!node.passthrough) return computed
@@ -905,7 +909,15 @@ class SqlGraphEmitter(
         ref: ColumnRef,
         input: List<EmitColumn>,
         byName: Map<String, EmitColumn>,
-    ): String? = byName[(resolveRef(ref, input) ?: ref).column]?.type
+    ): String? = byName[(resolveRef(ref, input) ?: ref).column]?.let(::known)
+
+    private fun known(column: EmitColumn): String? = column.type.takeUnless { column.guessed }
+
+    /** Whether [written] is a number's type and the numbers it is made of do not say so. */
+    private fun isGuess(
+        kind: StepNumbers.Kind?,
+        written: String,
+    ): Boolean = numbers != null && kind == null && StepNumbers.kindOf(written) != null
 
     /** [written], the type that is told for a number, or the one of its [kind] where the two do not fit. */
     private fun typeOf(

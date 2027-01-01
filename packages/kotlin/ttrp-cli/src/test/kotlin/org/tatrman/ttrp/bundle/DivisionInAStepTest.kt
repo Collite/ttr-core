@@ -137,6 +137,9 @@ class DivisionInAStepTest :
                     "round(amount / 4, 2)" to "0.38 0.63 1.13 0.5 0.75",
                     "round(amount) / 2" to "1 1.5 2.5 1 1.5",
                     "round(amount * 2)" to "3 5 9 4 6",
+                    // 130.325 as a float is a little less, and as a decimal it is the half itself.
+                    "round(cast(130.325 as float), 2)" to "130.32 130.32 130.32 130.32 130.32",
+                    "round(cast(130.325 as decimal(19, 3)), 2)" to "130.33 130.33 130.33 130.33 130.33",
                 )) {
                     val keyed = listOf("1.5", "2.5", "4.5", "2", "3").zip(expected.split(" ")) { k, v -> "$k $v" }
                     withClue(rounded) {

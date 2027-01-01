@@ -56,6 +56,8 @@ data class EmitColumn(
     override val joined: String? = null,
     /** An engine holds the number as a float, whatever its type says: a parameter went into it ([ParameterFloats]). */
     val isFloat: Boolean = false,
+    /** Nothing says the type: [type] is the one that a number in this place mostly has ([StepNumbers]). */
+    val guessed: Boolean = false,
 ) : NamedColumn {
     override val plain: Boolean get() = name == base
 }
