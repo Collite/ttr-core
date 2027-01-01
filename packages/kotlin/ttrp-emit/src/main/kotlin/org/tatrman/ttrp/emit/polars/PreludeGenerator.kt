@@ -45,7 +45,9 @@ class PreludeGenerator {
 
     /** The helpers for a cast to a number and for decimals, where the [statements] of the script call them. */
     fun forCalls(statements: List<String>): List<String> =
-        CALLED.flatMap { (call, helper) -> if (statements.any { call in it }) helper else emptyList() }
+        CALLED.flatMap { (calls, helper) ->
+            if (statements.any { line -> calls.any { it in line } }) helper else emptyList()
+        }
 
     fun forSteps(steps: List<PolarsStep>): List<String> {
         val needed = sortedSetOf<Helper>(compareBy { it.fnName })
@@ -119,11 +121,16 @@ class PreludeGenerator {
         /** A join with keys. */
         const val JOIN = "_join"
 
+        private const val ONE_TYPE = "_one_type"
+
         /** A recipe's step from a number to a decimal, with the digits that it is rounded to next. */
         const val AS_DECIMAL = "_ttrp_as_decimal"
 
+        /** The digits after the point that the step gives. */
+        const val DECIMAL_DIGITS = 12
+
         /** The type that the step gives. */
-        const val DECIMAL = "pl.Decimal(38, 12)"
+        const val DECIMAL = "pl.Decimal(38, $DECIMAL_DIGITS)"
 
         /** A float is read by its 15 digits, as in DuckDB ([RoundingOperators]), and any other number by its text. */
         val AS_DECIMAL_OF_RECIPE =
@@ -177,40 +184,59 @@ class PreludeGenerator {
             """.trimIndent().lines()
 
         /**
+         * The type that a database gives to numbers of different [types]: a float where one of them is a float, else a
+         * decimal with the most digits after the point. `None` where they are to stay as they are.
+         */
+        private val TYPE =
+            """
+            def $ONE_TYPE(types):
+                types = {t for t in types if t != pl.Null}
+                if len(types) < 2 or any(t is None or not t.is_numeric() for t in types):
+                    return None
+                digits = [t.scale for t in types if t == pl.Decimal]
+                if any(t.is_float() for t in types):
+                    return pl.Float64
+                return pl.Decimal(38, max(digits)) if digits else None
+            """.trimIndent().lines()
+
+        /**
          * Polars gives a decimal the type of the first table. It rounds what has more digits after the point and makes
-         * a value empty that has more of them before it. A database keeps them all.
+         * a value empty that has more of them before it. Any two other types of numbers end the script.
          */
         private val TABLES =
             """
             def $UNION(tables):
                 for name in tables[0].columns:
-                    types = [t.schema.get(name) for t in tables]
-                    if len(set(types)) > 1 and all(t == pl.Decimal for t in types):
-                        widest = pl.Decimal(38, max(t.scale for t in types))
-                        tables = [t.with_columns(pl.col(name).cast(widest)) for t in tables]
+                    one = $ONE_TYPE([t.schema.get(name) for t in tables])
+                    if one is not None:
+                        tables = [t.with_columns(pl.col(name).cast(one)) for t in tables]
                 return pl.concat(tables)
             """.trimIndent().lines()
 
-        /** Polars joins two decimals only where their types are the same. */
+        /**
+         * Polars joins only keys of one type. They are compared in it and stay what they are, for a decimal that became
+         * a float would lose digits in the next step. Such a join keeps the key of the right table, which others drop.
+         */
         private val KEYS =
             """
-            def $JOIN(left, right, left_on, right_on, **rest):
-                for a, b in zip(left_on, right_on):
-                    types = {left.schema[a], right.schema[b]}
-                    if len(types) > 1 and all(t == pl.Decimal for t in types):
-                        widest = pl.Decimal(38, max(t.scale for t in types))
-                        left = left.with_columns(pl.col(a).cast(widest))
-                        right = right.with_columns(pl.col(b).cast(widest))
-                return left.join(right, left_on=left_on, right_on=right_on, **rest)
+            def $JOIN(left, right, left_on, right_on, how, suffix="_right"):
+                one = [$ONE_TYPE([left.schema[a], right.schema[b]]) for a, b in zip(left_on, right_on)]
+                keys = lambda names: [pl.col(n) if t is None else pl.col(n).cast(t) for n, t in zip(names, one)]
+                if all(t is None for t in one):
+                    return left.join(right, left_on=left_on, right_on=right_on, how=how, suffix=suffix)
+                found = left.join(right, left_on=keys(left_on), right_on=keys(right_on), how=how, suffix=suffix)
+                twice = [b + suffix if b in left.columns else b for b in right_on] if how in ("inner", "left") else []
+                return found.drop(twice, strict=False)
             """.trimIndent().lines()
 
         private val CALLED =
             listOf(
-                "lambda s: $TO_NUMBER(s, " to NUMBER,
-                "$TIMES(" to PRODUCT,
-                "$SUM(" to TOTAL,
-                " = $UNION([" to TABLES,
-                " = $JOIN(" to KEYS,
+                listOf("lambda s: $TO_NUMBER(s, ") to NUMBER,
+                listOf("$TIMES(") to PRODUCT,
+                listOf("$SUM(") to TOTAL,
+                listOf(" = $UNION([", " = $JOIN(") to TYPE,
+                listOf(" = $UNION([") to TABLES,
+                listOf(" = $JOIN(") to KEYS,
             )
 
         /** The helper of a recipe's script. */

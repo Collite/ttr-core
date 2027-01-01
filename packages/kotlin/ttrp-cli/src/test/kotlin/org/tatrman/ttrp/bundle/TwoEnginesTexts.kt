@@ -350,6 +350,10 @@ object TwoEnginesTexts {
             "CAST('99999999999999999999999999999999999999' AS decimal(38, 0)) AS n FROM o a)\n"
     private const val TOO_LONG = "has more than 38 digits"
 
+    /** One table with a number with a point to join by, and one with a float. */
+    private const val KEYS =
+        "WITH t AS (SELECT b.order_id, 1.5 AS k FROM l b), u AS (SELECT a.order_id, a.order_id / 2 AS f FROM o a)\n"
+
     /** `amount` has two digits after the point. Polars by itself keeps those of one side, a database keeps them all. */
     private val decimals =
         listOf(
@@ -407,6 +411,11 @@ object TwoEnginesTexts {
                     "COALESCE(a.status / 2, 1.1) AS m, CASE WHEN a.order_id = 1 THEN a.order_id / 2 END AS n FROM o a",
             ),
             same(
+                "a float beside a decimal column in CASE, and one BETWEEN numbers with a point",
+                "SELECT a.order_id, CASE WHEN a.status = 1 THEN a.order_id / 2 ELSE a.amount END AS k, " +
+                    "NULLIF(a.order_id / 2, 0.5) AS m FROM o a WHERE a.order_id / 2 BETWEEN 0.5 AND 1.5",
+            ),
+            same(
                 "a number with a point times a float",
                 "SELECT a.order_id, a.order_id / 3 * 1.1 AS k, 1.1 / a.order_id AS m FROM o a",
             ),
@@ -437,6 +446,32 @@ object TwoEnginesTexts {
                     "SELECT CAST('12345678901234567890.5' AS decimal(38, 2)) AS k FROM l b",
             ),
             same(
+                "a UNION of decimals with an empty value between them",
+                "SELECT a.amount AS k FROM o a UNION ALL SELECT NULL AS k FROM l b UNION ALL " +
+                    "SELECT CAST(1.125 AS decimal(19, 3)) AS k FROM l c",
+            ),
+            same(
+                "a UNION of a float and a number with a point",
+                "SELECT a.order_id / 2 AS k FROM o a UNION ALL SELECT 1.5 AS k FROM l b",
+            ),
+            same(
+                "a UNION of a number with a point and a float",
+                "SELECT a.order_id * 1.1 AS k FROM o a UNION ALL SELECT b.order_id / 2 AS k FROM l b",
+            ),
+            same(
+                "a UNION of a whole number, a number with a point and a decimal",
+                "SELECT a.order_id AS k FROM o a UNION ALL SELECT 1.5 AS k FROM l b UNION ALL SELECT c.amount AS k FROM l c",
+            ),
+            same(
+                "a UNION of a float and a decimal column",
+                "SELECT a.order_id / 2 AS k FROM o a UNION ALL SELECT b.amount AS k FROM l b",
+            ),
+            same(
+                "a SUM over a UNION of a float and a number with a point",
+                "WITH t AS (SELECT a.order_id / 2 AS k FROM o a UNION ALL SELECT 0.5 AS k FROM l b)\n" +
+                    "SELECT SUM(t.k) AS s FROM t",
+            ),
+            same(
                 "a COALESCE of decimals of two and three digits",
                 "SELECT a.order_id, COALESCE(a.amount, CAST(1.125 AS decimal(19, 3))) AS k FROM o a",
             ),
@@ -444,6 +479,41 @@ object TwoEnginesTexts {
                 "a join of decimals of two and three digits",
                 "WITH t AS (SELECT b.order_id, CAST(b.amount AS decimal(19, 3)) AS k FROM l b)\n" +
                     "SELECT t.order_id FROM t JOIN l c ON c.amount = t.k",
+            ),
+            // The keys are compared as floats, and each column keeps its type: as a float, 1.5 * 1.1 is 1.6500000000000001.
+            same(
+                "a join of a number with a point and a float",
+                "${KEYS}SELECT t.order_id, t.k * 1.1 AS p, u.f, u.order_id AS n FROM t JOIN u ON t.k = u.f",
+            ),
+            same(
+                "a join of a float and a number with a point",
+                "${KEYS}SELECT t.order_id, t.k * 1.1 AS p, u.f, u.order_id AS n FROM u JOIN t ON u.f = t.k",
+            ),
+            same(
+                "a left join of a float and a number with a point",
+                "${KEYS}SELECT u.order_id, u.f, t.k * 1.1 AS p, t.order_id AS n FROM u LEFT JOIN t ON u.f = t.k",
+            ),
+            same(
+                "a full join of a float and a number with a point",
+                "${KEYS}SELECT u.order_id, u.f, t.k * 1.1 AS p, t.order_id AS n FROM u FULL JOIN t ON u.f = t.k",
+            ),
+            same(
+                "a join by one name of a float and a number with a point",
+                "WITH t AS (SELECT b.order_id, 1.5 AS k FROM l b), u AS (SELECT a.order_id / 2 AS k FROM o a)\n" +
+                    "SELECT t.order_id, t.k * 1.1 AS p, u.k AS m FROM t JOIN u ON t.k = u.k",
+            ),
+            same(
+                "a join of a whole number and a number with a point",
+                "WITH t AS (SELECT b.order_id, 2.0 AS k FROM l b)\n" +
+                    "SELECT a.order_id, t.k * 1.1 AS p FROM o a JOIN t ON a.order_id = t.k",
+            ),
+            same(
+                "a float IN (SELECT a number with a point)",
+                "${KEYS}SELECT u.order_id, u.f FROM u WHERE u.f IN (SELECT t.k FROM t)",
+            ),
+            same(
+                "a number with a point NOT IN (SELECT a float)",
+                "${KEYS}SELECT t.order_id FROM t WHERE t.k NOT IN (SELECT u.f FROM u WHERE u.order_id > 3)",
             ),
         )
 

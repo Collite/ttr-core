@@ -62,8 +62,9 @@ The build refuses these:
 ## Where two engines differ
 
 - **A decimal has room for 38 digits in Polars,** as in DuckDB. PostgreSQL has room for more. A product with more than 38 digits after the point and
-  a sum that needs more of them end the run with an error. For a sum the script goes by an estimate, so it ends a little before the limit. Give
-  the value fewer digits before, `CAST(x AS decimal(38, 6))`.
+  a sum that needs more of them end the run with an error. For a sum the script goes by an estimate, so it ends a little before the limit. A
+  product that is too long before the point ends it too, with "overflow in decimal multiplication". Give the value fewer digits before,
+  `CAST(x AS decimal(38, 6))`.
 - **A `numeric` of PostgreSQL has the digits of its column in Polars.** One that the SQL text computes, such as a sum or an average, and one whose
   column has no digits get 20 after the point. A value with more of them ends the run with an error that names the column. Cast it in the SQL
   text, `CAST(x AS decimal(38, 6))`, or to a `float`.

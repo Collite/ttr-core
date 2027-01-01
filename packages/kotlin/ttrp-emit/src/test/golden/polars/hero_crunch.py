@@ -11,14 +11,22 @@ def _sum(df, keys, values):
                              "them: give it fewer digits after the point before, CAST(x AS decimal(38, 6)), "
                              "or make it a float, CAST(x AS float), here or in the SQL text that reads it")
     return pl.when(values.count() > 0).then(values.sum()).otherwise(None)
-def _join(left, right, left_on, right_on, **rest):
-    for a, b in zip(left_on, right_on):
-        types = {left.schema[a], right.schema[b]}
-        if len(types) > 1 and all(t == pl.Decimal for t in types):
-            widest = pl.Decimal(38, max(t.scale for t in types))
-            left = left.with_columns(pl.col(a).cast(widest))
-            right = right.with_columns(pl.col(b).cast(widest))
-    return left.join(right, left_on=left_on, right_on=right_on, **rest)
+def _one_type(types):
+    types = {t for t in types if t != pl.Null}
+    if len(types) < 2 or any(t is None or not t.is_numeric() for t in types):
+        return None
+    digits = [t.scale for t in types if t == pl.Decimal]
+    if any(t.is_float() for t in types):
+        return pl.Float64
+    return pl.Decimal(38, max(digits)) if digits else None
+def _join(left, right, left_on, right_on, how, suffix="_right"):
+    one = [_one_type([left.schema[a], right.schema[b]]) for a, b in zip(left_on, right_on)]
+    keys = lambda names: [pl.col(n) if t is None else pl.col(n).cast(t) for n, t in zip(names, one)]
+    if all(t is None for t in one):
+        return left.join(right, left_on=left_on, right_on=right_on, how=how, suffix=suffix)
+    found = left.join(right, left_on=keys(left_on), right_on=keys(right_on), how=how, suffix=suffix)
+    twice = [b + suffix if b in left.columns else b for b in right_on] if how in ("inner", "left") else []
+    return found.drop(twice, strict=False)
 # --- island: crunch ---
 accounts = pl.read_ipc("staging/crunch.in.accounts.arrow")
 raw_1 = pl.read_csv("files/sales_2026.csv", schema={"customer": pl.String, "region": pl.String, "amount": pl.Float64})

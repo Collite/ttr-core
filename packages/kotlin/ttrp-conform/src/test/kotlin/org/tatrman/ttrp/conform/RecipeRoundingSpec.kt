@@ -433,6 +433,13 @@ class RecipeRoundingSpec :
                     "a product of two decimals" to
                         "SELECT l.line_id AS k, l.unit_price * l.unit_price AS x $one" to
                         mapOf(99110 to "1", 99111 to "1.0201"),
+                    "a product of three rounded numbers" to
+                        "SELECT l.line_id AS k, round(l.unit_price * 100, 2) * round(l.unit_price * 100, 2) * " +
+                        "round(l.unit_price * 100, 2) AS x $one" to
+                        mapOf(99110 to "1000000", 99111 to "1030301"),
+                    "a product of a rounded quotient and a rounded number" to
+                        "SELECT l.line_id AS k, round(l.unit_price / 8, 3) * round(l.unit_price, 2) AS x $one" to
+                        mapOf(99110 to "0.125", 99111 to "0.12726"),
                     "a sum of a product" to
                         "SELECT l.request_number AS k, sum(l.unit_price * l.unit_price) AS x $one " +
                         "GROUP BY l.request_number" to

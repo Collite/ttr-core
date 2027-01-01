@@ -146,13 +146,14 @@ class RecipePolarsEmitter(
                             node.type.name.lowercase(),
                         )}).select([$projection])"
                 } else {
-                    // Keep the established node emitter (including reject and aggregate semantics).
+                    // Keep the established node emitter (including reject and aggregate semantics), without its head.
+                    val head = PolarsHead.TEXT.trim().lines()
                     lines +=
                         PolarsIslandEmitter(bindings = "bindings")
                             .emit("recipe", listOf(PolarsStep(v, node, ins)))
                             .text
                             .lineSequence()
-                            .filterNot { it.startsWith("import ") || it.startsWith("#") }
+                            .filterNot { it in head || it.startsWith("import ") || it.startsWith("#") }
                             .joinToString("\n")
                 }
                 built[node.id] = v

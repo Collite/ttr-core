@@ -196,13 +196,15 @@ class PolarsExprRenderer(
             // Polars counts without a sign, so 3 less 5 would be 4294967294.
             "length" -> "${a[0]}.str.len_chars()${if (ofRecipe) "" else ".cast(pl.Int64)"}"
             "round" -> {
-                // Among its databases a recipe rounds a float by the decimal that a person reads in it.
                 val digits = digits(e)
-                val step =
-                    ".map_batches(lambda s: ${PreludeGenerator.AS_DECIMAL}(s, $digits), " +
-                        "return_dtype=${PreludeGenerator.DECIMAL}, is_elementwise=True)"
-                val number = if (bindings != null) a[0] + step else a[0]
-                "$number.round($digits, mode=\"half_away_from_zero\")"
+                val rounded = "round($digits, mode=\"half_away_from_zero\")"
+                if (bindings == null) return "${a[0]}.$rounded"
+                // Among its databases a recipe rounds a float by the decimal that a person reads in it. Then the number
+                // has only the digits that it is rounded to, so that a product of several such ones has room.
+                val kept = minOf(digits.toInt(), PreludeGenerator.DECIMAL_DIGITS)
+                "${a[0]}.map_batches(lambda s: ${PreludeGenerator.AS_DECIMAL}(s, $digits), " +
+                    "return_dtype=${PreludeGenerator.DECIMAL}, is_elementwise=True)" +
+                    ".$rounded.cast(pl.Decimal(${ColumnType.MAX_DECIMAL_PRECISION}, $kept))"
             }
             else -> noRendering(e)
         }
