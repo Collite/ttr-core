@@ -6,6 +6,49 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
+
+**Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and
+needs version 2.0.0 or newer, `pip install 'polars>=2.0.0'`, beside `adbc-driver-postgresql` and `pyarrow` as before. It asks for the version
+before it connects or reads. A container on PostgreSQL that reads tables alone needs no Polars, and its script is the same, letter by letter. Recipes
+are not concerned.
+
+**Two things can end a program that runs today,** and both end it with an error that names the column:
+
+- **A number with more digits after the point than its type has, on both engines.** `7.555` in a decimal with two digits was rounded to `7.56` on
+  Polars, without a message. Zeros at the end do not count. Declare the digits that the file has,
+  `{ type: decimal, length: 19, precision: 4 }`, or declare the column as a `float`.
+- **The same in a column declared `number`, on PostgreSQL.** It was a `float` there and is a decimal with two digits now, as on Polars.
+
+**Look at the programs on PostgreSQL that load a CSV.** They gave wrong rows without an error, in every version until now:
+
+- **The words `NA`, `N/A`, `n/a`, `#N/A`, `#NA`, `NULL`, `null`, `NaN`, `nan`** and a few like them were empty, in quotes too. In a column of texts they
+  stay what they are now.
+- **A column that the file does not have** was empty in every row, so a misspelled name in the header was not seen.
+- **Two quotes, `""`,** were empty in a column of texts. They are a text without a sign now.
+- **An empty line** was left out. It is a row with nothing in it now.
+
+**An empty line at the end of a file gives one row more than before,** and a `COUNT(*)` counts it.
+
+**These files end a run on PostgreSQL now too,** with an error, as they do on Polars:
+
+- **One of those words in a column that is no text.** Only `nan` in a `float` goes on, as not a number. Leave the field empty in the file, or
+  declare the column as `string` and cast it in a step. With an output for rejected rows the row goes there.
+- **A header without a name of the schema, or with one more.**
+- **`1` or `0` in a `bool`,** which takes `true` and `false`; **a number with a space behind it;** and **a single quote inside a text** that is
+  not in quotes itself, as in `5" pipe`.
+
+**These went through with another value, or ended the run, and go as on Polars now:**
+
+- **A column declared `time` is a text.** It was a timestamp on PostgreSQL: declare it as `timestamp`.
+- **A date `18.09.2026`, a timestamp without a zone (read as UTC), `+7`, a space for an empty number** and a row with a field less ended the run and are
+  read now. So is a timestamp with more than six digits after the second, and the rest of them is cut off.
+
+A bundle that is built already runs on as it is, with the rows that it gave until now. What a field of a file means stands on
+[page 25](docs/manual/en/25-engines-and-targets.md#what-a-csv-means).
+
+For callers of `ttrp-emit`: `PgAdbcIslandEmitter.CsvTemp` takes its columns as name and type, and `PgColumn` and `pgColumn` are gone.
+
 ### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
 
 **Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and

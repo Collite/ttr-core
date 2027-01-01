@@ -20,6 +20,9 @@ among themselves, the script goes one way.
 anything: there two decimals with different digits could give an empty value without an error. The scripts are tried with 2.0.0 and 2.2.0. An SQL
 text on PostgreSQL that hands a `numeric` column to Polars needs `adbc-driver-postgresql` 1.13.0 or newer.
 
+**A container on PostgreSQL that loads a CSV needs Polars 2.0.0 or newer too:** its script reads the file with it, and asks for the version before it
+connects. A container on PostgreSQL that reads tables alone needs no Polars.
+
 ## What a program on Polars cannot say
 
 The check refuses these, in SQL and, where it has the form, in TTR-pandas:
@@ -58,6 +61,24 @@ The build refuses these:
 | `ROUND(x, n)` with `n` from a column or below zero | a number from 0 upwards |
 | a function that a script does not have, as `SUBSTRING` | compute it in a container on a database |
 | a cast to a type that Polars has not, or to `decimal` without its digits | `decimal(19, 2)` and the like |
+
+## What a CSV means
+
+A container on Polars and one on PostgreSQL read a file in the same way, `load(files.orders, schema: orders_csv)`:
+
+- **Only a field with nothing in it is empty.** Every word stays what it is: `NA`, `NULL` and `nan` are words in a column of texts.
+- **In any other column a word ends the run** with an error that names the value, and so does a value of another type. Only `nan` in a `float` is not a
+  number. Where a file writes `NA` for an empty number, declare the column as `string` and cast it in a step, `calc { n = cast(word as int) }`: with an
+  output for [rejected rows](#from-one-container-to-the-next) the row goes there, and the run goes on.
+- **Two quotes, `""`, are a text without a sign** in a column of texts, and empty in any other.
+- **A space stays** in a column of texts. In a number it is empty, in a date, a timestamp or a `bool` it ends the run.
+- **An empty line is a row with nothing in it,** at the end of the file too.
+- **The header has the names of the schema,** in any order. A name that is missing and one that the schema does not have end the run.
+- **A `bool` is `true` or `false`.** A date is `2026-09-18` or `18.09.2026`. A timestamp without a zone is in UTC.
+- **A decimal keeps its digits or the run ends.** `7.555` ends it in a column with two digits after the point, and the error names the column and the
+  row. `7.500` does not, for zeros at the end do not count. `number` is a decimal with two digits. For more, declare them,
+  `{ type: decimal, length: 19, precision: 4 }`, or declare the column as a `float`.
+- **A timestamp has six digits after the second.** More are cut off.
 
 ## Where two engines differ
 

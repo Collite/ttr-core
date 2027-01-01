@@ -43,7 +43,7 @@ class PreludeGenerator {
         ),
     }
 
-    /** The helpers for a cast to a number and for decimals, where the [statements] of the script call them. */
+    /** The helpers for a file, for a cast to a number and for decimals, where the [statements] of the script call them. */
     fun forCalls(statements: List<String>): List<String> =
         CALLED.flatMap { (calls, helper) ->
             if (statements.any { line -> calls.any { it in line } }) helper else emptyList()
@@ -237,6 +237,7 @@ class PreludeGenerator {
 
         private val CALLED =
             listOf(
+                listOf(" = ${PolarsCsv.CHECKED}(") to PolarsCsv.DIGITS,
                 listOf("lambda s: $TO_NUMBER(s, ") to NUMBER,
                 listOf("$TIMES(") to PRODUCT,
                 listOf("$SUM(") to TOTAL,

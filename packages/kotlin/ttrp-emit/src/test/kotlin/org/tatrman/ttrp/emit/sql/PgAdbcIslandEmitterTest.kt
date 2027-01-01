@@ -4,8 +4,12 @@ package org.tatrman.ttrp.emit.sql
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import io.kotest.matchers.string.shouldStartWith
 import org.tatrman.ttr.metadata.fixtures.MetadataFixtures
 import org.tatrman.ttrp.emit.GoldenSupport
+import org.tatrman.ttrp.emit.polars.PolarsCsv
+import org.tatrman.ttrp.emit.polars.PolarsHead
 import org.tatrman.ttrp.graph.TtrpPipeline
 import org.tatrman.ttrp.project.TtrpManifest
 import java.nio.file.Files
@@ -47,11 +51,7 @@ class PgAdbcIslandEmitterTest :
                         PgAdbcIslandEmitter.CsvTemp(
                             "sales_2026",
                             "files/sales_2026.csv",
-                            listOf(
-                                PgAdbcIslandEmitter.pgColumn("customer", "string"),
-                                PgAdbcIslandEmitter.pgColumn("region", "string"),
-                                PgAdbcIslandEmitter.pgColumn("amount", "float"),
-                            ),
+                            listOf("customer" to "string", "region" to "string", "amount" to "float"),
                         ),
                     ),
                 outputs =
@@ -66,17 +66,30 @@ class PgAdbcIslandEmitterTest :
             val script = crunchScript()
             script shouldContain "adbc_driver_postgresql"
             script shouldContain "fetch_arrow_table"
-            script shouldContain "adbc_ingest(\"sales_2026\", _t_sales_2026, mode=\"create\", temporary=True)"
+            script shouldContain
+                "adbc_ingest(\"sales_2026\", _t_sales_2026.to_arrow(), mode=\"create\", temporary=True)"
+            script shouldStartWith PolarsHead.TEXT
             GoldenSupport.assertMatchesGolden(script, "pg_adbc/hero_crunch.py")
         }
 
-        test("a CSV decimal column reads at its declared precision/scale, a bare one at decimal128(19, 2)") {
-            PgAdbcIslandEmitter.pgColumn("a", "decimal").arrowType shouldBe "_pa.decimal128(19, 2)"
-            PgAdbcIslandEmitter.pgColumn("a", "{type:decimal,length:12,precision:4}").arrowType shouldBe
-                "_pa.decimal128(12, 4)"
-            PgAdbcIslandEmitter.pgColumn("a", "numeric").arrowType shouldBe "_pa.decimal128(19, 2)"
-            PgAdbcIslandEmitter.pgColumn("a", "number").arrowType shouldBe "_pa.float64()"
-            PgAdbcIslandEmitter.pgColumn("a", "string").arrowType shouldBe "_pa.string()"
+        test("a CSV decimal column reads at its declared precision/scale, a bare one at Decimal(19, 2)") {
+            PolarsCsv.typeOf("decimal") shouldBe "pl.Decimal(19, 2)"
+            PolarsCsv.typeOf("{type:decimal,length:12,precision:4}") shouldBe "pl.Decimal(12, 4)"
+            PolarsCsv.typeOf("numeric") shouldBe "pl.Decimal(19, 2)"
+            PolarsCsv.typeOf("number") shouldBe "pl.Decimal(19, 2)"
+            PolarsCsv.typeOf("string") shouldBe "pl.String"
+            PolarsCsv.read("t.csv", listOf("a" to "int", "b" to "number")) shouldBe
+                "_csv(\"t.csv\", {\"a\": pl.Int64, \"b\": pl.Decimal(19, 2)})"
+            PolarsCsv.read("t.csv", listOf("a" to "int")) shouldBe "pl.read_csv(\"t.csv\", schema={\"a\": pl.Int64})"
+        }
+
+        // Its text is the one of before the Polars of a CSV: a bundle that reads tables alone is built as it was.
+        test("a script that reads no CSV has no Polars in it (golden)") {
+            val accounts = PgAdbcIslandEmitter.SqlTemp("accounts", "SELECT account_id\nFROM erp.accounts")
+            val output = PgAdbcIslandEmitter.Output("SELECT * FROM \"accounts\"", "out/accounts.arrow")
+            val script = PgAdbcIslandEmitter().emit("TTR_CONN_ERP_PG", listOf(accounts), emptyList(), listOf(output))
+            script shouldNotContain "polars"
+            GoldenSupport.assertMatchesGolden(script, "pg_adbc/no_csv.py")
         }
 
         test("the rows leave the database with whole numbers of 64 bits, and a decimal with the digits of its column") {

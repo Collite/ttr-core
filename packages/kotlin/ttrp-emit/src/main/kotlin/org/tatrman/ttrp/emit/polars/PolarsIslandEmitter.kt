@@ -212,10 +212,7 @@ class PolarsIslandEmitter(
     private fun loadExpr(step: PolarsStep): String =
         when (val s = step.source) {
             is PolarsSource.Staged -> "pl.read_ipc(${quote("staging/${s.edge}.arrow")})"
-            is PolarsSource.Csv -> {
-                val schema = s.schema.joinToString(", ") { "${quote(it.first)}: ${csvDtype(it.second)}" }
-                "pl.read_csv(${quote(s.path)}, schema={$schema})"
-            }
+            is PolarsSource.Csv -> PolarsCsv.read(s.path, s.schema)
             null ->
                 throw TtrpEmitException(
                     EmitDiagnosticId.UNSUPPORTED_NODE,
@@ -567,26 +564,6 @@ class PolarsIslandEmitter(
             )
         }
         return pred
-    }
-
-    /**
-     * The `read_csv` dtype of a world-schema field. A decimal carries its declared precision/scale
-     * (`{ type: decimal, length: 19, precision: 2 }` → `pl.Decimal(19, 2)`), else the toolchain default
-     * ([ColumnType.DEFAULT_DECIMAL_PRECISION], [ColumnType.DEFAULT_DECIMAL_SCALE]) — Polars ≥ 1.42 rejects a
-     * bare `pl.Decimal` ("Decimal without precision/scale set is not a valid Polars datatype").
-     */
-    private fun csvDtype(spelling: String): String {
-        ColumnType.parse(spelling)?.takeIf { it.kind == ColumnType.Kind.DECIMAL }?.let {
-            return "pl.Decimal(${it.precision}, ${it.scale})"
-        }
-        return when (spelling.substringBefore('(').trim().lowercase()) {
-            "int", "integer", "bigint", "smallint", "tinyint", "long" -> "pl.Int64"
-            "float", "double", "real" -> "pl.Float64"
-            "bool", "boolean" -> "pl.Boolean"
-            "date" -> "pl.Date"
-            "timestamp", "datetime" -> "pl.Datetime(\"us\", \"UTC\")"
-            else -> "pl.String"
-        }
     }
 
     private fun quote(s: String): String = "\"${s.replace("\\", "\\\\").replace("\"", "\\\"")}\""
