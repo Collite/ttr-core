@@ -47,8 +47,8 @@ import java.security.MessageDigest
  * world fingerprint), and `run.sh`. Everything is content-generated — no live engine is touched.
  *
  * **v1 cross-engine execution model (recorded for review):** a PG→Polars transfer reads the source
- * SQL island's result directly via ADBC — the transfer's query embeds the island SQL as a subquery
- * (`SELECT * FROM (<island-sql>) AS _ttrp_src`) — staging it to Arrow IPC. The island's `.sql`
+ * SQL island's result directly via ADBC — the transfer asks the database for the island SQL as it is
+ * written ([PgAdbcIslandEmitter]) — staging it to Arrow IPC. The island's `.sql`
  * file is retained for provenance and psql-direct inspection. Connection env names are derived
  * `TTR_CONN_<ENGINE>` (uppercased engine-instance name).
  */
