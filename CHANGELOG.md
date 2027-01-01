@@ -6,6 +6,40 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — an average over a window keeps its decimals: it was cut off on PostgreSQL until now (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions behind a query server that have `AVG(…) OVER (…)` of a whole number, on PostgreSQL.** The average was cut off and the answer was
+wrong without an error: 3 for 3 and 4, where 3.5 is right. It is the first of the four "Known limits" below, and all four are repaired.
+
+- **`AVG(quantity) OVER (…)` gives 3.5 now,** also inside a calculation, a `CASE`, a `COALESCE` or a `ROUND`, and in an inner question.
+- **`CAST(AVG(quantity) OVER (…) AS INTEGER)` can give another whole number:** 3.5 was 3 and is 4, for the cast rounds and nothing is cut off before it.
+- **An average of decimals ended with `numeric field overflow`** where the sum was too long for the type of the column. It does not any more.
+- **On SQL Server the average of whole numbers is a whole number, as before.** That is its own rule, with a window and without. So one question gives
+  3.5 on PostgreSQL and 3 on SQL Server. Write `AVG(CAST(quantity AS DECIMAL(19, 4))) OVER (…)` to have the decimals on both.
+- **Digits that can move:** on DuckDB the last digit of an average of decimals over a window, -30988.320000000003 is -30988.32 now. On SQL Server a
+  running average of decimals, one with an `ORDER BY` in the window, has 6 digits after the point where it had 13. That is SQL Server's own rule for an
+  average; we have not run it there.
+
+The repair works as soon as the query server has the new version. **Restart its query service after the translate service:** it keeps compiled questions
+for up to an hour, and they still have the old average. No program and no recipe is concerned, for neither takes an `OVER`.
+
+### Fixed — totals beside single rows, and unions of three parts, on SQL Server (after grammar 0.23.7 and translator 0.18.0)
+
+SQL Server refused two things that we wrote, and the question ended with an error:
+
+- **A total over a window without `ORDER BY`,** `SUM(x) OVER ()` or `COUNT(*) OVER (PARTITION BY g)` (error 10756). We wrote a frame over all rows, and SQL
+  Server takes a frame only beside an `ORDER BY`. Without one it means all rows, so the frame is left out. A frame that an author wrote over a part of
+  the rows stays, and SQL Server still refuses it without an `ORDER BY`.
+- **A `UNION` or a `UNION ALL` of three or more parts** (error 156). The brackets around the first ones have a name now.
+
+Both are checked by the text that goes out. We have not run the new texts on a SQL Server yet.
+
+### Changed — a window with `EXCLUDE` is refused (after grammar 0.23.7 and translator 0.18.0)
+
+`EXCLUDE CURRENT ROW`, `EXCLUDE GROUP` and `EXCLUDE TIES` in a window were dropped without a word, so the rows that should be left out were counted. Such
+a question is refused now, and the message names the word. For a sum without the row itself write `SUM(x) OVER (PARTITION BY g) - x`; where `x` can be
+empty, `COALESCE(x, 0)`.
+
 ### Fixed — the rows of an SQL text on PostgreSQL were lost without a word (after grammar 0.23.7)
 
 **Who has to install something:** whoever sends the rows of an SQL text on PostgreSQL to a `display` or a `store`, or runs a program that is one SQL
