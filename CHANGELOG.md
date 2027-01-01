@@ -10,7 +10,7 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 **Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and
 needs version 2.0.0 or newer, `pip install 'polars>=2.0.0'`, beside `adbc-driver-postgresql` and `pyarrow` as before. It asks for the version
-before it connects or reads. A container on PostgreSQL that reads tables alone needs no Polars, and its script is the same, letter by letter. Recipes
+before it connects or reads. A container on PostgreSQL that reads tables alone needs no Polars, and this change leaves its script as it is. Recipes
 are not concerned.
 
 **Three things can end a program that runs today,** and each ends it with an error that names the column:
@@ -63,6 +63,19 @@ A bundle that is built already runs on as it is, with the rows that it gave unti
 [page 25](docs/manual/en/25-engines-and-targets.md#what-a-csv-means).
 
 For callers of `ttrp-emit`: `PgAdbcIslandEmitter.CsvTemp` takes its columns as name and type, and `PgColumn` and `pgColumn` are gone.
+
+### Changed — an empty parameter can take the type of its column (after grammar 0.23.6)
+
+- **The plan names the type that a parameter gets from what stands beside it.** Where no type is declared, `quantity = {p}` has `unknown:int` as the
+  `result_type` of `{p}`, where it had `unknown:ANY`. A query server can bind an empty value with it. The type that is declared goes first, as before.
+- **No text changes, and no answer.** It is `unknown:ANY` as before in a check (`{p} IS NULL`), in a cast, and for a parameter that stands beside two
+  types. A reader that asks for `unknown:` at the beginning needs no change; one that compares with the whole `unknown:ANY` does.
+
+### Fixed — a `CASE` with conditions in its branches (after grammar 0.23.6)
+
+- **`WHERE CASE WHEN late THEN quantity = 7 ELSE quantity = 8 END`** was refused behind a query server: "Operator 'is not true' is not in the v1 wire
+  format". The same goes for `IS TRUE`, `IS NOT TRUE`, `IS FALSE`, `IS NOT FALSE` and `IS DISTINCT FROM`, on every database. They are answered now.
+  `IS NOT DISTINCT FROM` in the condition of a join is still refused.
 
 ### Fixed — a step without a name was lost without a word (after grammar 0.23.6)
 
@@ -187,7 +200,8 @@ until now. No recipe gets another statement or another fingerprint.
 - **A union** gave a decimal the type of its first table. 1.125 below a column with two digits was 1.12, and a number that is too long for that type
   was empty.
 - **A `numeric` column of PostgreSQL** reached Polars as text, so `MAX`, `MIN`, a sort and a join over it could be wrong. It is a decimal now, with
-  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point.
+  the digits of its column. One that the SQL text computes, or that has no digits in its table, gets 20 after the point, which leaves room for 18
+  before it.
 - **Two decimals with different digits,** added or compared on a Polars before 2.0.0. The result could be empty, and a condition lost the row.
 - **A `SUM` by a key with more than 38 digits** turned over, to a negative number or to another wrong one.
 - **A display with a schema** rounds to the type that it declares, as a cast does: 1.005 is 1.01 with two digits and was 1.00, and 2.7 is 3 as a whole
@@ -204,8 +218,8 @@ point ended with an error too and runs now.
 - **An SQL text on PostgreSQL that hands a `numeric` column to Polars** needs `adbc-driver-postgresql` 1.13.0 or newer, which tells the digits of a
   column. With an older one the run ends with an error.
 - **A value that has no room in a decimal of 38 digits** ends the run with an error that says what to write: a sum, a product with more than 38 digits
-  after the point, and a `numeric` value that has more digits than its type here or is `NaN`. A product that is too long before the point ends it
-  with an error of Polars, "overflow in decimal multiplication".
+  after the point, and a `numeric` value that has more digits than its type here, before the point or after it, or is `NaN`. A product that is too
+  long before the point ends it with an error of Polars, "overflow in decimal multiplication".
 
 **A display or a stored output can have another type:** a column is a decimal where it was a `float` because of a number in the text, and where it was
 a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.

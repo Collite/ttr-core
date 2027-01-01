@@ -118,9 +118,12 @@ object Expressions {
     fun encode(
         rex: RexNode,
         ctx: ResolveContext = ResolveContext.NONE,
-    ): Expression = encodeExpanded(SearchExpansion.expand(rex, ctx.rexBuilder ?: fallbackRexBuilder), ctx)
+    ): Expression {
+        val rexBuilder = ctx.rexBuilder ?: fallbackRexBuilder
+        return encodeExpanded(TruthTestExpansion.expand(SearchExpansion.expand(rex, rexBuilder), rexBuilder), ctx)
+    }
 
-    /** [encode] after the `SEARCH` expansion; recursion stays here so the tree is expanded once. */
+    /** [encode] after the two expansions; recursion stays here so the tree is expanded once. */
     private fun encodeExpanded(
         rex: RexNode,
         ctx: ResolveContext,

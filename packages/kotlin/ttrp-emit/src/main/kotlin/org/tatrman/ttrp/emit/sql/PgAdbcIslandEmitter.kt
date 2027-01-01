@@ -64,12 +64,14 @@ class PgAdbcIslandEmitter {
         val texts =
             sqlTemps.map { it.sql } + outputs.map { it.sql } +
                 counts.flatMap { listOf(it.inCount, it.processed, it.rejects) }
+        val readsNumbers = outputs.any { it.arrowSchema == null }
         return buildString {
             // Before everything else, so that a run without it has read and written nothing.
             if (csvTemps.isNotEmpty()) append(PolarsHead.TEXT)
             appendLine("import os")
             appendLine("import adbc_driver_postgresql.dbapi as _dbapi")
             appendLine("import pyarrow as _pa")
+            if (readsNumbers) appendLine("import pyarrow.compute as _pc")
             // Nothing uses it. It stays so that a script without a CSV is the one that it was.
             if (csvTemps.isEmpty()) appendLine("import pyarrow.csv as _pacsv")
             appendLine("import pyarrow.ipc as _paipc")
@@ -79,7 +81,7 @@ class PgAdbcIslandEmitter {
             appendLine("        with _paipc.new_file(_f, _table.schema) as _w:")
             appendLine("            _w.write_table(_table)")
             appendLine()
-            if (outputs.any { it.arrowSchema == null }) {
+            if (readsNumbers) {
                 NUMBERS.forEach(::appendLine)
                 appendLine()
             }
@@ -153,7 +155,9 @@ class PgAdbcIslandEmitter {
          * A whole number of the database gets 64 bits, for Polars adds up 32 of them without room for the sum. A
          * `numeric` comes as a text and becomes a decimal with the digits of its column, which PostgreSQL tells in the
          * type modifier. A computed one has none, and gets 20: an average or a quotient has 16 to 20 of them. The cast
-         * of `pyarrow` ends with an error where a value would be rounded.
+         * of `pyarrow` ends with an error where a value would be rounded. Where one is too long it does so only from 256
+         * bits to 128: from a text it multiplies by ten for each digit after the point, and does not always see that the
+         * number has left its 128 bits. 256 bits have room for 76 digits, and behind them it does not see that either.
          */
         private val NUMBERS =
             """
@@ -174,6 +178,10 @@ class PgAdbcIslandEmitter {
                     if isinstance(_column.type, _pa.BaseExtensionType):
                         _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
                     try:
+                        if _pa.types.is_decimal(_to):
+                            if (_pc.max(_pc.utf8_length(_column)).as_py() or 0) > 76:
+                                raise _pa.ArrowInvalid("too long")
+                            _column = _column.cast(_pa.decimal256(76, _to.scale))
                         _column = _column.cast(_to)
                     except _pa.ArrowInvalid:
                         raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)

@@ -1,6 +1,7 @@
 import os
 import adbc_driver_postgresql.dbapi as _dbapi
 import pyarrow as _pa
+import pyarrow.compute as _pc
 import pyarrow.csv as _pacsv
 import pyarrow.ipc as _paipc
 
@@ -26,6 +27,10 @@ def _numbers(_table):
         if isinstance(_column.type, _pa.BaseExtensionType):
             _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
         try:
+            if _pa.types.is_decimal(_to):
+                if (_pc.max(_pc.utf8_length(_column)).as_py() or 0) > 76:
+                    raise _pa.ArrowInvalid("too long")
+                _column = _column.cast(_pa.decimal256(76, _to.scale))
             _column = _column.cast(_to)
         except _pa.ArrowInvalid:
             raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
