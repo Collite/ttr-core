@@ -16,6 +16,7 @@ import org.tatrman.ttrp.expr.LiteralValue
 import org.tatrman.ttrp.expr.ParamRef
 import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.NodeExpressions
+import org.tatrman.ttrp.resolve.ColumnType
 
 /**
  * The numbers of a program's step on PostgreSQL. A step means the same on every engine, and PostgreSQL has two rules of
@@ -29,13 +30,21 @@ internal class StepNumbers(
     /** The type of each parameter, as the program declares it. */
     private val parameters: Map<String, String>,
 ) {
-    /** What PostgreSQL holds a number as. */
+    /**
+     * What PostgreSQL holds a number as. Of two that stand together the later one wins. Nobody knows what a [NUMBER] is,
+     * for the model says no more than that: a whole number, a decimal or a float.
+     */
     enum class Kind(
         val spelling: String,
     ) {
-        WHOLE("int"),
+        INT("int"),
+        BIGINT("bigint"),
+        NUMBER("number"),
         DECIMAL("decimal"),
         FLOAT("float"),
+        ;
+
+        val isWhole get() = this == INT || this == BIGINT
     }
 
     /** [e] with its quotients and roundings written for PostgreSQL; [typeOf] says the type of a column. */
@@ -52,7 +61,11 @@ internal class StepNumbers(
             }
         }
 
-    /** Two whole numbers divided, written over a float; null where a side has a point and nothing is to be done. */
+    /**
+     * Two whole numbers divided, written over a float; null where a side has a point and nothing is to be done. A
+     * number that the model calls no more than that is taken times one, a decimal: this gives a whole number its point,
+     * and leaves the quotient of a decimal or a float as it is, to the last digit.
+     */
     private fun divided(
         e: FunctionCall,
         typeOf: (ColumnRef) -> String?,
@@ -60,6 +73,13 @@ internal class StepNumbers(
         val (above, below) = e.args
         val kinds = e.args.map { kindOf(it, typeOf) }
         if (Kind.DECIMAL in kinds || Kind.FLOAT in kinds) return null
+        if (Kind.NUMBER in kinds) {
+            val at = above.location
+            val whole = TtrpType.Decimal(ColumnType.DEFAULT_DECIMAL_PRECISION, 0)
+            // The writer of the statement leaves out a factor that is 1, also with a cast, and keeps one that is computed.
+            val one = Cast(FunctionCall(ABS, listOf(Literal(LiteralValue.Num("1"), at)), at), whole, at)
+            return e.copy(args = listOf(FunctionCall(CatalogId.MUL, listOf(above, one), at), below))
+        }
         e.args.firstNotNullOfOrNull { untyped(it, typeOf) }?.let { column ->
             throw TtrpEmitException(
                 EmitDiagnosticId.UNTYPED_QUOTIENT,
@@ -135,25 +155,41 @@ internal class StepNumbers(
         // A NULL says nothing of the type.
         fun all(values: List<Expression>) = together(values.filterNot(::isNull).map(::of))
         return when (e) {
-            is ColumnRef -> kindOf(typeOf(e))
+            // A program writes a parameter as a column.
+            is ColumnRef -> kindOf(typeOf(e) ?: parameters[e.column].takeIf { e.port == null })
             is ParamRef -> kindOf(parameters[e.name])
-            is Cast -> kindOf(e.target.canonical)
-            is Literal -> (e.value as? LiteralValue.Num)?.let { if (isWhole(it)) Kind.WHOLE else Kind.DECIMAL }
+            // A cast makes the number, so there it is a decimal.
+            is Cast -> kindOf(e.target.canonical).let { if (it == Kind.NUMBER) Kind.DECIMAL else it }
+            is Literal -> (e.value as? LiteralValue.Num)?.let(::kindOf)
             is CaseWhen -> all(e.branches.map { it.second } + listOfNotNull(e.elseExpr))
             is AggregateCall ->
                 when (e.function.name) {
-                    "count" -> Kind.WHOLE
-                    "avg" -> first(e.args).let { if (it == Kind.WHOLE) Kind.DECIMAL else it }
+                    "count" -> Kind.BIGINT
+                    "avg" -> first(e.args).let { if (it != null && it < Kind.DECIMAL) Kind.DECIMAL else it }
+                    "sum" ->
+                        when (val of = first(e.args)) {
+                            Kind.INT -> Kind.BIGINT
+                            Kind.BIGINT -> Kind.DECIMAL
+                            else -> of
+                        }
                     else -> first(e.args)
                 }
             is FunctionCall ->
                 when (e.function.name) {
                     "add", "sub", "mul", "coalesce" -> all(e.args)
-                    "div" -> all(e.args).let { if (it == Kind.WHOLE) Kind.FLOAT else it }
+                    "div" ->
+                        all(e.args).let {
+                            when {
+                                it == null -> null
+                                it.isWhole -> Kind.FLOAT
+                                it == Kind.NUMBER -> Kind.DECIMAL
+                                else -> it
+                            }
+                        }
                     "neg", "abs", "ceil", "floor", "sign", "nullif" -> first(e.args)
                     // Of a whole number too PostgreSQL makes a decimal; to no digits it is the number itself.
-                    "round" -> first(e.args).let { if (it == Kind.WHOLE && digits(e) == null) Kind.DECIMAL else it }
-                    "length" -> Kind.WHOLE
+                    "round" -> first(e.args).let { if (it?.isWhole == true && digits(e) == null) Kind.DECIMAL else it }
+                    "length" -> Kind.INT
                     "geo_distance_m" -> Kind.FLOAT
                     else -> null
                 }
@@ -171,7 +207,14 @@ internal class StepNumbers(
 
     private fun isNull(e: Expression) = (e as? Literal)?.value == LiteralValue.Null
 
-    private fun isWhole(n: LiteralValue.Num) = n.raw.none { it == '.' || it == 'e' || it == 'E' }
+    private fun kindOf(n: LiteralValue.Num): Kind {
+        val bits = n.raw.toBigIntegerOrNull()?.bitLength() ?: return Kind.DECIMAL
+        return when {
+            bits < Int.SIZE_BITS -> Kind.INT
+            bits < Long.SIZE_BITS -> Kind.BIGINT
+            else -> Kind.DECIMAL
+        }
+    }
 
     companion object {
         private val ABS = CatalogId("fn.abs")
@@ -181,13 +224,29 @@ internal class StepNumbers(
 
         private const val MAX_DIGITS = 18
 
-        /** The kind of a type's [spelling], `bigint` or `decimal(19, 4)`; null for one that is no number. */
-        fun kindOf(spelling: String?): Kind? =
-            when (spelling?.substringBefore('(')?.trim()?.lowercase()) {
-                "int", "integer", "bigint", "smallint", "tinyint", "long", "int2", "int4", "int8" -> Kind.WHOLE
-                "decimal", "numeric", "number", "money" -> Kind.DECIMAL
-                "float", "double", "double precision", "real", "float4", "float8" -> Kind.FLOAT
+        /**
+         * The kind of a type's [spelling], as [ColumnType.parse] reads it or as PostgreSQL calls it: `bigint`, `int8`,
+         * `decimal(19, 4)`, `{ type: decimal, length: 19, precision: 4 }`. Null for one that is no number.
+         */
+        fun kindOf(spelling: String?): Kind? {
+            val written = spelling?.trim()?.lowercase() ?: return null
+            if (written == "number") return Kind.NUMBER
+            return when (ColumnType.parse(written)?.kind) {
+                ColumnType.Kind.INT, ColumnType.Kind.SMALLINT, ColumnType.Kind.TINYINT -> Kind.INT
+                ColumnType.Kind.BIGINT -> Kind.BIGINT
+                ColumnType.Kind.DECIMAL -> Kind.DECIMAL
+                ColumnType.Kind.FLOAT, ColumnType.Kind.REAL -> Kind.FLOAT
+                null ->
+                    when (written.substringBefore('(').trim()) {
+                        "int2", "int4" -> Kind.INT
+                        "int8" -> Kind.BIGINT
+                        // With more digits than every engine holds.
+                        "decimal", "numeric", "number" -> Kind.DECIMAL
+                        "double precision", "float4", "float8" -> Kind.FLOAT
+                        else -> null
+                    }
                 else -> null
             }
+        }
     }
 }

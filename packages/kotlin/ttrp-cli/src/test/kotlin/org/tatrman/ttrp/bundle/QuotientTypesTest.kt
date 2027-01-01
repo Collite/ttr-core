@@ -46,7 +46,7 @@ class QuotientTypesTest :
             check(text.split(amount).size == 2) { "the schema of the sales has changed" }
             Files.writeString(
                 world,
-                text.replace(amount, "amount: float, size: smallint, pieces: int8, weight: real, heap: heaps }"),
+                text.replace(amount, "amount: float, size: smallint, pieces: int8, weight: real, due: number, heap: heaps }"),
             )
             return root
         }
@@ -100,6 +100,10 @@ class QuotientTypesTest :
                     told.single() shouldContain ":$place "
                 }
             }
+        }
+
+        test("a column that is called only a number has its quotient as a decimal or as it is") {
+            script("rows = s -> calc { z = due / 2 }") shouldContain "AS DECIMAL(19, 0)) / 2"
         }
 
         test("a cast or a number with a point says enough") {

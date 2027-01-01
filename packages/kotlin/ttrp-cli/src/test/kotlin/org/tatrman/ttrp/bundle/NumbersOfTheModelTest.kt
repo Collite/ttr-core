@@ -129,8 +129,8 @@ class NumbersOfTheModelTest :
 
             test("$place: a type with its digits is a type") {
                 for ((steps, expected) in mapOf(
-                    summed("sum(d)", "s / 200") to listOf("0.651625", "0.001625"),
-                    summed("avg(d)", "s / 200") to listOf("0.651625", "0.001625"),
+                    summed("sum(d)", "s / 4") to listOf("32.58125", "0.08125"),
+                    summed("avg(d)", "s / 4") to listOf("32.58125", "0.08125"),
                     summed("sum(d)", "s / c") to listOf("130.325", "0.325"),
                     "rows = nums -> calc { z = d / d }" to listOf("1", "1"),
                     "rows = nums -> calc { z = e / 2 }" to listOf("2.5", "-2.5"),
