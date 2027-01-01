@@ -279,9 +279,13 @@ class SqlTextPlanner(
                 val original = en.inputs.map { input(it, built, memo, container) }
                 val storages = original.flatMap { it.storages }.toSet()
                 val ins = original
+                val rows = ins.map { it.columns }
+                val engine = engineOf(storages)
+                val rounded = EngineRounding(engine, params, rows).of(en.node)
+                val columns = ParameterFloats(engine, params).mark(rounded, rows, en.outputColumns, en.joinKeep)
                 val body =
                     PlanNodeBuilder(params = params, existenceAsJoin = true).body(
-                        EngineRounding(engineOf(storages)).of(en.node),
+                        rounded,
                         ins.map { it.plan },
                         ins.map { i ->
                             i.columns.map { it.name }
@@ -289,7 +293,7 @@ class SqlTextPlanner(
                         en.joinKeep,
                     )
                 built[en.node.id] =
-                    Built(body, en.outputColumns, storages, node = en.node, inputs = ins, joinKeep = en.joinKeep)
+                    Built(body, columns, storages, node = en.node, inputs = ins, joinKeep = en.joinKeep)
             }
             built.getValue(chain.last().node.id)
         }
@@ -371,7 +375,7 @@ class SqlTextPlanner(
         val storages = inputs.flatMap { it.storages }.toSet()
         val plan =
             PlanNodeBuilder(params = params, existenceAsJoin = true).body(
-                EngineRounding(engineOf(storages)).of(node),
+                EngineRounding(engineOf(storages), params, inputs.map { it.columns }).of(node),
                 inputs.map { it.plan },
                 inputs.map { it.columns.map { c -> c.name } },
                 source.joinKeep,
@@ -504,7 +508,7 @@ class SqlTextPlanner(
         val filter = Filter("part-filter", "part-filter", predicate.location, predicate)
         val plan =
             PlanNodeBuilder(params = params).body(
-                EngineRounding(engineOf(source.storages)).of(filter),
+                EngineRounding(engineOf(source.storages), params, listOf(source.columns)).of(filter),
                 listOf(source.plan),
                 listOf(source.columns.map { it.name }),
             )
