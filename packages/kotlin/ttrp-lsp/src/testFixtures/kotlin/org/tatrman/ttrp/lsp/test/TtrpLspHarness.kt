@@ -14,12 +14,12 @@ import org.eclipse.lsp4j.jsonrpc.Launcher
 import org.eclipse.lsp4j.services.LanguageClient
 import org.tatrman.ttrp.lsp.TtrpLanguageServer
 import org.tatrman.ttrp.lsp.protocol.TtrpLanguageServerApi
-import java.io.PipedInputStream
-import java.io.PipedOutputStream
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.TimeoutException
 
 /**
  * The Kotlin twin of the TS `PassThrough` paired-connection harness (CLAUDE.md
- * §Cross-package integration tests): two piped-stream pairs, one LSP4J launcher per
+ * §Cross-package integration tests): a [Connection] each way, one LSP4J launcher per
  * side, fully in-process — no sockets, no child process. The server binds the shared
  * erp-project world via [FixtureProjectResolver] and records ζ remaps via [renameParticipant].
  */
@@ -35,19 +35,20 @@ class TtrpLspHarness(
     private val serverListening: java.util.concurrent.Future<Void>
     private val clientListening: java.util.concurrent.Future<Void>
 
-    init {
-        val clientToServer = PipedOutputStream()
-        val serverIn = PipedInputStream(clientToServer)
-        val serverToClient = PipedOutputStream()
-        val clientIn = PipedInputStream(serverToClient)
+    private val clientToServer = Connection()
+    private val serverToClient = Connection()
 
+    /** How many bytes of the server's the client has not read yet. */
+    val unread: Long get() = serverToClient.unread
+
+    init {
         val serverLauncher =
             Launcher
                 .Builder<LanguageClient>()
                 .setLocalService(server)
                 .setRemoteInterface(LanguageClient::class.java)
-                .setInput(serverIn)
-                .setOutput(serverToClient)
+                .setInput(clientToServer.input)
+                .setOutput(serverToClient.output)
                 .create()
         server.connect(serverLauncher.remoteProxy)
 
@@ -56,8 +57,8 @@ class TtrpLspHarness(
                 .Builder<TtrpLanguageServerApi>()
                 .setLocalService(client)
                 .setRemoteInterface(TtrpLanguageServerApi::class.java)
-                .setInput(clientIn)
-                .setOutput(clientToServer)
+                .setInput(serverToClient.input)
+                .setOutput(clientToServer.output)
                 .create()
         remote = clientLauncher.remoteProxy
 
@@ -119,9 +120,18 @@ class TtrpLspHarness(
 
     override fun close() {
         remote.textDocumentService // touch to keep proxy referenced
-        runCatching { remote.shutdown().get() }
+        val stopped = runCatching { remote.shutdown().get(STOP_SECONDS, TimeUnit.SECONDS) }
         runCatching { remote.exit() }
         serverListening.cancel(true)
         clientListening.cancel(true)
+        clientToServer.output.close()
+        serverToClient.output.close()
+        if (stopped.exceptionOrNull() is TimeoutException) {
+            throw AssertionError("the server did not answer `shutdown` within $STOP_SECONDS seconds")
+        }
+    }
+
+    private companion object {
+        const val STOP_SECONDS = 20L
     }
 }
