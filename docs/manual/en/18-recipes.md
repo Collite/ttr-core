@@ -241,13 +241,14 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     first, `round(cast(x as decimal(19, 4)), :digits)`.
   - **A value whose type the build does not know is rounded in the engine's own way,** and SQL Server cuts it off in a cast to `int`. Give it
     a type first: `cast(cast(x as decimal(19, 4)) as int)`.
-- **An empty value can be checked wherever it stands,** in a column, a parameter, a cast or a calculation. `coalesce(cast(quantity as float), 0)`
-  gives 0 for it, `count(cast(quantity as float))` leaves it out, and `:p is null or quantity = :p` gives every row when the parameter is empty.
-  - **Behind a query server on PostgreSQL** the last one holds for a parameter of the type `text`, `int`, `float`, `bool` or `datetime` that is sent
-    with its type. An empty one that is declared `date`, `decimal`, `bigint` or `timestamp` ends with an error there, and so does an empty one
-    that is sent without a type and compared with a column that is not a text.
-  - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `:p is null or day = :p`, which finds the rows of
-    that day. `day = coalesce(:p, day)` finds none, for it compares the time too.
+- **An empty value can be checked wherever it stands,** in a column, a cast or a calculation. `coalesce(cast(quantity as float), 0)` gives 0 for
+  it, and `count(cast(quantity as float))` leaves it out. A parameter of a recipe always has a value, so there is nothing to check.
+  - **In a statement that a query server runs, a parameter can be empty,** and `{p} IS NULL OR quantity = {p}` gives every row then. On PostgreSQL
+    this holds for a parameter of the type `text`, `int`, `float`, `bool` or `datetime` that is sent with its type. An empty one that is declared
+    `date`, `decimal`, `bigint` or `timestamp` ends with an error there, and so does an empty one that is sent without a type and compared with
+    a column that is not a text.
+  - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `{p} IS NULL OR day = {p}`, which finds the rows
+    of that day. `day = COALESCE({p}, day)` finds none, for it compares the time too.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example

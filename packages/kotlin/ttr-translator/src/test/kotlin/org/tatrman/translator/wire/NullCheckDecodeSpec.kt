@@ -3,7 +3,6 @@ package org.tatrman.translator.wire
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
-import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
@@ -82,6 +81,8 @@ class NullCheckDecodeSpec :
                 texts.getValue(SqlDialect.MSSQL) shouldContain "? IS NULL"
             }
             selected("COUNT({p})", date).getValue(SqlDialect.POSTGRESQL) shouldContain "COUNT(CAST(? AS TIMESTAMP"
+            // Written with that type it would lose the parts of a second, and it needs none here.
+            selected("MAX({p})", date).getValue(SqlDialect.POSTGRESQL) shouldContain "MAX(?)"
         }
 
         "PostgreSQL: the type stands in the check, not in the comparison; COALESCE's value keeps it as before" {
@@ -202,34 +203,14 @@ class NullCheckDecodeSpec :
             texts.forEach { (dialect, text) -> withClue(dialect) { text shouldNotContain "IS NOT NULL" } }
         }
 
-        // SQL Server has no boolean value: a CASE in a condition has to be compared, never be the condition itself.
+        // SQL Server finds an index for a column that is compared with a CASE of parameters, not for one inside a CASE.
 
-        "SQL Server: the comparison stays outside the CASE, PostgreSQL's may move into it" {
-            mssqlCondition("store_id > COALESCE({p}, 5)") shouldBe
-                "[store_id] > CASE WHEN ? IS NOT NULL THEN CAST(? AS BIGINT) ELSE 5 END"
-        }
-
-        "SQL Server: no CASE is a condition by itself" {
-            val booleanBranch =
-                Regex("""(THEN|ELSE) (\(1 = [01]\)|[^ ]+( AS \w+\))? (=|<>|<|>|<=|>=|IS|IN|BETWEEN) )""")
-            listOf(
-                "COALESCE(CAST(store_id AS FLOAT), 7) = 7",
-                "COALESCE(CAST(store_id AS FLOAT), 7) <> {p}",
-                "NOT (COALESCE(CAST(store_id AS FLOAT), 7) > 1)",
-                "COALESCE(CAST(store_id AS FLOAT), 7) BETWEEN 1 AND 5",
-                "COALESCE(CAST(store_id AS FLOAT), 7) IN (1, 7)",
-                "COALESCE(CAST(store_id AS FLOAT), revenue, 7) > 1",
-                "ticket_number IN (SELECT ticket_number FROM sale WHERE COALESCE(CAST(store_id AS FLOAT), 7) > 1)",
-            ).associateWith(::mssqlCondition)
-                .filterValues { booleanBranch.containsMatchIn(it) }
-                .toList()
-                .shouldBeEmpty()
-        }
-
-        "SQL Server: a comparison with a branch that is known is no IS NOT TRUE" {
+        "SQL Server: the comparison stays outside the CASE, also beside a condition that is one itself" {
+            val compared = "[store_id] > CASE WHEN ? IS NOT NULL THEN CAST(? AS BIGINT) ELSE 5 END"
+            mssqlCondition("store_id > COALESCE({p}, 5)") shouldBe compared
+            mssqlCondition("store_id > COALESCE({p}, 5) AND COALESCE(product_id = 7, FALSE)") shouldContain compared
             mssqlCondition("CASE WHEN store_id > 5 THEN 1 ELSE 0 END = 0") shouldBe
                 "CASE WHEN [store_id] > 5 THEN 1 ELSE 0 END = 0"
-            mssqlCondition("CASE WHEN store_id > 5 THEN store_id ELSE 4.7 END = 4.7") shouldNotContain "TRUE"
         }
 
         "SQL Server: a filter without a CASE is reduced as before beside one that has a CASE" {

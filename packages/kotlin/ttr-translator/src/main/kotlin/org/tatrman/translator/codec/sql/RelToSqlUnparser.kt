@@ -130,7 +130,9 @@ object RelToSqlUnparser {
                 physicalSchemaOf = if (dialect is DuckDbSqlDialect) ({ null }) else physicalSchemaOf,
             )
         val stripped = sqlNode.accept(stripper) ?: sqlNode
-        val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }
+        // SQL Server tells a condition from a value, and the plan does not; see ConditionsAndValues.
+        val written = if (dialect is MssqlSqlDialect) ConditionsAndValues.apply(stripped) else stripped
+        val sqlString = written.toSqlString { config -> config.withDialect(dialect) }
         return UnparsedSql(sqlString.sql, sqlString.dynamicParameters?.toList() ?: emptyList())
     }
 

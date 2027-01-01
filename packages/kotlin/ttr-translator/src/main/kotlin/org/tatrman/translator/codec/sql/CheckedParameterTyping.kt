@@ -12,7 +12,7 @@ import org.apache.calcite.sql.type.SqlTypeName
 import org.tatrman.translator.framework.RelTreeRexShuttle
 
 /**
- * Write a parameter that is checked for NULL, or stands alone in an aggregate, with its type:
+ * Write a parameter that is checked for NULL, or counted, with its type:
  * `CAST(? AS TIMESTAMP) IS NULL`, `COUNT(CAST(? AS TIMESTAMP))`.
  *
  * PostgreSQL takes a parameter's type from its surroundings where the client sends none, and these have nothing to take
@@ -32,7 +32,11 @@ internal object CheckedParameterTyping {
 
             override fun visitRel(rel: RelNode): RelNode {
                 val project = (rel as? Aggregate)?.input as? Project ?: return rel
-                val projects = project.projects.map(::typed)
+                val counted =
+                    rel.aggCallList
+                        .filter { it.aggregation.kind == SqlKind.COUNT }
+                        .flatMap { it.argList }
+                val projects = project.projects.mapIndexed { i, p -> if (i in counted) typed(p) else p }
                 if (projects == project.projects) return rel
                 return rel.copy(
                     rel.traitSet,

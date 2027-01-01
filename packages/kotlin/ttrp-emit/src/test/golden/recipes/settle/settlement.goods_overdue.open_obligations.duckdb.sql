@@ -5,7 +5,7 @@ FROM (SELECT "p_927a867d"."line_id", "p_8124de4c"."id" AS "obligation_id", "p_81
     INNER JOIN (SELECT "line_id"
         FROM (SELECT "p_6755f6ba"."line_id", "p_6755f6ba"."request_number", "p_6755f6ba"."item", "p_6755f6ba"."quantity", "p_6755f6ba"."way", "p_6755f6ba"."customer", "p_6755f6ba"."credit_note_id", "p_6755f6ba"."issued_date", "p_6755f6ba"."payment_id", "p_6755f6ba"."paid_date", "p_6755f6ba"."shipment_id", "p_6755f6ba"."shipped_date", "t6"."max_late", "t6"."kinds_open"
                 FROM "p_6755f6ba"
-                    LEFT JOIN (SELECT "t0"."line_id", MAX(CASE WHEN "t0"."due" IS NULL OR :as_of IS NULL THEN NULL ELSE COALESCE("t4"."_ttrp_n_n20_0", 0) END) AS "max_late", COUNT("t0"."kind") AS "kinds_open"
+                    LEFT JOIN (SELECT "t0"."line_id", MAX(CASE WHEN "t0"."due" IS NULL THEN NULL ELSE COALESCE("t4"."_ttrp_n_n20_0", 0) END) AS "max_late", COUNT("t0"."kind") AS "kinds_open"
                         FROM (SELECT "p_927a867d0"."line_id", "p_8124de4c0"."id" AS "obligation_id", "p_8124de4c0"."kind", "p_8124de4c0"."due"
                                 FROM "p_927a867d" AS "p_927a867d0"
                                     INNER JOIN "p_8124de4c" AS "p_8124de4c0" ON "p_8124de4c0"."entity" = 'return_request_line' AND "p_8124de4c0"."key" = CAST("p_927a867d0"."line_id" AS VARCHAR(65536))) AS "t0"

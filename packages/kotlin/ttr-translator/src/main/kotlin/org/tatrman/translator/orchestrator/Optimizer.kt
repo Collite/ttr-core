@@ -37,9 +37,8 @@ object Optimizer {
         dialectCode: SqlDialectProto,
     ): RelNode {
         val reduced = run(rel) { addRulesFor(dialectCode, it) }
-        val refused =
-            dialectCode == SqlDialectProto.MSSQL && reduced.hasBooleanValue() && !rel.hasBooleanValue()
-        val out = if (refused) run(rel) { it.addRuleInstance(REDUCE_FILTERS_WITHOUT_CASE) } else reduced
+        val moved = dialectCode == SqlDialectProto.MSSQL && reduced.booleanValues() > rel.booleanValues()
+        val out = if (moved) run(rel) { it.addRuleInstance(REDUCE_FILTERS_WITHOUT_CASE) } else reduced
         if (log.isDebugEnabled) {
             log.debug(
                 "Optimizer ran for dialect={} ({} -> {})",
@@ -64,7 +63,8 @@ object Optimizer {
      * [CoreRules.FILTER_REDUCE_EXPRESSIONS] without the filters that hold a `CASE`. The rule moves a comparison into
      * the `CASE` that it compares with: `x > CASE WHEN c THEN a ELSE b END` becomes
      * `CASE WHEN c THEN x > a ELSE x > b END`, or `x > a OR c IS NOT TRUE` where a branch is known. SQL Server has no
-     * boolean value and refuses both, so there such a filter stays as it came.
+     * boolean value, so both have to be written round about there (`ConditionsAndValues`), and it finds no index for
+     * `x` in them, as it does for `x > CASE … END` with parameters. So there such a filter stays as it came.
      */
     private val REDUCE_FILTERS_WITHOUT_CASE =
         CoreRules.FILTER_REDUCE_EXPRESSIONS.config
@@ -75,9 +75,11 @@ object Optimizer {
                     .anyInputs()
             }.toRule()
 
-    /** Whether a filter takes a condition as a value: a `CASE` whose branches are conditions, or `… IS NOT TRUE`. */
-    private fun RelNode.hasBooleanValue(): Boolean =
-        (this is Filter && condition.calls().any { it.isBooleanValue() }) || inputs.any { it.hasBooleanValue() }
+    /** How often a filter takes a condition as a value: a `CASE` whose branches are conditions, or `… IS NOT TRUE`. */
+    private fun RelNode.booleanValues(): Int {
+        val own = if (this is Filter) condition.calls().count { it.isBooleanValue() } else 0
+        return own + inputs.sumOf { it.booleanValues() }
+    }
 
     private fun RexCall.isBooleanValue() =
         kind in TRUTH_TESTS || (kind == SqlKind.CASE && type.sqlTypeName == SqlTypeName.BOOLEAN)
