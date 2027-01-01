@@ -64,10 +64,12 @@ class PgAdbcIslandEmitter {
         val texts =
             sqlTemps.map { it.sql } + outputs.map { it.sql } +
                 counts.flatMap { listOf(it.inCount, it.processed, it.rejects) }
+        val readsNumbers = outputs.any { it.arrowSchema == null }
         return buildString {
             appendLine("import os")
             appendLine("import adbc_driver_postgresql.dbapi as _dbapi")
             appendLine("import pyarrow as _pa")
+            if (readsNumbers) appendLine("import pyarrow.compute as _pc")
             appendLine("import pyarrow.csv as _pacsv")
             appendLine("import pyarrow.ipc as _paipc")
             appendLine()
@@ -76,7 +78,7 @@ class PgAdbcIslandEmitter {
             appendLine("        with _paipc.new_file(_f, _table.schema) as _w:")
             appendLine("            _w.write_table(_table)")
             appendLine()
-            if (outputs.any { it.arrowSchema == null }) {
+            if (readsNumbers) {
                 NUMBERS.forEach(::appendLine)
                 appendLine()
             }
@@ -152,7 +154,7 @@ class PgAdbcIslandEmitter {
          * type modifier. A computed one has none, and gets 20: an average or a quotient has 16 to 20 of them. The cast
          * of `pyarrow` ends with an error where a value would be rounded. Where one is too long it does so only from 256
          * bits to 128: from a text it multiplies by ten for each digit after the point, and does not always see that the
-         * number has left its 128 bits.
+         * number has left its 128 bits. 256 bits have room for 76 digits, and behind them it does not see that either.
          */
         private val NUMBERS =
             """
@@ -174,6 +176,8 @@ class PgAdbcIslandEmitter {
                         _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
                     try:
                         if _pa.types.is_decimal(_to):
+                            if (_pc.max(_pc.utf8_length(_column)).as_py() or 0) > 76:
+                                raise _pa.ArrowInvalid("too long")
                             _column = _column.cast(_pa.decimal256(76, _to.scale))
                         _column = _column.cast(_to)
                     except _pa.ArrowInvalid:

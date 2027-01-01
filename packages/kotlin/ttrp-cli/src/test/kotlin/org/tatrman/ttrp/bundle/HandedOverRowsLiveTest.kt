@@ -182,6 +182,10 @@ class HandedOverRowsLiveTest :
             "38 digits" to "cast('80313504181067458874451565308670275854' as numeric)",
             "38 digits, a minus and two after the point" to
                 "cast('-65391998632874281860197805402885325238' as numeric(50, 2))",
+            // A product has the digits after the point of all its factors: 97 here. With so many the value came as 0.
+            "97 digits after the point" to "(1.0/3) * (2.0/7) * (5.0/9) * (8.0/11) * 1.02345678901234567",
+            "78 digits, more than 256 bits have room for" to
+                "cast('115792089237316195423570985008687907853269984665640564039457584007913129639941' as numeric(78, 0))",
         )) {
             test("a long decimal without room ends the run: $name") {
                 val program = HandOverPrograms.handedOver("1", value)
