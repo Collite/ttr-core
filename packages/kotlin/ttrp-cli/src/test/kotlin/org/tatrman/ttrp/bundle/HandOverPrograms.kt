@@ -89,16 +89,16 @@ object HandOverPrograms {
             "active -> a.t\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)",
         ).joinToString("\n\n")
 
-    /** Whole numbers of 32 bits: each fits into them, their sum and the fourfold of the last do not. */
+    /** Whole numbers of 32 and of 16 bits: each fits into them, the sum, the fourfold and the square do not. */
     val wholeNumbers =
         listOf(
             onDatabase(
                 "numbers",
-                "select cast(account_id as int) as k, cast(account_id as int) * 500000000 as i " +
-                    "from erp.accounts where status = 'ACTIVE'",
+                "select cast(account_id as int) as k, cast(account_id as int) * 500000000 as i, " +
+                    "cast(20000 + cast(account_id as int) as smallint) as j from erp.accounts where status = 'ACTIVE'",
             ),
             shows("total", "SUM(t.i) AS s, MAX(t.i) AS m, COUNT(t.i) AS n FROM t"),
-            shows("fourfold", "t.k, t.i * 4 AS f FROM t"),
+            shows("fourfold", "t.k, t.i * 4 AS f, t.j * t.j AS g FROM t"),
             "numbers -> total.t\nnumbers -> fourfold.t\n" +
                 "total.found -> display(total)\nfourfold.found -> display(fourfold)",
         ).joinToString("\n\n")
@@ -108,6 +108,17 @@ object HandOverPrograms {
         listOf(
             onDatabase("fourfold", "select cast(account_id as int) * 500000000 * 4 as f from erp.accounts"),
             "fourfold -> display(fourfold)",
+        ).joinToString("\n\n")
+
+    /** The text finds its row only where the database reads the backslash as a plain sign. */
+    val backslash =
+        listOf(
+            onDatabase(
+                "own",
+                "select account_id, 'C:\\new' as folder from erp.accounts where account_id = '1' and length('C:\\new') = 6",
+            ),
+            shows("next", "t.account_id, t.folder FROM t"),
+            "own -> next.t\nnext.found -> display(next)",
         ).joinToString("\n\n")
 
     /** Two containers store an output of one name; the second has an input that is called like it. */
