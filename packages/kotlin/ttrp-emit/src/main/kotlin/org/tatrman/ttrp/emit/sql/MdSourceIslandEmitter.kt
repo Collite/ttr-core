@@ -24,7 +24,7 @@ import org.tatrman.ttrp.graph.model.TtrpGraph
  * the ADBC transfer returns as an opaque Arrow extension Polars cannot match (the same reason the
  * fixture world forces `amount` to `float`). Casting to double gives the transfer an Arrow-native
  * `float64` that stages cleanly. The result is emitted as a **`.sql`** island so the existing
- * fragment→transfer path (`SELECT * FROM (<island-sql>) AS _ttrp_src`, ADBC → Arrow) stages it with no
+ * fragment→transfer path (ADBC → Arrow) stages it with no
  * new bundle plumbing — identical to how the authored `acc_prep` fragment feeds the hero's Polars island.
  *
  * Reuses the S4-A read lowering verbatim (same [MdPathLowering], same `mdResolutions` keyed by the
