@@ -17,14 +17,21 @@ import java.nio.file.Files
  */
 class HandedOverRowsLiveTest :
     FunSpec({
-        /** The rows of every display of [bundle], each row as its values with a slash between them, sorted. */
-        fun rows(bundle: BundleAssembler.BundleResult): Map<String, List<String>>? {
+        /**
+         * The rows of every display of [bundle], each row as its values with a slash between them, sorted. The
+         * connection has the [setting] from its start, as it has those of its role.
+         */
+        fun rows(
+            bundle: BundleAssembler.BundleResult,
+            setting: String? = null,
+        ): Map<String, List<String>>? {
             if (System.getenv("TTRP_CONFORM_PG") != "1") {
                 System.err.println("SKIP: TTRP_CONFORM_PG != 1, the rows between two containers were not compared.")
                 return null
             }
             val conn = checkNotNull(System.getenv("TTR_CONN_ERP_PG")) { "TTRP_CONFORM_PG=1 without TTR_CONN_ERP_PG" }
-            val run = BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn)).invoke(bundle.dir)
+            val options = setting?.let { (if ("?" in conn) "&" else "?") + "options=-c%20" + it.replace("=", "%3D") }
+            val run = BundleInvoker(mapOf("TTR_CONN_ERP_PG" to conn + options.orEmpty())).invoke(bundle.dir)
             withClue(run.output) { run.exitCode shouldBe 0 }
             val files = bundle.manifest.displays.associate { it.name to it.file }
             val read = IslandRun.read(bundle.dir, files.values.toList())
@@ -79,8 +86,18 @@ class HandedOverRowsLiveTest :
         test("whole numbers of 32 bits are added up and multiplied as a database does it") {
             HandOverPrograms.build(HandOverPrograms.wholeNumbers).shouldShow(
                 "total" to listOf("3000000000/1500000000/3"),
-                "fourfold" to listOf("1/2000000000", "2/4000000000", "3/6000000000"),
+                "fourfold" to
+                    listOf("1/2000000000/400040001", "2/4000000000/400080004", "3/6000000000/400120009"),
             )
+        }
+
+        for (setting in listOf("on", "off")) {
+            test("a backslash in an SQL text before Polars, under a role with standard_conforming_strings $setting") {
+                val bundle = HandOverPrograms.build(HandOverPrograms.backslash)
+                rows(bundle, "standard_conforming_strings=$setting")?.let {
+                    it shouldBe mapOf("next" to listOf("1/C:\\new"))
+                }
+            }
         }
 
         test("a product past 32 bits is right on Polars, and PostgreSQL ends with an error") {

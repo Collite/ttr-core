@@ -54,13 +54,13 @@ class PolarsExprRenderer(
     ) = PolarsExprRenderer(mdStaging, column, bindings, ofSql, frame, keys)
 
     /** [e] as a column of its own or as what an aggregate reads: nothing beside it gives a number of the text its size. */
-    fun value(e: Expression): String = render(e, whole = !ofRecipe && onlyWholeNumbers(e))
+    fun value(e: Expression): String = render(e, whole = !ofRecipe && isNarrow(e))
 
     /**
      * [e] inside another expression. Polars gives a whole number of the text 32 bits where only such numbers are around,
      * and their sum turns negative without a word. So there it gets 64, as every other whole number has them.
      */
-    fun render(e: Expression): String = render(e, whole = !ofRecipe && e !is Literal && onlyWholeNumbers(e))
+    fun render(e: Expression): String = render(e, whole = !ofRecipe && e !is Literal && isNarrow(e))
 
     private fun render(
         e: Expression,
@@ -177,7 +177,7 @@ class PolarsExprRenderer(
         whole: Boolean,
     ): String {
         val name = e.function.name
-        val a = e.args.map { if (whole) render(it, whole = true) else render(it) }
+        val a = e.args.map { if (whole && isNarrow(it)) render(it, whole = true) else render(it) }
         if (name == "div") return "(${a[0]}.cast(pl.Float64) / ${a[1]}.cast(pl.Float64))"
         if (name == "mul" && frame != null && e.args.all(::canBeDecimal)) {
             return "${PreludeGenerator.TIMES}($frame, ${a[0]}, ${a[1]})"
@@ -204,12 +204,7 @@ class PolarsExprRenderer(
                 val number = if (bindings != null) a[0] + step else a[0]
                 "$number.round($digits, mode=\"half_away_from_zero\")"
             }
-            else ->
-                throw TtrpEmitException(
-                    EmitDiagnosticId.UNSUPPORTED_NODE,
-                    detail = "function '$name' has no Polars rendering",
-                    location = e.location,
-                )
+            else -> noRendering(e)
         }
     }
 
@@ -224,14 +219,39 @@ class PolarsExprRenderer(
             )
     }
 
-    /** Whether [e] is made of whole numbers of the text alone, so that no column gives them its type. */
-    private fun onlyWholeNumbers(e: Expression): Boolean =
+    /**
+     * Whether Polars would keep the number that [e] gives in 32 bits: wherever it looks for the type it finds whole
+     * numbers of the text alone. A column beside them does not help where the type does not come from it, as in
+     * `NULLIF(2000000000, a.id)`.
+     */
+    private fun isNarrow(e: Expression): Boolean =
         when (e) {
             is Literal -> isWhole(e.value) || e.value == LiteralValue.Null
-            is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).all(::onlyWholeNumbers)
-            is FunctionCall -> e.function.name in OF_ITS_ARGUMENTS && e.args.all(::onlyWholeNumbers)
+            is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).all(::isNarrow)
+            is FunctionCall -> givingType(e).let { it.isNotEmpty() && it.all(::isNarrow) }
             else -> false
         }
+
+    /**
+     * The arguments that give [e] its type in Polars; none where it has one of its own. Every function that is written
+     * in [functionCall] stands here, for a number of the text that is left out turns over without a word.
+     */
+    private fun givingType(e: FunctionCall): List<Expression> =
+        when (e.function.name) {
+            "add", "sub", "mul", "coalesce" -> e.args
+            "neg", "abs", "ceil", "round", "nullif" -> e.args.take(1)
+            "div", "length" -> emptyList()
+            "concat", "lower", "upper" -> emptyList()
+            "not", "and", "or", "eq", "neq", "lt", "lte", "gt", "gte" -> emptyList()
+            else -> noRendering(e)
+        }
+
+    private fun noRendering(e: FunctionCall): Nothing =
+        throw TtrpEmitException(
+            EmitDiagnosticId.UNSUPPORTED_NODE,
+            detail = "function '${e.function.name}' has no Polars rendering",
+            location = e.location,
+        )
 
     private fun isWhole(v: LiteralValue): Boolean = v is LiteralValue.Num && v.raw.toLongOrNull() != null
 
@@ -243,8 +263,8 @@ class PolarsExprRenderer(
             is Cast -> ColumnType.plain(e.target) is TtrpType.Decimal
             is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).any(::canBeDecimal)
             is AggregateCall -> e.function.name in setOf("sum", "min", "max") && e.args.any(::canBeDecimal)
-            is FunctionCall ->
-                e.function.name in OF_ITS_ARGUMENTS + setOf("round", "ceil") && e.args.any(::canBeDecimal)
+            // A recipe makes a decimal of whatever it rounds.
+            is FunctionCall -> (ofRecipe && e.function.name == "round") || givingType(e).any(::canBeDecimal)
             else -> false
         }
 
@@ -340,9 +360,6 @@ class PolarsExprRenderer(
     fun needsThreeValued(): Set<String> = emptySet()
 
     companion object {
-        /** The functions whose type is that of their arguments. */
-        private val OF_ITS_ARGUMENTS = setOf("add", "sub", "mul", "neg", "abs", "coalesce", "nullif")
-
         private val BINARY =
             mapOf(
                 "and" to "&",
