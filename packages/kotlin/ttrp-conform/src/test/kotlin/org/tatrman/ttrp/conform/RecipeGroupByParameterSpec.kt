@@ -257,6 +257,30 @@ class RecipeGroupByParameterSpec :
                     "8|9906",
                     "7|9905",
                 ),
+                // A query server reads the expression in the text, where the name is a column of the table.
+                sql(
+                    "without a parameter: a turned value keeps its name, sorted and cut",
+                    "SELECT l.line_id, 0 - l.quantity AS quantity FROM $line l $some ORDER BY quantity, line_id LIMIT 2",
+                    "9907|-11",
+                    "9906|-8",
+                    inOrder = true,
+                ),
+                sql(
+                    "without a parameter: a total keeps its name, sorted and cut",
+                    "SELECT l.unit_price, sum(l.quantity) AS quantity FROM $line l $some " +
+                        "AND l.unit_price IS NOT NULL GROUP BY l.unit_price ORDER BY quantity DESC LIMIT 2",
+                    "3|11",
+                    "14.5|7",
+                    inOrder = true,
+                ),
+                sql(
+                    "sorted by a choice with the parameter, and its column's name is another value",
+                    "SELECT l.line_id, 0 - l.quantity AS quantity, $choice AS late FROM $line l $some " +
+                        "ORDER BY late DESC, quantity DESC LIMIT 2",
+                    "9904|-5|1",
+                    "9905|-7|1",
+                    inOrder = true,
+                ),
                 sql(
                     "other parameters beside it, in a condition and in a total",
                     "WITH v AS (SELECT l.line_id, $choice AS s, " +
