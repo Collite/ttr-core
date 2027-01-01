@@ -19,11 +19,13 @@ the decimals off, and the answer was wrong without an error. It was so at least 
 - **A limit that is computed with a parameter:** `quantity > {share} * 10` with 0.47 was asked as more than 5, not as more than 4.7.
 - **An average or a parameter in a `COALESCE`:** `COALESCE(AVG(quantity), 0)` of 3 and 4 gave 4 and gives 3.5. `COALESCE(quantity - {share}, 0)` and
   `COALESCE(SUM(quantity * {share}), 0)` gave whole numbers.
-- **A cast to a whole number that was left out:** `CAST(AVG(quantity) AS BIGINT) + 1` was asked without its cast.
+- **A cast that was left out:** `CAST(AVG(quantity) AS BIGINT) + 1` was asked without its cast, and so was a cast around the average of an inner
+  question.
+- **A quotient that is multiplied or divided by one, or has zero added:** `quantity / 7.0 * 1.0` kept seven digits after the point.
 - **Large numbers** ended with an error, `numeric field overflow`: a `CAST(x AS DECIMAL(38, 2))` was sent with 19 digits.
 
 Now the translator sends the casts that the text has, and adds none between whole numbers and decimals. A question gives the rows that the database
-gives when it is asked directly. We compared more than 6,000 questions on PostgreSQL, digit for digit; where decimals still differ is named below.
+gives when it is asked directly. We compared more than 12,000 questions on PostgreSQL, digit for digit; where decimals still differ is named below.
 For SQL Server we read the statements and did not run them.
 
 - **A cast keeps up to 38 digits,** on PostgreSQL, SQL Server and DuckDB.
@@ -31,15 +33,19 @@ For SQL Server we read the statements and did not run them.
   `COALESCE(SUM(x), 0)` of a `bigint` column is a decimal on PostgreSQL, as `SUM(x)` alone is there. The verdict table of a recipe takes a decimal
   of up to 15 digits and refuses one with more. Round what goes into it.
 - **Approvals:** a recipe that casts to a decimal with more than 19 digits, `cast(share as decimal(38, 4))`, gets another statement and needs its
-  approval again. In a `because:` that does not count, for the approval does not cover the text of a reason. None of our samples needs a new one.
-- **Not repaired yet:** a quotient that is multiplied or divided by one, or has zero added, loses digits. `quantity / 7.0 * 1.0` keeps seven after
-  the point. Leave the `* 1.0` away. One such question was right by accident and is not now: `quantity * 0.1234567 / 1 = quantity * 0.1234567` finds
-  no row, for only its left side is cut. A number that is written with 17 digits or more can lose its last ones, and `CAST(4.7 AS INTEGER)` of a
-  number in the text gives 4, where PostgreSQL gives 5. Of two casts, one in the other, the inner one can be left out.
+  approval again. So does one with two casts, one in the other, where the inner one was left out: `cast(cast(quantity as bigint) as decimal(19, 4))`.
+  In a `because:` that does not count, for the approval does not cover the text of a reason. None of our samples needs a new one.
+- **Not repaired yet:** an average of whole numbers that is multiplied or divided by `1.0`, or has `0.0` added, loses digits. `AVG(quantity) * 1.0`
+  keeps one after the point. Leave the `* 1.0` away. The same goes for `COALESCE(AVG(line_id), 0.5)` of a column that is never empty. A number that
+  is written with 17 digits or more can lose its last ones, and `CAST(4.7 AS INTEGER)` of a number in the text gives 4, where PostgreSQL gives 5. A
+  cast that cuts a text, `CAST(name AS VARCHAR(2))`, can be left out inside another cast.
+- **Two kinds of question give another number than before, and not the direct question's.** A sum or product with a parameter declared `decimal` shows
+  the last digit of a `float` inside a `COALESCE` too, as it does outside. And PostgreSQL rounds the 2.5 in
+  `CAST(COALESCE(NULLIF(quantity, {limit}), 2.5) AS INTEGER)` to 2 where the parameter is a `float`. That gives 3 now.
 - **An empty parameter that is declared `decimal`** needs a query server whose PostgreSQL worker sends it as a number. With an older worker
   `COALESCE({p}, amount)` ends with an error where it gave rows.
 
-The repair works as soon as the query server has this version. Only a recipe that casts to more than 19 digits has to be built again for it.
+The repair works as soon as the query server has this version. Only a recipe with such a cast has to be built again for it.
 
 ### Fixed — a check for an empty value is kept (after grammar 0.23.6)
 
