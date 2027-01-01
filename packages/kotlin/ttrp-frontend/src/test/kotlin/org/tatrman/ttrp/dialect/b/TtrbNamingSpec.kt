@@ -11,6 +11,7 @@ import org.tatrman.ttrp.ast.ChainElem
 import org.tatrman.ttrp.ast.DottedRef
 import org.tatrman.ttrp.ast.ExprArg
 import org.tatrman.ttrp.ast.OpCall
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.expr.CaseWhen
@@ -171,7 +172,7 @@ class TtrbNamingSpec :
             fun decompose(outs: Set<String>) =
                 TtrB.decompose(
                     "Load orders.\nKeep the rows where a is more than 1.\n",
-                    org.tatrman.ttrp.ast.SourceLocation.UNKNOWN,
+                    SourceLocation.UNKNOWN,
                     outs.firstOrNull(),
                     TtrbSkin.EN,
                     inPorts = setOf("orders"),
@@ -179,5 +180,31 @@ class TtrbNamingSpec :
                 )
             decompose(setOf("late")).diagnostics.shouldBeEmpty()
             decompose(emptySet()).diagnostics.single().id shouldBe TtrpDiagnosticId.B_113
+        }
+
+        "a trailing transform never takes the place of the first of several outputs, nor of one that is given" {
+            fun decompose(
+                text: String,
+                vararg outs: String,
+            ) = TtrB
+                .decompose(
+                    text,
+                    SourceLocation("orders.ttrb", 1, 0, 1, 0, 0, text.length),
+                    outs.first(),
+                    TtrbSkin.EN,
+                    inPorts = setOf("orders"),
+                    outPorts = outs.toSet(),
+                ).diagnostics
+                .map { it.id to it.location.line }
+            val late = "Load orders.\nKeep the rows where a is more than 1.\nSend that to output late.\n"
+            val more = "Load orders.\nKeep the rows where a is more than 2.\n"
+            decompose(more, "late", "large") shouldBe listOf(TtrpDiagnosticId.B_113 to 2)
+            decompose(late + more, "late", "large") shouldBe listOf(TtrpDiagnosticId.B_113 to 5)
+            decompose(late + more, "late") shouldBe listOf(TtrpDiagnosticId.B_113 to 5)
+            // A result with a name of its own is read by the only output, and by no one of several.
+            decompose(more + "Call that few.\n", "late", "large") shouldBe listOf(TtrpDiagnosticId.B_113 to 3)
+            decompose(more + "Call that few.\n", "late").shouldBeEmpty()
+            decompose(late + more + "Send that to output large.\n", "late", "large").shouldBeEmpty()
+            decompose(late, "late").shouldBeEmpty()
         }
     })

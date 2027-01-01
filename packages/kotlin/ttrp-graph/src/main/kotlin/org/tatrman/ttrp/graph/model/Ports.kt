@@ -34,6 +34,12 @@ data class PortRef(
     val port: String,
 )
 
+/** The names of the outputs that carry rows, but for the rejected ones: those somebody gets only by their name. */
+fun List<Port>.outputs(): List<String> =
+    filter { it.direction == PortDirection.OUT && it.kind == PortKind.DATA }
+        .map { it.name }
+        .filter { it != PortNames.REJECTS }
+
 /** The seven reserved port names (S10, lowercase). Column lexical rules apply. */
 object ReservedPorts {
     val ALL: List<String> = listOf("in", "out", "err", "rejects", "true", "false", "else")

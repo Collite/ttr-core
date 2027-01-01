@@ -58,6 +58,7 @@ import org.tatrman.ttrp.graph.model.Switch
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.model.Union
 import org.tatrman.ttrp.graph.model.Values
+import org.tatrman.ttrp.graph.model.outputs
 import org.tatrman.ttrp.resolve.ErRewrite
 import org.tatrman.ttrp.resolve.Provenance
 import org.tatrman.ttrp.resolve.TtrpChecker
@@ -237,10 +238,13 @@ class GraphBuilder {
                 when (stmt) {
                     is Assignment -> {
                         val out = evalChain(stmt.chain, scope, target = stmt.target, memberIds = memberIds)
-                        if (out != null) lastOut = out
                         val declared = ports.firstOrNull { it.name == stmt.target }
-                        if (declared != null && declared.direction == PortDirection.OUT && out != null) {
-                            portMapping[stmt.target] = out
+                        if (declared != null && declared.direction == PortDirection.OUT) {
+                            // The step is this port's alone: a last one that fills the rejected rows is no output.
+                            lastOut = null
+                            if (out != null) portMapping[stmt.target] = out
+                        } else if (out != null) {
+                            lastOut = out
                         }
                     }
                     is ChainStmt ->
@@ -278,13 +282,13 @@ class GraphBuilder {
                 (body as? FragmentBody)?.let {
                     FragmentSource(it.tag, it.sourceText, compiled = it.decomposition?.compiled == true)
                 }
-            // The single default DATA out maps to the final internal value when no explicit `<out> = …`
+            // The only output maps to the final internal value when no explicit `<out> = …`
             // assignment bound it — UNIFORMLY for a canonical FlowBody and a decomposed fragment, so
             // bare ≡ embedded ≡ canonical graphs match no matter which surface named the terminal (T6.3.5).
-            run {
-                val outName = ports.firstOrNull { it.direction == PortDirection.OUT && it.kind == PortKind.DATA }?.name
-                if (outName != null && outName !in portMapping && lastOut != null) portMapping[outName] = lastOut
-            }
+            // Of several outputs none is the one that the last step means, and rejected rows are never it:
+            // OutputValues refuses whoever reads an output without a value.
+            val only = ports.outputs().singleOrNull()
+            if (only != null && only !in portMapping) lastOut?.let { portMapping[only] = it }
             val container =
                 Container(
                     id,

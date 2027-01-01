@@ -24,6 +24,7 @@ import org.tatrman.ttrp.graph.rewrite.NormalizeResult
 import org.tatrman.ttrp.graph.rewrite.RejectEscalation
 import org.tatrman.ttrp.graph.rewrite.RewriteEngine
 import org.tatrman.ttrp.graph.rewrite.Rules
+import org.tatrman.ttrp.graph.validate.OutputValues
 import org.tatrman.ttrp.graph.validate.StructureValidator
 import org.tatrman.ttrp.graph.world.StagingResolver
 import org.tatrman.ttrp.project.TtrpManifest
@@ -220,6 +221,7 @@ class TtrpPipeline(
         val retargeted = applyTargetOverrides(build.graph, targetOverrides)
         val structure = StructureValidator().validate(retargeted)
         diags += structure
+        if (build.recipe == null) diags += OutputValues.missing(retargeted)
         // AU-core-P1: the recipe checker, over the built graph and the resolved model (AU contracts §4).
         val recipe =
             build.recipe?.let {
@@ -228,6 +230,10 @@ class TtrpPipeline(
                     .check()
             }
         recipe?.let { diags += it.diagnostics }
+        // The recipe's own checks name an island that gives nothing at all; what they pass can still miss a value.
+        if (recipe != null && diags.none { it.severity == Severity.ERROR }) {
+            diags += OutputValues.missing(retargeted, ofRecipe = true)
+        }
         if (diags.any { it.severity == Severity.ERROR }) {
             return PlanResult(
                 fileName,
@@ -404,8 +410,9 @@ class TtrpPipeline(
 
     companion object {
         /**
-         * The arrows of a program whose rows nobody would hand over ([HandOver.missing]), for a check that makes no
-         * plan: of one file, and in the editor. The plan asks again, with the engines that it has chosen itself.
+         * The outputs of a program that are read and have no value ([OutputValues.missing]), and its arrows whose rows
+         * nobody would hand over ([HandOver.missing]), for a check that makes no plan: of one file, and in the editor.
+         * The plan asks again, with the engines that it has chosen itself.
          */
         fun handOvers(
             report: TtrpChecker.Report,
@@ -419,7 +426,8 @@ class TtrpPipeline(
             if (!program || report.errors.isNotEmpty()) return emptyList()
             val bound = WorldBinder(manifests).bind(world)
             val graph = GraphBuilder().build(report).graph
-            return HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
+            return OutputValues.missing(graph) +
+                HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
         }
     }
 }
