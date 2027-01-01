@@ -9,8 +9,13 @@ import io.kotest.matchers.collections.shouldContainExactlyInAnyOrder
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
+import org.tatrman.ttrp.ast.SourceLocation
 import org.tatrman.ttrp.emit.GoldenSupport
+import org.tatrman.ttrp.emit.sql.PlanNodeBuilder
+import org.tatrman.ttrp.emit.sql.PlanParam
 import org.tatrman.ttrp.emit.sql.SqlTier
+import org.tatrman.ttrp.expr.IsNull
+import org.tatrman.ttrp.expr.ParamRef
 import java.nio.file.Files
 import java.nio.file.Paths
 
@@ -136,6 +141,21 @@ class RecipeStatementsSpec :
             er shouldNotContain "so_order_number"
             db shouldContain "FROM \"sales_order\""
             db shouldContain "\"so_order_number\" AS \"order_number\""
+        }
+
+        "a value that the run always binds is never checked for NULL; any other is" {
+            val check = { name: String, set: Boolean ->
+                val e = IsNull(ParamRef(name, SourceLocation.UNKNOWN), false, SourceLocation.UNKNOWN)
+                PlanNodeBuilder(params = mapOf(name to PlanParam(0, "datetime", alwaysSet = set))).expr(e)
+            }
+            check("as_of", true).literal.boolValue shouldBe false
+            check("as_of", true).hasLiteral() shouldBe true
+            check("event_date", false).function.operation shouldBe "is_null"
+            for (f in RecipeFixtures.SEVENTEEN) {
+                val plan = RecipeFixtures.sharedRecipe(f)
+                RecipeStatements.params(plan.recipe!!, plan.graph!!).filterValues { !it.alwaysSet }.keys shouldBe
+                    emptySet()
+            }
         }
 
         "the statements match their goldens" {

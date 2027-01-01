@@ -209,7 +209,10 @@ object PlanNodeDecoder {
     ) {
         push(builder, project.input, catalog)
         val nodes = project.expressionsList.map { Expressions.decode(builder, it.expression, catalog) }
-        val aliases = project.expressionsList.map { it.alias.ifEmpty { null } }
+        val aliases =
+            project.expressionsList.mapIndexed { i, expression ->
+                expression.alias.ifEmpty { KeptCast.inferredName(nodes[i], builder.peek()) }
+            }
         // `force = true` — preserve identity Projects. A `ProjectNode` in the wire form must
         // round-trip to a Calcite `Project`; without `force`, RelBuilder silently elides projects
         // whose nodes equal the input's row type, which breaks structure-preserving round-trips

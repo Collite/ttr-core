@@ -6,6 +6,32 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a check for an empty value is kept (after grammar 0.23.6)
+
+**Look at the statements that check a parameter or a cast for an empty value.** The check was lost, on every database, and the statement gave wrong
+rows without an error. It was so in every version that we tried, from 0.12.11 on.
+
+- **An optional filter** behind a query server gave no row when its parameter was empty: `{p} IS NULL OR quantity = {p}` and
+  `quantity = COALESCE({p}, quantity)`. The first one gives every row now, the second one every row that has a quantity.
+- **A value in place of an empty one** was not taken: `COALESCE(CAST(x AS FLOAT), 0)` stayed empty. It gives 0 now. The same goes for
+  `COALESCE(x * 1.0, 0)` and, in each group, for `COALESCE(SUM(CAST(x AS FLOAT)), 0)` and for
+  `COALESCE(AVG(CAST(x AS DECIMAL(19, 4))), 0)`, which page 18 advises. `GREATEST(price, quantity)` and `LEAST(price, quantity)` of a
+  `float` and a whole number leave out an empty `quantity` now, as PostgreSQL does.
+- **`CAST(x AS FLOAT) IS NULL`** was never true. It finds the empty values now, with `TRY_CAST` also those that it cannot read.
+- **`COUNT(CAST(x AS FLOAT))`** counted every row. It counts the values now.
+
+A statement whose checks stand on columns alone, and that mixes no whole numbers with other numbers, is the same as before.
+
+- **Behind a query server on PostgreSQL** an empty parameter can be of the type `text`, `int`, `float`, `bool` or `datetime`, and has to be sent with
+  its type. An empty one that is declared `date`, `decimal`, `bigint` or `timestamp` ends with an error, as until now.
+- **SQL Server** has no boolean value and refused a statement with a condition where a value belongs, or with a value where a condition belongs:
+  `WHERE COALESCE(quantity > 5, FALSE)`, `CASE WHEN quantity > 5 THEN 1 ELSE 0 END = 0`, a yes/no column as a filter, a condition in the
+  `SELECT` list, and an `EXISTS` that is joined by a key. These are written for SQL Server now, with `CASE … END = 1` where it needs that, and a
+  condition in the `SELECT` list is a `BIT`. A condition that becomes a text, `CAST(quantity > 5 AS VARCHAR)`, stays refused.
+- **Approvals:** a recipe that checks a cast for an empty value gets another statement and needs its approval again. Its parameters and `:as_of`
+  always have a value, so a check of them changes nothing and asks for no approval. A bundle that is built already runs on as it is; build
+  it again to get the repair.
+
 ### Fixed — a whole number on Polars has 64 bits: a sum could turn negative until now (after grammar 0.23.6)
 
 **Look at the programs on Polars that add up or multiply whole numbers.** Polars stays with the 32 bits of a small number, up to 2,147,483,647, and

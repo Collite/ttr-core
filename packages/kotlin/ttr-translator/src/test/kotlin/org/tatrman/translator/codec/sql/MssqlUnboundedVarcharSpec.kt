@@ -128,7 +128,7 @@ class MssqlUnboundedVarcharSpec :
         }
 
         "a top-level unbounded cast is kept, as VARCHAR(MAX); the length it wraps stays" {
-            mssql(tf, "SELECT COALESCE(CAST(a.ID AS VARCHAR(10)), a.NAME) AS X FROM A a") shouldBe
+            mssql(tf, "SELECT CAST(CAST(a.ID AS VARCHAR(10)) AS VARCHAR(MAX)) AS X FROM A a") shouldBe
                 Outcome.Unparsed("SELECT CAST(CAST([ID] AS VARCHAR(10)) AS VARCHAR(MAX)) AS [X] FROM [dbo].[A]")
         }
 
@@ -153,6 +153,14 @@ class MssqlUnboundedVarcharSpec :
         }
 
         // ── COALESCE / NULLIF expansions ─────────────────────────────────────────────────────────────
+
+        "COALESCE(CAST(col AS VARCHAR(n)), col) keeps the other column, and the length" {
+            mssql(tf, "SELECT COALESCE(CAST(a.ID AS VARCHAR(10)), a.NAME) AS X FROM A a") shouldBe
+                Outcome.Unparsed(
+                    "SELECT CASE WHEN CAST([ID] AS VARCHAR(10)) IS NOT NULL THEN CAST([ID] AS VARCHAR(10)) " +
+                        "ELSE [NAME] END AS [X] FROM [dbo].[A]",
+                )
+        }
 
         "COALESCE(col, literal) is a CASE with no cast" {
             mssql(tf, "SELECT COALESCE(a.NAME, 'n/a') AS X FROM A a") shouldBe

@@ -191,7 +191,8 @@ object RecipeStatements {
     /**
      * Every `:name` the recipe's statements may bind, typed (the plan.v1 surface tag) and indexed: `:as_of` first,
      * then the parameters in `parameters:` order, then any other name the islands read (a value the run binds), by
-     * name. A `days`/`working_days` parameter is its count of days.
+     * name. A `days`/`working_days` parameter is its count of days. `:as_of`, what is derived from it and a declared
+     * parameter always have a value: the checker refuses a parameter without one (`TTRP-REC-021`).
      */
     fun params(
         model: RecipeModel,
@@ -214,7 +215,7 @@ object RecipeStatements {
                     n in derived -> "datetime"
                     else -> declared[n]?.let { typeTag(it.type) } ?: "text"
                 }
-            n to PlanParam(i, tag)
+            n to PlanParam(i, tag, alwaysSet = n == AS_OF || n in derived || n in declared)
         }
     }
 

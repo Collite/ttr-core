@@ -75,7 +75,7 @@
     "sql": "SELECT a.ID FROM A a WHERE NOT EXISTS (SELECT 1 FROM B b WHERE b.ID = a.B_ID)",
     "params": [],
     "expect": {
-      "sql": "SELECT [A].[ID] FROM [dbo].[A] LEFT JOIN (SELECT [ID], (1 = 1) AS [$f1] FROM [dbo].[B] WHERE [ID] IS NOT NULL GROUP BY [ID]) AS [t2] ON [A].[B_ID] = [t2].[ID] WHERE [t2].[$f1] IS NULL"
+      "sql": "SELECT [A].[ID] FROM [dbo].[A] LEFT JOIN (SELECT [ID], CAST(1 AS BIT) AS [$f1] FROM [dbo].[B] WHERE [ID] IS NOT NULL GROUP BY [ID]) AS [t2] ON [A].[B_ID] = [t2].[ID] WHERE [t2].[$f1] IS NULL"
     },
     "status": "green"
   },
@@ -85,7 +85,7 @@
     "sql": "SELECT a.ID FROM A a WHERE EXISTS (SELECT 1 FROM B b WHERE b.ID = a.B_ID AND b.NAME = 'x')",
     "params": [],
     "expect": {
-      "sql": "SELECT [A].[ID] FROM [dbo].[A] INNER JOIN (SELECT [ID], (1 = 1) AS [$f1] FROM [dbo].[B] WHERE [NAME] = 'x' AND [ID] IS NOT NULL GROUP BY [ID]) AS [t2] ON [A].[B_ID] = [t2].[ID]"
+      "sql": "SELECT [A].[ID] FROM [dbo].[A] INNER JOIN (SELECT [ID], CAST(1 AS BIT) AS [$f1] FROM [dbo].[B] WHERE [NAME] = 'x' AND [ID] IS NOT NULL GROUP BY [ID]) AS [t2] ON [A].[B_ID] = [t2].[ID]"
     },
     "status": "green"
   },
