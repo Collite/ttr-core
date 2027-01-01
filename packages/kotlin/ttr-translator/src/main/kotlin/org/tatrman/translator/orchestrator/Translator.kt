@@ -31,6 +31,7 @@ import org.tatrman.translator.framework.TranslatorFramework
 import org.tatrman.translator.joiner.JoinerMessages
 import org.tatrman.translator.joiner.JoinerLogical
 import org.tatrman.translator.joiner.JoinerPhysical
+import org.tatrman.translator.params.FoundParameterTypes
 import org.tatrman.translator.params.ParameterBridge
 import org.tatrman.translator.params.ParameterInStringLiteralException
 import org.tatrman.translator.params.PositionalParameters
@@ -721,6 +722,7 @@ class Translator(
         targetSchema: SchemaCode,
         preparedSql: PreparedSql? = null,
         relNodeNames: Map<Int, String> = emptyMap(),
+        relNodeTypes: FoundParameterTypes? = null,
         hintsByTable: Map<String, List<TableHintSpec>> = emptyMap(),
         expandLogicalBodies: Boolean = false,
         strictLane: SchemaCode? = null,
@@ -757,6 +759,9 @@ class Translator(
                     ?.associate { (i, name) -> i to name }
                     ?: relNodeNames
             var plan = PlanNodeEncoder.encode(resolved, parameterNames, hintsByTable)
+            // The type of a parameter for which none is declared, in the same way from the SQL or from the plan.
+            val foundTypes = preparedSql?.let { FoundParameterTypes.of(lowered, it.parameterOrder) } ?: relNodeTypes
+            plan = foundTypes?.writeInto(plan) ?: plan
 
             // 3. UNFOLD.
             plan =
@@ -1094,6 +1099,7 @@ class Translator(
             framework,
             targetSchema,
             relNodeNames = PositionalParameters.namesByIndex(plan),
+            relNodeTypes = FoundParameterTypes.of(plan),
             expandLogicalBodies = expandLogicalBodies,
         )
     }

@@ -99,6 +99,9 @@ class ConditionsAndValuesSpec :
             "ok" to "[ok] = 1",
             "NOT ok OR qty > 1" to "NOT [ok] = 1 OR [qty] > 1",
             "COALESCE({b}, TRUE)" to "CASE WHEN ? IS NOT NULL THEN CAST(? AS BIT) ELSE 1 END = 1",
+            // A CASE that is compared is not taken apart: a branch that is always met would be the condition (1 = 1).
+            "CASE WHEN qty IS NULL THEN 4.7 ELSE CAST(qty AS FLOAT) END < 4.8" to
+                "CASE WHEN [qty] IS NULL THEN 4.7E0 ELSE CAST(CAST([qty] AS FLOAT) AS FLOAT) END < 4.8E0",
             // A condition compared with a value.
             "(qty > 1) = ok" to "${bit("[qty] > 1")} = [ok]",
             // A condition where a condition belongs stays as it is.
