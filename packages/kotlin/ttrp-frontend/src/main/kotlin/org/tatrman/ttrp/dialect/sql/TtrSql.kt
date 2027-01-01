@@ -119,12 +119,15 @@ object TtrSql {
         val result = TtrSqlDecomposer(loc, TtrpParser.catalog, schemas, compiled, ofProgram).decompose(tree, outPort)
         diags += orderedLimitCheck(result.statements)
         if (compiled) result.lost.mapTo(diags) { (id, at) -> reject(id, at) }
+        val readOtherwise = if (compiled) emptyList() else DatabaseReading(loc, ::reject).of(tree, defaultTokens)
         return FragmentDecomposition(
             result.statements,
             diags,
-            result.derivedInPorts,
+            result.derivedInPorts.keys.toList(),
             refOperands = result.refOperands,
             compiled = compiled,
+            inPortPlaces = result.derivedInPorts,
+            readOtherwise = readOtherwise,
         )
     }
 

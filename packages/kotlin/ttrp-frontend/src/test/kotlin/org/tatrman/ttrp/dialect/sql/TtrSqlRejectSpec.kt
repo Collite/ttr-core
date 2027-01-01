@@ -3,7 +3,6 @@ package org.tatrman.ttrp.dialect.sql
 
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
-import org.tatrman.ttrp.parser.TtrpParser
 
 /**
  * Every fixture under `reject/` produces its header-declared `TTRP-SQL-NNN` with the
@@ -14,7 +13,7 @@ class TtrSqlRejectSpec :
     StringSpec({
         val table = TtrSql.rejectTable
         // 018 was a sort with DESC and 021 a DISTINCT over a GROUP BY by more than it selects. A recipe has both now.
-        val ids = ((1..24) - 18 - 21).map { "TTRP-SQL-%03d".format(it) }
+        val ids = ((1..34) - 18 - 21).map { "TTRP-SQL-%03d".format(it) }
 
         for (id in ids) {
             "reject fixture $id → $id with the table suggestion" {
@@ -26,8 +25,7 @@ class TtrSqlRejectSpec :
                         .substringAfter("expect:")
                         .trim()
                 expect shouldBe id
-                val diags = TtrpParser.parseString(src, "$id.ttrp").diagnostics
-                val hit = diags.firstOrNull { it.id.id == id }
+                val hit = SqlCorpus.refusals(src, "$id.ttrp").firstOrNull { it.id.id == id }
                 (hit != null) shouldBe true
                 hit!!.suggestedAlternative shouldBe table.entry(id).suggest
             }

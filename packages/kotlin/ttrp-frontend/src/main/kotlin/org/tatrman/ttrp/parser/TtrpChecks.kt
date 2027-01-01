@@ -52,7 +52,7 @@ internal object TtrpChecks {
     // yields a generic syntax error (PRS-001) at parse time instead. Both paths reject
     // the binding; the difference is a conscious grammar-level split (pinned by a spec),
     // not a gap — a distinct `rejects` keyword etc. is a Stage 2.1 port-typing decision.
-    private val RESERVED_PORTS = setOf("in", "out", "err", "rejects", "true", "false", "else")
+    internal val RESERVED_PORTS = setOf("in", "out", "err", "rejects", "true", "false", "else")
     private val MULTI_IN_OPS = setOf("join", "intersect", "except")
 
     /** PL-P2.S1 (F-4-i): the runtime-param scalar types + the one builtin (run-date). */

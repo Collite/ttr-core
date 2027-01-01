@@ -4,6 +4,7 @@ package org.tatrman.ttrp.dialect.sql
 import org.antlr.v4.runtime.ParserRuleContext
 import org.antlr.v4.runtime.Token
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.ast.codePoints
 import org.tatrman.ttrp.yaml.TextPlaces
 
 /**
@@ -14,7 +15,7 @@ import org.tatrman.ttrp.yaml.TextPlaces
  * shifts columns by [interior].column.
  *
  * A fragment that YAML decoded is not verbatim in its file (an indented block, a quoted text): [places] then says
- * where each of its code points stands.
+ * where each of its code points stands. Every place counts code points, so an emoji is one sign.
  */
 class TtrSqlLoc internal constructor(
     private val interior: SourceLocation,
@@ -33,13 +34,12 @@ class TtrSqlLoc internal constructor(
         places?.let { return it.span(token.startIndex, token.stopIndex + 1) }
         val startLine = token.line
         val startCol = token.charPositionInLine
-        val text = token.text ?: ""
         return SourceLocation(
             file = interior.file,
             line = line(startLine),
             column = col(startLine, startCol),
             endLine = line(startLine),
-            endColumn = col(startLine, startCol) + text.length,
+            endColumn = col(startLine, startCol) + codePoints(token.text ?: ""),
             offsetStart = interior.offsetStart + token.startIndex,
             offsetEnd = interior.offsetStart + token.stopIndex + 1,
         )
@@ -60,12 +60,11 @@ class TtrSqlLoc internal constructor(
         index: Int,
     ): SourceLocation {
         val before = token.text.take(index)
-        val points = { s: String -> s.codePointCount(0, s.length) }
         val col = if ('\n' in before) 0 else token.charPositionInLine
         return at(
             token.line + before.count { it == '\n' },
-            col + points(before.substringAfterLast('\n')),
-            token.startIndex + points(before),
+            col + codePoints(before.substringAfterLast('\n')),
+            token.startIndex + codePoints(before),
         )
     }
 
@@ -94,7 +93,7 @@ class TtrSqlLoc internal constructor(
             line = line(start.line),
             column = col(start.line, start.charPositionInLine),
             endLine = line(stop.line),
-            endColumn = col(stop.line, stop.charPositionInLine) + (stop.text?.length ?: 0),
+            endColumn = col(stop.line, stop.charPositionInLine) + codePoints(stop.text ?: ""),
             offsetStart = interior.offsetStart + start.startIndex,
             offsetEnd = interior.offsetStart + stop.stopIndex + 1,
         )

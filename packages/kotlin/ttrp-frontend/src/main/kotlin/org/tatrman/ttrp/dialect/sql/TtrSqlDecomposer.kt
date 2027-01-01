@@ -54,13 +54,14 @@ class TtrSqlDecomposer(
 ) {
     private val exprFolder = TtrSqlExpr(loc, catalog)
     private val pre = mutableListOf<Statement>()
-    private val derived = LinkedHashSet<String>()
+    private val derived = LinkedHashMap<String, SourceLocation>()
     private var cteNames = mutableSetOf<String>()
     private var synth = 0
 
     data class Result(
         val statements: List<Statement>,
-        val derivedInPorts: List<String>,
+        /** Each table that is no CTE and has no full name, with the first place of its name. */
+        val derivedInPorts: Map<String, SourceLocation>,
         /** See [org.tatrman.ttrp.ast.FragmentDecomposition.refOperands]. */
         val refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap(),
         /**
@@ -121,45 +122,58 @@ class TtrSqlDecomposer(
             } else {
                 ChainStmt(finalChain, loc.of(program.queryExpression()))
             }
-        return Result(out, derived.toList(), refOperands.toMap(), lost.toList())
+        return Result(out, derived.toMap(), refOperands.toMap(), lost.toList())
     }
 
     // ---- query / core ----
 
     private fun decomposeQuery(qe: P.QueryExpressionContext): Chain {
         val cores = qe.selectCore()
-        var elems = decomposeCore(cores[0])
+        val ops = qe.setOp()
+        var (elems, next) = intersections(qe, 0)
         // The items of a set operation have no table; its rows are named as in the first SELECT.
         val sorted = scope.takeIf { cores.size == 1 }
         val named = tables.takeIf { cores.size == 1 }.orEmpty()
-        // Set-ops: left-fold. `union` collapses consecutive UNIONs; intersect/except are binary.
-        val ops = qe.setOp()
-        for (i in ops.indices) {
+        // UNION and EXCEPT from left to right, over what the INTERSECTs give.
+        while (next < cores.size) {
+            val op = ops[next - 1]
             val left = materialize(Chain(elems, loc.of(qe)), loc.of(qe))
-            val right = materialize(Chain(decomposeCore(cores[i + 1]), loc.of(qe)), loc.of(qe))
-            val opName =
-                when {
-                    ops[i].UNION() != null -> "union"
-                    ops[i].INTERSECT() != null -> "intersect"
-                    else -> "except"
-                }
+            val (arm, after) = intersections(qe, next)
+            val right = materialize(Chain(arm, loc.of(qe)), loc.of(qe))
+            val combined = setOperation(if (op.UNION() != null) "union" else "except", left, right, loc.of(qe))
             // `union` keeps every row, as UNION ALL does. A UNION gives each row once.
-            val once = ops[i].UNION() != null && ops[i].ALL() == null
-            elems =
-                listOfNotNull(
-                    opCall(
-                        opName,
-                        listOf(refArg(null, left, loc.of(qe)), refArg(null, right, loc.of(qe))),
-                        null,
-                        loc.of(qe),
-                    ),
-                    if (once) opCall("distinct", emptyList(), null, loc.of(ops[i])) else null,
-                )
+            val once = op.UNION() != null && op.ALL() == null
+            elems = listOfNotNull(combined, if (once) opCall("distinct", emptyList(), null, loc.of(op)) else null)
+            next = after
         }
         qe.orderByClause()?.let { elems = elems + sortElem(it, sorted, named) }
         qe.limitClause()?.let { elems = elems + limitElem(it) }
         return Chain(elems, loc.of(qe))
     }
+
+    /** The SELECT at [first] with each INTERSECT right behind it, which SQL takes first, and the index after them. */
+    private fun intersections(
+        qe: P.QueryExpressionContext,
+        first: Int,
+    ): Pair<List<ChainElem>, Int> {
+        val cores = qe.selectCore()
+        val ops = qe.setOp()
+        var elems = decomposeCore(cores[first])
+        var at = first
+        while (at < ops.size && ops[at].INTERSECT() != null) {
+            val left = materialize(Chain(elems, loc.of(qe)), loc.of(qe))
+            val right = materialize(Chain(decomposeCore(cores[++at]), loc.of(qe)), loc.of(qe))
+            elems = listOf(setOperation("intersect", left, right, loc.of(qe)))
+        }
+        return elems to at + 1
+    }
+
+    private fun setOperation(
+        name: String,
+        left: String,
+        right: String,
+        at: SourceLocation,
+    ): OpCall = opCall(name, listOf(refArg(null, left, at), refArg(null, right, at)), null, at)
 
     private fun decomposeCore(core: P.SelectCoreContext): List<ChainElem> =
         when (core) {
@@ -183,7 +197,7 @@ class TtrSqlDecomposer(
         val from = core.fromClause()
         if (from != null) {
             val base = fromItemName(from.fromItem())
-            noteExternal(base.first)
+            noteExternal(base.first, from.fromItem())
             val joins = from.joinClause()
             if (joins.isEmpty()) {
                 elems += baseHead(base.first, loc.of(from.fromItem()))
@@ -201,7 +215,7 @@ class TtrSqlDecomposer(
                 val joinedSoFar = (listOf(base.first) + listOfNotNull(base.second)).toMutableList()
                 for ((idx, jc) in joins.withIndex()) {
                     val rightItem = fromItemName(jc.fromItem())
-                    noteExternal(rightItem.first)
+                    noteExternal(rightItem.first, jc.fromItem())
                     val rightName = operandRef(rightItem.first, loc.of(jc.fromItem()))
                     val operand = SqlOperands.next(rightName, named).also { named += it }
                     // Beside an alias of its own, a name that is there already stays the earlier one's: `a JOIN a s`.
@@ -779,8 +793,11 @@ class TtrSqlDecomposer(
     }
 
     /** A table only counts as a derived in-port when it is a bare name (not a CTE, not a qname). */
-    private fun noteExternal(name: String) {
-        if (!isCte(name) && !name.contains(".")) derived += name
+    private fun noteExternal(
+        name: String,
+        item: P.FromItemContext,
+    ) {
+        if (!isCte(name) && !name.contains(".")) derived.putIfAbsent(name, loc.of(item.tableRef()))
     }
 
     /** The chain head for a FROM-single-table: a qname → `load(qname)`; a bare name (in-port/CTE) → a ref. */

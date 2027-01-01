@@ -5,6 +5,8 @@
 # 015 is the generic TTR-SQL syntax reject (anything outside the C2-b cut with no curated form).
 # 016 to 024 are for a recipe's text alone, which is compiled from its graph. A program's text runs as it is written.
 # 025 and 026 are for a program's text alone, for the same reason; 027 is for both.
+# 028 to 034 are for a program's text on a database, which reads it otherwise; 032 and 034 on each database, the
+# others on PostgreSQL. The check of the program says them, for the text alone does not know its engine.
 
 [[reject]]
 id       = "TTRP-SQL-001"
@@ -204,4 +206,60 @@ form     = "a letter right behind a number"
 example  = "SELECT 1e5"
 message  = "a number with a letter right behind it is another number for a database, or a name"
 suggest  = "write the number with digits and one point; put a space or AS before a name"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-028"
+form     = "a value of PostgreSQL as the name of a table or a column, in a program"
+example  = "SELECT user FROM accounts"
+message  = "PostgreSQL has a value of this name and reads it here, not a table or a column"
+suggest  = "write the name in double quotes, or behind its table: a.user; for the day of today write CAST(now() AS date)"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-029"
+form     = "ONLY before a table, in a program on PostgreSQL"
+example  = "FROM only accounts"
+message  = "PostgreSQL reads `only` as a word of its own: the table behind it, without the tables that inherit from it"
+suggest  = "leave `only` out; write a table of this name in double quotes"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-030"
+form     = "ISNULL or NOTNULL behind a value, in a program on PostgreSQL"
+example  = "SELECT region isnull"
+message  = "PostgreSQL reads this word behind a value as a condition, not as the name of a column"
+suggest  = "write IS NULL or IS NOT NULL; for a name write AS before it"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-031"
+form     = "the name of a table as a value, in a program on PostgreSQL"
+example  = "SELECT a FROM accounts a"
+message  = "no table here has a column of this name, so PostgreSQL gives the whole row of the table"
+suggest  = "write the columns: a.region, or a.* for all of them"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-032"
+form     = "a parameter that the program does not declare"
+example  = "WHERE region = :wanted"
+message  = "the program declares no parameter of this name, so a database gets the colon"
+suggest  = "declare it at the beginning of the program: param wanted: string"
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-033"
+form     = "a minus right behind `!=`, in a program on PostgreSQL"
+example  = "WHERE amount !=-1"
+message  = "PostgreSQL reads `!=-` as one sign, and has none of this name"
+suggest  = "write a space before the minus, or <> for !="
+decision = "C2-b"
+
+[[reject]]
+id       = "TTRP-SQL-034"
+form     = "ROLLUP or CUBE in GROUP BY, in a program on a database"
+example  = "GROUP BY rollup(region, status)"
+message  = "a database adds rows with subtotals for ROLLUP and CUBE, and this dialect has no such grouping"
+suggest  = "write a SELECT for each total with UNION ALL between them; write a function of this name in double quotes"
 decision = "C2-b"

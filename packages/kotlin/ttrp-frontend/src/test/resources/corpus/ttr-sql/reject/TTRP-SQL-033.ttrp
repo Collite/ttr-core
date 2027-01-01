@@ -1,0 +1,4 @@
+// expect: TTRP-SQL-033
+container c target erp_pg """sql
+SELECT region FROM sales WHERE amount !=-1
+"""

@@ -31,6 +31,9 @@ data class SourceLocation(
     }
 }
 
+/** The length of [text] as places count it: an emoji is one sign, as it is for the lexer. */
+internal fun codePoints(text: String): Int = text.codePointCount(0, text.length)
+
 /**
  * A comment attached to an AST node (lossless CST/trivia layer, C2-f/P4). Comments
  * ride the lexer's HIDDEN channel; [org.tatrman.ttrp.parser.TtrpParser] attaches
