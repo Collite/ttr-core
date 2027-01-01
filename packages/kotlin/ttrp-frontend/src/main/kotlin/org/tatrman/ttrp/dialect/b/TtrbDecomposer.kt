@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.dialect.b
 
+import org.antlr.v4.runtime.ParserRuleContext
 import org.tatrman.ttrp.ast.Arg
 import org.tatrman.ttrp.ast.AssignEntry
 import org.tatrman.ttrp.ast.Assignment
@@ -57,7 +58,7 @@ class TtrbDecomposer(
     private val elems = mutableListOf<ChainElem>()
     private var curName: String? = null
     private val bound = mutableSetOf<String>()
-    private val derived = LinkedHashSet<String>()
+    private val derived = LinkedHashMap<String, SourceLocation>()
     private var synth = 0
     private val actions = mutableListOf<org.tatrman.ttrp.ast.ActionOutput>()
     private var decisionInput: String? = null
@@ -74,7 +75,8 @@ class TtrbDecomposer(
 
     data class Result(
         val statements: List<Statement>,
-        val derivedInPorts: List<String>,
+        /** Each table that is no value of the text, with its first place. */
+        val derivedInPorts: Map<String, SourceLocation>,
         val diagnostics: List<org.tatrman.ttrp.diagnostics.TtrpDiagnostic> = emptyList(),
         val actionOutputs: List<org.tatrman.ttrp.ast.ActionOutput> = emptyList(),
         val outputPorts: List<String> = emptyList(),
@@ -116,7 +118,7 @@ class TtrbDecomposer(
                     loc.of(program),
                 )
             }
-        return Result(out, derived.toList(), diags.toList(), actions.toList(), outputs.toList(), switch)
+        return Result(out, derived.toMap(), diags.toList(), actions.toList(), outputs.toList(), switch)
     }
 
     private fun item(
@@ -227,7 +229,7 @@ class TtrbDecomposer(
         when {
             named != null -> {
                 flushDangling()
-                noteExternal(named)
+                noteExternal(named, ctx.outputSource())
                 out += assign(port, Chain(listOf(DottedRef(listOf(named), at)), at), at)
             }
             elems.isNotEmpty() -> {
@@ -466,7 +468,7 @@ class TtrbDecomposer(
                 // A schema'd model load (`Load from files.sales_2026 with schema sales_csv`) is a
                 // concrete storage-dataset read, like a file load — NOT an external in-port. Only a
                 // bare `Load <name>` (no schema) is a derived in-port the wrapper synthesis wires up.
-                if (ctx.schema == null) noteExternal(src)
+                if (ctx.schema == null) noteExternal(src, ctx.source)
                 load = OpCall("load", args, null, at)
                 name = ctx.name?.text ?: src.substringAfterLast('.')
             }
@@ -498,7 +500,7 @@ class TtrbDecomposer(
                 null,
                 at,
             )
-        noteExternal(rightName)
+        noteExternal(rightName, ctx.right)
         val name = ctx.name?.text ?: synthName()
         out += assign(name, Chain(listOf(join), at), at)
         curName = name
@@ -538,7 +540,7 @@ class TtrbDecomposer(
         val at = loc.of(ctx)
         val base = materialize(at)
         val rightName = right.text
-        noteExternal(rightName)
+        noteExternal(rightName, right)
         val type = if (hasMatch != remove) "semi" else "anti"
         val join =
             OpCall(
@@ -566,7 +568,7 @@ class TtrbDecomposer(
     )
 
     private fun joinLeftName(ctx: P.JoinLeftContext): String =
-        if (ctx.refWord() != null) currentRef(loc.of(ctx)) else ctx.qname().text.also { noteExternal(it) }
+        if (ctx.refWord() != null) currentRef(loc.of(ctx)) else ctx.qname().text.also { noteExternal(it, ctx.qname()) }
 
     // ---- transforms (extend the anaphoric chain) -----------------------------------
 
@@ -676,7 +678,7 @@ class TtrbDecomposer(
             elems += DottedRef(joinLeftName(left).split("."), at)
         }
         val right = ctx.right.text
-        noteExternal(right)
+        noteExternal(right, ctx.right)
         append(OpCall("union", listOf(refArg(null, right, at)), null, at))
     }
 
@@ -740,7 +742,7 @@ class TtrbDecomposer(
         val name = q.text
         val at = loc.of(q)
         if (name in bound) return listOf(DottedRef(listOf(name), at))
-        noteExternal(name)
+        noteExternal(name, q)
         return listOf(OpCall("load", listOf(arg(null, qref(name, at), at)), null, at))
     }
 
@@ -1036,8 +1038,11 @@ class TtrbDecomposer(
         }
     }
 
-    private fun noteExternal(name: String) {
-        if (name !in bound) derived += name
+    private fun noteExternal(
+        name: String,
+        at: ParserRuleContext,
+    ) {
+        if (name !in bound) derived.putIfAbsent(name, loc.of(at))
     }
 
     // ---- builders ------------------------------------------------------------------

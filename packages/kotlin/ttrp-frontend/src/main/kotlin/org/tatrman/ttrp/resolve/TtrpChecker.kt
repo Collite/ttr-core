@@ -124,6 +124,11 @@ class TtrpChecker(
         val loadSchemas: Map<org.tatrman.ttrp.ast.SourceLocation, List<Column>> = emptyMap(),
         /** The rule sets of the project, when the document writes one or its recipe's decision names one. */
         val ruleLibrary: org.tatrman.ttrp.rules.RuleLibrary? = null,
+        /**
+         * For a bare file: where the parts of the program around it stand in the file. The [diagnostics] have the places
+         * of the file already, and the [document] has those of that program.
+         */
+        val barePlaces: org.tatrman.ttrp.dialect.bare.BarePlaces? = null,
     ) {
         val errors: List<TtrpDiagnostic> get() = diagnostics.filter { it.severity == Severity.ERROR }
         val imports: List<ImportScope> get() = ModelIndex.importsOf(document)
@@ -173,7 +178,8 @@ class TtrpChecker(
         val parsed = if (aliases.isEmpty()) initialParse else TtrpParser.parseString(effectiveSource, fileName, aliases)
         val diags = mutableListOf<TtrpDiagnostic>()
         diags += manifestDiagnostics
-        synth?.let { diags += it.diagnostics }
+        // The program around a bare file says the text's findings again, so they count only where there is none.
+        synth?.takeIf { it.places == null }?.let { diags += it.diagnostics }
         diags += parsed.diagnostics
         // TTR-B action sentences become container OUT ports + program-level display wiring (AG B4).
         val written =
@@ -323,6 +329,7 @@ class TtrpChecker(
 
         diags += TableNames.check(doc)
         diags += SetOperations.check(doc, world)
+        diags += DatabaseTexts(doc, world, schemasByScope[""].orEmpty(), ctx.loadSchemas, ::columnsOfTable).check()
         diags += UnnamedSteps.check(doc)
 
         // Recipe placement runs once in TtrpPipeline after sugar lowering, so synthesized loads
@@ -363,7 +370,7 @@ class TtrpChecker(
 
         return Report(
             doc,
-            diags,
+            synth?.places?.of(diags) ?: diags,
             world,
             rewrites,
             schemasByScope.mapValues { it.value.toMap() },
@@ -377,6 +384,7 @@ class TtrpChecker(
             displaySchemas = displaySchemas,
             loadSchemas = ctx.loadSchemas.toMap(),
             ruleLibrary = ruleLibrary,
+            barePlaces = synth?.places,
         )
     }
 
@@ -883,6 +891,21 @@ class TtrpChecker(
         return null
     }
 
+    /** The columns of the database table with the full name [name]; null where the model has none. Nothing is reported. */
+    private fun columnsOfTable(name: String): List<Column>? {
+        val path = name.split('.')
+        if (path.size == 1) return null
+        val scope = ModelIndex.importScope(path.dropLast(1), name)
+        val found = modelIndex?.findByPackage(scope.pkg, path.last()).orEmpty()
+        val table = found.singleOrNull { scope.tier == null || it.qname.schemaCode == scope.tier }
+        return (table as? DbTable)?.let(::columnsOf)
+    }
+
+    private fun columnsOf(table: DbTable): List<Column> =
+        table.columns.map {
+            Column(it.qname.name.substringAfterLast('.'), TtrpType.parse(it.dataType, it.length, it.precision))
+        }
+
     private fun loadModelObject(
         obj: org.tatrman.ttr.metadata.model.ModelObject,
         loc: SourceLocation,
@@ -916,13 +939,7 @@ class TtrpChecker(
         ctx: Ctx,
     ): List<Column>? =
         when (obj) {
-            is DbTable ->
-                obj.columns.map {
-                    Column(
-                        it.qname.name.substringAfterLast('.'),
-                        TtrpType.parse(it.dataType, it.length, it.precision),
-                    )
-                }
+            is DbTable -> columnsOf(obj)
             is Entity -> {
                 ctx.pendingEntity = obj
                 // er entity → db table via er2db (E-d early rewrite, mandatory provenance).
