@@ -25,6 +25,13 @@ counted as 2, and the answer was wrong without an error.
 
 Every other recipe and report keeps its text.
 
+### Fixed — `COALESCE` and `CASE` with a parameter without a type (after grammar 0.23.7 and translator 0.18.0)
+
+- **`COALESCE(quantity, {p})` and a `CASE` with such a parameter** have the type of the other values now. Those were cast to texts before, and PostgreSQL
+  and DuckDB ended with an error in most of these questions. A 2.5 keeps its decimals beside whole numbers.
+- **Not repaired: `{p} * {q}` on DuckDB,** where neither has a type. It ends with an error there as soon as the product is 1 or more, or is compared with
+  a column. Send the types with the values. PostgreSQL gives the right product.
+
 ### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does

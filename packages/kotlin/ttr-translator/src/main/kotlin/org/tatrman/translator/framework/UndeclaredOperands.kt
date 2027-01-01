@@ -60,6 +60,7 @@ internal class UndeclaredOperands(
         node: SqlNode,
     ) {
         when {
+            node is SqlCase -> uniteValues(scope, node)
             node !is SqlCall -> return
             node.operator === TsqlPlusOperator || node.kind in BESIDE_A_NUMBER ->
                 comparedWithEachOther(node).forEach { giveTypes(scope, node, it) }
@@ -94,6 +95,18 @@ internal class UndeclaredOperands(
                 (if (isPlus) told[at] else null) ?: beside ?: throw UndeclaredParameterException.nothingTells(parameter)
             put(withType(places[at].node, parameter, type, fromInnerQuery, scope))
         }
+    }
+
+    /** The values of a `CASE`, and so of a `COALESCE`, have one type. Without this the numbers would become texts. */
+    private fun uniteValues(
+        scope: SqlValidatorScope,
+        case: SqlCase,
+    ) {
+        val parameter = undeclaredIn(case, scope) ?: return
+        val type = typeToldBy(case, scope) ?: return
+        if (SqlTypeUtil.inCharFamily(type)) return
+        val fromInnerQuery = if (SqlTypeUtil.isNumeric(type)) typeThatKeepsDecimals(case, listOf(type)) else type
+        withType(case, parameter, type, fromInnerQuery, scope)
     }
 
     /** An operand, or one column of a query that is an operand. A query has no [put]. */

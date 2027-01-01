@@ -483,6 +483,21 @@ class PlusWithoutATypeSpec :
             }
         }
 
+        context("the values of a COALESCE and of a CASE tell the type to each other") {
+            mapOf(
+                "COALESCE(qty, {p})" to "int",
+                "COALESCE({p}, qty)" to "int",
+                "COALESCE(price, {p})" to "float",
+                "CASE WHEN id > 1 THEN price ELSE {p} END" to "float",
+                "ISNULL(qty, {p})" to "int",
+                "COALESCE(ts, {p})" to "datetime",
+                "COALESCE(name, {p})" to "text",
+                "COALESCE({p}, {q})" to "text",
+            ).forEach { (value, type) ->
+                test("$value, beside $type") { sameAs(type, "SELECT id, name || {t} AS t, $value AS r FROM item") }
+            }
+        }
+
         context("a type that the translator does not know") {
             val texts = listOf("nvarchar", "NCHAR", "ntext", "clob", "character varying", "nvarchar(50)", "varchar(20)")
             texts.forEach { type ->
@@ -604,6 +619,15 @@ class PlusWithoutATypeSpec :
                 where("(qty, grp) IN (({p}, 5))") shouldBe emptyList()
                 where("(qty, grp) NOT IN (({p}, 5))") shouldBe listOf("1", "2", "3")
                 where("(qty, grp) IN ((7, 1), ({p}, 5))") shouldBe listOf("2")
+                rows("SELECT COALESCE(qty, {p}) AS r, name || {t} AS t FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("1", "7", "2")
+                // Where the parameter is the value, it keeps its decimals beside whole numbers, also outside the CASE.
+                val chosen = "CASE WHEN qty > 1 THEN qty ELSE {p} END"
+                rows("SELECT $chosen AS r FROM item ORDER BY id", 2.5) shouldBe listOf("2.5", "7", "2")
+                rows("SELECT COALESCE(NULLIF(qty, 7), {p}) AS r FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("1", "2.5", "2")
+                rows("SELECT SUM($chosen) AS r FROM item", 2.5) shouldBe listOf("11.5")
+                where("$chosen = CAST(2 AS BIGINT)") shouldBe listOf("3")
             }
         }
     })
