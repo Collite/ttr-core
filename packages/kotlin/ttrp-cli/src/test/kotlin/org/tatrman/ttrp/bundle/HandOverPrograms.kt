@@ -89,6 +89,16 @@ object HandOverPrograms {
             "active -> a.t\nactive -> b.t\na.found -> display(a)\nb.found -> display(b)",
         ).joinToString("\n\n")
 
+    /** A container hands its input on twice as it came, and filters it once. */
+    val goesThrough =
+        listOf(
+            "container active target erp_pg ${Q}sql\n" +
+                "    select account_id from erp.accounts where status = 'ACTIVE'\n$Q",
+            "container few(in t, out all, out again, out one) target polars {\n" +
+                "    all = t\n    t -> again\n    one = filter(t, account_id = \"1\")\n}",
+            "active -> few.t\nfew.all -> display(all)\nfew.again -> display(again)\nfew.one -> display(one)",
+        ).joinToString("\n\n")
+
     /** Whole numbers of 32 and of 16 bits: each fits into them, the sum, the fourfold and the square do not. */
     val wholeNumbers =
         listOf(

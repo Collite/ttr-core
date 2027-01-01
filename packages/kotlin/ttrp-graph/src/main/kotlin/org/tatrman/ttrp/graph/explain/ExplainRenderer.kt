@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph.explain
 
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.collapse.ExecutionGraph
+import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.movement.HandOver
 import org.tatrman.ttrp.graph.rewrite.AppliedRewrite
@@ -107,11 +108,13 @@ object ExplainRenderer {
         islandName: String,
     ): String =
         graph.containers[containerId]
-            ?.declaredPorts
-            ?.filter {
-                it.direction == org.tatrman.ttrp.graph.model.PortDirection.OUT &&
-                    it.kind == org.tatrman.ttrp.graph.model.PortKind.DATA &&
-                    it.name != "rejects"
+            ?.let { container ->
+                container.declaredPorts.filter {
+                    it.direction == org.tatrman.ttrp.graph.model.PortDirection.OUT &&
+                        it.kind == org.tatrman.ttrp.graph.model.PortKind.DATA &&
+                        // rejected rows have a statement where somebody reads them
+                        (it.name != PortNames.REJECTS || container.portMapping[it.name]?.port == PortNames.OUT)
+                }
             }?.joinToString(",") { "sql:$islandName.${it.name}" }
             ?.ifEmpty { null } ?: "sql"
 

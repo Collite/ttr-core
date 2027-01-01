@@ -126,7 +126,14 @@ object FragmentDecomposer {
                     ofProgram = ofProgram,
                 )
             "pandas" ->
-                TtrPandas.decompose(body.sourceText, body.interiorLocation, outPort, loc, compiled)
+                TtrPandas.decompose(
+                    body.sourceText,
+                    body.interiorLocation,
+                    outPort,
+                    loc,
+                    compiled,
+                    outPorts = decl.ports.filter { it.kind == PortKind.OUT }.map { it.name },
+                )
             else ->
                 // `ttrb` (English) / `ttrb-cs` (Czech): the tag picks the keyword skin (AG B2).
                 org.tatrman.ttrp.dialect.b.TtrbSkin.forTag(body.tag)?.let { skin ->

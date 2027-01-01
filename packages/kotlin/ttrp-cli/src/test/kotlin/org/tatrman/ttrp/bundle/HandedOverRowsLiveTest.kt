@@ -83,6 +83,14 @@ class HandedOverRowsLiveTest :
             )
         }
 
+        test("an input that goes out as it came has its rows, and a step beside it its own") {
+            HandOverPrograms.build(HandOverPrograms.goesThrough).shouldShow(
+                "all" to listOf("1", "2", "3"),
+                "again" to listOf("1", "2", "3"),
+                "one" to listOf("1"),
+            )
+        }
+
         test("whole numbers of 32 bits are added up and multiplied as a database does it") {
             HandOverPrograms.build(HandOverPrograms.wholeNumbers).shouldShow(
                 "total" to listOf("3000000000/1500000000/3"),

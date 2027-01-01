@@ -102,8 +102,8 @@ class SqlGraphEmitter(
 
         val plans = LinkedHashMap<String, List<EmitNode>>()
         container.portMapping.forEach { (port, ref) ->
-            // A port still mapped literally to `rejects` is a dead wire (RJ-101) — an elaborated
-            // rejects producer is re-wired to a normal `.out` (RJ-P1), so it does not hit this guard.
+            // Nobody reads a port that is still mapped literally to `rejects`: where somebody does, the
+            // producer is re-wired to a normal `.out` (RJ-P1), also the one of a node that never rejects.
             if (ref.port == "rejects") return@forEach
             val terminal = graph.nodes[ref.nodeId] ?: return@forEach
             if (terminal is Load) return@forEach // a raw Load can't be an island output on its own

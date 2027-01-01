@@ -9,9 +9,12 @@ import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.capability.InvocationResult
 import org.tatrman.ttrp.graph.model.Container
+import org.tatrman.ttrp.graph.model.Display
 import org.tatrman.ttrp.graph.model.Edge
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.Load
+import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.RecipePlacement
@@ -110,8 +113,44 @@ object HandOver {
      *
      * A `load` outside every container before one on Polars passes, although nobody writes its rows either: no other
      * container's rows can take their place, and the run says which file is missing.
+     *
+     * A display or a store outside every container takes the rows of a container's output. Nothing runs a step that
+     * stands outside, on no engine, so what reads from there gets none, and neither does one that nothing leads to.
      */
     fun missing(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        invocations: InvocationResult,
+        index: ModelIndex?,
+    ): List<TtrpDiagnostic> = unfed(graph) + unwritten(graph, bound, invocations, index)
+
+    private fun unfed(graph: TtrpGraph): List<TtrpDiagnostic> {
+        val inside = graph.containers.values.flatMapTo(mutableSetOf()) { it.memberIds }
+        val arrows = graph.edges.filter { it.kind == EdgeKind.DATA }.groupBy { it.to.nodeId }
+        return graph.nodes.values
+            .filter { (it is Display || it is Store) && it.id !in inside }
+            .mapNotNull { sink ->
+                val fed = arrows[sink.id].orEmpty()
+                val outside = fed.firstOrNull { it.from.nodeId !in graph.containers }
+                if (fed.isNotEmpty() && outside == null) return@mapNotNull null
+                TtrpDiagnostic(
+                    TtrpDiagnosticId.MOV_005,
+                    Severity.ERROR,
+                    "`${called(sink)}` gets no rows" + if (outside == null) ": nothing leads to it" else " $OUTSIDE",
+                    outside?.location?.takeUnless { it == SourceLocation.UNKNOWN } ?: sink.location,
+                )
+            }
+    }
+
+    /** A display or a store as a program writes it. */
+    fun called(sink: Node): String =
+        when (sink) {
+            is Display -> "display(${sink.name})"
+            is Store -> "store(${sink.target})"
+            else -> sink.label
+        }
+
+    private fun unwritten(
         graph: TtrpGraph,
         bound: BoundWorld,
         invocations: InvocationResult,
@@ -145,7 +184,7 @@ object HandOver {
     ): String? {
         val from = graph.containers[arrow.from.nodeId]
         return when {
-            from == null -> "from a step outside every container"
+            from == null -> OUTSIDE
             way(graph, bound, arrow) != null -> null
             from.target == to.target -> "from `${from.label}`: both run on `${to.target}`"
             else -> "from `${from.label}`: one runs on `${from.target}`, the other on `${to.target}`"
@@ -171,14 +210,16 @@ object HandOver {
         }
     }
 
-    private fun isDatabase(
+    /** False also where there is no [container]. */
+    fun isDatabase(
         bound: BoundWorld,
-        container: Container,
+        container: Container?,
     ): Boolean =
-        bound.engines[container.target]
+        bound.engines[container?.target]
             ?.manifest
             ?.type
             .let { it != null && it != "polars" }
 
     private const val SQL_TEXT = "sql-text"
+    private const val OUTSIDE = "from a step outside every container"
 }
