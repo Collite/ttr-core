@@ -242,6 +242,22 @@ class RecipeGroupByParameterSpec :
                     inOrder = true,
                 ),
                 sql(
+                    "without a parameter: two columns change their names, and the next step their order",
+                    "WITH a AS (SELECT l.quantity AS line_id, l.line_id AS quantity, l.item FROM $line l $some " +
+                        "ORDER BY line_id DESC, quantity LIMIT 3) SELECT a.item, a.quantity, a.line_id FROM a",
+                    "101|9907|11",
+                    "101|9906|8",
+                    "101|9905|7",
+                ),
+                sql(
+                    "without a parameter: two columns change their names, and the next step leaves one out",
+                    "WITH a AS (SELECT l.item, l.quantity AS line_id, l.line_id AS quantity FROM $line l $some " +
+                        "ORDER BY line_id DESC, quantity LIMIT 3) SELECT a.line_id, a.quantity FROM a",
+                    "11|9907",
+                    "8|9906",
+                    "7|9905",
+                ),
+                sql(
                     "other parameters beside it, in a condition and in a total",
                     "WITH v AS (SELECT l.line_id, $choice AS s, " +
                         "CASE WHEN l.unit_price < :small_value THEN 1 ELSE 0 END AS small " +

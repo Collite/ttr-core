@@ -18,8 +18,11 @@ import org.tatrman.translator.framework.SurfaceType
 import org.tatrman.translator.params.SqlParam
 
 /**
- * In `ORDER BY`, PostgreSQL takes a bare name for an output column first. Where another output column has the name of
+ * In `ORDER BY`, an engine takes a bare name for an output column first. Where another output column has the name of
  * the table's column that the sort means, the key needs its table; where none has it, the text stays as it was.
+ *
+ * The number of a column is no way out: a later step that puts the columns in another order keeps the number, and a
+ * column that is not selected has a number past the last one.
  */
 class SortNameUnparseSpec :
     StringSpec({
@@ -49,7 +52,10 @@ class SortNameUnparseSpec :
                 ),
             )
 
-        fun postgres(sql: String): String {
+        fun written(
+            sql: String,
+            dialect: SqlDialect = SqlDialect.POSTGRESQL,
+        ): String {
             val many = SqlParam("many", "float", 4.0)
             val given = if ("{many}" in sql) listOf(many) else emptyList()
             val read =
@@ -66,10 +72,11 @@ class SortNameUnparseSpec :
                         .build()
                 }
             return translator
-                .unparseFromRelNode(read.plan, Language.SQL, SqlDialect.POSTGRESQL, parameters = bound)
+                .unparseFromRelNode(read.plan, Language.SQL, dialect, parameters = bound)
                 .shouldBeInstanceOf<UnparseResult.Success>()
                 .output
                 .replace(Regex("\\s+"), " ")
+                .replace(Regex("[\\[\\]]"), "\"")
                 .trim()
         }
 
@@ -78,12 +85,16 @@ class SortNameUnparseSpec :
             text
                 .substringAfterLast(" ORDER BY ")
                 .substringBefore(" FETCH ")
+                .substringBefore(" OFFSET ")
                 .replace(Regex(" NULLS (FIRST|LAST)"), "")
 
         val choice =
             "WITH v AS (SELECT ticket, quantity, CASE WHEN quantity > {many} THEN 1 ELSE 0 END AS s FROM sales)"
 
         // ---- another output column has the name ----
+
+        // MySQL gets the number, and its inner statement stays apart from the one around it.
+        val named = listOf(SqlDialect.POSTGRESQL, SqlDialect.DUCKDB, SqlDialect.MSSQL)
 
         listOf(
             Triple(
@@ -158,22 +169,45 @@ class SortNameUnparseSpec :
                     "ORDER BY v.s DESC, quantity LIMIT 3",
                 """"t"."s" DESC, "${'$'}f1"""",
             ),
+            Triple(
+                "two keys that are not selected, one with a parameter",
+                "$choice SELECT quantity AS s, count(ticket) AS n FROM v GROUP BY v.s, quantity, ticket " +
+                    "ORDER BY v.s DESC, ticket DESC, quantity LIMIT 3",
+                """"t"."s" DESC, "ticket" DESC, "${'$'}f1"""",
+            ),
         ).forEach { (form, sql, keys) ->
-            "$form: the key has its table" { sort(postgres(sql)) shouldBe keys }
+            named.forEach { dialect ->
+                "$form: the key has its table, $dialect" { sort(written(sql, dialect)) shouldBe keys }
+            }
             "$form: the text can be read and written again" {
                 // A placeholder is a name again when a query server reads the text.
-                val once = postgres(sql)
-                sort(postgres(once.replace("?", "{many}"))) shouldBe sort(once)
+                val once = written(sql)
+                sort(written(once.replace("?", "{many}"))) shouldBe sort(once)
             }
         }
 
         "a sort in an inner statement" {
-            postgres(
+            written(
                 "WITH a AS (SELECT quantity AS ticket, ticket AS quantity FROM sales ORDER BY sales.quantity DESC " +
                     "LIMIT 3) SELECT a.ticket AS x, a.quantity AS ticket FROM a ORDER BY x",
             ) shouldBe
                 """SELECT * FROM (SELECT "quantity" AS "x", "ticket" FROM "sales" ORDER BY "sales"."quantity" """ +
                 """DESC NULLS LAST FETCH NEXT 3 ROWS ONLY) AS "t1" ORDER BY "x" NULLS FIRST"""
+        }
+
+        listOf(
+            "puts the columns in another order" to "SELECT a.store, a.quantity, a.ticket FROM a",
+            "drops a column" to "SELECT a.ticket, a.quantity FROM a",
+            "computes with one" to "SELECT a.quantity + 0 AS k, a.ticket FROM a",
+        ).forEach { (next, select) ->
+            named.forEach { dialect ->
+                "sorted and cut, and then a step that $next, $dialect" {
+                    val cut =
+                        "WITH a AS (SELECT store, quantity AS ticket, ticket AS quantity FROM sales " +
+                            "ORDER BY sales.quantity DESC, sales.ticket LIMIT 3) "
+                    sort(written(cut + select, dialect)) shouldBe """"sales"."quantity" DESC, "sales"."ticket""""
+                }
+            }
         }
 
         // ---- no other output column has the name: nothing moves ----
@@ -216,12 +250,14 @@ class SortNameUnparseSpec :
                 """"sales"."ticket" DESC""",
             ),
         ).forEach { (form, sql, keys) ->
-            "$form: the sort stays as it was" { sort(postgres(sql)) shouldBe keys }
+            named.forEach { dialect ->
+                "$form: the sort stays as it was, $dialect" { sort(written(sql, dialect)) shouldBe keys }
+            }
         }
 
         "a union has no table to name, and its output names are the ones that count" {
             val text =
-                postgres(
+                written(
                     "SELECT quantity AS ticket, ticket AS quantity FROM sales WHERE store = 1 UNION ALL " +
                         "SELECT quantity, ticket FROM sales WHERE store = 2 ORDER BY ticket, quantity",
                 )

@@ -66,13 +66,15 @@ import java.util.IdentityHashMap
  *
  * `SELECT DISTINCT` is a grouping too. A grouping without a parameter in a key is written as before.
  *
- * **A sort by a name that two columns have.** In `ORDER BY`, PostgreSQL takes a bare name for an output column first:
+ * **A sort by a name that two columns have.** In `ORDER BY`, an engine takes a bare name for an output column first:
  *
  *     SELECT a AS b, b AS a FROM t ORDER BY b
  *
  * sorts by the column `a`, while the stock converter means the table's own `b`. So the key gets its table there,
  * `ORDER BY t.b`. The number of the column, which the stock converter writes where a dialect's conformance says
- * `isSortByAlias`, would not do: a key that is not selected has a number past the last column.
+ * `isSortByAlias`, would not do. A key that is not selected has a number past the last column, and a projection that is
+ * merged into the sorted statement gives the columns another order while the number stays. MySQL's statements keep the
+ * number: its conformance sorts by numbers, so the stock converter does not merge there.
  */
 class TypedEmptyValuesRelToSqlConverter internal constructor(
     dialect: SqlDialect,
@@ -145,7 +147,7 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
 
     /** See "A sort by a name that two columns have" above. A projection over a sort has a say too: it names the output. */
     private fun nameSortKeys(written: SqlImplementor.Result) {
-        if (!checksPostgresNames) return
+        if (dialect is MysqlSqlDialect) return
         val select = written.asSelect()
         val keys = select.orderList ?: return
         val table = select.from?.let(SqlValidatorUtil::alias) ?: return
