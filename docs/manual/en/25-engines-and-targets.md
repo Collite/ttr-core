@@ -84,6 +84,8 @@ The build refuses these:
   the 200 is a column, it is `1.00` in Polars too. PostgreSQL gives `1.01` for a decimal.
 - **`ROUND` of a float on a half** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`. A decimal goes
   to `3` on all of them.
+- **A text with spaces around it,** ` 2.5 `, ends the run on Polars where it is cast to a `float`. PostgreSQL and DuckDB read it. A cast to `int` or to
+  a `decimal` leaves the spaces out on all of them.
 - **`CAST(x AS varchar(3))` does not cut the text** in Polars or DuckDB. PostgreSQL cuts it.
 - **`CONCAT(a, b)` leaves an empty value out** in Polars, as the databases do. `concat(a, b)` in the flow form is empty as soon as
   one of them is, on every engine.
@@ -123,6 +125,8 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
 - **Only a `calc` rejects rows,** where it casts a text to `int` or divides. Whoever reads `k.rejects` of another step gets no rows, with the columns of
   what `k` reads and the two of a rejection, `_ttrp_reject_code` and `_ttrp_reject_expr`. `ttrp check` says so (`TTRP-RJ-101`). In a recipe it
   is an error, for a recipe's statement has no rejected rows.
+- **A text that is no number ends the run,** or it is a rejected row. It is a rejected row only for a cast to `int` in a `calc` whose own rejected rows
+  are read. Whoever reads them changes nothing in the other steps, and nothing in a cast to `decimal` beside it.
 - **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
