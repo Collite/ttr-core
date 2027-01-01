@@ -78,6 +78,43 @@ Now every whole number gets 64 bits where it enters a script. What moves with it
 A bundle that is built already runs on as it is, with the numbers that it gave until now. Past 64 bits Polars still turns over
 ([page 25](docs/manual/en/25-engines-and-targets.md#where-two-engines-differ)).
 
+### Fixed — a grouping by a column that a parameter helps to compute (after grammar 0.23.6 and translator 0.17.0)
+
+`WITH v AS (SELECT l.line_id, CASE WHEN l.quantity > :limit THEN 1 ELSE 0 END AS large FROM …) SELECT v.large, count(v.line_id) AS n FROM v
+GROUP BY v.large` was taken by `check`, and DuckDB, PostgreSQL and SQL Server refused the statement: "column quantity must appear in the GROUP BY
+clause". The expression stood in it twice, each time with a placeholder of its own, and an engine cannot know that the two are one value. Now it
+is computed once, in an inner `SELECT`, and grouped by its name. No run gave wrong rows, and Polars was right.
+
+- **The same holds** for `SELECT DISTINCT`, for `HAVING` and `ORDER BY` with such a key, and for the steps that group on their own: `aggregate`,
+  `latest` with `per:`, `working_days`, and a `join` of `kind: semi` or `anti`.
+- **A query server writes each statement again,** so it needs the new translator too. Until then such a recipe ends there with the error that it had.
+- **A recipe gets another statement, and so another fingerprint,** only if it groups by such a column. Nearly all of these did not run. Two forms
+  did: the parameter alone as the key on PostgreSQL, and a key whose columns are keys of the same grouping too. Every other statement stays as it
+  is, letter by letter, but for those of the next entry.
+
+### Fixed — a sort by a name that another output column has: wrong rows until now (after grammar 0.23.6 and translator 0.17.0)
+
+**Look at the recipes that give a column the name of another column and sort by it.** They got their rows in a wrong order, and with a `LIMIT`
+other rows, without a message. It was so in every version until now.
+
+- **On PostgreSQL** `SELECT l.unit_price AS line_id, l.line_id AS unit_price FROM … ORDER BY line_id DESC LIMIT 2` was enough. The text had
+  `ORDER BY "unit_price"` and meant the table's own column. PostgreSQL takes a bare name there for an output column first, and so it sorted by the
+  line's number.
+- **On DuckDB** that one was right, but not with a next step that puts the columns in another order or leaves one out:
+  `WITH a AS (SELECT l.quantity AS line_id, l.line_id AS quantity, l.item FROM … ORDER BY line_id DESC LIMIT 3) SELECT a.item, a.quantity FROM a`.
+  The text had the number of a column, `ORDER BY 1 DESC`, and the next step moved another column there. With too few columns left it ended with an error.
+- **SQL Server** had the same text as DuckDB. This is known from the text; it has not been run there.
+- **A statement that sorts by a column which it does not give out,** such as `SELECT round(price) AS price … ORDER BY sales.price`, was concerned too. A
+  recipe cannot have one, a question to a query server can.
+
+Now such a key is written with its table, `ORDER BY "sales"."price"`. `"Price"` counts as the same name as `price`. Polars was right, and MySQL's
+text stays as it is.
+
+- **Such a statement gets another text, and a recipe with one another fingerprint,** on PostgreSQL, DuckDB and SQL Server, also where its rows were
+  right. Every other sort stays as it is, letter by letter.
+- **Not repaired yet: an expression in `ORDER BY` with a name that an output column has too,** when a query server reads the text:
+  `SELECT 0 - quantity AS quantity … ORDER BY quantity`. Give the computed column a name that no column of its table has.
+
 ### Fixed — a decimal on Polars keeps its digits: products, unions and comparisons were wrong until now (after grammar 0.23.6)
 
 **Look at the programs on Polars that read or compute decimals, amounts above all.** The run ended without an error. It was so in every version
@@ -116,6 +153,39 @@ point ended with an error too and runs now.
 a text because PostgreSQL calls it `numeric`. An average of decimals stays a `float`, as on DuckDB.
 
 A bundle that is built already runs on as it is, on the Polars that it has, with the rows that it gave until now.
+
+### Fixed — a text that is no number was empty on Polars, without a word (after grammar 0.23.6)
+
+**Look at the programs in which the rejected rows of a step are read and another column of the same container is a cast.** A bad text there was
+empty on Polars, and the run ended without an error:
+
+```
+half    = sales -> calc { half = amount / 2 }
+rejects = half.rejects
+rows    = sales -> calc { paid = cast(note as decimal(10, 2)) }
+```
+
+With `12x` in `note` the column `paid` had no value. Now the run ends with an error, as it always did without `rejects`, and on PostgreSQL. It was so
+for a cast that stands alone in a column of a `calc`, above, below or beside the step whose rejected rows are read, and for a cast to `decimal` in this
+step itself. **A bad text in a cast to `int` of this step is a rejected row, as it was.**
+
+In the same places these were wrong, and are right now:
+
+- **A cast to `decimal(10, 2)` had four digits after the point,** 1.2350 in place of 1.24. This was so on PostgreSQL too, in the step whose rejected rows
+  are read and in the steps above and below it.
+- **A cast of a number,** `cast(amount as int)`, ended the run on Polars.
+- **A cast to `timestamp` was empty for every text** on Polars 1.42.1. It ends the run now, as it did without `rejects`.
+
+A run can end with an error now that ended without one:
+
+- at a text that is no number, as above;
+- **at a text with spaces around it that is cast to a `float`** on Polars, ` 2.5 `. Without `rejects` it always did;
+- **at a whole number above 2,147,483,647 that is cast to `int`** on PostgreSQL, above or below the step whose rejected rows are read. An `int` has
+  32 bits there, as it always had without `rejects`, and the column is an `int32` now and no `int64`. In the step itself it stays an `int64`;
+- **at a number with too many digits for its `decimal`,** 99999999999 cast to `decimal(10, 2)`. It came out in full, 99999999999.0000, or was empty.
+  This is so on both engines above, below and in the step whose rejected rows are read, and on Polars beside it too;
+- **at a large number that is cast to `number`** on PostgreSQL, `1e30`, above or below that step. The column is a `decimal128(38, 20)` there now, as
+  it always was without `rejects`, and no `double`: 1.50000000000000000000 where it was 1.5.
 
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 
@@ -226,6 +296,13 @@ a new approval. The old approval rested on the wrong rows.
   showed the rows of another step. An output that nobody reads may stay without one.
 - **In TTR-B a last step without a name,** `TTRP-B-113`, at its sentence, if the container has several outputs, or if a sentence has filled its only one
   already.
+
+### Added — `ttrp checks --measure` (after grammar 0.23.6)
+
+- **`ttrp checks --measure <call>=<model>` has an LLM call measured beside what the branch changed,** and lets the texts of its golden
+  set go to that model. So the first change of a new installation gets the score that an approval needs, without naming all its pieces.
+  What a finished check has measured is not sent again. It needs `automation` 0.17.0 or newer; an older one refuses, and the command
+  says so. Not together with `--piece`. More in the [manual](docs/manual/en/23-projects.md).
 
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 
