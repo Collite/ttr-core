@@ -213,17 +213,36 @@ export TTR_AUTOMATION_TOKEN=…
 ttrp checks --service https://automation.example.com --slot my-branch --out checks.json
 ```
 
-The service has to have the branch loaded. It runs the cases of what the branch changed and of every piece that uses it, or
+The service has to have the branch loaded, and it is `automation` 0.16.0 or newer. It runs the cases of what the branch changed and of every piece that uses it, or
 those of each `--piece workflow:<name>`, `recipe:<name>` or `llm_call:<name>`. **Naming an LLM call lets the service send the texts
 of its golden set to the model of that call, also when nobody has approved that model yet.** For a call that is not named, the texts go only to a model
 that an approved call already uses; otherwise the call is not measured, and the answer says why. The command waits for the end, at most
 `--timeout` seconds (1800), and writes the answer as it came. The token is read from the environment variable
 `TTR_AUTOMATION_TOKEN` alone, and a redirect is not followed. A token is sent over `https` only, or to this machine.
 
+**`--measure <call>=<model>` has an LLM call measured beside what the branch changed,** whether it changed or not:
+
+```sh
+ttrp checks --service https://automation.example.com --slot my-branch --measure order_remark_type=small-7 --out checks.json
+```
+
+It lets the service send the texts of the golden set to that model. Use it for the first change of a new installation,
+where no model is approved yet, and leave it in the pipeline: what a finished check has measured is not sent again, and the line of the
+score then ends with `measured by the check …`. To have the call measured anew, for example after its provider has changed the model, ask
+once with `--piece llm_call:<name>`. When you change the model of a call, write the option twice, once with each model, until the change
+is merged. When you remove the call, remove its option in the same change; otherwise the command ends with 2 and `piece_unknown`. It does
+not go together with `--piece`, and it needs `automation` 0.17.0 or newer.
+
 When the branch changed no piece and no case, the command ends with 0 and says which bundle was compared:
 
 ```
 nothing to check: no piece and no case of preview:my-branch@0123456789ab differs from main's
+```
+
+With `--measure` it says the scores first, and then:
+
+```
+nothing else to check: no other piece of preview:my-branch@0123456789ab differs from main's
 ```
 
 Two things it cannot know, and both look like this:
@@ -233,13 +252,13 @@ Two things it cannot know, and both look like this:
 - **A text or a case was changed or added, and not built.** The service reads the bundles, not the texts. Run `ttrp build .` and
   commit the bundles first.
 
-The slot `main` is what a branch is compared with. To check pieces of `main` itself, name them with `--piece`.
+The slot `main` is what a branch is compared with. To check pieces of `main` itself, name them with `--piece`, or an LLM call with `--measure`.
 
 | exit code | meaning |
 |---|---|
 | 0 | every case passed, and every LLM call was measured. The score of a golden set is no verdict: whoever approves judges it. Also when the branch changed nothing that is checked |
 | 1 | a case failed, a case neither passed nor failed because something else ended it, such as its deadline (`NOT DECIDED`), a piece that was to be checked has no case (`NO CASE`), the service cannot read the bundle of one (`NOT READ`; update the service, or build the piece again), or an LLM call was not measured; also an option that the command does not have |
-| 2 | nobody knows: the service was not reached, did not allow it, did not end in time, or gave an answer that the command cannot read. Also `--slot main` without `--piece` |
+| 2 | nobody knows: the service was not reached, did not allow it, did not end in time, or gave an answer that the command cannot read. Also `--slot main` without either of `--piece` and `--measure`, and both of them together |
 
 ## Errors that only a project shows
 

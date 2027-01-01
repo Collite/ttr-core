@@ -605,14 +605,18 @@ class PlanNodeBuilder(
                             .addAllOperands(e.args.map { expr(it, inJoin) }),
                     ).build()
             is IsNull ->
-                PbExpression
-                    .newBuilder()
-                    .setFunction(
-                        PbFunctionCall
-                            .newBuilder()
-                            .setOperation(if (e.negated) "is_not_null" else "is_null")
-                            .addOperands(expr(e.expr, inJoin)),
-                    ).build()
+                if (isAlwaysSet(e.expr)) {
+                    expr(Literal(LiteralValue.Bool(e.negated), e.location), inJoin)
+                } else {
+                    PbExpression
+                        .newBuilder()
+                        .setFunction(
+                            PbFunctionCall
+                                .newBuilder()
+                                .setOperation(if (e.negated) "is_not_null" else "is_null")
+                                .addOperands(expr(e.expr, inJoin)),
+                        ).build()
+                }
             is InList -> inList(e, inJoin)
             is CaseWhen -> caseWhen(e, inJoin)
             // The translator decodes a cast in its FUNCTION form only (`operation = "cast"`, the target as the
@@ -715,6 +719,8 @@ class PlanNodeBuilder(
                 .build()
         }
     }
+
+    private fun isAlwaysSet(e: Expression) = e is org.tatrman.ttrp.expr.ParamRef && params[e.name]?.alwaysSet == true
 
     private fun caseWhen(
         e: CaseWhen,
@@ -870,10 +876,12 @@ class PlanNodeBuilder(
 /**
  * A runtime param as the plan sees it (AG-P0): its positional [index] (declaration order — the
  * `RexDynamicParam` index) and the plan.v1 surface [typeTag] (`text`/`int`/`decimal`/`date`/`datetime`/`bool`).
+ * One that is [alwaysSet] is never bound to NULL, so the statement leaves a check for that out.
  */
 data class PlanParam(
     val index: Int,
     val typeTag: String,
+    val alwaysSet: Boolean = false,
 ) {
     companion object {
         /** TTR-P param type (`string`/`int`/`decimal`/`date`/`datetime`/`bool`) → the plan.v1 surface tag. */
