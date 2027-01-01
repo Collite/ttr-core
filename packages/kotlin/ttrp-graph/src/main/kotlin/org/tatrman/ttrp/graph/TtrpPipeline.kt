@@ -221,7 +221,6 @@ class TtrpPipeline(
         val retargeted = applyTargetOverrides(build.graph, targetOverrides)
         val structure = StructureValidator().validate(retargeted)
         diags += structure
-        // The checker of a recipe says itself what a context or the candidates lack.
         if (build.recipe == null) diags += OutputValues.missing(retargeted)
         // AU-core-P1: the recipe checker, over the built graph and the resolved model (AU contracts §4).
         val recipe =
@@ -231,6 +230,10 @@ class TtrpPipeline(
                     .check()
             }
         recipe?.let { diags += it.diagnostics }
+        // The recipe's own checks name an island that gives nothing at all; what they pass can still miss a value.
+        if (recipe != null && diags.none { it.severity == Severity.ERROR }) {
+            diags += OutputValues.missing(retargeted, ofRecipe = true)
+        }
         if (diags.any { it.severity == Severity.ERROR }) {
             return PlanResult(
                 fileName,

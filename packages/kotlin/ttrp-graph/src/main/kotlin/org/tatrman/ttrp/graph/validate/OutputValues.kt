@@ -15,26 +15,36 @@ import org.tatrman.ttrp.graph.model.TtrpGraph
  * last step is. An output that nobody reads may stay without one.
  */
 object OutputValues {
-    /** The outputs without a value that an arrow of [graph] reads, each once and at its container. */
-    fun missing(graph: TtrpGraph): List<TtrpDiagnostic> =
+    /**
+     * The outputs without a value that an arrow of [graph] reads, each once and at its container. In a recipe
+     * ([ofRecipe]) an island without steps runs outside the graph, as a call or a model's turn does: it is not judged.
+     */
+    fun missing(
+        graph: TtrpGraph,
+        ofRecipe: Boolean = false,
+    ): List<TtrpDiagnostic> =
         graph.edges
             .filter { it.kind == EdgeKind.DATA }
             .map { it.from }
             .distinct()
             .mapNotNull { output ->
                 val container = graph.containers[output.nodeId] ?: return@mapNotNull null
+                if (ofRecipe && container.memberIds.isEmpty()) return@mapNotNull null
                 if (isOpaque(container) || isInput(container, output.port)) return@mapNotNull null
                 if (output.port in container.portMapping) return@mapNotNull null
+                val declared = container.declaredPorts.any { it.name == output.port }
+                val what = if (declared) "`${container.label}.${output.port}`" else "`${container.label}`"
                 TtrpDiagnostic(
                     TtrpDiagnosticId.CTL_008,
                     Severity.ERROR,
-                    "`${container.label}.${output.port}` is read and has no value",
+                    "$what is read and has no ${if (declared) "value" else "output"}",
                     container.location,
                 )
             }
 
     /** A text that was not taken apart: what its outputs are is not known here. */
-    private fun isOpaque(container: Container) = container.fragment != null && container.memberIds.isEmpty()
+    private fun isOpaque(container: Container) =
+        container.fragment != null && container.memberIds.isEmpty() && container.portMapping.isEmpty()
 
     /** The steps of a container read its inputs by arrows of the same graph. */
     private fun isInput(

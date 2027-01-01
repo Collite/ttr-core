@@ -3260,7 +3260,7 @@
     {
       "id": "TTRP-CTL-008",
       "area": "CTL",
-      "suggestedAlternative": "give the output a value in its container, `<output> = …`, or take it out of the container's head; the last step is the value of a container's only output, and never of its rejected rows"
+      "suggestedAlternative": "give the output a value in its container, `<output> = …` or in TTR-B `Send that to output <output>.`, or take it out of the container's head; the last step is the value of a container's only output, unless it fills the rejected rows"
     },
     {
       "id": "TTRP-RJ-101",

@@ -46,8 +46,9 @@ enum class TtrpDiagnosticId(
     CTL_007("TTRP-CTL-007", "give each container a name of its own"),
     CTL_008(
         "TTRP-CTL-008",
-        "give the output a value in its container, `<output> = …`, or take it out of the container's head; the last " +
-            "step is the value of a container's only output, and never of its rejected rows",
+        "give the output a value in its container, `<output> = …` or in TTR-B `Send that to output <output>.`, or " +
+            "take it out of the container's head; the last step is the value of a container's only output, unless it " +
+            "fills the rejected rows",
     ),
 
     // ---- RJ-P1 rejects producer diagnostics (contracts §9). Row codes TTRP-RJ-0xx are

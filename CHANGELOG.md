@@ -8,27 +8,43 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ### Fixed — rejected rows, or those of another step, in place of an output (after grammar 0.23.6)
 
-**Look at the recipes and programs in which a container declares `err rejects` before its output.** Whoever read such a container got other rows,
-and no error said so. It was so in 0.23.6 and before:
+**Look at the recipes and programs in which a container declares `err rejects`.** It can have given other rows, in 0.23.6 and before, and no error
+said so, if one of these is so too:
+
+- `err rejects` stands before the output in the container's head;
+- the container's last step fills the rejected rows, `rejects = …` or an arrow to them, and the output has no value by name:
 
 ```
-context overdue(in orders, err rejects, out rows) target erp { … }
+context overdue(in orders, out rows, err rejects) target erp {
+    …
+    j -> filter(status = "open")
+    rejects = j -> filter(status = "paid")
+}
 ```
 
-- **A recipe's decision read the rejected rows of this context,** or, where they had no value, the rows of its last step, and it decided by them.
-  The context's own statement in the bundle was right, so a look at it did not show it. Where the last step gives the output, the
-  decision was right too.
-- **In a program** the same order gave the last step to the rejected rows, if the output had no value by name.
-- **The first of several outputs, if it got no value,** had the rows of the container's last step.
+What was read in place of the output:
+
+- **A recipe's decision read the rejected rows of such a context,** or the rows of its last step, and it decided by them. Where `err rejects` stands
+  first, the context's own statement in the bundle was right, so a look at it did not show it.
+- **A recipe's candidates** were the rejected rows in the same way.
+- **In a program** the output had the rejected rows, or the rejected rows had those of the last step.
+- **The first of several outputs, if it got no value,** had the rows of the container's last step, without any rejected rows too.
 - **In a TTR-B text a last step without a name** went to the first of several outputs, and it took the place of an output that a sentence had
   filled already.
 
-Now rejected rows are read only by their name, and the last step is the value of a container's only output. With `err rejects` behind the
-output a recipe was right, and its statements are the same as before. **A bundle that is built decides as it did until now: build it again.**
+Now rejected rows are read only by their name. The last step is the value of a container's only output, unless it fills the rejected rows. In a
+container that is written in steps, an output with a value by name was right where `err rejects` stands behind it, and its statements are the same as
+before.
 
-**What stops at its next build, in `ttrp check` and in the editor:** an output that somebody reads and that gets no value, `TTRP-CTL-008`, at its
-container. Until now the run named a file that nobody wrote, or showed the rows of the last step. An output that nobody reads may stay without one.
-In TTR-B a last step that no output takes is refused at its sentence, `TTRP-B-113`.
+**A bundle that is built decides as it did until now: build it again.** A recipe of the forms above gets other statements then, and with them it needs
+a new approval. The old approval rested on the wrong rows.
+
+**A text that was built until now can be refused,** by `ttrp check` and at its next build:
+
+- **An output that somebody reads and that gets no value,** `TTRP-CTL-008`, at its container. Until now the run named a file that nobody wrote, or
+  showed the rows of another step. An output that nobody reads may stay without one.
+- **In TTR-B a last step without a name,** `TTRP-B-113`, at its sentence, if the container has several outputs, or if a sentence has filled its only one
+  already.
 
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 

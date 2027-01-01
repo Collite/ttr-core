@@ -457,6 +457,12 @@ class TtrpChecker(
                 ctx.bindSchema(c.name, p.name, feed?.let { ctx.schemasByScope[it.first]?.get(it.second) })
             }
             var last: List<Column>? = null
+            // What fills the rejected rows is not the output's value (the graph builder's rule).
+            val rejected =
+                c.ports
+                    .filter { it.kind == PortKind.ERR }
+                    .map { it.name }
+                    .toSet()
             // `… -> <out port>` is `<out port> = …` (ChainToPort) — the port carries the chain's row type.
             val outPorts =
                 c.ports
@@ -473,9 +479,14 @@ class TtrpChecker(
                 when (stmt) {
                     is Assignment -> {
                         assign(stmt.target, stmt.chain.elements, ctx, scope = c.name)
-                        last = ctx.schemasByScope[c.name]?.get(stmt.target)
+                        last = ctx.schemasByScope[c.name]?.get(stmt.target).takeIf { stmt.target !in rejected }
                     }
-                    is ChainStmt -> last = evalChain(stmt.chain.elements, ctx, ctx.varSchema)
+                    is ChainStmt ->
+                        last =
+                            evalChain(stmt.chain.elements, ctx, ctx.varSchema).takeIf {
+                                org.tatrman.ttrp.ast.ChainToPort
+                                    .asAssignment(stmt, rejected) == null
+                            }
                     else -> Unit
                 }
             }

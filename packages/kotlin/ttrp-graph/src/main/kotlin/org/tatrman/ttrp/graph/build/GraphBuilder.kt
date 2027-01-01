@@ -238,10 +238,13 @@ class GraphBuilder {
                 when (stmt) {
                     is Assignment -> {
                         val out = evalChain(stmt.chain, scope, target = stmt.target, memberIds = memberIds)
-                        if (out != null) lastOut = out
                         val declared = ports.firstOrNull { it.name == stmt.target }
-                        if (declared != null && declared.direction == PortDirection.OUT && out != null) {
-                            portMapping[stmt.target] = out
+                        if (declared != null && declared.direction == PortDirection.OUT) {
+                            // The step is this port's alone: a last one that fills the rejected rows is no output.
+                            lastOut = null
+                            if (out != null) portMapping[stmt.target] = out
+                        } else if (out != null) {
+                            lastOut = out
                         }
                     }
                     is ChainStmt ->

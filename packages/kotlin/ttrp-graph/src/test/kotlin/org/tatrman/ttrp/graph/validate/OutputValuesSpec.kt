@@ -65,6 +65,15 @@ class OutputValuesSpec :
             withClue("$program\n---\n" + found.joinToString("\n") { it.render() }) { found.shouldBeEmpty() }
         }
 
+        /** Whose rows each output of `few` has: the kind of the step, and which of its rows. */
+        fun values(program: String): Map<String, String> {
+            val graph = plan(program).graph!!
+            return graph.containers.values
+                .single { it.label == "few" }
+                .portMapping
+                .mapValues { (_, ref) -> "${graph.nodes.getValue(ref.nodeId)::class.simpleName}.${ref.port}" }
+        }
+
         val q = "\"\"\""
         val file = "load(files.sales_2026, schema: sales_csv)"
 
@@ -109,6 +118,25 @@ class OutputValuesSpec :
             passes(program.replace("out forgotten, ", "").replace("few.forgotten -> display(forgotten)\n", ""))
         }
 
+        test("a text that only hands its input on gives the one output that it names") {
+            for ((tag, text) in listOf("ttrb" to "Load accounts.\nSend that to output a.", "pandas" to "accounts")) {
+                val program =
+                    "container few(in accounts, out a, out b) target polars ${q}$tag\n$text\n$q\n" +
+                        "container own target erp_pg ${q}sql\n    select account_id, region from erp.accounts\n$q\n" +
+                        "own -> few.accounts\nfew.a -> display(a)\nfew.b -> display(b)"
+                refused(program, "TTRP-CTL-008", program.lines().first(), "`few.b`")
+                passes(program.replace("\nfew.b -> display(b)", ""))
+            }
+        }
+
+        test("a container that declares no output is said to have none") {
+            val program =
+                "container few(in accounts) target polars {\n    filter(accounts, account_id > 0)\n}\n" +
+                "container own target erp_pg ${q}sql\n    select account_id from erp.accounts\n$q\n" +
+                "own -> few.accounts\nfew -> display(shown)"
+            refused(program, "TTRP-CTL-008", program.lines().first(), "`few` is read and has no output")
+        }
+
         test("an output without a value that two arrows read is named once") {
             val program =
                 few("out rows, out other", "rows = filter(s, amount > 0)") +
@@ -146,6 +174,21 @@ class OutputValuesSpec :
             )
         }
 
+        test("a last step that fills the rejected rows is not the value of the output") {
+            for (ports in listOf("err rejects, out rows", "out rows, err rejects")) {
+                for (last in listOf("rejects = k.rejects", "k.rejects -> rejects")) {
+                    val program =
+                        few(ports, cast, "k -> filter(n > 0)", last) +
+                            "few.rows -> display(shown)\nfew.rejects -> display(bad)"
+                    withClue("$ports · $last") {
+                        refused(program, "TTRP-CTL-008", program.lines().first(), "`few.rows`")
+                        passes(program.replace("few.rows -> display(shown)\n", ""))
+                        passes(program.replace("    k -> filter", "    rows = k -> filter"))
+                    }
+                }
+            }
+        }
+
         test("who reads a container without naming an output never gets its rejected rows") {
             for (ports in listOf("err rejects, out rows", "out rows, err rejects")) {
                 val body = few(ports, cast, "rejects = k.rejects", "rows = filter(k, n > 0)")
@@ -168,10 +211,32 @@ class OutputValuesSpec :
             passes(few("out other, out rows", "rows = filter(s, amount > 0)") + "few.rows -> display(shown)")
         }
 
+        test("the only output has the rows of the last step, and the rejected rows have their own") {
+            val rows = "k -> filter(n > 0)"
+            for (ports in listOf("err rejects, out rows", "out rows, err rejects")) {
+                for (rejects in listOf("rejects = k.rejects", "k.rejects -> rejects")) {
+                    val orders =
+                        listOf(
+                            listOf(cast, rejects, rows),
+                            listOf(cast, rejects, "rows = $rows"),
+                            listOf(cast, "rows = $rows", rejects),
+                            listOf(cast, "$rows -> rows", rejects),
+                        )
+                    for (body in orders) {
+                        val few = few(ports, *body.toTypedArray())
+                        withClue(few) {
+                            values(few + "few.rows -> display(shown)\nfew.rejects -> display(bad)") shouldBe
+                                mapOf("rows" to "Filter.out", "rejects" to "Project.out")
+                        }
+                    }
+                }
+            }
+        }
+
         test("the only output gets the last step without being named") {
             passes(few("out rows", "s -> filter(amount > 0)") + "few.rows -> display(shown)")
             passes(
-                few("out rows, err rejects", "k = s -> calc { n = cast(customer as int) }", "rejects = k.rejects") +
+                few("out rows, err rejects", cast, "rejects = k.rejects", "k -> filter(n > 0)") +
                     "few.rows -> display(shown)\nfew.rejects -> display(bad)",
             )
         }

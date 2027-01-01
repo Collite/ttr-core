@@ -106,6 +106,17 @@ class DisplaySchemaCheckSpec :
             dsp(forgotten + "review.late -> display(notify)\n").shouldBeEmpty()
         }
 
+        "a last step that fills the rejected rows is not judged as the output's" {
+            fun rejected(last: String) =
+                review(large = "LAST")
+                    .replace("out large", "err rejects")
+                    .replace("    late  = n ->", "    n ->")
+                    .replace("    large = n -> filter(amount > 1000) -> LAST", "    $last")
+            for (last in listOf("rejects = n -> select(order_id)", "n -> select(order_id) -> rejects")) {
+                dsp(rejected(last) + "review.late -> display(notify)\n").shouldBeEmpty()
+            }
+        }
+
         "a non-assignable column type is TTRP-DSP-002 (error)" {
             // `order_id` re-typed to a date: date → int is not assignable.
             val src =
