@@ -112,8 +112,10 @@ only where no table has the name, or where a grouping has left nothing else. `"P
   `ORDER BY quantity IS NULL` looked at the wrong one.
 - **Such a statement gets another text, and a recipe with one another fingerprint.** Every other sort stays as it is, letter by letter.
 - **Refused now:** `SELECT DISTINCT 0 - store AS store … ORDER BY abs(store)`. PostgreSQL refuses it too, and DuckDB sorts by a column that we cannot
-  name there; we had sorted by another one. Select the expression too, or sort by a selected column alone. An expression that is selected can be sorted
-  by as before, and a `CASE` among them now in every form.
+  name there; we had sorted by another one. Select the expression too, and sort by the name that it has there. An expression that is selected can be
+  sorted by as before, if its column has a name: also with a `CASE`, a list of `IN` or an inner query, some of which were refused until now.
+- **A key of a grouping that the `SELECT` does not give out** can be sorted by too: `SELECT SUM(quantity) AS store … GROUP BY CASE WHEN store > 1 …`
+  with the same `CASE` in `ORDER BY` was sorted by the total. With a list of `IN` in it, it was refused.
 - A column of `USING` is read in the same way.
 - SQL Server and MySQL are known from the text only. They have not been run.
 

@@ -157,6 +157,18 @@ class SortExpressionNameSpec :
                 """CASE WHEN "sales"."quantity" > 4 THEN "sales"."quantity" ELSE 0 END DESC""",
             ),
             Triple(
+                "different rows, sorted by a choice from a list of numbers that is selected",
+                "SELECT DISTINCT CASE WHEN store IN (1, 2) THEN store ELSE 0 END AS store FROM sales " +
+                    "ORDER BY CASE WHEN store IN (1, 2) THEN store ELSE 0 END",
+                """CASE WHEN "sales"."store" IN (1, 2) THEN "sales"."store" ELSE 0 END""",
+            ),
+            Triple(
+                "a choice that is a key of the grouping and not selected",
+                "SELECT sum(quantity) AS store FROM sales GROUP BY CASE WHEN store > 1 THEN 10 - store ELSE 0 END " +
+                    "ORDER BY CASE WHEN store > 1 THEN 10 - store ELSE 0 END",
+                """CASE WHEN "sales"."store" > 1 THEN 10 - "sales"."store" ELSE 0 END""",
+            ),
+            Triple(
                 "a choice",
                 "SELECT ticket, 0 - quantity AS quantity FROM sales " +
                     "ORDER BY CASE WHEN quantity > 4 THEN 0 ELSE 1 END, ticket",
@@ -244,7 +256,13 @@ class SortExpressionNameSpec :
             val sql = "SELECT DISTINCT 0 - store AS store FROM sales ORDER BY abs(store)"
             val refused = read(sql).shouldBeInstanceOf<ParseResult.Failure>()
             refused.message shouldContain "ORDER BY: inside an expression 'store' is the table's column"
-            refused.message shouldContain "Select the expression too, or sort by a selected column alone."
+            refused.message shouldContain "Select the expression too, and sort by the name that it has there."
+        }
+
+        "after SELECT DISTINCT a selected expression without a name of its own asks for one" {
+            val choice = "CASE WHEN store IN (1, 2) THEN store ELSE 0 END"
+            val sql = "SELECT DISTINCT $choice, 1 AS store FROM sales ORDER BY $choice"
+            read(sql).shouldBeInstanceOf<ParseResult.Failure>().message shouldContain "sort by the name that it has"
         }
 
         "after SELECT DISTINCT a selected choice can be sorted by, whatever its column is called" {

@@ -90,6 +90,41 @@ class SortExpressionRowsSpec :
                 "different rows by a choice that is selected" to
                     "SELECT DISTINCT CASE WHEN quantity > 4 THEN quantity ELSE 0 END AS quantity FROM sales " +
                     "ORDER BY CASE WHEN quantity > 4 THEN quantity ELSE 0 END DESC LIMIT 3",
+                "different rows, a choice from a list of numbers that is selected" to
+                    "SELECT DISTINCT CASE WHEN store IN (1, 2) THEN store ELSE 0 END AS store FROM sales " +
+                    "ORDER BY CASE WHEN store IN (1, 2) THEN store ELSE 0 END",
+                "different rows, its column by its name" to
+                    "SELECT DISTINCT CASE WHEN store IN (1, 2) THEN store ELSE 0 END AS store FROM sales " +
+                    "ORDER BY store",
+                "different rows, a choice from a list of prices" to
+                    "SELECT DISTINCT CASE WHEN price IN (3, 15) THEN price ELSE 0 END AS price FROM sales " +
+                    "ORDER BY CASE WHEN price IN (3, 15) THEN price ELSE 0 END DESC",
+                "different rows, a choice of what is not in a list" to
+                    "SELECT DISTINCT CASE WHEN store NOT IN (1, 2) THEN store ELSE 0 END AS store FROM sales " +
+                    "ORDER BY CASE WHEN store NOT IN (1, 2) THEN store ELSE 0 END",
+                "different rows, a choice beside a star" to
+                    "SELECT DISTINCT CASE WHEN store IN (1, 2) THEN 0 - store ELSE 0 END AS n, s.* FROM sales s " +
+                    "ORDER BY CASE WHEN store IN (1, 2) THEN 0 - store ELSE 0 END, ticket",
+                "different rows, a selected expression with an inner query" to
+                    "SELECT DISTINCT 0 - store - (SELECT min(t.store) FROM sales t WHERE t.store IN (2, 3)) " +
+                    "AS store FROM sales " +
+                    "ORDER BY 0 - store - (SELECT min(t.store) FROM sales t WHERE t.store IN (2, 3))",
+                "different rows, a choice by an inner query" to
+                    "SELECT DISTINCT CASE WHEN store IN (SELECT t.store FROM sales t WHERE t.quantity > 7) " +
+                    "THEN store ELSE 0 END AS store FROM sales " +
+                    "ORDER BY CASE WHEN store IN (SELECT t.store FROM sales t WHERE t.quantity > 7) THEN store ELSE 0 END",
+                "a grouping, a key that is not selected" to
+                    "SELECT sum(quantity) AS store FROM sales " +
+                    "GROUP BY CASE WHEN store > 1 THEN 10 - store ELSE 0 END " +
+                    "ORDER BY CASE WHEN store > 1 THEN 10 - store ELSE 0 END",
+                "a grouping, a key with a list that is not selected" to
+                    "SELECT sum(quantity) AS store FROM sales " +
+                    "GROUP BY CASE WHEN store IN (1, 2) THEN 10 - store ELSE 0 END " +
+                    "ORDER BY CASE WHEN store IN (1, 2) THEN 10 - store ELSE 0 END",
+                "a grouping, an expression around such a key" to
+                    "SELECT sum(quantity) AS store FROM sales " +
+                    "GROUP BY CASE WHEN store > 1 THEN 10 - store ELSE 0 END " +
+                    "ORDER BY 5 * CASE WHEN store > 1 THEN 10 - store ELSE 0 END + count(*)",
                 "a choice" to
                     "SELECT ticket, 0 - quantity AS quantity FROM sales " +
                     "ORDER BY CASE WHEN quantity > 4 THEN 0 ELSE 1 END, ticket LIMIT 4",
