@@ -36,7 +36,8 @@ import java.util.UUID
  *
  * The cases stand in `windows/windows-and-unions.json`. Their texts are compared in every run. On PostgreSQL each text
  * gives the rows of its question sent directly, with the same opt-in as [RowWriteUnparserSpec] (`TTRP_CONFORM_PG=1` with
- * `TTR_CONN_ERP_PG`).
+ * `TTR_CONN_ERP_PG`). A case without a text for SQL Server has an average over a window inside an aggregate, which SQL
+ * Server does not take in this form.
  */
 class WindowsAndUnionsSpec :
     FunSpec({
@@ -148,8 +149,9 @@ class WindowsAndUnionsSpec :
             val id = case["id"].asText()
             val question = case["question"].asText()
             for ((key, dialect) in listOf("postgresql" to SqlDialect.POSTGRESQL, "mssql" to SqlDialect.MSSQL)) {
+                val expected = case[key]?.asText() ?: continue
                 test("$id: the text for $key") {
-                    withClue(question) { text(question, dialect) shouldBe case[key].asText() }
+                    withClue(question) { text(question, dialect) shouldBe expected }
                 }
             }
             test("$id: the rows of the direct question").config(enabled = live) {

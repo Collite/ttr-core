@@ -208,7 +208,11 @@ class MssqlSqlDialectWithFloatCast(
         if (!window.isRows && offsetBound != null) {
             throw IllegalArgumentException("RANGE frame bound '$offsetBound' has no SQL Server equivalent (use ROWS)")
         }
-        if (call.operand<SqlNode>(0).kind != SqlKind.NTILE) {
+        val total =
+            window.orderList.isEmpty() &&
+                SqlWindow.isUnboundedPreceding(window.lowerBound) &&
+                window.upperBound?.let(SqlWindow::isUnboundedFollowing) == true
+        if (call.operand<SqlNode>(0).kind != SqlKind.NTILE && !total) {
             super.unparseCall(writer, call, leftPrec, rightPrec)
             return
         }

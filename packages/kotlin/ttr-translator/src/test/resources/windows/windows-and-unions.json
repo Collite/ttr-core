@@ -79,6 +79,76 @@
       "mssql": "SELECT [request_number], AVG(SUM([quantity])) OVER () AS [v] FROM [dbo].[return_request_line] GROUP BY [request_number]"
     },
     {
+      "id": "an average twice",
+      "question": "SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) * 2 AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) * 2 AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], (AVG([quantity]) OVER (PARTITION BY [request_number])) * 2 AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "the rows with an average above 3.4",
+      "question": "SELECT line_id FROM (SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) AS t WHERE m > 3.4",
+      "postgresql": "SELECT \"line_id\" FROM (SELECT \"line_id\", AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"m\" FROM \"return_request_line\") AS \"t\" WHERE \"m\" > 3.4",
+      "mssql": "SELECT [line_id] FROM (SELECT [line_id], AVG([quantity]) OVER (PARTITION BY [request_number]) AS [m] FROM [dbo].[return_request_line]) AS [t] WHERE [m] > 3.4"
+    },
+    {
+      "id": "an average in a CASE",
+      "question": "SELECT line_id, CASE WHEN AVG(quantity) OVER (PARTITION BY request_number) > 3.4 THEN AVG(quantity) OVER (PARTITION BY request_number) ELSE 0 END AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", CASE WHEN (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) > 3.4 THEN AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) ELSE 0 END AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN (AVG([quantity]) OVER (PARTITION BY [request_number])) > 3.4 THEN AVG([quantity]) OVER (PARTITION BY [request_number]) ELSE 0 END AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average beside whole numbers in a UNION",
+      "question": "SELECT AVG(quantity) OVER (PARTITION BY request_number) AS v FROM return_request_line UNION ALL SELECT item AS v FROM return_request_line",
+      "postgresql": "SELECT AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\" UNION ALL SELECT \"item\" AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT AVG([quantity]) OVER (PARTITION BY [request_number]) AS [v] FROM [dbo].[return_request_line] UNION ALL SELECT [item] AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average as the key of a sort",
+      "question": "SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) AS v FROM return_request_line ORDER BY AVG(quantity) OVER (PARTITION BY request_number), line_id",
+      "postgresql": "SELECT \"line_id\", AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\" ORDER BY AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) NULLS FIRST, \"line_id\" NULLS FIRST",
+      "mssql": "SELECT [line_id], AVG([quantity]) OVER (PARTITION BY [request_number]) AS [v] FROM [dbo].[return_request_line] ORDER BY AVG([quantity]) OVER (PARTITION BY [request_number]), [line_id]"
+    },
+    {
+      "id": "an average, calculated on outside",
+      "question": "SELECT line_id, m / 2 AS v FROM (SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) AS t",
+      "postgresql": "SELECT \"line_id\", (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) / 2 AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], (AVG([quantity]) OVER (PARTITION BY [request_number])) / 2 AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "the sum of averages",
+      "question": "SELECT SUM(m) AS v FROM (SELECT AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) AS t",
+      "postgresql": "SELECT SUM(\"m\") AS \"v\" FROM (SELECT AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"m\" FROM \"return_request_line\") AS \"t\""
+    },
+    {
+      "id": "a group of empty values alone",
+      "question": "SELECT line_id, AVG(quantity) OVER (PARTITION BY line_id) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"quantity\") OVER (PARTITION BY \"line_id\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([quantity]) OVER (PARTITION BY [line_id]) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average of decimals in a group",
+      "question": "SELECT line_id, AVG(unit_price) OVER (PARTITION BY request_number) AS v FROM return_request_line",
+      "postgresql": "SELECT \"line_id\", AVG(\"unit_price\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], AVG([unit_price]) OVER (PARTITION BY [request_number]) AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "an average in a WITH",
+      "question": "WITH a AS (SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) SELECT line_id, m + 1 AS v FROM a",
+      "postgresql": "SELECT \"line_id\", (AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) + 1 AS \"v\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], (AVG([quantity]) OVER (PARTITION BY [request_number])) + 1 AS [v] FROM [dbo].[return_request_line]"
+    },
+    {
+      "id": "the greatest average",
+      "question": "SELECT MAX(m) AS v FROM (SELECT AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) AS t",
+      "postgresql": "SELECT MAX(\"m\") AS \"v\" FROM (SELECT AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"m\" FROM \"return_request_line\") AS \"t\""
+    },
+    {
+      "id": "an average of an average",
+      "question": "SELECT line_id, AVG(m) OVER () AS v FROM (SELECT line_id, AVG(quantity) OVER (PARTITION BY request_number) AS m FROM return_request_line) AS t",
+      "postgresql": "SELECT \"line_id\", AVG(\"m\") OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"v\" FROM (SELECT \"line_id\", AVG(\"quantity\") OVER (PARTITION BY \"request_number\" RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS \"m\" FROM \"return_request_line\") AS \"t\"",
+      "mssql": "SELECT [line_id], AVG([m]) OVER () AS [v] FROM (SELECT [line_id], AVG([quantity]) OVER (PARTITION BY [request_number]) AS [m] FROM [dbo].[return_request_line]) AS [t]"
+    },
+    {
       "id": "an average without a window",
       "question": "SELECT AVG(quantity) AS v FROM return_request_line",
       "postgresql": "SELECT AVG(\"quantity\") AS \"v\" FROM \"return_request_line\"",
