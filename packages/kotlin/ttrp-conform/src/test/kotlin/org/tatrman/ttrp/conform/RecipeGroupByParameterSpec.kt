@@ -213,6 +213,34 @@ class RecipeGroupByParameterSpec :
                     step(choice, "SELECT v.s AS k, count(v.line_id) AS x FROM v GROUP BY v.s ORDER BY k DESC LIMIT 1"),
                     "1|4",
                 ),
+                // The cut lies between two keys, so that a sort by the other column gives other rows.
+                sql(
+                    "sorted by the key, and another column has its name",
+                    step(
+                        "CASE WHEN l.quantity > :abuse_share * 10 THEN 0 ELSE 1 END",
+                        "SELECT v.s AS late, v.quantity AS s, count(v.line_id) AS n FROM v " +
+                            "GROUP BY v.s, v.quantity ORDER BY late DESC LIMIT 2",
+                    ),
+                    "1|1|1",
+                    "1|4|2",
+                ),
+                sql(
+                    "without a parameter and a grouping: two columns change their names",
+                    "SELECT l.unit_price AS line_id, l.line_id AS unit_price FROM $line l $some " +
+                        "AND l.unit_price IS NOT NULL ORDER BY line_id DESC LIMIT 2",
+                    "15|9903",
+                    "14.5|9905",
+                    inOrder = true,
+                ),
+                sql(
+                    "without a parameter: two keys change their names",
+                    "SELECT l.unit_price AS quantity, l.quantity AS unit_price, count(l.line_id) AS n FROM $line l " +
+                        "$some AND l.unit_price IS NOT NULL GROUP BY l.unit_price, l.quantity " +
+                        "ORDER BY quantity DESC LIMIT 2",
+                    "15|4|1",
+                    "14.5|7|1",
+                    inOrder = true,
+                ),
                 sql(
                     "other parameters beside it, in a condition and in a total",
                     "WITH v AS (SELECT l.line_id, $choice AS s, " +

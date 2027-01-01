@@ -44,7 +44,18 @@ is computed once, in an inner `SELECT`, and grouped by its name. No run gave wro
 - **A query server writes each statement again,** so it needs the new translator too. Until then such a recipe ends there with the error that it had.
 - **A recipe gets another statement, and so another fingerprint,** only if it groups by such a column. Nearly all of these did not run. Two forms
   did: the parameter alone as the key on PostgreSQL, and a key whose columns are keys of the same grouping too. Every other statement stays as it
-  is, letter by letter.
+  is, letter by letter, but for those of the next entry.
+
+### Fixed — a sort on PostgreSQL by a name that another output column has (after grammar 0.23.6 and translator 0.17.0)
+
+`SELECT l.unit_price AS line_id, l.line_id AS unit_price FROM … ORDER BY line_id DESC LIMIT 2` gave the rows in a wrong order on PostgreSQL, and
+with the `LIMIT` other rows, without a message. The text had `ORDER BY "unit_price"` and meant the table's own column. PostgreSQL takes a bare name
+there for an output column first, and so it sorted by the line's number. Now such a key is written with its table.
+
+- **It happened where an output column had the name of another column of the table that the sort goes by:** two columns that change their names, or
+  a computed value that keeps its name, such as `SELECT 0 - quantity AS quantity … ORDER BY sales.quantity`. DuckDB and Polars sort the first kind
+  right. The second kind is not repaired for DuckDB and SQL Server: there the text has the number of a column that the statement does not give out.
+- **Such a statement gets another text, and a recipe with one another fingerprint.** Every other sort stays as it is, letter by letter.
 
 ### Changed — a `float` is read by its 15 digits before it is rounded (after grammar 0.23.6)
 

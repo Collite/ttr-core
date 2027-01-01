@@ -3,14 +3,17 @@ package org.tatrman.translator.codec.sql
 
 import org.apache.calcite.rel.core.Aggregate
 import org.apache.calcite.rel.core.Project
+import org.apache.calcite.rel.core.Sort
 import org.apache.calcite.rel.core.TableScan
 import org.apache.calcite.rel.core.Values
 import org.apache.calcite.rel.rel2sql.RelToSqlConverter
 import org.apache.calcite.rel.rel2sql.SqlImplementor
 import org.apache.calcite.rel.type.RelDataType
+import org.apache.calcite.sql.SqlCall
 import org.apache.calcite.sql.SqlDialect
 import org.apache.calcite.sql.SqlDynamicParam
 import org.apache.calcite.sql.SqlIdentifier
+import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.SqlLiteral
 import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.SqlNodeList
@@ -62,6 +65,14 @@ import java.util.IdentityHashMap
  *     SELECT s, COUNT(*) FROM (SELECT CASE WHEN a > ? THEN 1 ELSE 0 END AS s FROM t) AS t1 GROUP BY s
  *
  * `SELECT DISTINCT` is a grouping too. A grouping without a parameter in a key is written as before.
+ *
+ * **A sort by a name that two columns have.** In `ORDER BY`, PostgreSQL takes a bare name for an output column first:
+ *
+ *     SELECT a AS b, b AS a FROM t ORDER BY b
+ *
+ * sorts by the column `a`, while the stock converter means the table's own `b`. So the key gets its table there,
+ * `ORDER BY t.b`. The number of the column, which the stock converter writes where a dialect's conformance says
+ * `isSortByAlias`, would not do: a key that is not selected has a number past the last column.
  */
 class TypedEmptyValuesRelToSqlConverter internal constructor(
     dialect: SqlDialect,
@@ -120,7 +131,7 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
     }
 
     override fun visit(e: Project): SqlImplementor.Result {
-        val written = super.visit(e)
+        val written = super.visit(e).also(::nameSortKeys)
         val keys = groupedBy.remove(e) ?: return written
         // The text decides, not the plan: a key that only names a column is written as what that column is below it.
         val columns = written.asSelect().selectList
@@ -129,6 +140,43 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
         val alias = requireNotNull(SqlValidatorUtil.alias(requireNotNull(apart.from)))
         return result(apart, listOf(SqlImplementor.Clause.FROM), e, mapOf(alias to e.rowType))
     }
+
+    override fun visit(e: Sort): SqlImplementor.Result = super.visit(e).also(::nameSortKeys)
+
+    /** See "A sort by a name that two columns have" above. A projection over a sort has a say too: it names the output. */
+    private fun nameSortKeys(written: SqlImplementor.Result) {
+        if (!checksPostgresNames) return
+        val select = written.asSelect()
+        val keys = select.orderList ?: return
+        val table = select.from?.let(SqlValidatorUtil::alias) ?: return
+        val others =
+            select.selectList
+                .filter { it.kind == SqlKind.AS }
+                .map { it as SqlCall }
+                .filterNot { it.operand<SqlNode>(0).bareName() == it.operand<SqlNode>(1).bareName() }
+                .mapNotNull { it.operand<SqlNode>(1).bareName() }
+                .toSet()
+        if (keys.none { it.sortedBy().bareName() in others }) return
+        select.setOrderBy(SqlNodeList(keys.map { it.ofTable(table, others) }, keys.parserPosition))
+    }
+
+    /** The key itself, without its direction and the place of its empty values. */
+    private fun SqlNode?.sortedBy(): SqlNode? =
+        if (this != null && kind in DIRECTIONS) (this as SqlCall).operand<SqlNode>(0).sortedBy() else this
+
+    private fun SqlNode?.ofTable(
+        table: String,
+        names: Set<String>,
+    ): SqlNode? =
+        when {
+            this == null -> null
+            kind in DIRECTIONS ->
+                (this as SqlCall).operator.createCall(parserPosition, operand<SqlNode>(0).ofTable(table, names))
+            bareName() in names -> SqlIdentifier(listOf(table, bareName()), parserPosition)
+            else -> this
+        }
+
+    private fun SqlNode?.bareName(): String? = (this as? SqlIdentifier)?.takeIf { it.isSimple }?.simple
 
     private fun hasParameter(written: SqlNode): Boolean {
         var found = false
@@ -184,6 +232,9 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
 
     private companion object {
         val POS: SqlParserPos = SqlParserPos.ZERO
+
+        /** What stands around a key in `ORDER BY`. */
+        val DIRECTIONS = setOf(SqlKind.DESCENDING, SqlKind.NULLS_FIRST, SqlKind.NULLS_LAST)
 
         /** `1 = 0` rather than `FALSE`, which SQL Server does not accept (the stock converter's choice too). */
         fun alwaysFalse(): SqlNode =
