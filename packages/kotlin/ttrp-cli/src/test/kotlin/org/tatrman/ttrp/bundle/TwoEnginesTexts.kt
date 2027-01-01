@@ -480,6 +480,12 @@ object TwoEnginesTexts {
                 "WITH t AS (SELECT b.order_id, CAST(b.amount AS decimal(19, 3)) AS k FROM l b)\n" +
                     "SELECT t.order_id FROM t JOIN l c ON c.amount = t.k",
             ),
+            same(
+                "a join of a number with a point and a whole number, beside a column called like the key and _right",
+                "WITH t AS (SELECT a.order_id AS k, a.status AS k_right FROM o a), " +
+                    "u AS (SELECT b.order_id * 1.0 AS k, b.amount FROM l b)\n" +
+                    "SELECT t.k, t.k_right, u.amount FROM t JOIN u ON u.k = t.k",
+            ),
             // The keys are compared as floats, and each column keeps its type: as a float, 1.5 * 1.1 is 1.6500000000000001.
             same(
                 "a join of a number with a point and a float",

@@ -58,12 +58,12 @@ class PolarsSidesEmitTest :
             val text = script("right", "j -> select(left.amount)")
             text shouldContain "j_1 = _join(sales, a_1$copy, $on, how=\"left\")"
             text shouldContain ".select([pl.col(\"_ttrp_of_j_1.amount\").alias(\"amount\")])"
-            script("right", "j -> select(right.amount)") shouldNotContain "_ttrp"
+            script("right", "j -> select(right.amount)") shouldNotContain "_ttrp_of"
         }
 
         test("a result has no copy, and a script that needs none has none") {
             val written = ".select(pl.all().exclude(\"^_ttrp_of_.*\$\")).write_ipc("
             script("inner", "j -> filter(right.amount > 1)") shouldContain written
-            script("inner", "j -> filter(left.amount > 1)") shouldNotContain "_ttrp"
+            script("inner", "j -> filter(left.amount > 1)") shouldNotContain "_ttrp_of"
         }
     })

@@ -215,18 +215,24 @@ class PreludeGenerator {
 
         /**
          * Polars joins only keys of one type. They are compared in it and stay what they are, for a decimal that became
-         * a float would lose digits in the next step. Such a join keeps the key of the right table, which others drop.
+         * a float would lose digits in the next step. So the join goes by copies of the keys. The key that Polars by
+         * itself leaves out is taken out before, for its name in the result can belong to another column.
          */
         private val KEYS =
             """
             def $JOIN(left, right, left_on, right_on, how, suffix="_right"):
                 one = [$ONE_TYPE([left.schema[a], right.schema[b]]) for a, b in zip(left_on, right_on)]
-                keys = lambda names: [pl.col(n) if t is None else pl.col(n).cast(t) for n, t in zip(names, one)]
                 if all(t is None for t in one):
                     return left.join(right, left_on=left_on, right_on=right_on, how=how, suffix=suffix)
-                found = left.join(right, left_on=keys(left_on), right_on=keys(right_on), how=how, suffix=suffix)
-                twice = [b + suffix if b in left.columns else b for b in right_on] if how in ("inner", "left") else []
-                return found.drop(twice, strict=False)
+                by = [f"_ttrp_key{i}" for i in range(len(one))]
+                copies = lambda names: [(pl.col(n) if t is None else pl.col(n).cast(t)).alias(k) for n, t, k in zip(names, one, by)]
+                left, right = left.with_columns(copies(left_on)), right.with_columns(copies(right_on))
+                if how in ("inner", "left"):
+                    right = right.drop(set(right_on))
+                if how == "right":
+                    left = left.drop(set(left_on))
+                found = left.join(right, on=by, how=how, suffix=suffix)
+                return found.drop([c for c in found.columns if c.startswith("_ttrp_key")])
             """.trimIndent().lines()
 
         private val CALLED =

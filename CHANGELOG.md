@@ -51,8 +51,8 @@ until now. No recipe gets another statement or another fingerprint.
   number and was 2. A decimal is the same as on PostgreSQL now. A `float` that lies on a half can still have another last digit there.
 
 A union or a join of two kinds of numbers ended with an error and runs now: two decimals with different digits, a decimal beside a whole number or a
-`float`, a whole number beside a `float`. They meet in one type as on a database, and a joined column keeps its own. So does a decimal `IN` a list of
-numbers with a point.
+`float`, a whole number beside a `float`. They meet in one type as on a database, and a joined column keeps its own. A decimal `IN` a list of numbers with a
+point ended with an error too and runs now.
 
 **What stops:**
 

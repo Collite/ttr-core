@@ -11,12 +11,17 @@ def _one_type(types):
     return pl.Decimal(38, max(digits)) if digits else None
 def _join(left, right, left_on, right_on, how, suffix="_right"):
     one = [_one_type([left.schema[a], right.schema[b]]) for a, b in zip(left_on, right_on)]
-    keys = lambda names: [pl.col(n) if t is None else pl.col(n).cast(t) for n, t in zip(names, one)]
     if all(t is None for t in one):
         return left.join(right, left_on=left_on, right_on=right_on, how=how, suffix=suffix)
-    found = left.join(right, left_on=keys(left_on), right_on=keys(right_on), how=how, suffix=suffix)
-    twice = [b + suffix if b in left.columns else b for b in right_on] if how in ("inner", "left") else []
-    return found.drop(twice, strict=False)
+    by = [f"_ttrp_key{i}" for i in range(len(one))]
+    copies = lambda names: [(pl.col(n) if t is None else pl.col(n).cast(t)).alias(k) for n, t, k in zip(names, one, by)]
+    left, right = left.with_columns(copies(left_on)), right.with_columns(copies(right_on))
+    if how in ("inner", "left"):
+        right = right.drop(set(right_on))
+    if how == "right":
+        left = left.drop(set(left_on))
+    found = left.join(right, on=by, how=how, suffix=suffix)
+    return found.drop([c for c in found.columns if c.startswith("_ttrp_key")])
 # --- island: joins ---
 accounts = pl.read_ipc("staging/accounts.arrow")
 sales = pl.read_ipc("staging/sales.arrow")
