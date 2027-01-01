@@ -6,6 +6,7 @@ import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.ints.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
+import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.tatrman.plan.v1.PlanNode
 import org.tatrman.plan.v1.QualifiedName
@@ -68,19 +69,19 @@ class WindowsAndUnionsSpec :
             )
         val translator = Translator(InMemoryModelHandle(listOf(lines)))
 
+        fun parsed(question: String) =
+            translator.parseToRelNode(
+                question,
+                Language.SQL,
+                targetSchema = SchemaCode.DB,
+                sourceSchema = SchemaCode.DB,
+            )
+
         fun text(
             question: String,
             dialect: SqlDialect,
         ): String {
-            val plan =
-                translator
-                    .parseToRelNode(
-                        question,
-                        Language.SQL,
-                        targetSchema = SchemaCode.DB,
-                        sourceSchema = SchemaCode.DB,
-                    ).shouldBeInstanceOf<ParseResult.Success>()
-                    .plan
+            val plan = parsed(question).shouldBeInstanceOf<ParseResult.Success>().plan
             // As a service reads it: from its bytes.
             return translator
                 .unparseFromRelNode(PlanNode.parseFrom(plan.toByteArray()), Language.SQL, dialect)
@@ -143,6 +144,27 @@ class WindowsAndUnionsSpec :
         }
         afterSpec {
             if (live) connection().use { c -> c.createStatement().use { it.execute("DROP SCHEMA $schema CASCADE") } }
+        }
+
+        for (rows in listOf("CURRENT ROW", "GROUP", "TIES")) {
+            test("a window that leaves out rows is refused and says so: EXCLUDE $rows") {
+                for (aggregate in listOf("SUM(quantity)", "AVG(quantity)", "COUNT(*)", "MAX(unit_price)")) {
+                    val question =
+                        "SELECT line_id, $aggregate OVER (PARTITION BY request_number ORDER BY line_id ROWS BETWEEN " +
+                            "UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING EXCLUDE $rows) AS v FROM return_request_line"
+                    withClue(question) {
+                        parsed(question).shouldBeInstanceOf<ParseResult.Failure>().message shouldContain
+                            "EXCLUDE $rows"
+                    }
+                }
+            }
+        }
+
+        test("a window that leaves out no row is the one without the word") {
+            val window = "SUM(quantity) OVER (ORDER BY line_id ROWS BETWEEN 1 PRECEDING AND CURRENT ROW"
+            val from = ") AS v FROM return_request_line"
+            text("SELECT $window EXCLUDE NO OTHERS$from", SqlDialect.POSTGRESQL) shouldBe
+                text("SELECT $window$from", SqlDialect.POSTGRESQL)
         }
 
         for (case in cases) {
