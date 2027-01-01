@@ -43,9 +43,9 @@ class PreludeGenerator {
         ),
     }
 
-    /** The helper for a cast to a number, where the [statements] of the script call it. */
+    /** The helpers for a cast to a number and for decimals, where the [statements] of the script call them. */
     fun forCalls(statements: List<String>): List<String> =
-        if (statements.any { "lambda s: $TO_NUMBER(s, " in it }) NUMBER else emptyList()
+        CALLED.flatMap { (call, helper) -> if (statements.any { call in it }) helper else emptyList() }
 
     fun forSteps(steps: List<PolarsStep>): List<String> {
         val needed = sortedSetOf<Helper>(compareBy { it.fnName })
@@ -99,6 +99,15 @@ class PreludeGenerator {
         /** The same for a recipe, which has one way to round for all its engines. */
         const val TO_NUMBER_OF_RECIPE = "_ttrp_to_number"
 
+        /** A product. */
+        const val TIMES = "_times"
+
+        /** The tables of a union, one below the other. */
+        const val UNION = "_union"
+
+        /** A join with keys. */
+        const val JOIN = "_join"
+
         /** A recipe's step from a number to a decimal, with the digits that it is rounded to next. */
         const val AS_DECIMAL = "_ttrp_as_decimal"
 
@@ -118,6 +127,59 @@ class PreludeGenerator {
 
         /** A database rounds a half away from zero, and a float to the even number where the number is a whole one. */
         private val NUMBER = toNumber(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
+
+        /**
+         * Polars keeps the digits of one side and rounds away the rest. A database keeps them all, so one side gets
+         * the digits of both before. The table is asked for the types, for the text of a program does not have them.
+         */
+        private val PRODUCT =
+            """
+            def $TIMES(df, a, b):
+                left, right = df.head(0).select(a.alias("a"), b.alias("b")).dtypes
+                if left == pl.Decimal and right == pl.Decimal:
+                    digits = left.scale + right.scale
+                    if digits > 38:
+                        raise ValueError(f"{a} * {b} has {digits} digits after the point, and a decimal has room for 38: "
+                                         "give one of them fewer digits before, CAST(x AS decimal(38, 6))")
+                    a = a.cast(pl.Decimal(38, digits))
+                return a * b
+            """.trimIndent().lines()
+
+        /**
+         * Polars gives a decimal the type of the first table. It rounds what has more digits after the point and makes
+         * a value empty that has more of them before it. A database keeps them all.
+         */
+        private val TABLES =
+            """
+            def $UNION(tables):
+                for name in tables[0].columns:
+                    types = [t.schema.get(name) for t in tables]
+                    if len(set(types)) > 1 and all(t == pl.Decimal for t in types):
+                        widest = pl.Decimal(38, max(t.scale for t in types))
+                        tables = [t.with_columns(pl.col(name).cast(widest)) for t in tables]
+                return pl.concat(tables)
+            """.trimIndent().lines()
+
+        /** Polars joins two decimals only where their types are the same. */
+        private val KEYS =
+            """
+            def $JOIN(left, right, left_on, right_on, **rest):
+                for a, b in zip(left_on, right_on):
+                    types = {left.schema[a], right.schema[b]}
+                    if len(types) > 1 and all(t == pl.Decimal for t in types):
+                        widest = pl.Decimal(38, max(t.scale for t in types))
+                        left = left.with_columns(pl.col(a).cast(widest))
+                        right = right.with_columns(pl.col(b).cast(widest))
+                return left.join(right, left_on=left_on, right_on=right_on, **rest)
+            """.trimIndent().lines()
+
+        private val CALLED =
+            listOf(
+                "lambda s: $TO_NUMBER(s, " to NUMBER,
+                "$TIMES(" to PRODUCT,
+                " = $UNION([" to TABLES,
+                " = $JOIN(" to KEYS,
+            )
 
         /** The helper of a recipe's script. */
         val NUMBER_OF_RECIPE = toNumber(TO_NUMBER_OF_RECIPE, "$AS_DECIMAL(s, digits).round(digits, mode=away)")

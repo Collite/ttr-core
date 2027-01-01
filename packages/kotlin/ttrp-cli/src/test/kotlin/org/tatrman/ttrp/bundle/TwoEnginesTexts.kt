@@ -342,6 +342,51 @@ object TwoEnginesTexts {
             ),
         )
 
+    /** `amount` has two digits after the point. Polars by itself keeps those of one side, a database keeps them all. */
+    private val decimals =
+        listOf(
+            same("a product of two decimals", "SELECT a.order_id, a.amount * a.amount AS p FROM o a"),
+            same("a product of three decimals", "SELECT a.order_id, a.amount * a.amount * a.amount AS p FROM o a"),
+            same("a SUM of a product of decimals", "SELECT SUM(a.amount * a.amount) AS p FROM o a"),
+            same(
+                "a SUM of a product of decimals by a key",
+                "SELECT a.email, SUM(a.amount * a.amount) AS p FROM o a GROUP BY a.email",
+            ),
+            same("a product of a decimal and a whole number", "SELECT a.order_id, a.amount * a.status AS p FROM o a"),
+            same("a product of a decimal and a number", "SELECT a.order_id, a.amount * 1.215 AS p FROM o a"),
+            same(
+                "a CAST of a product of a decimal and a number",
+                "SELECT a.order_id, CAST(a.amount * 1.0049 AS decimal(19, 4)) AS p FROM o a",
+            ),
+            same("a sum of a decimal and a number", "SELECT a.order_id, a.amount + 0.125 AS p FROM o a"),
+            same("a product in WHERE", "SELECT a.order_id FROM o a WHERE a.amount * a.amount = 2250750.0625"),
+            same("a decimal beside a number with more digits", "SELECT a.order_id FROM o a WHERE a.amount < 120.504"),
+            same("a decimal IN a list with more digits", "SELECT a.order_id FROM o a WHERE a.amount IN (120.504, 10)"),
+            same("a decimal NOT IN such a list", "SELECT a.order_id FROM o a WHERE a.amount NOT IN (120.504)"),
+            same(
+                "a UNION of decimals of two and three digits",
+                "SELECT a.amount AS k FROM o a UNION ALL SELECT CAST(1.125 AS decimal(19, 3)) AS k FROM l b",
+            ),
+            same(
+                "a UNION of decimals of three and two digits",
+                "SELECT CAST(1.125 AS decimal(19, 3)) AS k FROM l b UNION ALL SELECT a.amount FROM o a",
+            ),
+            same(
+                "a UNION with a decimal of more digits before the point",
+                "SELECT a.amount AS k FROM o a UNION ALL " +
+                    "SELECT CAST('12345678901234567890.5' AS decimal(38, 2)) AS k FROM l b",
+            ),
+            same(
+                "a COALESCE of decimals of two and three digits",
+                "SELECT a.order_id, COALESCE(a.amount, CAST(1.125 AS decimal(19, 3))) AS k FROM o a",
+            ),
+            same(
+                "a join of decimals of two and three digits",
+                "WITH t AS (SELECT b.order_id, CAST(b.amount AS decimal(19, 3)) AS k FROM l b)\n" +
+                    "SELECT t.order_id FROM t JOIN l c ON c.amount = t.k",
+            ),
+        )
+
     private const val OF_CONSTANTS =
         "COUNT(1) AS n, SUM(2) AS m, MIN(3) AS k, MAX('x') AS p, AVG(1.5) AS q, COUNT(DISTINCT 1) AS r, " +
             "SUM(DISTINCT 2) AS s, SUM(CASE WHEN 1 = 1 THEN 2 ELSE 0 END) AS t, SUM(CAST('2' AS int)) AS u"
@@ -854,6 +899,6 @@ object TwoEnginesTexts {
         )
 
     val all: List<TwoEnginesText> =
-        selects + conditions + subqueries + joins + groups + sorts + sets + otherLanguages + tableNames + unions +
-            arguments
+        selects + conditions + subqueries + joins + decimals + groups + sorts + sets + otherLanguages + tableNames +
+            unions + arguments
 }

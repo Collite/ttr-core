@@ -1,4 +1,13 @@
 import polars as pl
+# --- ttrp prelude (generated; only helpers this program needs) ---
+def _join(left, right, left_on, right_on, **rest):
+    for a, b in zip(left_on, right_on):
+        types = {left.schema[a], right.schema[b]}
+        if len(types) > 1 and all(t == pl.Decimal for t in types):
+            widest = pl.Decimal(38, max(t.scale for t in types))
+            left = left.with_columns(pl.col(a).cast(widest))
+            right = right.with_columns(pl.col(b).cast(widest))
+    return left.join(right, left_on=left_on, right_on=right_on, **rest)
 # --- island: crunch ---
 accounts = pl.read_ipc("staging/crunch.in.accounts.arrow")
 raw_1 = pl.read_csv("files/sales_2026.csv", schema={"customer": pl.String, "region": pl.String, "amount": pl.Float64})
@@ -8,7 +17,7 @@ checked_branch_f = checked_guard.filter((~pl.coalesce([pl.col("_ttrp_v1"), pl.li
 checked_1 = checked_branch_t.with_columns([pl.col("customer").str.strip_chars(" \t\n\r\x0c\x0b").cast(pl.Int64, strict=False).alias("customer_id")]).select(pl.all().exclude("^_ttrp_v[0-9]+$"))
 checked_reject = checked_branch_f.with_columns([pl.when((~pl.col("_ttrp_v1"))).then(pl.lit("TTRP-RJ-001")).otherwise(None).alias("_ttrp_reject_code"), pl.when((~pl.col("_ttrp_v1"))).then(pl.lit("customer_id")).otherwise(None).alias("_ttrp_reject_expr")]).select(pl.all().exclude("^_ttrp_v[0-9]+$"))
 sales_1 = checked_1.filter(((pl.col("amount") > pl.lit(0)) & pl.col("customer").is_not_null()))
-j_1 = accounts.join(sales_1, left_on=["account_id", "branch_code"], right_on=["customer", "region"], how="inner")
+j_1 = _join(accounts, sales_1, left_on=["account_id", "branch_code"], right_on=["customer", "region"], how="inner")
 sums_1 = j_1.group_by(["region"]).agg([pl.when(pl.col("amount").count() > 0).then(pl.col("amount").sum()).otherwise(None).alias("total"), pl.col("amount").mean().alias("avg_amt")])
 b_1_t = sums_1.filter((pl.col("total") > pl.lit(100000)))
 b_1_f = sums_1.filter((~pl.coalesce([(pl.col("total") > pl.lit(100000)), pl.lit(False)])))

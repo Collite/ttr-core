@@ -45,8 +45,8 @@ class PgAdbcIslandEmitter {
      * One island output: the terminal SQL and the Arrow sink path (`out/…` / `staging/…`). An action display's
      * output carries its [arrowSchema] (`name → pyarrow type`, [org.tatrman.ttrp.emit.core.DisplayTypes.arrow]):
      * the fetched table is cast to it before it is written, so its file has the schema every other source of the
-     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`). Without one
-     * its whole numbers get 64 bits.
+     * display writes (ADBC returns `NUMERIC` as an opaque extension type and text as `string`). Without one the
+     * numbers get the types of [NUMBERS].
      */
     data class Output(
         val sql: String,
@@ -146,12 +146,38 @@ class PgAdbcIslandEmitter {
     }
 
     companion object {
-        /** Polars adds up a whole number of 32 bits without room for the sum, so each one leaves a database with 64. */
+        /**
+         * A whole number of the database gets 64 bits, for Polars adds up 32 of them without room for the sum. A
+         * `numeric` comes as a text and becomes a decimal with the digits of its column, which PostgreSQL tells in the
+         * type modifier. A computed one has none, and gets 20: an average or a quotient has 16 to 20 of them. The cast
+         * of `pyarrow` ends with an error where a value would be rounded.
+         */
         private val NUMBERS =
             """
             def _numbers(_table):
-                _wide = lambda _f: _f.with_type(_pa.int64()) if _pa.types.is_integer(_f.type) else _f
-                return _table.cast(_pa.schema([_wide(_f) for _f in _table.schema]))
+                for _i, _field in enumerate(_table.schema):
+                    _told = _field.metadata or {}
+                    if _pa.types.is_integer(_field.type):
+                        _to = _pa.int64()
+                    elif _told.get(b"ADBC:postgresql:typname") == b"numeric":
+                        if b"POSTGRESQL:typmod" not in _told:
+                            raise RuntimeError("the digits of the column " + _field.name + " are not known: "
+                                               "install adbc-driver-postgresql 1.13.0 or newer")
+                        _mod = int(_told[b"POSTGRESQL:typmod"]) - 4
+                        _to = _pa.decimal128(38, 20 if _mod < 0 else min(38, max(0, ((_mod & 2047) ^ 1024) - 1024)))
+                    else:
+                        continue
+                    _column = _table.column(_i)
+                    if isinstance(_column.type, _pa.BaseExtensionType):
+                        _column = _pa.chunked_array([_c.storage for _c in _column.chunks], _column.type.storage_type)
+                    try:
+                        _column = _column.cast(_to)
+                    except _pa.ArrowInvalid as _e:
+                        raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
+                                         + ": " + str(_e) + ". Cast it in the SQL text, to a decimal with fewer "
+                                         "digits or to a float") from None
+                    _table = _table.set_column(_i, _pa.field(_field.name, _to, _field.nullable), _column)
+                return _table
             """.trimIndent().lines()
 
         /**

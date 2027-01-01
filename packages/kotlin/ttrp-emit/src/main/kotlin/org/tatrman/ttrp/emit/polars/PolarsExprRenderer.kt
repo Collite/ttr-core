@@ -41,11 +41,16 @@ class PolarsExprRenderer(
     private val exact: Boolean = false,
     /** Whether the text is SQL that a database would run as it is: its `CONCAT` leaves an empty value out. */
     private val ofSql: Boolean = false,
+    /** The table in the script that the columns are read from; without it nobody asks for their types. */
+    private val frame: String? = null,
 ) {
     /** What a cast to a number reads: a number with a point is a decimal there, as in a database, and no float. */
-    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql = ofSql) }
+    private val inCast by lazy { PolarsExprRenderer(mdStaging, column, bindings, exact = true, ofSql, frame) }
 
     private val ofRecipe = bindings != null
+
+    /** The same for values over the table [frame] of the script. */
+    fun over(frame: String) = PolarsExprRenderer(mdStaging, column, bindings, exact, ofSql, frame)
 
     /** [e] as a column of its own or as what an aggregate reads: nothing beside it gives a number of the text its size. */
     fun value(e: Expression): String = render(e, whole = !ofRecipe && onlyWholeNumbers(e))
@@ -123,7 +128,9 @@ class PolarsExprRenderer(
         }
         val target = render(e.expr)
         val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
-        if (null !in values) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
+        // `is_in` rounds a number with a point to the digits of a decimal column, `==` compares the two as they are.
+        val rounded = !ofRecipe && values.any { it is LiteralValue.Num && !isWhole(it) }
+        if (null !in values && !rounded) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
         return e.items.joinToString(" | ", "(", ")") { "($target == ${render(it)})" }
     }
 
@@ -166,6 +173,9 @@ class PolarsExprRenderer(
         val name = e.function.name
         val a = e.args.map { if (whole) render(it, whole = true) else render(it) }
         if (name == "div") return "(${a[0]}.cast(pl.Float64) / ${a[1]}.cast(pl.Float64))"
+        if (name == "mul" && !ofRecipe && frame != null && e.args.all(::canBeDecimal)) {
+            return "${PreludeGenerator.TIMES}($frame, ${a[0]}, ${a[1]})"
+        }
         BINARY[name]?.let { op -> return "(${a[0]} $op ${a[1]})" }
         return when (name) {
             "not" -> "(~${a[0]})"
@@ -218,6 +228,20 @@ class PolarsExprRenderer(
         }
 
     private fun isWhole(v: LiteralValue): Boolean = v is LiteralValue.Num && v.raw.toLongOrNull() != null
+
+    /** Whether [e] can be a decimal when the script runs. Nobody knows the type of a column before. */
+    private fun canBeDecimal(e: Expression): Boolean =
+        when (e) {
+            is ColumnRef, is MdPath -> true
+            // Written as a float, but for a cast to a number.
+            is Literal -> decimal(e.value) != null
+            is Cast -> ColumnType.plain(e.target) is TtrpType.Decimal
+            is CaseWhen -> (e.branches.map { it.second } + listOfNotNull(e.elseExpr)).any(::canBeDecimal)
+            is AggregateCall -> e.function.name in setOf("sum", "min", "max") && e.args.any(::canBeDecimal)
+            is FunctionCall ->
+                e.function.name in OF_ITS_ARGUMENTS + setOf("round", "ceil") && e.args.any(::canBeDecimal)
+            else -> false
+        }
 
     private fun caseWhen(
         e: CaseWhen,

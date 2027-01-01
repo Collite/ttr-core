@@ -87,6 +87,28 @@ class HandedOverRowsLiveTest :
             shouldEnd(HandOverPrograms.fourfoldOnDatabase, "integer out of range")
         }
 
+        test("a decimal that a database computes keeps its digits") {
+            HandOverPrograms.build(HandOverPrograms.computed("sum(0.5)")).shouldShow(
+                "found" to listOf("1.52275600000000000000/0.33333333333333333333/1.50000000000000000000"),
+            )
+        }
+
+        test("a decimal that would be rounded ends the run, and the error names its column") {
+            shouldEnd(
+                HandOverPrograms.computed("avg(0.0001 / 3)"),
+                "the column v does not fit",
+                "Cast it in the SQL text",
+            )
+            shouldEnd(HandOverPrograms.computed("max(cast('NaN' as numeric))"), "the column v does not fit")
+        }
+
+        test("a decimal of a database is a number") {
+            HandOverPrograms.build(HandOverPrograms.decimals).shouldShow(
+                "ends" to listOf("1500.25/9.00/1629.75"),
+                "large" to listOf("1", "3"),
+            )
+        }
+
         test("one output that feeds two inputs has the same rows in both") {
             HandOverPrograms
                 .build(HandOverPrograms.oneSource)

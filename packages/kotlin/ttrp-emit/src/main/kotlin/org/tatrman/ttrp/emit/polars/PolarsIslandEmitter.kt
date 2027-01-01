@@ -95,6 +95,7 @@ class PolarsIslandEmitter(
     ofSql: Boolean = false,
 ) {
     private val expr = PolarsExprRenderer(mdStaging, bindings = bindings, ofSql = ofSql)
+    private val ofRecipe = bindings != null
 
     companion object {
         /** What Polars calls a value that begins with a constant and has no name. */
@@ -182,11 +183,11 @@ class PolarsIslandEmitter(
         }
         return when (val n = step.node) {
             is Load -> "$v = ${loadExpr(step)}"
-            is Filter -> "$v = ${ins[0]}.filter(${expr.render(requirePred(n.predicate, n))})"
+            is Filter -> "$v = ${ins[0]}.filter(${expr.over(ins[0]).render(requirePred(n.predicate, n))})"
             is Project -> "$v = ${project(n, ins[0], rejects, hasGuard)}"
             is Aggregate -> "$v = ${aggregate(n, ins[0])}"
             is Sort -> "$v = ${sort(n, ins[0])}"
-            is Union -> "$v = pl.concat([${ins.joinToString(", ")}])"
+            is Union -> "$v = ${if (ofRecipe) "pl.concat" else PreludeGenerator.UNION}([${ins.joinToString(", ")}])"
             is Join -> "$v = ${join(n, ins, step)}"
             is Limit -> "$v = ${ins[0]}.head(${n.count ?: error("Limit needs a count")})"
             is Store -> "${ins[0]}.write_ipc(${quote(step.sinkPath ?: "staging/$v.arrow")}$IPC_COMPAT)"
@@ -237,6 +238,7 @@ class PolarsIslandEmitter(
         rejects: RejectsSupport,
         hasGuard: Boolean,
     ): String {
+        val expr = expr.over(input)
         val computed =
             n.columns.mapIndexed { i, c ->
                 val body =
@@ -319,7 +321,7 @@ class PolarsIslandEmitter(
             }
         val aggs =
             n.aggregations.joinToString(", ") { a ->
-                "${expr.value(a.value)}.alias(${quote(a.name)})"
+                "${expr.over(input).value(a.value)}.alias(${quote(a.name)})"
             }
         return if (n.groupBy.isEmpty()) "$input.select([$aggs])" else "$input.group_by([$keys]).agg([$aggs])"
     }
@@ -391,7 +393,8 @@ class PolarsIslandEmitter(
                 "$first.filter(pl.lit($second.height == 0) | " +
                     "(pl.lit($second[$rightOn].null_count() == 0) & pl.col($leftOn).is_not_null()))"
             }
-        return "$kept.join($second, left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
+        val rest = "left_on=[$leftOn], right_on=[$rightOn], how=\"$how\"$suffix)"
+        return if (ofRecipe) "$kept.join($second, $rest" else "${PreludeGenerator.JOIN}($kept, $second, $rest"
     }
 
     /**
