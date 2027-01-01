@@ -22,6 +22,8 @@ The only output had the rows of `other` then. In a recipe's candidates or contex
 - **A step without a name whose rows nobody gets,** `TTRP-CTL-009`. It stands in front of another step, a `display` and a `store` among them, or
   in front of a decision's `switch`. Or it is the last one, and the output has its value by name, or there are several outputs or none. Give it a
   name and read it by that, write its rows to an output, `rows = …`, or take it away.
+- **A name alone on its line, `k`,** is such a step too where no output takes its rows, also if another step reads `k`. Take the line away. The
+  name of an output that has its value may stand alone.
 
 The last step still needs no name where a container has one output and nothing else gives it a value. A `display` and a `store` need none. A bundle
 that is built already runs on, with the rows that it gave until now. A recipe that gets another statement needs its approval again.

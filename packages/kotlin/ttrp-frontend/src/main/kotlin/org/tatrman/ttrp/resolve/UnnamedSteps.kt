@@ -46,15 +46,16 @@ object UnnamedSteps {
             body.statements
                 .map { step -> (step as? ChainStmt)?.let { ChainToPort.asAssignment(it, written) } ?: step }
                 .filter { it is Assignment || it is ChainStmt }
+        val given = steps.mapNotNull { (it as? Assignment)?.target }.filter { it in written }.toSet()
         val output =
             container.ports
                 .filter { it.kind == PortKind.OUT && it.name != REJECTS }
                 .singleOrNull()
-                ?.takeIf { port -> steps.none { it is Assignment && it.target == port.name } }
+                ?.takeIf { it.name !in given }
         val taken = steps.lastOrNull().takeIf { output != null }
         return steps
             .filterIsInstance<ChainStmt>()
-            .filter { it !== taken && !it.hasReader() }
+            .filter { it !== taken && !it.hasReader() && it.nameAlone() !in given }
             .map {
                 TtrpDiagnostic(
                     TtrpDiagnosticId.CTL_009,
@@ -64,6 +65,9 @@ object UnnamedSteps {
                 )
             }
     }
+
+    /** The name that is the whole step: `rows` once more, behind `rows = …`, loses nothing. */
+    private fun ChainStmt.nameAlone(): String? = (chain.elements.singleOrNull() as? DottedRef)?.parts?.singleOrNull()
 
     /** It ends in a `display` or a `store`, or in the input of another step. */
     private fun ChainStmt.hasReader(): Boolean =

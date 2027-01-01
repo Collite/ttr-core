@@ -307,6 +307,22 @@ class OutputValuesSpec :
             passes(few("out rows", k, "k") + "few.rows -> display(shown)")
         }
 
+        test("the name of an output that has its value, alone on its line, loses nothing") {
+            val read = "few.rows -> display(shown)"
+            for (body in listOf(
+                listOf("rows = $big", "rows"),
+                listOf("$big -> rows", "rows"),
+                listOf("rows = $big", "rows", "s -> display(seen)"),
+            )) {
+                passes(few("out rows", *body.toTypedArray()) + read)
+            }
+            passes(few("out rows, out more", "rows = $big", "more = s -> sort(amount)", "rows") + read)
+            // The output's own name saves no other step, and no name of a step.
+            val behind = "rows -> filter(amount > 0)"
+            refused(few("out rows", "rows = $big", behind) + read, "TTRP-CTL-009", "    $behind")
+            refused(few("out rows", "k = $big", "rows = k -> sort(amount)", "k") + read, "TTRP-CTL-009", "    k")
+        }
+
         test("each step that is lost is named, and an output without a value beside them is not") {
             val program =
                 few("out rows, out more", big, "s -> sort(amount)") +
