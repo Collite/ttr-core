@@ -58,8 +58,7 @@ data class Container(
 
     override fun defaultIn(): String? = declaredPorts.firstOrNull { it.direction == PortDirection.IN }?.name
 
-    override fun defaultOut(): String? =
-        declaredPorts.firstOrNull { it.direction == PortDirection.OUT && it.kind == PortKind.DATA }?.name
+    override fun defaultOut(): String? = declaredPorts.outputs().firstOrNull()
 }
 
 /**

@@ -268,6 +268,10 @@
       "suggestedAlternative": "give each container a name of its own"
     },
     {
+      "id": "TTRP-CTL-008",
+      "suggestedAlternative": "give the output a value in its container, `\u003coutput\u003e \u003d …`, or take it out of the container\u0027s head; the last step is the value of a container\u0027s only output, and never of its rejected rows"
+    },
+    {
       "id": "TTRP-PRS-001"
     },
     {

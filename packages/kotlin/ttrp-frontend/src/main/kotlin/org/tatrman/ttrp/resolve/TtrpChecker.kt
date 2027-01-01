@@ -479,10 +479,10 @@ class TtrpChecker(
                     else -> Unit
                 }
             }
-            // The single default DATA out maps to the body's final value when no `<out> = …` bound it (the
+            // The only output maps to the body's final value when no `<out> = …` bound it (the
             // graph builder's rule) — the display pass needs that port's row type too.
             if (ctx.shadow) {
-                val out = c.ports.firstOrNull { it.kind == PortKind.OUT }?.name
+                val out = c.ports.singleOrNull { it.kind == PortKind.OUT }?.name
                 if (out != null &&
                     ctx.schemasByScope[c.name]?.containsKey(out) != true
                 ) {

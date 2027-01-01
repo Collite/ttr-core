@@ -44,6 +44,11 @@ enum class TtrpDiagnosticId(
         "this is a reserved port name (in, out, err, rejects, true, false, else) — rename the declared port (S10)",
     ),
     CTL_007("TTRP-CTL-007", "give each container a name of its own"),
+    CTL_008(
+        "TTRP-CTL-008",
+        "give the output a value in its container, `<output> = …`, or take it out of the container's head; the last " +
+            "step is the value of a container's only output, and never of its rejected rows",
+    ),
 
     // ---- RJ-P1 rejects producer diagnostics (contracts §9). Row codes TTRP-RJ-0xx are
     // string literals sourced from the validity YAMLs (not enum ids); these are the

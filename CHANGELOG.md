@@ -6,6 +6,30 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — rejected rows, or those of another step, in place of an output (after grammar 0.23.6)
+
+**Look at the recipes and programs in which a container declares `err rejects` before its output.** Whoever read such a container got other rows,
+and no error said so. It was so in 0.23.6 and before:
+
+```
+context overdue(in orders, err rejects, out rows) target erp { … }
+```
+
+- **A recipe's decision read the rejected rows of this context,** or, where they had no value, the rows of its last step, and it decided by them.
+  The context's own statement in the bundle was right, so a look at it did not show it. Where the last step gives the output, the
+  decision was right too.
+- **In a program** the same order gave the last step to the rejected rows, if the output had no value by name.
+- **The first of several outputs, if it got no value,** had the rows of the container's last step.
+- **In a TTR-B text a last step without a name** went to the first of several outputs, and it took the place of an output that a sentence had
+  filled already.
+
+Now rejected rows are read only by their name, and the last step is the value of a container's only output. With `err rejects` behind the
+output a recipe was right, and its statements are the same as before. **A bundle that is built decides as it did until now: build it again.**
+
+**What stops at its next build, in `ttrp check` and in the editor:** an output that somebody reads and that gets no value, `TTRP-CTL-008`, at its
+container. Until now the run named a file that nobody wrote, or showed the rows of the last step. An output that nobody reads may stay without one.
+In TTR-B a last step that no output takes is refused at its sentence, `TTRP-B-113`.
+
 ### Fixed — a text reaches its database as it is written (after grammar 0.23.5)
 
 - **A backslash or a row of double quotes in an SQL text or in a condition reaches PostgreSQL as it is written.** Until now a flow form on
