@@ -5,6 +5,8 @@ import io.kotest.assertions.throwables.shouldThrow
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
+import org.tatrman.translate.v1.SqlDialect
 import org.tatrman.ttrp.emit.GoldenSupport
 import org.tatrman.ttrp.parser.TtrpParser
 import org.tatrman.ttrp.rules.CheckedRuleSet
@@ -102,6 +104,35 @@ class RuleSetSqlSpec :
                     ),
                 )
             GoldenSupport.assertMatchesGolden(sql, "rules/exclusive.sql")
+        }
+
+        "a float is read by its 15 digits as each engine does it, and the approval of a rule set knows nothing of it" {
+            val text =
+                """
+                rules amount(price: float, rate: float) {
+                    total := round(price * rate, 2)
+                    if total > 0 then yes because "{total}" else no
+                }
+                """.trimIndent()
+            val set = ruleSet(text, "amount")
+            val inputs = listOf("price", "rate").associateWith { RuleInputBinding.Value(":$it") }
+
+            fun sql(engine: SqlDialect) = RuleSetSql.lower(set, candidates, inputs, engine)
+            sql(SqlDialect.DUCKDB) shouldContain "< 1000000000000000 THEN printf('%.15g', CAST(v AS DOUBLE))"
+            sql(SqlDialect.DUCKDB) shouldBe RuleSetSql.lower(set, candidates, inputs)
+            sql(SqlDialect.POSTGRESQL) shouldContain "< 1000000000000000 THEN CAST("
+            sql(SqlDialect.POSTGRESQL) shouldNotContain "printf"
+            shouldThrow<IllegalArgumentException> { sql(SqlDialect.MSSQL) }
+            set.fingerprint shouldBe
+                "sha256:8ab8d16b3a8f7714f74cd79f2e08ec8f43aab29f7b63c98039c9b0b6d19bcd5a"
+        }
+
+        "a quotient keeps its step, and a statement without a float has none" {
+            val text = "rules part(a: int, b: int) {\n  x := a / b\n  if x > 1 then yes because \"{x}\" else no\n}"
+            val inputs = listOf("a", "b").associateWith { RuleInputBinding.Value(":$it") }
+            val sql = RuleSetSql.lower(ruleSet(text, "part"), candidates, inputs)
+            sql shouldContain "AS TEXT) AS DECIMAL(38,12)) AS DECIMAL("
+            sql shouldNotContain "printf"
         }
 
         "an input connected to nothing, or to the wrong thing, is the caller's mistake" {

@@ -7,6 +7,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import org.tatrman.translate.v1.SqlDialect
 import org.tatrman.ttrp.emit.rules.RuleCandidates
 import org.tatrman.ttrp.emit.rules.RuleInputBinding
 import org.tatrman.ttrp.emit.rules.RuleSetSql
@@ -29,6 +30,9 @@ import java.time.format.DateTimeParseException
 class RuleGoldenRunner(
     private val connection: Connection,
 ) {
+    private val engine =
+        if (connection.metaData.databaseProductName == "PostgreSQL") SqlDialect.POSTGRESQL else SqlDialect.DUCKDB
+
     data class Result(
         val case: RuleGoldenFile.Case,
         /** Empty = the case passed; else what was expected and what came, a line each. */
@@ -110,7 +114,8 @@ class RuleGoldenRunner(
                         input.name to RuleInputBinding.Rows(name, listOf(KEY), names)
                     }
                 val out = LinkedHashMap<Long, MutableList<Row>>()
-                st.executeQuery(RuleSetSql.lower(ruleSet, RuleCandidates(CANDIDATES, listOf(KEY)), inputs)).use { rs ->
+                val sql = RuleSetSql.lower(ruleSet, RuleCandidates(CANDIDATES, listOf(KEY)), inputs, engine)
+                st.executeQuery(sql).use { rs ->
                     while (rs.next()) out.getOrPut(rs.getLong(KEY)) { mutableListOf() } += row(rs, ruleSet)
                 }
                 return out
