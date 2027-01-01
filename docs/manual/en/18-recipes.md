@@ -261,6 +261,9 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     a column that is not a text.
   - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `{p} IS NULL OR day = {p}`, which finds the rows
     of that day. `day = COALESCE({p}, day)` finds none, for it compares the time too.
+  - **There, write the number of rows as a number,** `LIMIT 100`. A parameter at the end of the whole statement, `LIMIT {n}`, is not applied yet: the
+    answer has every row, up to the limit that the server sets itself. A later release will apply it. An `OFFSET {skip}` and a `LIMIT {n}` in an
+    inner query are refused with `limit_by_name`, and so is a `?` without a name in these places.
 
 `concat(left, right)` joins exactly two strings. It returns NULL if either operand is NULL;
 cast numbers or dates explicitly before concatenating. Nest calls for more parts, for example
