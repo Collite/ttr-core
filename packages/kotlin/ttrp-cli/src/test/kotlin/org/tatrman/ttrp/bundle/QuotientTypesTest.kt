@@ -107,6 +107,15 @@ class QuotientTypesTest :
             script("rows = s -> calc { z = cast(heap as decimal(19, 2)) / 2 }") shouldNotContain float
         }
 
+        test("a table of the model that is loaded without a schema has the types of the model") {
+            val program =
+                "uses world \"acme.worlds.dev\"\n\ncontainer few(out rows) target erp_pg {\n" +
+                    "    a = load(erp.accounts)\n" +
+                    "    rows = a -> calc { n = cast(region as int)  half = account_id / 2 }\n" +
+                    "}\nfew.rows -> display(rows)\n"
+            Files.readString(build(program, project()).dir.resolve("islands/few.py")) shouldContain float
+        }
+
         test("an SQL text goes to the database as its author wrote it") {
             val text = "select length(status) / 2 as half from erp.accounts where length(region) / length(status) > 0"
             val program =
