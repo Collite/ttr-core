@@ -382,14 +382,22 @@ This is refused now, at the last value (`TTRP-PD-008`). A text with several outp
 
 ### Fixed — a result that was lost without a word (after grammar 0.23.6)
 
+**Who has to install something:** whoever sends the rows of an SQL text on PostgreSQL to a `display` or a `store`, or runs a program that is one SQL
+file. That needed `psql` alone and needs `python3` too now, with `pyarrow` and `adbc-driver-postgresql` 1.13.0 or newer.
+
 Check, build and run ended without an error, and nobody had written the file:
 
-- **An input that a container on Polars hands on as it came,** `rows = accounts`, is written now.
+- **The rows of an SQL text on PostgreSQL** reach a `display` and a `store` now, and so do those of a program that is one SQL file. `psql` had printed
+  them into the log of the run. A script asks the database for them, so the text
+  [runs twice](docs/manual/en/25-engines-and-targets.md#the-rows-of-an-sql-text-on-postgresql).
+- **A file and a table of the model that a container on PostgreSQL loads and hands on,** `rows = load(...)`, are written now. An entity that stands for
+  a query of the model is refused there, with its place.
+- **An input that a container hands on as it came,** `rows = accounts`, is written now. On Polars it was lost, and for PostgreSQL the build had
+  refused it.
 - **A `display` or a `store` behind a step outside every container,** or behind nothing, is refused by `ttrp check` and at the build (`TTRP-MOV-005`).
 - **Two sources of one action display, one of them inside its container on Polars,** have a file each now. They had written into one file, and one of
   them was lost.
 - **The build looks for itself whether a script writes the file of each `display` and `store`,** and refuses the program otherwise (`TTRP-MOV-006`).
-  It does not look at rows that come from a database yet.
 
 Also:
 

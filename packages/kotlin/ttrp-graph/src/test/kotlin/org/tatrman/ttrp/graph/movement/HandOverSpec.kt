@@ -278,12 +278,76 @@ class HandOverSpec :
             plan(text).exec!!.transfers.size shouldBe 2
         }
 
-        test("the explanation names the hand-over, with and without a transfer") {
-            fun movement(form: String): String {
-                val text = "uses world \"acme.worlds.dev\"\n\n${program(form to "erp_pg", "flow" to "polars")}\n"
-                val manifest = TtrpManifest(world = "acme.worlds.dev", manifestDir = alone.parent)
-                return TtrpPipeline(manifest, alone).explain(text, "hand-over.ttrp").text
+        /** Each transfer of [text] as the plan has it: where it leads to, its script, and what that writes besides. */
+        fun steps(text: String): List<String> {
+            errors(text).shouldBeEmpty()
+            val made = plan(text)
+            val exec = made.exec!!
+            val names = exec.islands.associate { it.id to it.name }
+            val scripts = exec.transfers.map { it.with ?: it.id }.distinct()
+            // A wave has a script once, and no step without one of its own.
+            exec.waves.flatten().filter { it !in names } shouldBe scripts
+            return exec.transfers.map { step ->
+                val sinks = step.sinks.map { HandOver.called(made.graph!!.nodes.getValue(it)) }
+                "${names[step.toIsland]} ${scripts.indexOf(step.with ?: step.id)} $sinks"
             }
+        }
+
+        test("the rows of an SQL text on a database are asked for once, however many take them") {
+            val text = first("sql", "erp_pg")
+            val next = "${second("flow", "polars")}\n\n${second("flow", "polars").replace("second", "third")}"
+            val arrows = "first.part -> second.accounts\nfirst.part -> third.accounts"
+            val shown = "second.found -> display(a)\nthird.found -> display(b)"
+            val results = "first.part -> display(shown)\nfirst.part -> store(files.kept)"
+
+            steps("$text\n\n$next\n\n$arrows\n$shown") shouldBe listOf("second 0 []", "third 0 []")
+            steps("$text\n\n$next\n\n$arrows\n$shown\n$results") shouldBe
+                listOf("second 0 [display(shown), store(files.kept)]", "third 0 []")
+            steps("$text\n\n$results") shouldBe listOf("null 0 [display(shown), store(files.kept)]")
+        }
+
+        // The text runs a second time for its results, so it must not do more than read.
+        for (changing in listOf(
+            "with gone as (delete from erp.accounts returning region) select region from gone",
+            "with more as (insert into erp.accounts (region) values ('x') returning region) select region from more",
+            "with other as (update erp.accounts set region = 'x' returning region) select region from other",
+            "call erp.close_all()",
+        )) {
+            test("an SQL text that changes the database is refused at its line: ${changing.substringBefore(" erp.")}") {
+                val text = "container first(out part) target erp_pg ${q}sql\n    $changing\n$q"
+                val found = errors("$text\n\nfirst.part -> display(shown)")
+                withClue(found.joinToString("\n") { it.render() }) {
+                    found.map { it.location.line }.distinct() shouldBe listOf(4)
+                }
+            }
+        }
+
+        test("a flow form on a database writes its results itself") {
+            steps("${first("flow", "erp_pg")}\n\nfirst.part -> display(shown)\nfirst.part -> store(files.kept)")
+                .shouldBeEmpty()
+        }
+
+        test("a display beside a container on the same database gets a step of its own") {
+            steps(program("sql" to "erp_pg", "flow" to "erp_pg") + "\nfirst.part -> display(shown)") shouldBe
+                listOf("null 0 [display(shown)]")
+        }
+
+        fun explained(program: String): String {
+            val manifest = TtrpManifest(world = "acme.worlds.dev", manifestDir = alone.parent)
+            val text = "uses world \"acme.worlds.dev\"\n\n$program\n"
+            return TtrpPipeline(manifest, alone).explain(text, "hand-over.ttrp").text
+        }
+
+        test("the explanation names the display and the store that a script of their own writes") {
+            val text = "${first("sql", "erp_pg")}\n\nfirst.part -> display(shown)\nfirst.part -> store(files.kept)"
+            val said = explained(text)
+            said shouldContain "first -> display(shown)"
+            said shouldContain "first -> store(files.kept)"
+            said shouldContain "transfer first→display(shown)+store(files.kept)"
+        }
+
+        test("the explanation names the hand-over, with and without a transfer") {
+            fun movement(form: String) = explained(program(form to "erp_pg", "flow" to "polars"))
             movement("sql") shouldContain "first -> second  via=accounts"
             movement("flow") shouldContain "first -> second  via=accounts"
         }

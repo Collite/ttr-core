@@ -4,6 +4,7 @@ package org.tatrman.ttrp.graph.collapse
 import org.tatrman.ttrp.graph.capability.InvocationResult
 import org.tatrman.ttrp.graph.model.Display
 import org.tatrman.ttrp.graph.model.EdgeKind
+import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.Transfer
 import org.tatrman.ttrp.graph.model.TtrpGraph
@@ -25,13 +26,20 @@ data class Island(
     val retries: Int? = null,
 )
 
-/** A movement step in the execution graph (contracts §5 `transfers/`). */
+/**
+ * A movement step in the execution graph (contracts §5 `transfers/`). It leads to an island, or to none where it only
+ * writes the files of [sinks].
+ */
 data class TransferStep(
     val id: String,
     val fromIsland: String?,
     val toIsland: String?,
     val via: String?,
     val format: String,
+    /** The displays and the stores outside every container whose files the script of this step writes, by node id. */
+    val sinks: List<String> = emptyList(),
+    /** The step whose script writes this one's file too, for the database is asked once; null where it has its own. */
+    val with: String? = null,
 )
 
 /**
@@ -68,10 +76,11 @@ class ContainerCollapse(
         // transfer/edge touching them — from the wave graph; they still appear in `islands` with
         // `onFailureOf` set so the executor (Radegast, PL-P2.S4) can attach the error edge.
         val onFailureIds = islands.filter { it.onFailureOf != null }.map { it.id }.toSet()
-        val transfers =
+        val crossings =
             graph.nodes.values.filterIsInstance<Transfer>().map { t ->
                 TransferStep(t.id, fromIsland(graph, t.id), toIsland(graph, t.id), t.via, t.format)
             }
+        val transfers = askingOnce(graph, crossings, onFailureIds)
         val displays =
             graph.nodes.values
                 .filterIsInstance<Display>()
@@ -89,13 +98,15 @@ class ContainerCollapse(
         // Same-engine cross-container data edges and explicit control edges collapse to
         // island→island; SS pairs co-launch.
         val waveTransfers = transfers.filter { it.fromIsland !in onFailureIds && it.toIsland !in onFailureIds }
-        val execNodes = islands.filter { it.id !in onFailureIds }.map { it.id } + waveTransfers.map { it.id }
+        val scripts = waveTransfers.filter { it.with == null }.map { it.id }
+        val execNodes = islands.filter { it.id !in onFailureIds }.map { it.id } + scripts
         val adj = LinkedHashMap<String, MutableSet<String>>()
         val ssPairs = mutableListOf<Pair<String, String>>()
         execNodes.forEach { adj[it] = linkedSetOf() }
         for (t in waveTransfers) {
-            if (t.fromIsland != null) adj[t.fromIsland]?.add(t.id)
-            if (t.toIsland != null) adj[t.id]?.add(t.toIsland)
+            val script = t.with ?: t.id
+            if (t.fromIsland != null) adj[t.fromIsland]?.add(script)
+            if (t.toIsland != null) adj[script]?.add(t.toIsland)
         }
         for (e in graph.edges) {
             val fromC = containerIdOf(graph, e.from.nodeId) ?: continue
@@ -112,6 +123,65 @@ class ContainerCollapse(
         return ExecutionGraph(islands, transfers, displays, stores, waves)
     }
 
+    /**
+     * An SQL text that `psql` runs prints its rows and writes no file. So a script of its own asks the database for
+     * them again. It does so once for each output, however many take it: the first of the [crossings] writes the files
+     * of the others, of the displays and of the stores as well, and all of them have the same rows. Where no container
+     * on another engine takes the output, a step is added for the displays and the stores.
+     */
+    private fun askingOnce(
+        graph: TtrpGraph,
+        crossings: List<TransferStep>,
+        onFailureIds: Set<String>,
+    ): List<TransferStep> {
+        val texts =
+            graph.containers.values
+                .filter { it.verbatimFragment != null }
+                .filter { invocations.byContainer[it.id]?.invocation?.delivery == PSQL }
+                .map { it.id }
+                .toSet()
+        val sinks =
+            graph.edges
+                .filter { it.kind == EdgeKind.DATA && it.from.nodeId in texts && isResult(graph, it.to.nodeId) }
+                .groupBy({ it.from }, { it.to.nodeId })
+        val first = mutableMapOf<PortRef, String>()
+        val shared =
+            crossings.map { step ->
+                val output = outputOf(graph, step.id)
+                if (output?.nodeId !in texts || step.fromIsland in onFailureIds || step.toIsland in onFailureIds) {
+                    return@map step
+                }
+                when (val before = first.putIfAbsent(output!!, step.id)) {
+                    null -> step.copy(sinks = sinks[output].orEmpty())
+                    else -> step.copy(with = before)
+                }
+            }
+        val alone =
+            sinks.filterKeys { it !in first }.map { (output, ids) ->
+                TransferStep("${output.nodeId}~rows", output.nodeId, null, output.port, "arrow-ipc", ids)
+            }
+        return shared + alone
+    }
+
+    /** A display or a store of the program; the plan adds stores of its own for what goes to another engine. */
+    private fun isResult(
+        graph: TtrpGraph,
+        nodeId: String,
+    ): Boolean = graph.nodes[nodeId].let { it is Display || it is Store && "~store" !in it.id }
+
+    /** The output whose rows the transfer [transferId] takes. */
+    private fun outputOf(
+        graph: TtrpGraph,
+        transferId: String,
+    ): PortRef? {
+        val store =
+            graph.edges
+                .firstOrNull { it.to.nodeId == transferId }
+                ?.from
+                ?.nodeId ?: return null
+        return graph.edges.firstOrNull { it.to.nodeId == store }?.from
+    }
+
     /** The container id for [nodeId] — itself if it IS a container, else its owner. */
     private fun containerIdOf(
         graph: TtrpGraph,
@@ -122,16 +192,7 @@ class ContainerCollapse(
         graph: TtrpGraph,
         transferId: String,
     ): String? {
-        val storeId =
-            graph.edges
-                .firstOrNull { it.to.nodeId == transferId }
-                ?.from
-                ?.nodeId ?: return null
-        val src =
-            graph.edges
-                .firstOrNull { it.to.nodeId == storeId }
-                ?.from
-                ?.nodeId ?: return null
+        val src = outputOf(graph, transferId)?.nodeId ?: return null
         return (graph.containers[src] ?: graph.containerOf(src))?.id
     }
 
@@ -198,5 +259,9 @@ class ContainerCollapse(
             .map { lvl ->
                 nodes.filter { (level[it] ?: 0) == lvl }.sorted()
             }.filter { it.isNotEmpty() }
+    }
+
+    private companion object {
+        const val PSQL = "psql"
     }
 }

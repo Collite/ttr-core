@@ -88,7 +88,10 @@ class SqlGraphEmitter(
     private fun verbatim(c: Container) =
         c.verbatimFragment?.takeUnless { fragmentsAsMembers && c.memberIds.isNotEmpty() }
 
-    /** OUT port name → the ordered [EmitNode] plan (terminal last) producing that port's rows. */
+    /**
+     * OUT port name → the ordered [EmitNode] plan (terminal last) producing that port's rows. It is empty for an input
+     * that goes out as it came, and there is none for a `load`: [passedOn] has them.
+     */
     fun plansByOutput(container: Container): LinkedHashMap<String, List<EmitNode>> {
         val members = container.memberIds.mapNotNull { graph.nodes[it] }.map { logical(it) }
         qualifiedRefs = qualifiedRefsOf(members)
@@ -117,6 +120,61 @@ class SqlGraphEmitter(
         }
         return plans
     }
+
+    /** The rows that go out of a container as they came in: the statement that reads them, and their columns. */
+    data class PassedOn(
+        val sql: String,
+        /** None where nobody has declared them. */
+        val columns: List<EmitColumn>,
+    )
+
+    /**
+     * Each OUT port that somebody reads and whose rows no step makes: an input of the [container] or a `load`.
+     * An input and a file are tables of the script's own connection. A table of the model is read by its full name, and
+     * gives the columns that the model knows, by their names there.
+     */
+    fun passedOn(container: Container): Map<String, PassedOn> =
+        buildMap {
+            for ((port, ref) in container.portMapping) {
+                val load = graph.nodes[ref.nodeId] as? Load
+                val table = load?.let { graph.loadSources[it.id] }
+                val relation = inputBaseRelation(container, ref)
+                val read = graph.edges.any { it.from == PortRef(container.id, port) }
+                when {
+                    !read || ref.port == PortNames.REJECTS || relation == null -> Unit
+                    table != null -> put(port, fromModel(table, load))
+                    else -> {
+                        val columns = schemaCols(if (load == null) relation else resolveSchemaName(load))
+                        put(port, PassedOn("SELECT *\nFROM ${quoted(relation)}", columns))
+                    }
+                }
+            }
+        }
+
+    private fun fromModel(
+        table: org.tatrman.ttrp.resolve.LoadSource,
+        load: Load,
+    ): PassedOn {
+        // Its text can name entities, which no database knows, and here nobody translates it.
+        if (table.sql != null) {
+            throw TtrpEmitException(
+                EmitDiagnosticId.UNSUPPORTED_NODE,
+                detail =
+                    "`${load.source}` stands for a query or a view of the model, and no container on a database can " +
+                        "hand its rows on yet: write the SELECT into an SQL text",
+                location = load.location,
+            )
+        }
+        val columns =
+            table.columns.joinToString(", ") {
+                if (it.physical == it.name) quoted(it.name) else "${quoted(it.physical)} AS ${quoted(it.name)}"
+            }
+        val name = listOf(table.namespace, table.name).filter { it.isNotEmpty() }.joinToString(".") { quoted(it) }
+        val sql = "SELECT ${columns.ifEmpty { "*" }}\nFROM $name"
+        return PassedOn(sql, table.columns.map { EmitColumn(it.name, it.type) })
+    }
+
+    private fun quoted(name: String) = "\"" + name.replace("\"", "\"\"") + "\""
 
     /** AG-P0 sql-text: a relation join reads its logical-spelled condition (the loads keep logical names). */
     private fun logical(n: Node): Node =

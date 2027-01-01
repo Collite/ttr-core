@@ -10,6 +10,7 @@ import org.tatrman.ttrp.graph.capability.BoundWorld
 import org.tatrman.ttrp.graph.capability.InvocationResult
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.Display
+import org.tatrman.ttrp.graph.model.DisplayLeaves
 import org.tatrman.ttrp.graph.model.Edge
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.Load
@@ -50,6 +51,14 @@ object HandOver {
 
     /** The place of the file [name] in a bundle. */
     fun file(name: String): String = "staging/$name.arrow"
+
+    /** The place of the file of [sink], a display or a store that takes the output [port] of [container]. */
+    fun result(
+        graph: TtrpGraph,
+        sink: Node,
+        container: String,
+        port: String,
+    ): String = if (sink is Display) "out/${DisplayLeaves.stemOf(graph, sink)}.arrow" else file(output(container, port))
 
     /** The way of the rows that [arrow] leads from one container into another, or null where nobody hands them over. */
     fun way(

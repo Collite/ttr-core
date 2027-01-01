@@ -139,10 +139,12 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   `raw = load(erp.accounts)` for an input `accounts`. The name is the one that the table has in the database, not that of the entity: `customers`
   and not `customer`. The database looks for it by that name alone, so its schema has to be on the search path. Where the path finds another table
   of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
+- **A container on a database can hand on what it loads,** `rows = load(erp.accounts)`, but for an entity that stands for a query or a view of the
+  model. Write its SELECT into an SQL text.
 - **On Polars a `load` that nobody serves builds, and its run ends with an error** that names the missing file. This is so for a `load` outside
   every container, and for a database's table that is loaded inside one.
-- **An output that feeds two containers is read twice,** once for each. When somebody writes the table between the two, the containers see
-  different rows.
+- **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
+  different rows. The rows of an SQL text are [read once for all](#the-rows-of-an-sql-text-on-postgresql).
 - **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last
   step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
   so are rejected rows. A `pandas` text with several outputs ends with the name of one of them. With one output its last value is the output's, and
@@ -163,6 +165,24 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
   not run by us. A host that runs the SQL texts itself reads one container's output in the next, so there every way between databases is open.
+
+## The rows of an SQL text on PostgreSQL
+
+`psql` runs the text and prints its rows into the log of the run. Where a container on Polars, a `display` or a `store` takes them, a script of its
+own asks the database for the text again and writes the files.
+
+- **So the text runs twice,** and the files have the rows of the second time. A text with `random()` or `now()` gives other values in them than in
+  the log, and `nextval()` counts on twice. Write such values into a table before the program runs, and let the text read the table. A function
+  of the database that writes something does it twice too.
+- **The script asks once, however many take the rows,** so all of them have the same ones. A container on the same PostgreSQL is not among them:
+  it has the text as a temporary table of its own, and the text runs for it once more. Where a `display` has to show the rows that this container
+  reads, let the container hand them on, `same = accounts` for its input `accounts`, and send that output to the `display`.
+- **The script needs `python3` with `pyarrow` and with `adbc-driver-postgresql` 1.13.0 or newer.** So does a program that is one SQL file, for the
+  rows of its text go to a `display`.
+- **A whole number has 64 bits in the file, and a `numeric` the digits of its column,** or 20 digits after the point where the text computes it. A
+  value that does not fit ends the run with an error that names the column. Cast it in the text, `CAST(a / b AS decimal(19, 4))`.
+- **A `display` with a schema** takes every column of it from the text, also one that is `optional`. Write `NULL AS note` for a column
+  that the text does not have. Without it PostgreSQL ends the run and names the column.
 
 ## Signs that a program does not take
 
