@@ -4,6 +4,7 @@ package org.tatrman.translator.orchestrator
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import io.kotest.matchers.types.shouldBeInstanceOf
 import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translate.v1.Language
@@ -94,6 +95,46 @@ class LimitByNameRefusalSpec :
             "SELECT product_id FROM item WHERE product_id > {skip} AND product_id IN ($sorted LIMIT {n})",
         )
 
+        fun refusedWithoutName(
+            what: String,
+            clause: String,
+            vararg statements: String,
+        ) = statements.forEach { sql ->
+            "$what is refused, and no parameter is named: $sql" {
+                val failure = parse(sql, SchemaCode.DB).shouldBeInstanceOf<ParseResult.Failure>()
+                failure.code shouldBe "limit_by_name"
+                failure.message shouldContain clause
+                failure.message shouldNotContain "{"
+            }
+        }
+
+        refusedWithoutName(
+            "an OFFSET that is a bare ?",
+            "OFFSET ?",
+            "$sorted OFFSET ?",
+            "$sorted LIMIT ? OFFSET ?",
+            "SELECT x.product_id FROM ($sorted LIMIT 10 OFFSET ?) x",
+        )
+        refusedWithoutName(
+            "an inner limit that is a bare ?",
+            "LIMIT ?",
+            "SELECT x.product_id FROM ($sorted LIMIT ?) x",
+            "WITH x AS ($sorted FETCH NEXT ? ROWS ONLY) SELECT product_id FROM x",
+            "SELECT product_id FROM item UNION ALL ($sorted LIMIT ?)",
+        )
+        // With names and a bare ? in one text nobody can say which of them the limit is.
+        refusedWithoutName(
+            "an inner limit beside another parameter",
+            "LIMIT",
+            "SELECT x.product_id FROM ($sorted LIMIT ?) x WHERE x.product_id > {n}",
+            "SELECT x.product_id FROM ($sorted LIMIT {n}) x WHERE x.product_id > ?",
+        )
+        refusedWithoutName(
+            "an OFFSET beside another parameter",
+            "OFFSET",
+            "SELECT product_id FROM item WHERE product_id > {n} ORDER BY product_id OFFSET ?",
+        )
+
         // A question over entities goes in two halves; the first one has the text, and has to say it.
         val products = "SELECT product_id FROM product ORDER BY product_id"
         for (target in listOf(SchemaCode.ER, SchemaCode.DB)) {
@@ -132,5 +173,8 @@ class LimitByNameRefusalSpec :
             "SELECT x.product_id FROM ($sorted LIMIT 10 OFFSET 5) x",
             "SELECT x.product_id FROM (SELECT product_id FROM item WHERE product_id > {n} LIMIT 10) x",
             "$sorted LIMIT 10 -- OFFSET {skip}",
+            "$sorted LIMIT ?",
+            "SELECT product_id FROM item WHERE product_id > ? ORDER BY product_id LIMIT 10 OFFSET 5",
+            "SELECT x.product_id, '?' AS mark FROM ($sorted LIMIT 10) x",
         )
     })

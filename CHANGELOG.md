@@ -15,10 +15,10 @@ database. They end with the code `limit_by_name` now, and the message names the 
 - **`LIMIT {n}` or `FETCH NEXT {n} ROWS ONLY` in an inner query:** in a derived table, a `WITH`, or one arm of a `UNION`. Every row of the inner query
   went on, so the answer was wrong. In a condition it was refused before too, with a message that named neither the limit nor the parameter.
 
-Write a number there. A saved query with one of them does not parse any more.
+A `?` without a name in these places is refused too. Write a number there. A saved query with one of them does not parse any more.
 
 **Not solved yet:** a `LIMIT {n}` at the end of the whole statement is still lost without a message. The answer then has every row, up to the
-limit that the server sets itself.
+limit that the server sets itself. A later release will apply it.
 
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 

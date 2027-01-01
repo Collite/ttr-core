@@ -387,7 +387,9 @@ class Translator(
                 null
             }
         val effectiveSql = prepared?.sql ?: preSource
-        prepared?.let(LimitByName::refusal)?.let { return ParseResult.Failure(LimitByName.CODE, it) }
+        LimitByName.refusal(effectiveSql, prepared?.parameterOrder.orEmpty())?.let {
+            return ParseResult.Failure(LimitByName.CODE, it)
+        }
         // LQ (L-7) — the strict lane gate, on the SQL the validator will see (rails applied, `{name}` → `?`).
         // The detector reads only FROM clauses and leaves saved-query references (`obj.query.<name>`) out of
         // its verdict. NOT_APPLICABLE (no lane names there — the lane may sit in a sub-query or an unfolded
