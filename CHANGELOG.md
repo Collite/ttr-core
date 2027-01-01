@@ -16,7 +16,8 @@ not concerned.
 
 - **An `integer` column of a database** in a `SUM` or a product, and a `smallint` one in a product.
 - **A `smallint` or `tinyint` column of a file.** It was read as text, so the `MAX` of 9 and 10 was 9. A `SUM` ended with an error.
-- **Numbers that are written in the text,** where no column stands beside them: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`.
+- **Numbers that are written in the text,** where no column gives them its type: `SUM(CASE WHEN late THEN 1000000 ELSE 0 END)`, and also
+  `SUM(NULLIF(1000000, order_id))`, for `NULLIF`, `ROUND`, `CEIL` and `ABS` have the type of what stands first in them.
 - **`LENGTH(name) - 5`** for a shorter name: 4294967294 for a name of three letters. It is -2 now.
 
 A union of a number in the text with a column, `SELECT 1 AS k … UNION ALL SELECT order_id …`, ended with an error and runs now.
