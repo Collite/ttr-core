@@ -3,6 +3,7 @@ package org.tatrman.ttrp.emit.polars
 
 import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.booleans.shouldBeTrue
+import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
 import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttr.metadata.fixtures.MetadataFixtures
@@ -23,8 +24,10 @@ import java.nio.file.Paths
  */
 class RejectsPolarsEmitTest :
     FunSpec({
-        fun emit(fixture: String): Pair<Boolean, String> {
-            val src = Files.readString(Paths.get("src/test/resources/fixtures/$fixture"))
+        fun emit(
+            fixture: String,
+            src: String = Files.readString(Paths.get("src/test/resources/fixtures/$fixture")),
+        ): Pair<Boolean, String> {
             val plan =
                 TtrpPipeline(
                     TtrpManifest(world = "acme.worlds.dev", manifestDir = MetadataFixtures.erpProjectRoot()),
@@ -90,6 +93,34 @@ class RejectsPolarsEmitTest :
 
         test("golden: rejects-polars island") {
             GoldenSupport.assertMatchesGolden(wired, "polars/rejects_polars.py")
+        }
+
+        test("only the step behind the guard casts without an error, every other step of the container ends the run") {
+            val (ok, script) =
+                emit(
+                    "another-step.ttrp",
+                    """
+                    uses world "acme.worlds.dev"
+
+                    container few(out rows, out more, err rejects) target polars {
+                        s = load(files.sales_2026, schema: sales_csv)
+                        k = s -> calc { n = cast(customer as int) }
+                        rows = k
+                        rejects = k.rejects
+                        above = s -> calc { m = cast(customer as int) }
+                        more = above -> calc { price = cast(customer as decimal(10, 2)) }
+                    }
+                    few.rows -> display(rows)
+                    few.more -> display(more)
+                    few.rejects -> display(bad)
+                    """.trimIndent(),
+                )
+            ok.shouldBeTrue()
+            val island = script.substringAfter("# --- island: ").lines()
+            val line = { name: String -> island.single { it.startsWith("$name = ") } }
+            island.filter { "strict=False" in it }.map { it.substringBefore(" = ") } shouldBe listOf("k_guard", "k_1")
+            line("above_1") shouldContain "_to_number(s, pl.Int64, 0)"
+            line("more_1") shouldContain "_to_number(s, pl.Decimal(10, 2), 2)"
         }
 
         // ---- 4.1.2 native-form / canonical variant: a test-only manifest claiming domain: canonical
