@@ -62,6 +62,6 @@ class PostgresqlSqlDialectWithGrounding(
 
         @JvmField
         val DEFAULT: PostgresqlSqlDialectWithGrounding =
-            PostgresqlSqlDialectWithGrounding(PostgresqlSqlDialect.DEFAULT_CONTEXT)
+            PostgresqlSqlDialectWithGrounding(PostgresqlSqlDialect.DEFAULT_CONTEXT.withWideDecimals())
     }
 }

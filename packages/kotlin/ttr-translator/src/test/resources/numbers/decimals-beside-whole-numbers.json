@@ -173,6 +173,62 @@
       "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > CAST(? * 10 AS INTEGER)"
     },
     {
+      "id": "a parameter in a computation: product with a decimal",
+      "question": "SELECT line_id FROM return_line WHERE quantity > {share} * 10.0",
+      "share": [0.4996, 0.47],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > ? * 10.0",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > ? * 10.0"
+    },
+    {
+      "id": "a parameter in a computation: product, against a computed column",
+      "question": "SELECT line_id FROM return_line WHERE quantity * 1.0 > {share} * 10",
+      "share": [0.496, 0.4996],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" AS DECIMAL(19, 1)) > ? * 10",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CAST([quantity] AS DECIMAL(19, 1)) > ? * 10"
+    },
+    {
+      "id": "a parameter in a computation: difference",
+      "question": "SELECT line_id FROM return_line WHERE quantity > {share} - 1",
+      "share": [5.7, 5.2],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > ? - 1",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > ? - 1"
+    },
+    {
+      "id": "a parameter in a computation: quotient",
+      "question": "SELECT line_id FROM return_line WHERE quantity > {share} / 2",
+      "share": [9.5, 8.5],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > ? / 2",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > ? / 2"
+    },
+    {
+      "id": "a parameter in a computation: range",
+      "question": "SELECT line_id FROM return_line WHERE quantity BETWEEN {share} * 10 AND 8",
+      "share": [0.42, 0.47],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" >= ? * 10 AND \"quantity\" <= 8",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] >= ? * 10 AND [quantity] <= 8"
+    },
+    {
+      "id": "a parameter in a computation: having",
+      "question": "SELECT item FROM return_line GROUP BY item HAVING SUM(quantity) > {share} * 10",
+      "share": [2.17, 0.9],
+      "postgresql": "SELECT \"item\" FROM \"return_line\" GROUP BY \"item\" HAVING SUM(\"quantity\") > ? * 10",
+      "mssql": "SELECT [item] FROM [dbo].[return_line] GROUP BY [item] HAVING SUM([quantity]) > ? * 10"
+    },
+    {
+      "id": "a parameter in a computation: inside a total",
+      "question": "SELECT SUM(CASE WHEN quantity > {share} * 10 THEN 1 ELSE 0 END) AS x FROM return_line",
+      "share": [0.47, 0.7],
+      "postgresql": "SELECT SUM(CASE WHEN \"quantity\" > ? * 10 THEN 1 ELSE 0 END) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT SUM(CASE WHEN [quantity] > ? * 10 THEN 1 ELSE 0 END) AS [x] FROM [dbo].[return_line]"
+    },
+    {
+      "id": "a parameter in a computation: cast by the author to a decimal",
+      "question": "SELECT line_id FROM return_line WHERE quantity > CAST({share} AS DECIMAL(19, 1)) * 10",
+      "share": [0.47, 0.44],
+      "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE \"quantity\" > CAST(? AS DECIMAL(19, 1)) * 10",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [quantity] > CAST(? AS DECIMAL(19, 1)) * 10"
+    },
+    {
       "id": "right before, and still right: two quotients of different types",
       "question": "SELECT line_id FROM return_line WHERE quantity * 1.0 / 7 >= quantity / 7.0",
       "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" AS DECIMAL(19, 1)) / 7 >= \"quantity\" / 7.0",
@@ -227,6 +283,12 @@
       "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE [unit_price] * [quantity] > 9.75E0"
     },
     {
+      "id": "right before, and still right: an average of whole numbers, asked first",
+      "question": "SELECT CASE WHEN AVG(quantity) IS NULL THEN 0 ELSE AVG(CAST(quantity AS DECIMAL(19, 4))) END AS x FROM return_line",
+      "postgresql": "SELECT CASE WHEN AVG(\"quantity\") IS NULL THEN 0 ELSE AVG(CAST(\"quantity\" AS DECIMAL(19, 4))) END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT CASE WHEN AVG([quantity]) IS NULL THEN 0 ELSE AVG(CAST([quantity] AS DECIMAL(19, 4))) END AS [x] FROM [dbo].[return_line]"
+    },
+    {
       "id": "a cast that the author wrote: 38 digits",
       "question": "SELECT line_id, CAST(quantity AS DECIMAL(38, 0)) AS x FROM return_line",
       "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(38, 0)) AS \"x\" FROM \"return_line\"",
@@ -251,6 +313,12 @@
       "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(12, 2)) / 7 AS [x] FROM [dbo].[return_line]"
     },
     {
+      "id": "a cast that the author wrote: a decimal without digits",
+      "question": "SELECT line_id, CAST(quantity AS DECIMAL) AS x FROM return_line",
+      "postgresql": "SELECT \"line_id\", CAST(\"quantity\" AS DECIMAL(19, 0)) AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT [line_id], CAST([quantity] AS DECIMAL(19, 0)) AS [x] FROM [dbo].[return_line]"
+    },
+    {
       "id": "known, not repaired: a quotient times 1.0",
       "question": "SELECT line_id, quantity / 7.0 * 1.0 AS x FROM return_line",
       "known": "Calcite turns a decimal times one into a cast to the product's type, and that type keeps 7 decimals.",
@@ -263,6 +331,13 @@
       "known": "Calcite turns the quotient by one into a cast to 6 decimals. Before, both sides were cut alike, and the rows were right by accident.",
       "postgresql": "SELECT \"line_id\" FROM \"return_line\" WHERE CAST(\"quantity\" * 0.1234567 AS DECIMAL(19, 6)) = \"quantity\" * 0.1234567",
       "mssql": "SELECT [line_id] FROM [dbo].[return_line] WHERE CAST([quantity] * 0.1234567 AS DECIMAL(19, 6)) = [quantity] * 0.1234567"
+    },
+    {
+      "id": "known, not repaired: an average of whole numbers in place of none",
+      "question": "SELECT COALESCE(AVG(quantity), 0) AS x FROM return_line",
+      "known": "Calcite takes the average of whole numbers for a whole number, and writes a cast to one in the choice, which cuts the decimals off.",
+      "postgresql": "SELECT CASE WHEN AVG(\"quantity\") IS NOT NULL THEN CAST(AVG(\"quantity\") AS BIGINT) ELSE 0 END AS \"x\" FROM \"return_line\"",
+      "mssql": "SELECT CASE WHEN AVG([quantity]) IS NOT NULL THEN CAST(AVG([quantity]) AS BIGINT) ELSE 0 END AS [x] FROM [dbo].[return_line]"
     }
   ]
 }

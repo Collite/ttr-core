@@ -76,8 +76,10 @@ class TranslatorFramework(
             // SqlStdOperatorTable" rationale.
             // TF-P5 (G C1) — the functions the model declares chain first ([CalciteOperatorTables.forModel]).
             .operatorTable(operatorTable)
-            // TF-P3.S1 — TIMESTAMP/TIME precision up to 7 (T-SQL datetime2/time); see [TsqlTypeSystem].
+            // TF-P3.S1 — TIMESTAMP/TIME precision up to 7 (T-SQL datetime2/time), and a decimal up to 38 digits; see [TsqlTypeSystem].
             .typeSystem(TsqlTypeSystem)
+            // Two exact numbers that meet keep their own types; see [ImpliedNumericCasts].
+            .convertletTable(ImpliedNumericCasts)
             // TF-P2.S2 (G A8; contracts §3.6) — source SQL is T-SQL, which sorts NULLs FIRST ascending
             // and LAST descending (`NullCollation.LOW`). Calcite's default (`HIGH`) gave every sort key
             // the opposite direction, so the MSSQL dialect (also LOW) "corrected" it with a

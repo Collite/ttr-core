@@ -59,6 +59,7 @@ class DuckDbSqlDialect(
             PostgresqlSqlDialect.DEFAULT_CONTEXT
                 .withDatabaseProduct(SqlDialect.DatabaseProduct.UNKNOWN)
                 .withIdentifierQuoteString("\"")
+                .withWideDecimals()
 
         @JvmField
         val DEFAULT: DuckDbSqlDialect = DuckDbSqlDialect(DEFAULT_CONTEXT)

@@ -59,7 +59,7 @@ class BetweenRestorationSpec :
         }
 
         val scalarBetween = "SELECT id FROM customers WHERE (SELECT MAX(o.total) FROM orders o) BETWEEN 1 AND 10"
-        val scalarSql = "(SELECT MAX([total]) FROM [dbo].[orders]))) BETWEEN 1.0 AND 10.0"
+        val scalarSql = "(SELECT MAX([total]) FROM [dbo].[orders]))) BETWEEN 1 AND 10"
 
         "a scalar sub-query BETWEEN is written once, as BETWEEN" {
             val sql = mssql(parse(scalarBetween)).output
@@ -133,6 +133,6 @@ class BetweenRestorationSpec :
         }
 
         "Postgres gets the same BETWEEN" {
-            mssql(parse(scalarBetween), SqlDialect.POSTGRESQL).output shouldContain ") BETWEEN 1.0 AND 10.0"
+            mssql(parse(scalarBetween), SqlDialect.POSTGRESQL).output shouldContain ") BETWEEN 1 AND 10"
         }
     })
