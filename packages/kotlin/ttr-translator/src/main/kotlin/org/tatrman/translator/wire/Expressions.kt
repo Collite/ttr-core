@@ -151,7 +151,7 @@ object Expressions {
                             .setOperation(operationCode(rex))
                             .addAllOperands(rex.operands.map { encodeExpanded(it, ctx) }),
                     ).setResultType(
-                        if (rex.kind == SqlKind.CAST || rex.kind == SqlKind.SAFE_CAST) {
+                        if (rex.kind == SqlKind.CAST || rex.kind == SqlKind.SAFE_CAST || rex.operator is KeptCast) {
                             physicalCodeOf(rex.type)
                         } else {
                             surfaceTypeOf(rex.type)
@@ -415,7 +415,12 @@ object Expressions {
             // TF-P1.S3 (G C8) — T-SQL TRY_CAST; Calcite builds it as SAFE_CAST (or TRY_CAST, same kind).
             SqlKind.SAFE_CAST -> "safe_cast"
             // TF-P5 — a model-declared function rides under its qualified name (`dbo.fn_price`).
-            else -> FunctionCatalog.wireName(call.operator)
+            else ->
+                when ((call.operator as? KeptCast)?.safe) {
+                    null -> FunctionCatalog.wireName(call.operator)
+                    true -> "safe_cast"
+                    false -> "cast"
+                }
         }
 
     /**
@@ -662,7 +667,14 @@ object Expressions {
         catalog: FunctionCatalog,
     ): RexNode {
         val operator = operatorFor(fn.operation, catalog)
-        val operands = fn.operandsList.map { decode(builder, it, catalog) }
+        val operands =
+            fn.operandsList.mapIndexed { i, operand ->
+                if (operator === org.apache.calcite.sql.`fun`.SqlStdOperatorTable.CASE && isCheckedCast(fn, i)) {
+                    decodeCast(builder, operand.function, operand.resultType, safe = false, catalog, checked = true)
+                } else {
+                    decode(builder, operand, catalog)
+                }
+            }
         // `in` over a value list (`state IN ('placed', 'held')`, AU-core-P2): Calcite has no RexCall(IN) — its IN is
         // a sub-query's (decodeSubquery) — and asserts on one; a value list is a SEARCH (an OR of `=` when the
         // values are not literals), which RelBuilder.in builds.
@@ -670,6 +682,22 @@ object Expressions {
             return builder.`in`(operands.first(), operands.drop(1))
         }
         return builder.call(operator, operands)
+    }
+
+    /**
+     * Whether operand [i] of the `case` [fn] is the `CAST(x AS …)` of a `WHEN x IS NOT NULL THEN CAST(x AS …)`, which is
+     * never NULL there. Calcite writes `COALESCE(x, …)` so, and says it with the cast's type; the plan does not carry
+     * that, and without it `RelBuilder` wraps the whole `CASE` into another cast.
+     */
+    private fun isCheckedCast(
+        fn: FunctionCall,
+        i: Int,
+    ): Boolean {
+        val isThen = i % 2 == 1
+        if (!isThen || fn.operandsList[i].function.operation != "cast") return false
+        val condition = fn.operandsList[i - 1].function
+        return condition.operation == "is_not_null" &&
+            condition.operandsList == fn.operandsList[i].function.operandsList
     }
 
     /**
@@ -685,16 +713,26 @@ object Expressions {
         resultType: String,
         safe: Boolean,
         catalog: FunctionCatalog,
+        checked: Boolean = false,
     ): RexNode {
         require(fn.operandsCount == 1) { "${fn.operation} expects exactly 1 operand, got ${fn.operandsCount}" }
         val operand = decode(builder, fn.operandsList[0], catalog)
-        val targetType = castTargetType(builder.typeFactory, resultType)
+        // The code says nothing of NULL: a cast is nullable where its operand is (unless [checked], see
+        // [isCheckedCast]), and a safe one always, for it makes NULL of a value that it cannot read. Otherwise
+        // RelBuilder's simplifier folds `CAST(x AS …) IS NULL` to FALSE and `COALESCE(CAST(x AS …), 0)` to the cast.
+        val targetType =
+            builder.typeFactory.createTypeWithNullability(
+                castTargetType(builder.typeFactory, resultType),
+                safe || (operand.type.isNullable && !checked),
+            )
         // TF-P1.S3 (G C8) — `safe_cast` (T-SQL TRY_CAST): the same target-type code, a SAFE_CAST call.
-        return if (safe) {
-            builder.rexBuilder.makeAbstractCast(SqlParserPos.ZERO, targetType, operand, true)
-        } else {
-            builder.rexBuilder.makeCast(targetType, operand)
-        }
+        val cast =
+            if (safe) {
+                builder.rexBuilder.makeAbstractCast(SqlParserPos.ZERO, targetType, operand, true)
+            } else {
+                builder.rexBuilder.makeCast(targetType, operand)
+            }
+        return KeptCast.of(builder.rexBuilder, cast)
     }
 
     /**
@@ -952,8 +990,10 @@ object Expressions {
         resultType: String,
     ): RexNode {
         // Calcite's RexDynamicParam needs a RelDataType; surface-type tags map
-        // to the same SqlTypeName the encoder used.
-        val type = builder.typeFactory.createSqlType(sqlTypeNameFor(resultType))
+        // to the same SqlTypeName the encoder used. Nullable, for a caller may bind NULL: with a type that is never
+        // NULL, RelBuilder's simplifier folds `? IS NULL` to FALSE and `COALESCE(?, 5)` to `?`.
+        val factory = builder.typeFactory
+        val type = factory.createTypeWithNullability(factory.createSqlType(sqlTypeNameFor(resultType)), true)
         return builder.rexBuilder.makeDynamicParam(type, param.positionalIndex)
     }
 

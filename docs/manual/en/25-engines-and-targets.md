@@ -137,7 +137,13 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   different rows.
 - **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last
   step of a container is the value of its only output without being named, unless it fills the rejected rows. Of several outputs each is named, and
-  so are rejected rows.
+  so are rejected rows. A `pandas` text with several outputs ends with the name of one of them. With one output its last value is the output's, and
+  it never takes the place of a value that the output has by name (`TTRP-PD-008`).
+- **A `display` and a `store` take the output of a container,** or stand inside one on Polars. Behind a step outside every container they would get no
+  rows, and are refused (`TTRP-MOV-005`).
+- **Only a `calc` rejects rows,** where it casts a text to `int` or divides. Whoever reads `k.rejects` of another step gets no rows, with the columns of
+  what `k` reads and the two of a rejection, `_ttrp_reject_code` and `_ttrp_reject_expr`. `ttrp check` says so (`TTRP-RJ-101`). In a recipe it
+  is an error, for a recipe's statement has no rejected rows.
 - **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were

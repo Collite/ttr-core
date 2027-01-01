@@ -13,6 +13,7 @@ import org.tatrman.plan.v1.QualifiedName
 import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translator.dialects.Dialects
 import org.tatrman.translator.dialects.DuckDbSqlDialect
+import org.tatrman.translator.wire.KeptCast
 
 /**
  * Unparse a [RelNode] back to dialect-specific SQL.
@@ -105,10 +106,17 @@ object RelToSqlUnparser {
                 identity = storeTarget.identity.namespace to storeTarget.identity.name,
             )
         }
-        val restored = BetweenRestoration.apply(rel)
+        val restored = BetweenRestoration.apply(KeptCast.restore(rel))
         // SQL Server reads a VARCHAR cast without a length as VARCHAR(30) — drop the redundant ones Calcite
         // wraps around VARCHAR operands (COALESCE's CASE, implicit coercion); see VarcharCastElision.
-        val prepared = if (dialect is MssqlSqlDialect) VarcharCastElision.apply(restored) else restored
+        // PostgreSQL has to read a parameter's type from the statement; see CheckedParameterTyping.
+        val prepared =
+            when (dialect) {
+                is MssqlSqlDialect -> VarcharCastElision.apply(restored)
+                is DuckDbSqlDialect -> restored
+                is PostgresqlSqlDialect -> CheckedParameterTyping.apply(restored)
+                else -> restored
+            }
         val sqlNode = converter.visitRoot(prepared).asStatement()
         converter.postgresNameCollision?.let { throw it }
         // A table whose model binds a physical schema is written in it (SB-C5, `[Sales].[ITEM]`,
@@ -122,7 +130,9 @@ object RelToSqlUnparser {
                 physicalSchemaOf = if (dialect is DuckDbSqlDialect) ({ null }) else physicalSchemaOf,
             )
         val stripped = sqlNode.accept(stripper) ?: sqlNode
-        val sqlString = stripped.toSqlString { config -> config.withDialect(dialect) }
+        // SQL Server tells a condition from a value, and the plan does not; see ConditionsAndValues.
+        val written = if (dialect is MssqlSqlDialect) ConditionsAndValues.apply(stripped) else stripped
+        val sqlString = written.toSqlString { config -> config.withDialect(dialect) }
         return UnparsedSql(sqlString.sql, sqlString.dynamicParameters?.toList() ?: emptyList())
     }
 

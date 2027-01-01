@@ -5,7 +5,13 @@ import org.tatrman.translate.v1.SqlDialect as SqlDialectProto
 import org.apache.calcite.plan.hep.HepPlanner
 import org.apache.calcite.plan.hep.HepProgramBuilder
 import org.apache.calcite.rel.RelNode
+import org.apache.calcite.rel.core.Filter
+import org.apache.calcite.rel.logical.LogicalFilter
 import org.apache.calcite.rel.rules.CoreRules
+import org.apache.calcite.rex.RexCall
+import org.apache.calcite.rex.RexNode
+import org.apache.calcite.sql.SqlKind
+import org.apache.calcite.sql.type.SqlTypeName
 import org.slf4j.LoggerFactory
 
 /**
@@ -30,13 +36,9 @@ object Optimizer {
         rel: RelNode,
         dialectCode: SqlDialectProto,
     ): RelNode {
-        val program =
-            HepProgramBuilder()
-                .also { addRulesFor(dialectCode, it) }
-                .build()
-        val planner = HepPlanner(program)
-        planner.root = rel
-        val out = planner.findBestExp()
+        val reduced = run(rel) { addRulesFor(dialectCode, it) }
+        val moved = dialectCode == SqlDialectProto.MSSQL && reduced.booleanValues() > rel.booleanValues()
+        val out = if (moved) run(rel) { it.addRuleInstance(REDUCE_FILTERS_WITHOUT_CASE) } else reduced
         if (log.isDebugEnabled) {
             log.debug(
                 "Optimizer ran for dialect={} ({} -> {})",
@@ -47,6 +49,46 @@ object Optimizer {
         }
         return out
     }
+
+    private fun run(
+        rel: RelNode,
+        rules: (HepProgramBuilder) -> Unit,
+    ): RelNode {
+        val planner = HepPlanner(HepProgramBuilder().also(rules).build())
+        planner.root = rel
+        return planner.findBestExp()
+    }
+
+    /**
+     * [CoreRules.FILTER_REDUCE_EXPRESSIONS] without the filters that hold a `CASE`. The rule moves a comparison into
+     * the `CASE` that it compares with: `x > CASE WHEN c THEN a ELSE b END` becomes
+     * `CASE WHEN c THEN x > a ELSE x > b END`, or `x > a OR c IS NOT TRUE` where a branch is known. SQL Server has no
+     * boolean value, so both have to be written round about there (`ConditionsAndValues`), and it finds no index for
+     * `x` in them, as it does for `x > CASE … END` with parameters. So there such a filter stays as it came.
+     */
+    private val REDUCE_FILTERS_WITHOUT_CASE =
+        CoreRules.FILTER_REDUCE_EXPRESSIONS.config
+            .withOperandSupplier { b ->
+                b
+                    .operand(LogicalFilter::class.java)
+                    .predicate { filter -> filter.condition.calls().none { it.kind == SqlKind.CASE } }
+                    .anyInputs()
+            }.toRule()
+
+    /** How often a filter takes a condition as a value: a `CASE` whose branches are conditions, or `… IS NOT TRUE`. */
+    private fun RelNode.booleanValues(): Int {
+        val own = if (this is Filter) condition.calls().count { it.isBooleanValue() } else 0
+        return own + inputs.sumOf { it.booleanValues() }
+    }
+
+    private fun RexCall.isBooleanValue() =
+        kind in TRUTH_TESTS || (kind == SqlKind.CASE && type.sqlTypeName == SqlTypeName.BOOLEAN)
+
+    private fun RexNode.calls(): List<RexCall> =
+        if (this is RexCall) listOf(this) + operands.flatMap { it.calls() } else emptyList()
+
+    private val TRUTH_TESTS =
+        setOf(SqlKind.IS_TRUE, SqlKind.IS_NOT_TRUE, SqlKind.IS_FALSE, SqlKind.IS_NOT_FALSE)
 
     private fun addRulesFor(
         dialectCode: SqlDialectProto,

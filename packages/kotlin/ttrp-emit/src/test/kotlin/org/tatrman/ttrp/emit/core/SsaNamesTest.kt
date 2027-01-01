@@ -37,6 +37,12 @@ class SsaNamesTest :
             ns.getValue("b") shouldBe "sales_1"
         }
 
+        test("a name that the text has given to an input is left to it, and no other name moves") {
+            val steps = listOf(node("a", "sales"), node("b", "sales#1"), node("c", "sales#2"))
+            SsaNames.assign(steps, setOf("sales_1", "sales_1_1", "other")) shouldBe
+                mapOf("a" to "sales", "b" to "sales_1_2", "c" to "sales_2")
+        }
+
         test("property: mangling is injective over any island's node set") {
             checkAll(Arb.list(Arb.string(0, 6), 0..20)) { labels ->
                 val nodes = labels.mapIndexed { i, l -> node("n$i", l) }

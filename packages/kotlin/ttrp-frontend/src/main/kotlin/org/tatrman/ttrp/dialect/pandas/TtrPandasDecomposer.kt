@@ -29,7 +29,8 @@ import org.tatrman.ttrp.parser.generated.TTRPandasParser as P
  * TTR-P statements — the SAME AST canonical authoring emits, so `bare ≡ embedded ≡
  * canonical` graphs hold (6.3 KEY GATE). Assignment = SSA rebind (Q7-γ); the chain
  * receiver carries the left port of a `.join` (the C2-b-ii analogue for method chains);
- * the last value = the container default out (C2-c-ii). Roster 1:1: select→project,
+ * the last value = the container default out (C2-c-ii). It is the value of a container's only output; where there
+ * are several, each has its value by name and the text ends with one of these names. Roster 1:1: select→project,
  * calc→calc, filter→filter, join→join, aggregate→aggregate, sort→sort, union→union,
  * limit→limit, load→load, store→store, display→display.
  */
@@ -46,37 +47,53 @@ class TtrPandasDecomposer(
     private var synth = 0
     private val lost = mutableListOf<Pair<TtrpDiagnosticId, SourceLocation>>()
 
+    /** The names that the chain at hand reads, and by its name what a statement was made from, all the way back. */
+    private val read = mutableSetOf<String>()
+    private val madeFrom = mutableMapOf<String, Set<String>>()
+
     data class Result(
         val statements: List<Statement>,
         val derivedInPorts: List<String>,
         /** Where the statements hold less than the text: a key that is no column, an order that a graph has not. */
         val lost: List<Pair<TtrpDiagnosticId, SourceLocation>> = emptyList(),
+        /** Why the last value is no output's, and where it stands. */
+        val noOutput: Pair<String, SourceLocation>? = null,
     )
 
     fun decompose(
         program: P.FragmentProgramContext,
-        outPort: String?,
+        outPorts: List<String>,
     ): Result {
         val out = mutableListOf<Statement>()
         for (stmt in program.statement()) {
             val name = stmt.target.text
             val chain = decomposeChain(stmt.chain())
+            madeFrom[name] = sources()
             out += drainPre()
             out += Assignment(name, loc.of(stmt), chain, loc.of(stmt))
             cteNames += name
         }
-        val finalChain = decomposeChain(program.finalValue().chain())
+        val last = program.finalValue()
+        val at = loc.of(last)
+        val finalChain = decomposeChain(last.chain())
         out += drainPre()
-        out +=
-            if (outPort !=
-                null
-            ) {
-                Assignment(outPort, loc.of(program.finalValue()), finalChain, loc.of(program.finalValue()))
-            } else {
-                ChainStmt(finalChain, loc.of(program.finalValue()))
-            }
-        return Result(out, derived(), lost.toList())
+        val only = outPorts.singleOrNull()
+        var noOutput: String? = null
+        when {
+            outPorts.isEmpty() -> out += ChainStmt(finalChain, at)
+            only == null ->
+                if (last.text !in outPorts || last.text !in madeFrom) {
+                    noOutput = "give each of ${outPorts.joinToString { "`$it`" }} its value by name and end with a name"
+                }
+            only in madeFrom && only !in sources() ->
+                noOutput = "`$only` has a value by name, and the last value would take its place"
+            else -> out += Assignment(only, at, finalChain, at)
+        }
+        return Result(out, derived(), lost.toList(), noOutput?.let { it to at })
     }
+
+    /** What the chain at hand was made from: the names that it reads, and theirs. */
+    private fun sources(): Set<String> = (read + read.flatMap { madeFrom[it].orEmpty() }).also { read.clear() }
 
     private fun decomposeChain(chain: P.ChainContext): Chain {
         val elems = mutableListOf<ChainElem>()
@@ -99,6 +116,7 @@ class TtrPandasDecomposer(
 
     /** A bare name used as a node reference (chain head, join `right:`, union arm) is an external in-port. */
     private fun noteExternal(name: String) {
+        read += name
         if (name !in cteNames && !name.contains(".")) derivedSet += name
     }
 

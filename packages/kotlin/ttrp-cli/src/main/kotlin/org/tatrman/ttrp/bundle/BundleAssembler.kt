@@ -29,9 +29,11 @@ import org.tatrman.ttrp.graph.model.DisplayLeaves
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.PortDirection
 import org.tatrman.ttrp.graph.model.PortKind
+import org.tatrman.ttrp.graph.model.PortNames
 import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.graph.movement.HandOver
+import org.tatrman.ttrp.graph.rewrite.RejectElaboration
 import org.tatrman.ttrp.project.CompileRecord
 import org.tatrman.ttrp.project.RecordStaleness
 import org.tatrman.ttrp.project.StatsEntry
@@ -206,6 +208,7 @@ class BundleAssembler(
             pipelineManifest.manifestDir,
             compileRecord,
             modelRoots,
+            plan.diagnostics,
         )
     }
 
@@ -222,7 +225,8 @@ class BundleAssembler(
         outDir: Path,
         manifestDir: Path,
         compileRecord: CompileRecordSpec?,
-        modelRoots: List<ModelRootRef>? = null,
+        modelRoots: List<ModelRootRef>?,
+        said: List<org.tatrman.ttrp.diagnostics.TtrpDiagnostic>,
     ): BundleResult {
         val bundleDir = outDir.resolve(program.substringAfterLast('/').removeSuffix(".ttrp") + ".bundle")
         Files.createDirectories(bundleDir.resolve("islands"))
@@ -421,6 +425,14 @@ class BundleAssembler(
                         },
                 )
             }
+        val lost =
+            if (hostExecuted) {
+                PromisedFiles.withoutStatement(graph, displays, islandEntries)
+            } else {
+                val scripts = islandEntries.map { it.file } + transferEntries.map { it.file }
+                PromisedFiles.missing(graph, bound, scripts.map { Files.readString(bundleDir.resolve(it)) })
+            }
+        if (lost.isNotEmpty()) throw BundleRefused(said + lost)
         val rejectSites = rejectSites(graph)
         // MD compile parameters for bind-time staleness (S4-B5, decision 13). Recorded only for an MD
         // program (mdModel present) with something to anchor on — else null, and omitted from the JSON,
@@ -555,7 +567,7 @@ class BundleAssembler(
         val beside =
             bundleDir.parent.resolve(program.substringAfterLast('/').removeSuffix(".ttrp") + ".compile-record.json")
         Files.writeString(beside, record.toJson())
-        return BundleResult(bundleDir, withRunSh, request, record = beside)
+        return BundleResult(bundleDir, withRunSh, request, diagnostics = said, record = beside)
     }
 
     /**
@@ -599,12 +611,13 @@ class BundleAssembler(
      * a reject producer's `out` is the ONLY synthesized node mapped onto a container port (guard and
      * branch stay internal), so a portMapping entry whose target is in [TtrpGraph.synthProvenance]
      * marks the container's `rejects` port and names its authored site. The sibling DATA OUT ports
-     * are the processed streams.
+     * are the processed streams. A step that can never reject is no site: nobody counts its rows.
      */
     private fun rejectSites(graph: TtrpGraph): List<RejectSiteEntry> =
         graph.containers.values.flatMap { c ->
             c.portMapping.mapNotNull { (port, ref) ->
                 val authored = graph.synthProvenance[ref.nodeId] ?: return@mapNotNull null
+                if (RejectElaboration.neverRejects(graph, authored)) return@mapNotNull null
                 val processed =
                     c.declaredPorts
                         .filter { it.direction == PortDirection.OUT && it.kind == PortKind.DATA && it.name != port }
@@ -636,10 +649,12 @@ class BundleAssembler(
         val planner =
             org.tatrman.ttrp.emit.sql
                 .SqlTextPlanner(graph, bound, SqlIslandEmitter(bound).dialect(island), params)
+        // Rejected rows have a statement where somebody reads them: then a step of the plan gives them.
         val ports =
             container.declaredPorts
-                .filter { it.direction == PortDirection.OUT && it.kind == PortKind.DATA && it.name != "rejects" }
+                .filter { it.direction == PortDirection.OUT && it.kind == PortKind.DATA }
                 .map { it.name }
+                .filter { it != PortNames.REJECTS || container.portMapping[it]?.port == PortNames.OUT }
 
         fun output(
             port: String,
