@@ -83,6 +83,14 @@ class HandedOverRowsLiveTest :
             )
         }
 
+        test("an input that goes out as it came has its rows, and a step beside it its own") {
+            HandOverPrograms.build(HandOverPrograms.goesThrough).shouldShow(
+                "all" to listOf("1", "2", "3"),
+                "again" to listOf("1", "2", "3"),
+                "one" to listOf("1"),
+            )
+        }
+
         test("whole numbers of 32 bits are added up and multiplied as a database does it") {
             HandOverPrograms.build(HandOverPrograms.wholeNumbers).shouldShow(
                 "total" to listOf("3000000000/1500000000/3"),
@@ -102,6 +110,25 @@ class HandedOverRowsLiveTest :
 
         test("a product past 32 bits is right on Polars, and PostgreSQL ends with an error") {
             shouldEnd(HandOverPrograms.fourfoldOnDatabase, "integer out of range")
+        }
+
+        // Names that the scripts make beside these steps: the one of `k` itself, and the parts of a rejection.
+        for (name in listOf("k_1", "k_guard", "k_reject", "j_none", "j_reject")) {
+            test("an input called `$name` keeps its rows beside the steps `k` and `j`") {
+                HandOverPrograms.build(HandOverPrograms.inputBesideSteps(name)).shouldShow(
+                    "odd" to emptyList(),
+                    "none" to emptyList(),
+                    "mine" to listOf("4/east/east"),
+                )
+            }
+
+            test("a file called `$name` keeps its rows beside the steps `k` and `j` on PostgreSQL") {
+                rows(HandOverPrograms.build(HandOverPrograms.fileBesideSteps(name)))?.let {
+                    it shouldBe rows(HandOverPrograms.build(HandOverPrograms.fileBesideSteps("sales_2026")))
+                    it.getValue("mine").map { row -> row.substringBefore('/') }.toSet() shouldBe
+                        setOf("1", "2", " 3 ", "-", "abc", "12x")
+                }
+            }
         }
 
         test("a decimal that a database computes keeps its digits") {

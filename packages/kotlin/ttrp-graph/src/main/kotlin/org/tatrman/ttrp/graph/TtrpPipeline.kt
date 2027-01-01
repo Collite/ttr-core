@@ -3,6 +3,7 @@ package org.tatrman.ttrp.graph
 
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.graph.build.GraphBuilder
 import org.tatrman.ttrp.graph.capability.CapabilityChecker
 import org.tatrman.ttrp.graph.capability.ExecutorManifestGate
@@ -21,6 +22,7 @@ import org.tatrman.ttrp.graph.movement.MdReadHoist
 import org.tatrman.ttrp.graph.movement.MovementSynthesizer
 import org.tatrman.ttrp.graph.rewrite.AppliedRewrite
 import org.tatrman.ttrp.graph.rewrite.NormalizeResult
+import org.tatrman.ttrp.graph.rewrite.RejectElaboration
 import org.tatrman.ttrp.graph.rewrite.RejectEscalation
 import org.tatrman.ttrp.graph.rewrite.RewriteEngine
 import org.tatrman.ttrp.graph.rewrite.Rules
@@ -229,10 +231,17 @@ class TtrpPipeline(
                     .RecipeChecker(report, build, fileName)
                     .check()
             }
-        recipe?.let { diags += it.diagnostics }
-        // The recipe's own checks name an island that gives nothing at all; what they pass can still miss a value.
-        if (recipe != null && diags.none { it.severity == Severity.ERROR }) {
-            diags += OutputValues.missing(retargeted, ofRecipe = true)
+        if (recipe != null) {
+            // An output without a value has no key either, and then a word about a `window` would mislead. What else
+            // the recipe's own checks refuse comes first: they name an island that gives nothing at all.
+            val said = recipe.diagnostics.filterNot { it.id in OF_THE_KEY }
+            val found =
+                if ((diags + said).any { it.severity == Severity.ERROR }) {
+                    emptyList()
+                } else {
+                    OutputValues.missing(retargeted, ofRecipe = true)
+                }
+            diags += if (found.isEmpty()) recipe.diagnostics else found + said
         }
         if (diags.any { it.severity == Severity.ERROR }) {
             return PlanResult(
@@ -332,7 +341,11 @@ class TtrpPipeline(
         val norm: NormalizeResult = RewriteEngine(Rules.ALL, bound).normalize(compiled)
         // RJ-P1 elaboration authoring diagnostics (dead-wire RJ-101; fail-closed RJ-107 unsupported
         // reject type + RJ-108 reject-capable join ON — RJ-P5 review).
-        diags += norm.diagnostics
+        // A recipe's statement has no rejected rows, so there the wire is a mistake and no empty stream.
+        diags +=
+            norm.diagnostics.map {
+                if (recipeModel != null && it.id == TtrpDiagnosticId.RJ_101) it.copy(severity = Severity.ERROR) else it
+            }
         // RJ-P2 rejects capability: a cluster on an engine that cannot produce rejects is resolved
         // per the `[ttrp] rejects-in-sql` knob — produce/error ⇒ TTRP-RJ-106 error; escalate ⇒ the
         // cluster's container retargets to a capable engine (+ TTRP-RJ-102) and movement wraps it.
@@ -409,9 +422,13 @@ class TtrpPipeline(
     }
 
     companion object {
+        /** What a recipe's check says where the rows of a context or of the decision have lost their key. */
+        private val OF_THE_KEY = setOf(TtrpDiagnosticId.REC_010, TtrpDiagnosticId.REC_012)
+
         /**
          * The outputs of a program that are read and have no value ([OutputValues.missing]), and its arrows whose rows
-         * nobody would hand over ([HandOver.missing]), for a check that makes no plan: of one file, and in the editor.
+         * nobody would hand over ([HandOver.missing]), and what it says on rejected rows
+         * ([RejectElaboration.diagnostics]), for a check that makes no plan: of one file, and in the editor.
          * The plan asks again, with the engines that it has chosen itself.
          */
         fun handOvers(
@@ -426,7 +443,7 @@ class TtrpPipeline(
             if (!program || report.errors.isNotEmpty()) return emptyList()
             val bound = WorldBinder(manifests).bind(world)
             val graph = GraphBuilder().build(report).graph
-            return OutputValues.missing(graph) +
+            return OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
                 HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
         }
     }

@@ -96,14 +96,14 @@ class SqlGraphEmitter(
         val transforms = members.filter { it !is Load }
         StepInputs.check(graph, container, transforms)
         val ordered = topoOrder(transforms)
-        val cteNames = SsaNames.assign(ordered)
+        val cteNames = SsaNames.assign(ordered, relations(container))
         val outCols = LinkedHashMap<String, List<EmitColumn>>()
         ordered.forEach { n -> outCols[n.id] = outputColumns(n, container, outCols) }
 
         val plans = LinkedHashMap<String, List<EmitNode>>()
         container.portMapping.forEach { (port, ref) ->
-            // A port still mapped literally to `rejects` is a dead wire (RJ-101) — an elaborated
-            // rejects producer is re-wired to a normal `.out` (RJ-P1), so it does not hit this guard.
+            // Nobody reads a port that is still mapped literally to `rejects`: where somebody does, the
+            // producer is re-wired to a normal `.out` (RJ-P1), also the one of a node that never rejects.
             if (ref.port == "rejects") return@forEach
             val terminal = graph.nodes[ref.nodeId] ?: return@forEach
             if (terminal is Load) return@forEach // a raw Load can't be an island output on its own
@@ -140,7 +140,7 @@ class SqlGraphEmitter(
         val cone = ancestorsAndSelf(terminal, transforms)
         StepInputs.check(graph, container, transforms.filter { it.id in cone })
         val ordered = topoOrder(transforms)
-        val cteNames = SsaNames.assign(ordered)
+        val cteNames = SsaNames.assign(ordered, relations(container))
         val outCols = LinkedHashMap<String, List<EmitColumn>>()
         ordered.forEach { n -> outCols[n.id] = outputColumns(n, container, outCols) }
         return ordered.filter { it.id in cone }.map { n -> emitNode(n, container, cteNames, outCols) }
@@ -574,6 +574,16 @@ class SqlGraphEmitter(
 
     // --- input resolution -------------------------------------------------------------
 
+    /**
+     * The tables that the statements of [container] read by a bare name: its inputs and what it loads. A part of a
+     * statement with such a name would hide the table from all that comes after it.
+     */
+    private fun relations(container: Container): Set<String> {
+        val inputs = container.declaredPorts.filter { it.direction.name == "IN" }.map { it.name }
+        val loaded = container.memberIds.mapNotNull { graph.nodes[it] as? Load }.map { tableOf(it) }
+        return (inputs + loaded).toSet()
+    }
+
     private fun inputsOf(
         node: Node,
         container: Container,
@@ -686,7 +696,9 @@ class SqlGraphEmitter(
      * its world storage schema.
      */
     private fun loadBaseTable(load: Load): EmitInput.BaseTable =
-        EmitInput.BaseTable(LOCAL_NS, load.source.substringAfterLast('.'), schemaCols(resolveSchemaName(load)))
+        EmitInput.BaseTable(LOCAL_NS, tableOf(load), schemaCols(resolveSchemaName(load)))
+
+    private fun tableOf(load: Load): String = load.source.substringAfterLast('.')
 
     // --- schema propagation -----------------------------------------------------------
 

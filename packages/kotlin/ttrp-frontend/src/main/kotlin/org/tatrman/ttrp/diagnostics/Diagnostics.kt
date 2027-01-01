@@ -580,6 +580,11 @@ enum class TtrpDiagnosticId(
         "rows go from a container on a database to one on Polars, and from an SQL text to a flow form on the same " +
             "database; read a table with an SQL text on its own database, and write all other steps into one container",
     ),
+    MOV_006(
+        "TTRP-MOV-006",
+        "the program can be right, and the compiler makes nothing that gives these rows; until it does, give the " +
+            "output a step of its own in its container, such as a filter",
+    ),
 
     // ---- Stage 5.2 `.ttrl` view-state pair-integrity ids (LAY) ----
     LAY_001(
