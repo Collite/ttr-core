@@ -6,6 +6,23 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Added — a warning of rows that nobody brings (after grammar 0.23.7)
+
+`ttrp check`, the editor and the build warn where a program builds and nobody brings the rows (`TTRP-MOV-007`), at the place of the input or the
+`load`. [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the list.
+
+- **An input that no arrow leads to:** on Polars the run ends with an error. On PostgreSQL the database reads its own table of that name, which was
+  silent until now.
+- **A table before or inside a container on Polars, and a file whose `schema:` stands in the program:** the run ends with an error.
+
+Also:
+
+- **A file that is loaded in front of a container on Polars is read by that container.** Until now the program built, and its run ended with an error.
+  Two containers that take one file read it twice, once each.
+- **`ttrp build` of one file prints the warnings of the compile on stderr,** all of them, as `ttrp build` of a project does. Its stdout is the same.
+- **Two containers, and two inputs of one container, whose names differ in case alone are refused** (`TTRP-CTL-007`). On many computers they are one
+  file, and one could read the rows of the other. **Who has to change something:** whoever has such names gives one of them another name.
+
 ### Fixed — an average over a window keeps its decimals: it was cut off on PostgreSQL until now (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the questions behind a query server that have `AVG(…) OVER (…)` of a whole number, on PostgreSQL.** The average was cut off and the answer was

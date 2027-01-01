@@ -463,6 +463,10 @@
     {
       "id": "TTRP-MOV-006",
       "suggestedAlternative": "the program can be right, and the compiler makes nothing that gives these rows; until it does, give the output a step of its own in its container, such as a filter"
+    },
+    {
+      "id": "TTRP-MOV-007",
+      "suggestedAlternative": "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the program is right where the input is meant to be the table of that name"
     }
   ]
 }

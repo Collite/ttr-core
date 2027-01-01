@@ -2,7 +2,9 @@
 package org.tatrman.ttrp.graph.movement
 
 import org.tatrman.ttr.metadata.world.ResolvedStorage
+import org.tatrman.ttrp.ast.ContainerDecl
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.ast.TtrpDocument
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -15,6 +17,8 @@ import org.tatrman.ttrp.graph.model.Edge
 import org.tatrman.ttrp.graph.model.EdgeKind
 import org.tatrman.ttrp.graph.model.Load
 import org.tatrman.ttrp.graph.model.Node
+import org.tatrman.ttrp.graph.model.PortDirection
+import org.tatrman.ttrp.graph.model.PortRef
 import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.resolve.ModelIndex
@@ -120,8 +124,8 @@ object HandOver {
      * The arrows whose rows nobody would hand over. A host that runs the statements itself (`sql-text`) reads one
      * container's output in the next, so its containers are not looked at.
      *
-     * A `load` outside every container before one on Polars passes, although nobody writes its rows either: no other
-     * container's rows can take their place, and the run says which file is missing.
+     * A `load` outside every container before one on Polars passes: a file is read by the container itself, and of a
+     * table [unserved] warns.
      *
      * A display or a store outside every container takes the rows of a container's output. Nothing runs a step that
      * stands outside, on no engine, so what reads from there gets none, and neither does one that nothing leads to.
@@ -149,6 +153,102 @@ object HandOver {
                     outside?.location?.takeUnless { it == SourceLocation.UNKNOWN } ?: sink.location,
                 )
             }
+    }
+
+    /**
+     * What builds although nobody brings its rows, each with a warning at its place. A script on Polars looks for a file
+     * then that nobody writes: for an input that no arrow leads to, for a table that is loaded before the container or
+     * inside it, and for a file whose columns stand in the program and not in the world. A database reads its own table
+     * of the input's name, which can be meant; an input that no step reads is nothing to say there. The [document] knows
+     * where an input stands.
+     */
+    fun unserved(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        document: TtrpDocument,
+    ): List<TtrpDiagnostic> {
+        val arrows = graph.edges.filter { it.kind == EdgeKind.DATA }.groupBy { it.to }
+        val heads = document.statements.filterIsInstance<ContainerDecl>().associateBy { it.name }
+        return graph.containers.values.flatMap { container ->
+            val onDatabase = isDatabase(bound, container)
+            val engine = container.target
+            val inputs =
+                container.declaredPorts.filter { it.direction == PortDirection.IN }.mapNotNull { input ->
+                    val name = "`${container.label}.${input.name}`"
+                    val fed = arrows[PortRef(container.id, input.name)].orEmpty()
+                    if (fed.isEmpty()) {
+                        val at = heads[container.label]?.ports?.firstOrNull { it.name == input.name }?.location
+                        val then =
+                            when {
+                                !onDatabase -> "nobody writes its rows, and the run on `$engine` ends with an error"
+                                isRead(graph, container, input.name) -> "`$engine` reads its own table `${input.name}`"
+                                else -> return@mapNotNull null
+                            }
+                        unserved("no arrow leads to $name: $then", at ?: container.location)
+                    } else {
+                        fed
+                            .firstNotNullOfOrNull { arrow ->
+                                (graph.nodes[arrow.from.nodeId] as? Load)?.let {
+                                    arrow to
+                                        it
+                                }
+                            }?.takeUnless { (_, load) -> onDatabase || file(bound, load) != null }
+                            ?.let { (arrow, load) ->
+                                val at = arrow.location.takeUnless { it == SourceLocation.UNKNOWN } ?: load.location
+                                unserved("$name: ${unwritten(graph, bound, load, engine)}", at)
+                            }
+                    }
+                }
+            val loads = if (onDatabase) emptyList() else container.memberIds.mapNotNull { graph.nodes[it] as? Load }
+            inputs +
+                loads.filter { file(bound, it) == null }.map {
+                    unserved(unwritten(graph, bound, it, engine), it.location)
+                }
+        }
+    }
+
+    private fun unserved(
+        message: String,
+        at: SourceLocation,
+    ) = TtrpDiagnostic(TtrpDiagnosticId.MOV_007, Severity.WARNING, message, at)
+
+    private fun unwritten(
+        graph: TtrpGraph,
+        bound: BoundWorld,
+        load: Load,
+        engine: String,
+    ): String {
+        val storage = storage(graph, bound, load)
+        val why =
+            if (storage != null && storage.via == null) {
+                "nobody reads the file `${load.source}`, for it has no `schema:` of the world"
+            } else {
+                "nobody writes the rows of `${load.source}` into a file"
+            }
+        return "$why, and the run on `$engine` ends with an error"
+    }
+
+    /** Does a step of [container] read its [input]? Of a text that is sent as it stands we do not know it. */
+    private fun isRead(
+        graph: TtrpGraph,
+        container: Container,
+        input: String,
+    ): Boolean =
+        container.verbatimFragment != null ||
+            graph.edges.any { it.from == PortRef(container.id, input) } ||
+            container.portMapping.values.any { it == PortRef(container.id, input) }
+
+    /** The columns of the file that [load] reads by a schema of the world, with their types; null where it reads none. */
+    fun file(
+        bound: BoundWorld,
+        load: Load,
+    ): List<Pair<String, String>>? {
+        val name = load.schemaRef ?: return null
+        return bound.world.storages
+            .flatMap { it.schemas }
+            .firstOrNull { it.qname.name == name || it.qname.name.substringAfterLast('.') == name }
+            ?.fields
+            ?.map { it.key to it.value }
     }
 
     /** A display or a store as a program writes it. */

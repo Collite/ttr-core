@@ -250,6 +250,92 @@ class HandOverSpec :
             errors("${second("flow", "polars")}\n\nsecond.found -> display(found)").shouldBeEmpty()
         }
 
+        /** What the plan warns of, as `line: message`; the check of a file says the same. */
+        fun nobodyBrings(program: String): List<String> {
+            val plan = plan(program)
+            withClue(plan.diagnostics.joinToString("\n") { it.render() }) { plan.ok shouldBe true }
+            val told = plan.diagnostics.filter { it.id == TtrpDiagnosticId.MOV_007 }
+            told.forEach { it.severity shouldBe Severity.WARNING }
+            val report =
+                TtrpPipeline(TtrpManifest(world = "acme.worlds.dev", manifestDir = alone.parent), alone)
+                    .check("uses world \"acme.worlds.dev\"\n\n$program\n", "hand-over.ttrp")
+            report.diagnostics.filter { it.id == TtrpDiagnosticId.MOV_007 } shouldBe told
+            return told.map { "${it.location.line}:${it.location.column} ${it.message}" }
+        }
+
+        val shown = "second.found -> display(found)"
+
+        test(
+            "an input that no arrow leads to: on Polars the run ends with an error, and the plan says so at the input",
+        ) {
+            val told =
+                "3:17 no arrow leads to `second.accounts`: nobody writes its rows, " +
+                    "and the run on `polars` ends with an error"
+            listOf("flow", "sql").forEach { nobodyBrings("${second(it, "polars")}\n\n$shown") shouldBe listOf(told) }
+            // The script reads the input also where no step does.
+            val unread =
+                second("flow", "polars")
+                    .replace("filter(accounts, region is not null)", "load(files.sales_2026, schema: sales_csv)")
+            nobodyBrings("$unread\n\n$shown") shouldBe listOf(told)
+        }
+
+        test("an input that no arrow leads to: a database reads its own table, and the plan says so at the input") {
+            val told = "3:17 no arrow leads to `second.accounts`: `erp_pg` reads its own table `accounts`"
+            listOf("flow", "sql").forEach { nobodyBrings("${second(it, "erp_pg")}\n\n$shown") shouldBe listOf(told) }
+        }
+
+        test("an input of a database that no arrow leads to and no step reads") {
+            val text = first("flow", "erp_pg").replace("(out part)", "(in accounts, out part)")
+            nobodyBrings("$text\n\nfirst.part -> display(part)").shouldBeEmpty()
+        }
+
+        test("a table that is loaded outside before Polars, and one that is loaded inside") {
+            val nobody =
+                "nobody writes the rows of `erp.accounts` into a file, and the run on `polars` ends with an error"
+            nobodyBrings("${second("flow", "polars")}\n\nload(erp.accounts) -> second.accounts\n$shown") shouldBe
+                listOf("7:22 `second.accounts`: $nobody")
+            val inside =
+                second("flow", "polars")
+                    .replace("in accounts, ", "")
+                    .replace("filter(accounts", "filter(load(erp.accounts)")
+            nobodyBrings("$inside\n\n$shown") shouldBe listOf("4:19 $nobody")
+        }
+
+        test("a file whose columns stand in the program, and not in the world") {
+            val columns = "{ customer: string, region: string, amount: float }"
+            val told =
+                "nobody reads the file `files.sales_2026`, for it has no `schema:` of the world, " +
+                    "and the run on `polars` ends with an error"
+            val own = first("flow", "polars").replace("sales_csv", "mine")
+            nobodyBrings("def schema mine $columns\n$own\n\nfirst.part -> display(part)") shouldBe listOf("5:11 $told")
+            val literal = first("flow", "polars").replace("sales_csv", columns)
+            nobodyBrings("$literal\n\nfirst.part -> display(part)") shouldBe listOf("4:11 $told")
+        }
+
+        test("rows that somebody brings get no warning") {
+            works.forEach { (from, to) -> nobodyBrings(program(from, to)).shouldBeEmpty() }
+            // The script reads the file itself, inside and outside; the database has the table.
+            val file = "load(files.sales_2026, schema: sales_csv)"
+            nobodyBrings("${first("flow", "polars")}\n\nfirst.part -> display(part)").shouldBeEmpty()
+            nobodyBrings("${second("flow", "polars")}\n\n$file -> second.accounts\n$shown").shouldBeEmpty()
+            nobodyBrings("${second("flow", "erp_pg")}\n\nload(erp.accounts) -> second.accounts\n$shown").shouldBeEmpty()
+        }
+
+        test("two containers, and two inputs of one, whose names differ in case alone are one file on many computers") {
+            val text = "${first("flow", "polars")}\n\n${first("flow", "polars").replace("first", "First")}"
+            val error = theError("$text\n\nfirst.part -> display(part)")
+            error.id shouldBe TtrpDiagnosticId.CTL_007
+            error.location.line shouldBe 8
+            error.message shouldBe
+                "a container is called `First` and another `first`: on many computers the files of both are one"
+            val inputs =
+                theError("${second("flow", "polars").replace("in accounts", "in accounts, in Accounts")}\n\n$shown")
+            inputs.id shouldBe TtrpDiagnosticId.CTL_007
+            "${inputs.location.line}:${inputs.location.column}" shouldBe "3:30"
+            inputs.message shouldBe
+                "`second` has an input `Accounts` and an input `accounts`: on many computers the files of both are one"
+        }
+
         test("two containers of one name are refused at the second") {
             val twice = first("flow", "polars")
             val text = "$twice\n\n$twice\n\nfirst.part -> display(part)"

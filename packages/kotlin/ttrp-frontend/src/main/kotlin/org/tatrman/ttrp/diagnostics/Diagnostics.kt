@@ -619,6 +619,11 @@ enum class TtrpDiagnosticId(
         "the program can be right, and the compiler makes nothing that gives these rows; until it does, give the " +
             "output a step of its own in its container, such as a filter",
     ),
+    MOV_007(
+        "TTRP-MOV-007",
+        "lead an arrow to the input, and read a table with an SQL text on its own database; on a database the " +
+            "program is right where the input is meant to be the table of that name",
+    ),
 
     // ---- Stage 5.2 `.ttrl` view-state pair-integrity ids (LAY) ----
     LAY_001(

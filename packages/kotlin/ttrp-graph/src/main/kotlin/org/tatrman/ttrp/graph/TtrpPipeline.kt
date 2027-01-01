@@ -382,7 +382,10 @@ class TtrpPipeline(
         val inv = InvocationBindingResolver(bound).resolve(moved.graph)
         diags += inv.diagnostics
         // A recipe's containers become one script, so nothing is handed over between them.
-        if (recipeModel == null) diags += HandOver.missing(hoisted, bound, inv, report.modelIndex)
+        if (recipeModel == null) {
+            diags += HandOver.missing(hoisted, bound, inv, report.modelIndex)
+            if (report.barePlaces == null) diags += HandOver.unserved(hoisted, bound, report.document)
+        }
         val exec = ContainerCollapse(inv).collapse(moved.graph)
 
         val ok = diags.none { it.severity == Severity.ERROR }
@@ -441,7 +444,7 @@ class TtrpPipeline(
 
         /**
          * The outputs of a program that are read and have no value ([OutputValues.missing]), and its arrows whose rows
-         * nobody would hand over ([HandOver.missing]), and what it says on rejected rows
+         * nobody would hand over ([HandOver.missing], [HandOver.unserved]), and what it says on rejected rows
          * ([RejectElaboration.diagnostics]), for a check that makes no plan: of one file, and in the editor.
          * The plan asks again, with the engines that it has chosen itself.
          */
@@ -460,7 +463,8 @@ class TtrpPipeline(
             val found =
                 OutputValues.missing(graph) + RejectElaboration.diagnostics(graph) +
                     HandOver.missing(graph, bound, InvocationBindingResolver(bound).resolve(graph), report.modelIndex)
-            return report.barePlaces?.of(found) ?: found
+            val places = report.barePlaces ?: return found + HandOver.unserved(graph, bound, report.document)
+            return places.of(found)
         }
     }
 }

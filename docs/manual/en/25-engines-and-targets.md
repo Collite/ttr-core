@@ -133,9 +133,10 @@ An arrow from one container to another hands its rows over. Three ways work:
 For every other way nobody would hand the rows over: after Polars, between two databases, and on one database from a flow form or to an SQL
 text. `ttrp check`, the editor and the build refuse it with the place of the arrow (`TTRP-MOV-005`). Write such steps into one container.
 
-- **Read a table with an SQL text on its own database,** and let an arrow take the rows on. A file with a `schema:` is loaded inside the
-  container on Polars that reads it.
-- **A `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
+- **Read a table with an SQL text on its own database,** and let an arrow take the rows on. A file whose `schema:` stands in the world is read by
+  the container on Polars that takes its rows, wherever its `load` stands, inside or in front of the container. Two containers that take one file
+  read it twice, once each.
+- **Any other `load` outside every container hands nothing over,** with one exception: on a database an input with the table's name is the table itself,
   `raw = load(erp.accounts)` for an input `accounts`. The name is the one that the table has in the database, not that of the entity: `customers`
   and not `customer`. The database looks for it by that name alone, so its schema has to be on the search path. Where the path finds another table
   of this name, that one is read, and no error says so. Any other `load` outside is refused before a container on a database.
@@ -144,8 +145,12 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   none, the run ends with an error that names the table. Where the container has an input or a file of the table's name too, the build refuses the
   `load`, for the database would read that one: give the input or the file another name. An entity that stands for a query or a view of the model
   is refused as well: write its SELECT into an SQL text.
-- **On Polars a `load` that nobody serves builds, and its run ends with an error** that names the missing file. This is so for a `load` outside
-  every container, and for a database's table that is loaded inside one.
+- **Some programs build although nobody brings the rows.** `ttrp check`, the editor and the build warn of each at its place (`TTRP-MOV-007`):
+  - An input that no arrow leads to. On Polars the run ends with an error. A database reads its own table of that name, which can be meant.
+  - A table that is loaded in front of a container on Polars or inside it. The run ends with an error that names the missing file.
+  - A file that a container on Polars loads and whose `schema:` stands in the program, not in the world. The run ends with such an error too.
+
+  A file that is one SQL or `pandas` text gets no such warning.
 - **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
   different rows. The rows of an SQL text are [read once for all](#the-rows-of-an-sql-text-on-postgresql).
 - **An output that somebody reads has a value** (`TTRP-CTL-008`): `big = filter(sales, amount > 100)` for an output `big`, or an arrow to it. The last
@@ -166,7 +171,8 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   are read. Whoever reads them changes nothing in the other steps, and nothing in a cast to `decimal` beside it.
 - **On PostgreSQL a path into the multidimensional model has no place beside a cast** in the same `calc`. The build refuses it (`TTRP-EMT-006`):
   put the cast into a `calc` of its own.
-- **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`). Two containers may call their inputs alike: the file
+- **Every container has a name of its own;** two of one name are refused (`TTRP-CTL-007`), and so are `few` and `Few`, which are one file on many
+  computers. For the same reason a container has no two inputs `t` and `T`. Two containers may call their inputs alike: the file
   is `staging/<container>.in.<input>.arrow`, and that of a stored output `staging/<container>.out.<output>.arrow`.
 - **This is so in a bundle that runs with `run.sh`,** which is what our tests run. The files that a build writes for Airflow and for Kestra were
   not run by us. A host that runs the SQL texts itself reads one container's output in the next, so there every way between databases is open.

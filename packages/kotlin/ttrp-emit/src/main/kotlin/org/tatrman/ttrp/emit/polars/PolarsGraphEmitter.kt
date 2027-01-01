@@ -33,7 +33,7 @@ import org.tatrman.ttrp.graph.movement.HandOver
  */
 class PolarsGraphEmitter(
     private val graph: TtrpGraph,
-    @Suppress("unused") private val world: BoundWorld,
+    private val world: BoundWorld,
 ) {
     /** True if the container OUT port [portName] maps to a member node's `rejects` port. */
     fun isRejectsPort(
@@ -55,13 +55,15 @@ class PolarsGraphEmitter(
         val portVar = inPorts.associateWith { it }
 
         val steps = mutableListOf<PolarsStep>()
-        // 1. Staged reads for each IN port (fed by an upstream transfer).
+        // 1. Staged reads for each IN port (fed by an upstream transfer). A file that is loaded before the container is
+        //    read here: nobody else would bring its rows.
         inPorts.forEach { port ->
+            val outside = loadBefore(container, port)?.takeIf { HandOver.file(world, it) != null }
             steps +=
                 PolarsStep(
                     varName = port,
-                    node = stagedReadNode(container, port),
-                    source = PolarsSource.Staged(HandOver.input(container, port)),
+                    node = stagedReadNode(container, port).copy(schemaRef = outside?.schemaRef),
+                    source = outside?.let(::loadSource) ?: PolarsSource.Staged(HandOver.input(container, port)),
                 )
         }
         // 2. Mainline member statements.
@@ -98,14 +100,7 @@ class PolarsGraphEmitter(
         steps
             .mapNotNull { step ->
                 val load = step.node as? Load ?: return@mapNotNull null
-                val port = PortRef(container.id, load.source)
-                val read =
-                    if (step.source == PolarsSource.Staged(HandOver.input(container, step.varName))) {
-                        graph.edges.firstOrNull { it.to == port }?.let { graph.nodes[it.from.nodeId] as? Load }
-                    } else {
-                        load
-                    }
-                read?.let { resolveSchema(it) }?.let { schema -> step.varName to schema.map { it.first }.toSet() }
+                HandOver.file(world, load)?.let { schema -> step.varName to schema.map { it.first }.toSet() }
             }.toMap()
 
     /**
@@ -200,7 +195,7 @@ class PolarsGraphEmitter(
 
     private fun loadSource(load: Load): PolarsSource {
         // A member Load reads its world storage. Resolve the declared schema (D-c) for read_csv.
-        val schema = resolveSchema(load)
+        val schema = HandOver.file(world, load)
         val path = load.source.replace('.', '/') + ".csv"
         return if (schema !=
             null
@@ -209,15 +204,6 @@ class PolarsGraphEmitter(
         } else {
             PolarsSource.Staged(load.source.substringAfterLast('.'))
         }
-    }
-
-    private fun resolveSchema(load: Load): List<Pair<String, String>>? {
-        val ref = load.schemaRef ?: return null
-
-        fun matches(name: String) = name == ref || name.substringAfterLast('.') == ref
-        val storage = world.world.storages.firstOrNull { s -> s.schemas.any { matches(it.qname.name) } } ?: return null
-        val schema = storage.schemas.first { matches(it.qname.name) }
-        return schema.fields.entries.map { it.key to it.value }
     }
 
     /**
@@ -249,6 +235,15 @@ class PolarsGraphEmitter(
                     else -> null
                 }
             }.distinctBy { it.sinkPath }
+
+    /** The `load` outside every container whose arrow leads to the input [port]. */
+    private fun loadBefore(
+        container: Container,
+        port: String,
+    ): Load? =
+        graph.edges
+            .firstOrNull { it.to == PortRef(container.id, port) }
+            ?.let { graph.nodes[it.from.nodeId] as? Load }
 
     private fun stagedReadNode(
         container: Container,
