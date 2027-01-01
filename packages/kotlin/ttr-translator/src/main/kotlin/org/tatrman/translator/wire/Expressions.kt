@@ -34,6 +34,7 @@ import org.apache.calcite.sql.SqlOperator
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.tools.RelBuilder
+import org.tatrman.translator.framework.ImpliedNumericCasts
 import org.tatrman.translator.framework.TsqlTypeSystem
 import org.tatrman.translator.functions.FunctionCatalog
 
@@ -125,10 +126,10 @@ object Expressions {
 
     /** [encode] after the two expansions; recursion stays here so the tree is expanded once. */
     private fun encodeExpanded(
-        rex: RexNode,
+        node: RexNode,
         ctx: ResolveContext,
     ): Expression =
-        when (rex) {
+        when (val rex = ImpliedNumericCasts.written(node)) {
             is RexLiteral ->
                 Expression
                     .newBuilder()

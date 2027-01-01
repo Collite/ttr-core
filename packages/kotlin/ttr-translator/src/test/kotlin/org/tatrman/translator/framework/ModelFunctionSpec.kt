@@ -122,9 +122,8 @@ class ModelFunctionSpec :
                 "SELECT a.ID FROM A a WHERE ISNULL(dbo.fn_price(a.ID, a.B_ID, dbo.fn_today()), 0) > 10",
                 emptyList(),
             ) shouldBe
-                // The literal takes the DECIMAL(18,4) return's type in the comparison.
                 Outcome.Unparsed(
-                    "SELECT [ID] FROM [dbo].[A] WHERE ISNULL([dbo].[fn_price]([ID], [B_ID], [dbo].[fn_today]()), 0) > 10.0",
+                    "SELECT [ID] FROM [dbo].[A] WHERE ISNULL([dbo].[fn_price]([ID], [B_ID], [dbo].[fn_today]()), 0) > 10",
                 )
         }
 

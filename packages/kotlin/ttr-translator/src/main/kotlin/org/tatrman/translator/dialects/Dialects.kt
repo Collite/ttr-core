@@ -23,7 +23,7 @@ import org.apache.calcite.sql.dialect.MysqlSqlDialect
 object Dialects {
     val MSSQL: SqlDialect =
         MssqlSqlDialectWithFloatCast(
-            MssqlSqlDialect.DEFAULT_CONTEXT.withDatabaseMajorVersion(MSSQL_MAJOR_VERSION),
+            MssqlSqlDialect.DEFAULT_CONTEXT.withDatabaseMajorVersion(MSSQL_MAJOR_VERSION).withWideDecimals(),
         )
 
     // RG-P3 — grounding-aware PG dialect lowers period_start/period_end/geo_distance_m.

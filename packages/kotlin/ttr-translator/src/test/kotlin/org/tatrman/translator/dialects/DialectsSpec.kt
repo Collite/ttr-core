@@ -10,6 +10,9 @@ import io.kotest.matchers.string.shouldContain
 import org.apache.calcite.sql.dialect.MssqlSqlDialect
 import org.apache.calcite.sql.dialect.MysqlSqlDialect
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
+import org.apache.calcite.sql.type.SqlTypeFactoryImpl
+import org.apache.calcite.sql.type.SqlTypeName
+import org.tatrman.translator.framework.TsqlTypeSystem
 
 class DialectsSpec :
     StringSpec({
@@ -42,6 +45,17 @@ class DialectsSpec :
         "DUCKDB extends Postgres dialect (Postgres-compatible for the constructs we emit)" {
             (Dialects.DUCKDB is DuckDbSqlDialect) shouldBe true
             (Dialects.DUCKDB is PostgresqlSqlDialect) shouldBe true
+        }
+
+        // Calcite's own dialects cut a decimal to 19 digits when they write its type.
+        "MSSQL, POSTGRES and DUCKDB write a decimal with up to 38 digits" {
+            val types = SqlTypeFactoryImpl(TsqlTypeSystem)
+            for (dialect in listOf(Dialects.MSSQL, Dialects.POSTGRES, Dialects.DUCKDB)) {
+                for ((precision, scale) in listOf(38 to 2, 38 to 37, 19 to 4)) {
+                    val type = types.createSqlType(SqlTypeName.DECIMAL, precision, scale)
+                    dialect.getCastSpec(type).toString() shouldBe "DECIMAL($precision, $scale)"
+                }
+            }
         }
 
         "byCode dispatches each known proto enum to the registered instance" {

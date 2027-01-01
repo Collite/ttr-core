@@ -6,7 +6,9 @@ import org.apache.calcite.rel.type.RelDataTypeFactory
 import org.apache.calcite.sql.SqlCall
 import org.apache.calcite.sql.SqlCharStringLiteral
 import org.apache.calcite.sql.SqlLiteral
+import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.type.SqlTypeFamily
+import org.apache.calcite.sql.type.SqlTypeMappingRule
 import org.apache.calcite.sql.type.SqlTypeUtil
 import org.apache.calcite.sql.validate.SqlValidator
 import org.apache.calcite.sql.validate.SqlValidatorScope
@@ -49,6 +51,16 @@ class TsqlTypeCoercion(
         }
         return super.implicitCast(`in`, expected)
     }
+
+    /** No cast between two exact numbers that a database brings together itself; see [ImpliedNumericCasts]. */
+    override fun needToCast(
+        scope: SqlValidatorScope?,
+        node: SqlNode,
+        toType: RelDataType,
+        mappingRule: SqlTypeMappingRule,
+    ): Boolean =
+        !ImpliedNumericCasts.isNeedless(validator.deriveType(scope, node), toType) &&
+            super.needToCast(scope, node, toType, mappingRule)
 
     override fun coerceOperandType(
         scope: SqlValidatorScope?,
