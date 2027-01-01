@@ -2,6 +2,7 @@
 package org.tatrman.translator.wire
 
 import com.google.protobuf.Message
+import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldContain
 import io.kotest.matchers.collections.shouldContainExactly
@@ -85,21 +86,26 @@ class LimitParameterSpec :
                 )
             }
 
-        /** What a service does that has the values. */
-        fun filled(message: Message): Message {
+        /** What a service does that has the values; an empty one is no limit. */
+        fun filled(
+            message: Message,
+            numbers: Map<String, Long?>,
+        ): Message {
             val builder = message.toBuilder()
             message.allFields.forEach { (field, value) ->
                 when (value) {
-                    is Message -> builder.setField(field, filled(value))
-                    is List<*> -> builder.setField(field, value.map { if (it is Message) filled(it) else it })
+                    is Message -> builder.setField(field, filled(value, numbers))
+                    is List<*> -> builder.setField(field, value.map { if (it is Message) filled(it, numbers) else it })
                 }
             }
             if (builder is LimitOffsetNode.Builder) {
                 if (builder.hasLimitParameter()) {
-                    builder.setLimit(numbers.getValue(builder.limitParameter.name)).clearLimitParameter()
+                    numbers.getValue(builder.limitParameter.name)?.let(builder::setLimit)
+                    builder.clearLimitParameter()
                 }
                 if (builder.hasOffsetParameter()) {
-                    builder.setOffset(numbers.getValue(builder.offsetParameter.name)).clearOffsetParameter()
+                    numbers.getValue(builder.offsetParameter.name)?.let(builder::setOffset)
+                    builder.clearOffsetParameter()
                 }
             }
             return builder.build()
@@ -178,7 +184,11 @@ class LimitParameterSpec :
                 val plan = planOf(sql)
                 clauses(plan) shouldContainExactly clauses
                 listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB).forEach { dialect ->
-                    val one = write(filled(plan) as PlanNode, dialect).shouldBeInstanceOf<UnparseResult.Success>()
+                    val one =
+                        write(
+                            filled(plan, numbers) as PlanNode,
+                            dialect,
+                        ).shouldBeInstanceOf<UnparseResult.Success>()
                     val other = write(planOf(withNumbers(sql)), dialect).shouldBeInstanceOf<UnparseResult.Success>()
                     one.output shouldBe other.output
                     one.parameters.map { it.name } shouldBe other.parameters.map { it.name }
@@ -191,6 +201,84 @@ class LimitParameterSpec :
                     failure.code shouldBe "limit_by_name"
                     val first = if ("{skip}" in sql) "OFFSET {skip}" else "LIMIT {n}"
                     failure.message shouldContain first
+                }
+            }
+        }
+
+        // The first page, and an empty limit: the clause is gone, and SQL Server takes no ORDER BY in a derived table then.
+        val idle =
+            listOf(
+                "$sorted OFFSET {skip} ROWS" to mapOf("skip" to 0L),
+                "$sorted OFFSET {skip} ROWS" to mapOf("skip" to null),
+                "$sorted LIMIT {n}" to mapOf("n" to null),
+                "$sorted LIMIT {n} OFFSET {skip}" to mapOf("n" to null, "skip" to 0L),
+                "SELECT product_id FROM item ORDER BY product_name LIMIT {n}" to mapOf("n" to null),
+            )
+        val dialects = listOf(SqlDialect.POSTGRESQL, SqlDialect.MSSQL, SqlDialect.DUCKDB)
+
+        fun sqlOf(
+            plan: PlanNode,
+            dialect: SqlDialect,
+        ) = write(plan, dialect).shouldBeInstanceOf<UnparseResult.Success>().output
+
+        idle.forEach { (inner, given) ->
+            val plain = inner.substringBefore(" ORDER BY")
+            listOf(
+                "SELECT x.product_id FROM (%s) x ORDER BY x.product_id DESC LIMIT 3",
+                "SELECT x.product_id FROM (%s) x WHERE x.product_id > 1",
+                "SELECT COUNT(*) AS c FROM (%s) x",
+                "SELECT DISTINCT x.product_id FROM (%s) x",
+                "SELECT i.product_name FROM item i JOIN (%s) x ON i.product_id = x.product_id",
+                "SELECT i.product_name FROM (%s) x LEFT JOIN item i ON i.product_id = x.product_id",
+                "WITH x AS (%s) SELECT product_id FROM x WHERE product_id > 1",
+                "SELECT product_id FROM item UNION ALL (%s)",
+                "SELECT y.p FROM (SELECT x.product_id AS p FROM (%s) x) y WHERE y.p > 1",
+            ).forEach { around ->
+                "an inner order goes with its clause: ${around.format(inner)} with $given" {
+                    dialects.forEach { dialect ->
+                        sqlOf(filled(planOf(around.format(inner)), given) as PlanNode, dialect) shouldBe
+                            sqlOf(planOf(around.format(plain)), dialect)
+                    }
+                }
+            }
+
+            "over entities too, in either half: $inner with $given" {
+                val around = "SELECT x.product_id FROM (%s) x WHERE x.product_id > 1"
+                val first = planOf(around.format(inner.replace("item", "product")), SchemaCode.ER)
+                val expected =
+                    again(planOf(around.format(plain.replace("item", "product")), SchemaCode.ER), SchemaCode.ER)
+                listOf(
+                    again(filled(first, given) as PlanNode, SchemaCode.ER),
+                    filled(again(first, SchemaCode.ER), given) as PlanNode,
+                ).forEach { sqlOf(it, SqlDialect.MSSQL) shouldBe sqlOf(expected, SqlDialect.MSSQL) }
+            }
+
+            "the answer's own order stays: $inner with $given" {
+                val ordered = inner.substringBefore(" LIMIT").substringBefore(" OFFSET")
+                dialects.forEach { dialect ->
+                    val answer = filled(planOf(inner), given) as PlanNode
+                    sqlOf(answer, dialect) shouldBe sqlOf(planOf(ordered), dialect)
+
+                    // a service can set a window of its own on it
+                    fun window(plan: PlanNode) =
+                        PlanNode
+                            .newBuilder()
+                            .setLimitOffset(
+                                LimitOffsetNode.newBuilder().setInput(plan).setLimit(3),
+                            ).build()
+                    sqlOf(window(answer), dialect) shouldBe sqlOf(window(planOf(ordered)), dialect)
+                }
+            }
+
+            "nothing but projections around it is good SQL Server text: $inner with $given" {
+                listOf(
+                    "SELECT x.product_id FROM (%s) x",
+                    "SELECT x.product_id + 1 AS p FROM (%s) x",
+                    "SELECT x.product_id + 1 AS p FROM (%s) x LIMIT 3",
+                    "SELECT x.product_id, ROW_NUMBER() OVER (ORDER BY x.product_id) AS r FROM (%s) x",
+                ).forEach { around ->
+                    val sql = sqlOf(filled(planOf(around.format(inner)), given) as PlanNode, SqlDialect.MSSQL)
+                    withClue(sql) { orderInDerivedTable(sql) shouldBe false }
                 }
             }
         }
@@ -267,3 +355,28 @@ class LimitParameterSpec :
             PlanNode.parseFrom(out.output.toByteArray(Charsets.ISO_8859_1)) shouldBe plan
         }
     })
+
+/** An ORDER BY inside brackets whose SELECT has neither TOP nor OFFSET: error 1033 of SQL Server. */
+private fun orderInDerivedTable(sql: String): Boolean {
+    val open = ArrayDeque<StringBuilder>()
+    for (c in sql) {
+        when (c) {
+            '(' -> {
+                open.lastOrNull()?.append(c)
+                open.addLast(StringBuilder())
+            }
+            ')' -> {
+                val own = open.removeLast().toString()
+                if (own.trim().startsWith("SELECT") &&
+                    "ORDER BY" in own &&
+                    "TOP (" !in own &&
+                    "OFFSET" !in own
+                ) {
+                    return true
+                }
+            }
+            else -> open.lastOrNull()?.append(c)
+        }
+    }
+    return false
+}

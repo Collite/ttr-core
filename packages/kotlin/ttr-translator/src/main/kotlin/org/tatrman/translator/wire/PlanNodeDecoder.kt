@@ -96,7 +96,7 @@ object PlanNodeDecoder {
         plan: PlanNode,
         catalog: FunctionCatalog,
     ): RelNode {
-        push(builder, plan, catalog)
+        pushUnordered(builder, plan, catalog)
         return builder.build()
     }
 
@@ -117,6 +117,41 @@ object PlanNodeDecoder {
             throw DecodeException(plan.nodeCase, ex)
         }
     }
+
+    /**
+     * The input of a node that does not hand its order on. A limit node without a limit and with no offset above 0 (the
+     * first page by name, an empty limit) leaves its order with nothing to do, and SQL Server takes no ORDER BY in a
+     * derived table then. The parser drops such an order in a text with the numbers, so it goes here too. Below a
+     * projection or a limit it stays: that can be the answer's own.
+     */
+    private fun pushUnordered(
+        builder: RelBuilder,
+        plan: PlanNode,
+        catalog: FunctionCatalog,
+    ) = push(builder, withoutIdleOrder(plan, false), catalog)
+
+    /** [idle]: [plan] stands under a limit node that does nothing. */
+    private fun withoutIdleOrder(
+        plan: PlanNode,
+        idle: Boolean,
+    ): PlanNode =
+        when (plan.nodeCase) {
+            PlanNode.NodeCase.PROJECT -> {
+                val input = withoutIdleOrder(plan.project.input, idle)
+                if (input === plan.project.input) {
+                    plan
+                } else {
+                    plan.toBuilder().setProject(plan.project.toBuilder().setInput(input)).build()
+                }
+            }
+            PlanNode.NodeCase.LIMIT_OFFSET ->
+                if (doesNothing(plan.limitOffset)) withoutIdleOrder(plan.limitOffset.input, true) else plan
+            PlanNode.NodeCase.SORT -> if (idle) withoutIdleOrder(plan.sort.input, true) else plan
+            else -> plan
+        }
+
+    private fun doesNothing(lo: LimitOffsetNode): Boolean =
+        !lo.hasLimit() && !lo.hasLimitParameter() && !lo.hasOffsetParameter() && lo.offset <= 0
 
     private fun pushNode(
         builder: RelBuilder,
@@ -255,7 +290,7 @@ object PlanNodeDecoder {
         filter: FilterNode,
         catalog: FunctionCatalog,
     ) {
-        push(builder, filter.input, catalog)
+        pushUnordered(builder, filter.input, catalog)
         val cond = Expressions.decode(builder, filter.condition, catalog)
         builder.filter(cond)
     }
@@ -265,8 +300,8 @@ object PlanNodeDecoder {
         join: JoinNode,
         catalog: FunctionCatalog,
     ) {
-        push(builder, join.left, catalog)
-        push(builder, join.right, catalog)
+        pushUnordered(builder, join.left, catalog)
+        pushUnordered(builder, join.right, catalog)
         val type =
             when (join.joinType) {
                 JoinType.INNER -> JoinRelType.INNER
@@ -297,7 +332,7 @@ object PlanNodeDecoder {
     ) {
         // Push each input in order, then collapse the top `n` stack entries into a
         // single set-op node (RelBuilder.union pops n rels and pushes the Union).
-        union.inputsList.forEach { push(builder, it, catalog) }
+        union.inputsList.forEach { pushUnordered(builder, it, catalog) }
         builder.union(union.all, union.inputsList.size)
     }
 
@@ -306,7 +341,7 @@ object PlanNodeDecoder {
         aggregate: AggregateNode,
         catalog: FunctionCatalog,
     ) {
-        push(builder, aggregate.input, catalog)
+        pushUnordered(builder, aggregate.input, catalog)
         // LQ (L-10, L-12) — over a logical-query boundary RelBuilder would (a) prune the stamped Project, or drop
         // it, when it is the Aggregate's direct input, and (b) drop an Aggregate whose keys it can prove unique
         // (or whose input it can prove single-row) through the expanded body, wherever the boundary sits below.
@@ -384,7 +419,7 @@ object PlanNodeDecoder {
         sort: SortNode,
         catalog: FunctionCatalog,
     ) {
-        push(builder, sort.input, catalog)
+        pushUnordered(builder, sort.input, catalog)
         val sortNodes = sort.sortKeysList.map { sortKeyToRex(builder, it) }
         builder.sort(sortNodes)
     }
