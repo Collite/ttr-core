@@ -74,6 +74,9 @@ class BesideACastTest :
                 "region is null" to listOf("False", "False", "False", "True", "False"),
                 "region is not null" to listOf("True", "True", "True", "False", "True"),
                 "not (region is null or amount in (1.5, 3))" to listOf("False", "True", "False", "False", "True"),
+                "concat(region, customer)" to listOf("101", "20 +2 ", null, null, "x7"),
+                "concat(coalesce(region, ''), customer)" to listOf("101", "20 +2 ", null, "8", "x7"),
+                "upper(concat('no. ', region))" to listOf("NO. 10", "NO. 20", "NO. 5", null, "NO. X"),
                 "case when region is null then 'none' else upper(region) end" to listOf("10", "20", "5", "none", "X"),
             )
 

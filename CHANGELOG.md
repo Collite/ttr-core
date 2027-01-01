@@ -20,6 +20,12 @@ k = s -> calc { n = cast(customer as int)  size = case when amount > 100 then 'l
   cast into a `calc` of its own.
 - No script that was built before changes.
 
+### Fixed — `concat` beside a cast is empty on PostgreSQL where one side is (after grammar 0.23.6)
+
+**The value changes on PostgreSQL.** In a `calc` with a cast as one of its columns `concat(a, b)` gave `b` where `a` is empty, and `a` where `b`
+is. It is empty now, as in every `calc` without a cast and as on Polars. Look at the programs with both in one `calc`, and write
+`concat(coalesce(a, ''), b)` where the other side has to stay. Their scripts have to be built again.
+
 ### Fixed — a CSV means the same on PostgreSQL as on Polars, and a decimal from it keeps its digits (after grammar 0.23.6)
 
 **Who has to install something:** whoever runs a program with a container on PostgreSQL that loads a CSV. Its script reads the file with Polars now and

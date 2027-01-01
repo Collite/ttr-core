@@ -281,7 +281,7 @@ object RejectGuardSql {
                     "(text, int, decimal, float, bool, date, datetime)",
         )
 
-    /** `op.*` operators render infix (`div` is `/`, true division — never a function call); `fn.*` prefix. */
+    /** `op.*` operators and `concat` render infix (`div` is `/`, never a function call), the other `fn.*` prefix. */
     private fun renderCall(e: FunctionCall): String {
         val a = e.args.map { renderArg(it) }
         val infix = INFIX_OPS[e.function.name]
@@ -308,4 +308,6 @@ private val INFIX_OPS =
         "gte" to ">=",
         "and" to "AND",
         "or" to "OR",
+        // As in every other step: empty as soon as one side is, where PostgreSQL's own `concat` leaves that side out.
+        "concat" to "||",
     )
