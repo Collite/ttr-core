@@ -18,7 +18,7 @@ k = s -> calc { n = cast(customer as int)  size = case when amount > 100 then 'l
 - **It did not depend on the rejected rows:** a cast alone was enough, whether somebody reads `k.rejects` or not.
 - **What still has no form beside a cast there,** such as a path into the multidimensional model, ends the build with `TTRP-EMT-006`, which names it. Put the
   cast into a `calc` of its own.
-- No script that was built before changes.
+- This repair changes no script that was built before.
 
 ### Fixed — `concat` beside a cast is empty on PostgreSQL where one side is (after grammar 0.23.6)
 

@@ -214,7 +214,7 @@ object RejectGuardSql {
                 "(${renderArg(e.expr)} ${if (e.negated) "NOT " else ""}IN ($items))"
             }
             is MdPath -> notBesideACast("a path into the multidimensional model", e.location)
-            is ParamRef -> notBesideACast("the parameter `:${e.name}`", e.location)
+            is ParamRef -> throw noSuchParameter(e)
             is DurationExpr -> notBesideACast("a duration", e.location)
             is AggregateCall -> notBesideACast("the aggregate `${e.function.name}`", e.location)
             is ConceptForm -> notBesideACast("a form of the conceptual model", e.location)

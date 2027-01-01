@@ -48,7 +48,6 @@ class PgCastRenderSpec :
         "what has no form beside a cast is refused at its place, with a way out" {
             val place = SourceLocation("program.ttrp", 7, 3, 7, 9, 90, 96)
             for (e in listOf(
-                ParamRef("day", place),
                 InList(ColumnRef(null, "x", place), emptyList(), false, place),
                 AggregateCall(CatalogId("agg.sum"), listOf(ColumnRef(null, "x", place)), false, place),
             )) {
@@ -57,5 +56,14 @@ class PgCastRenderSpec :
                 refused.location shouldBe place
                 refused.suggestedAlternative shouldBe "put the cast into a `calc` of its own"
             }
+        }
+
+        "a parameter is refused as in every other step, for another `calc` would not help" {
+            val place = SourceLocation("program.ttrp", 7, 3, 7, 9, 90, 96)
+            val refused = shouldThrow<TtrpEmitException> { RejectGuardSql.renderArg(ParamRef("day", place)) }
+            refused.id shouldBe EmitDiagnosticId.UNSUPPORTED_NODE
+            refused.detail shouldBe "`:day` is no parameter of the recipe nor a value the run binds"
+            refused.location shouldBe place
+            refused.suggestedAlternative shouldBe null
         }
     })
