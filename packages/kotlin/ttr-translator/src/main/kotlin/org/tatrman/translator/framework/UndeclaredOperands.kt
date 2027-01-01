@@ -28,14 +28,18 @@ import java.util.Collections
 import java.util.IdentityHashMap
 
 /**
- * Gives a parameter without a declared type its type at a `+`, from what stands on the other side.
+ * Gives a parameter without a declared type its type, from what stands on the other side of an operator.
  *
- *     SELECT CAST(quantity + {p} AS FLOAT) FROM sales
+ *     SELECT CAST(quantity + {p} AS FLOAT) FROM sales WHERE quantity < {q}
  *
- * The typed retry writes `CAST(? AS VARCHAR)` there, and `+` joins as soon as one side is a text, so 1 and 5 gave 15.
- * Beside a number the parameter is a number, beside a date it is a number of days. Beside a text it stays a text. The
- * same holds for a parameter inside a call that hands its value on, such as `COALESCE({p}, 0)`. Where nothing tells
- * the type, or the parameter stands in an inner query, where it cannot be changed any more, the statement is refused.
+ * The typed retry writes `CAST(? AS VARCHAR)` for both. A `+` joins as soon as one side is a text, so 1 and 5 gave 15.
+ * At the other operators Calcite casts that text to the type of the other side, so 2.5 beside a whole number was 2.
+ * Here the cast goes out again, and the value is taken as it is sent.
+ *
+ * Beside a number the parameter is a number. At a `+` it is a number of days beside a date, and it stays a text beside
+ * a text. Any other operator beside a date or a text keeps the retry's cast. The same holds for a parameter inside a
+ * call that hands its value on, such as `COALESCE({p}, 0)`. A parameter that an inner query selects cannot be changed
+ * any more, so the statement is refused, and so is a `+` where nothing tells the type.
  *
  * It has to run before the validator looks at the operands, for that writes casts into a `CASE` of two types.
  */
@@ -51,19 +55,36 @@ internal class UndeclaredOperands(
         scope: SqlValidatorScope,
         node: SqlNode,
     ) {
-        if (node !is SqlCall || node.operator !in OPERATORS) return
-        val operands = node.operandList
-        val undeclared = operands.map { undeclaredIn(it, scope) }
+        if (node !is SqlCall) return
+        val isPlus = node.operator === TsqlPlusOperator
+        if (!isPlus && node.kind !in BESIDE_A_NUMBER) return
+        val sides = sidesOf(node)
+        val undeclared = sides.map { undeclaredIn(it, scope) }
         if (undeclared.all { it == null }) return
-        val told = operands.map { typeToldBy(it, scope) }
-        if (told.any { it != null && SqlTypeUtil.inCharFamily(it) }) return
+        val told = sides.map { typeToldBy(it, scope) }
+        val known = told.filterNotNull()
+        if (isPlus && known.any(SqlTypeUtil::inCharFamily)) return
+        if (!isPlus && (known.isEmpty() || !known.all(SqlTypeUtil::isNumeric))) return
+        val beside = known.takeIf { it.isNotEmpty() }?.let(validator.typeFactory::leastRestrictive)?.let(::typeBeside)
         undeclared.forEachIndexed { at, parameter ->
             if (parameter != null) {
-                val type =
-                    told[at] ?: told[1 - at]?.let(::typeBeside) ?: throw UndeclaredParameterException(parameter.name)
-                node.setOperand(at, withType(operands[at], parameter, type, scope))
+                val type = told[at] ?: beside ?: throw UndeclaredParameterException(parameter.name, node.operator.name)
+                setSide(node, at, withType(sides[at], parameter, type, scope, node.operator.name))
             }
         }
+    }
+
+    /** The operands, and for an `IN` the left one and each value of its list. */
+    private fun sidesOf(call: SqlCall): List<SqlNode> =
+        call.operandList.flatMap { side -> if (side is SqlNodeList) side.filterNotNull() else listOf(side) }
+
+    private fun setSide(
+        call: SqlCall,
+        at: Int,
+        side: SqlNode,
+    ) {
+        val list = call.operandList.last() as? SqlNodeList
+        if (list != null && at > 0) list[at - 1] = side else call.setOperand(at, side)
     }
 
     /** The undeclared parameter whose value [node] is or can be, or `null`. */
@@ -112,7 +133,11 @@ internal class UndeclaredOperands(
         node: SqlNode,
         scope: SqlValidatorScope,
     ): RelDataType? {
-        if (undeclaredIn(node, scope) == null) return validator.deriveType(scope, node)
+        if (undeclaredIn(node, scope) == null) {
+            val type = validator.deriveType(scope, node)
+            // An inner query has a row, and its one column is what is compared.
+            return if (type.isStruct) type.fieldList.singleOrNull()?.type else type
+        }
         if (node !is SqlCall || UndeclaredParameter.inCast(node) != null) return null
         val types = handedOn(node).mapNotNull { typeToldBy(it, scope) }
         return types.firstOrNull(SqlTypeUtil::inCharFamily)
@@ -132,10 +157,12 @@ internal class UndeclaredOperands(
         undeclared: UndeclaredParameter,
         type: RelDataType,
         scope: SqlValidatorScope,
+        operator: String,
     ): SqlNode {
         UndeclaredParameter.inCast(node)?.let { return bare(it, type) }
 
-        fun inner(value: SqlNode) = undeclaredIn(value, scope)?.let { withType(value, it, type, scope) } ?: value
+        fun inner(value: SqlNode) =
+            undeclaredIn(value, scope)?.let { withType(value, it, type, scope, operator) } ?: value
         if (node is SqlCase) {
             node.setOperand(
                 THEN,
@@ -147,7 +174,7 @@ internal class UndeclaredOperands(
             return node
         }
         val places = (node as? SqlCall)?.let(::placesHandedOn).orEmpty()
-        if (places.isEmpty()) throw UndeclaredParameterException(undeclared.name)
+        if (places.isEmpty()) throw UndeclaredParameterException(undeclared.name, operator)
         places.forEach { (node as SqlCall).setOperand(it, inner(node.operand(it))) }
         return node
     }
@@ -190,7 +217,9 @@ internal class UndeclaredOperands(
         }
 
     private companion object {
-        val OPERATORS = setOf(TsqlPlusOperator)
+        val BESIDE_A_NUMBER =
+            SqlKind.COMPARISON + SqlKind.TIMES + SqlKind.DIVIDE + SqlKind.BETWEEN + SqlKind.IN + SqlKind.NOT_IN +
+                SqlKind.IS_DISTINCT_FROM + SqlKind.IS_NOT_DISTINCT_FROM
 
         // Which operands a call hands on, beside `ISNULL`, which hands on both.
         val EACH_BUT_FIRST = setOf<SqlOperator>(ConditionalOperators.IIF, ConditionalOperators.CHOOSE)

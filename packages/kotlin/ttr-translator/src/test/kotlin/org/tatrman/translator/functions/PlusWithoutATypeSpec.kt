@@ -61,11 +61,11 @@ class PlusWithoutATypeSpec :
                 parameters = names(sql).map { SqlParam(it, typeOf(it, type), null) },
             )
 
-        fun text(
+        fun unparse(
             sql: String,
             type: String,
             dialect: SqlDialect,
-        ): String {
+        ): UnparseResult.Success {
             val plan = withClue("$type: $sql") { parse(sql, type).shouldBeInstanceOf<ParseResult.Success>() }.plan
             val bindings =
                 names(sql).map {
@@ -78,11 +78,18 @@ class PlusWithoutATypeSpec :
             return translator
                 .unparseFromRelNode(plan, Language.SQL, dialect, parameters = bindings)
                 .shouldBeInstanceOf<UnparseResult.Success>()
+        }
+
+        fun text(
+            sql: String,
+            type: String,
+            dialect: SqlDialect,
+        ): String =
+            unparse(sql, type, dialect)
                 .output
                 .replace(Regex("\\s+"), " ")
                 // PostgreSQL gets the type at a check for an empty value, where one is declared.
                 .replace(Regex("""CAST\(\? AS \w+\) IS NOT NULL"""), "? IS NOT NULL")
-        }
 
         fun sameAs(
             declared: String,
@@ -193,6 +200,62 @@ class PlusWithoutATypeSpec :
             }
         }
 
+        // A cast to the type of the column would make 2 of 2.5. The other column needs the typed retry.
+        context("beside a number any other operator takes the value as it is") {
+            listOf(
+                "SELECT id, CAST(qty * {p} AS FLOAT) AS r FROM item",
+                "SELECT id, name || {t} AS t, qty * {p} AS r FROM item",
+                "SELECT id, name || {t} AS t, {p} * 2 AS r FROM item",
+                "SELECT id, name || {t} AS t, qty + {p} * 2 AS r FROM item",
+                "SELECT id, name || {t} AS t, qty / {p} AS r FROM item",
+                "SELECT id, name || {t} AS t, {p} / qty AS r FROM item",
+                "SELECT id, name || {t} AS t, qty * COALESCE({p}, 1) AS r FROM item",
+                "SELECT id, name || {t} AS t FROM item WHERE qty < {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE qty <= {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE qty > {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE {p} >= qty",
+                "SELECT id, name || {t} AS t FROM item WHERE qty = {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE qty <> {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE qty IS DISTINCT FROM {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE qty BETWEEN {p} AND 6",
+                "SELECT id, name || {t} AS t FROM item WHERE qty NOT BETWEEN 1 AND {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE {p} BETWEEN qty AND grp",
+                "SELECT id, name || {t} AS t FROM item WHERE qty IN ({p}, 3)",
+                "SELECT id, name || {t} AS t FROM item WHERE qty NOT IN ({p}, {q})",
+                "SELECT id, name || {t} AS t FROM item WHERE {p} IN (qty, grp)",
+                "SELECT id, name || {t} AS t FROM item WHERE COALESCE({p}, 0) > qty",
+                "SELECT id, name || {t} AS t FROM item WHERE qty > {p} * 2",
+                "SELECT id, name || {t} AS t, CASE qty WHEN {p} THEN 1 ELSE 0 END AS r FROM item",
+                "SELECT grp, MAX(name || {t}) AS t FROM item GROUP BY grp HAVING SUM(qty) > {p}",
+                "SELECT id, name || {t} AS t FROM item WHERE {p} > (SELECT MAX(qty) FROM item)",
+                "SELECT id, name || {t} AS t FROM item WHERE {p} IN (SELECT qty FROM item)",
+                "SELECT id, {p} + (SELECT MAX(qty) FROM item) AS r FROM item",
+            ).forEach { sql -> test(sql) { sameAs("int", sql) } }
+            val price = "SELECT id, name || {t} AS t FROM item WHERE price > {p}"
+            test(price) { sameAs("float", price) }
+        }
+
+        context("a comparison with a date keeps its text") {
+            test("the cast to the column's type") {
+                val sql = "SELECT id, name || {t} AS t FROM item WHERE ts > {p}"
+                text(sql, "", SqlDialect.POSTGRESQL) shouldContain """"ts" > CAST(? AS TIMESTAMP"""
+            }
+        }
+
+        context("a parameter of an inner query is refused beside a number") {
+            listOf(
+                "SELECT s.r * 2 AS r FROM (SELECT id, {p} AS r FROM item) AS s",
+                "SELECT s.id FROM (SELECT id, {p} AS r FROM item) AS s WHERE s.r > s.id",
+                "SELECT id FROM item WHERE qty < (SELECT {p})",
+            ).forEach { sql ->
+                test(sql) {
+                    val refused = parse(sql, "").shouldBeInstanceOf<ParseResult.Failure>()
+                    refused.message shouldContain "'{p}'"
+                    refused.message shouldContain "Declare its type"
+                }
+            }
+        }
+
         // The other operators that mean two things: none of them takes the parameter for a text beside something else.
         test("a date minus a parameter without a type is refused, with no wrong rows") {
             parse("SELECT id, ts - {p} AS r FROM item", "").shouldBeInstanceOf<ParseResult.Failure>()
@@ -214,15 +277,29 @@ class PlusWithoutATypeSpec :
                     s.execute(
                         "CREATE TEMP TABLE item (id int, grp int, qty int, price float8, name text, ts timestamp)",
                     )
-                    s.execute("INSERT INTO item VALUES (1, 9, 1, 1.5, 'ab', null), (2, 1, 7, 2.5, 'zz', null)")
+                    s.execute(
+                        "INSERT INTO item VALUES (1, 9, 1, 1.5, 'ab', null), (2, 1, 7, 2.5, 'zz', null), (3, 5, 2, 9.5, 'cd', null)",
+                    )
                 }
 
                 fun rows(
                     sql: String,
                     value: Any,
-                ): List<String> =
-                    c.prepareStatement(text(sql, "", SqlDialect.POSTGRESQL)).use { s ->
-                        repeat(text(sql, "", SqlDialect.POSTGRESQL).count { it == '?' }) { s.setObject(it + 1, value) }
+                ): List<String> {
+                    val question = unparse(sql, "", SqlDialect.POSTGRESQL)
+                    return c.prepareStatement(question.output).use { s ->
+                        question.parameters.forEachIndexed { at, it ->
+                            s.setObject(
+                                at + 1,
+                                if (it.name ==
+                                    "t"
+                                ) {
+                                    "x"
+                                } else {
+                                    value
+                                },
+                            )
+                        }
                         s.executeQuery().use { r ->
                             buildList {
                                 while (r.next()) {
@@ -231,13 +308,32 @@ class PlusWithoutATypeSpec :
                             }
                         }
                     }
+                }
 
-                rows("SELECT qty + {p} AS r FROM item ORDER BY id", 5) shouldBe listOf("6", "12")
-                rows("SELECT CAST((qty + {p}) AS FLOAT) AS r FROM item ORDER BY id", 5) shouldBe listOf("6", "12")
+                rows("SELECT qty + {p} AS r FROM item ORDER BY id", 5) shouldBe listOf("6", "12", "7")
+                rows("SELECT CAST((qty + {p}) AS FLOAT) AS r FROM item ORDER BY id", 5) shouldBe listOf("6", "12", "7")
                 rows("SELECT id FROM item WHERE qty + {p} > 8 ORDER BY id", 5) shouldBe listOf("2")
-                rows("SELECT CAST(qty + {p} AS FLOAT) AS r FROM item ORDER BY id", 2.5) shouldBe listOf("3.5", "9.5")
+                rows("SELECT CAST(qty + {p} AS FLOAT) AS r FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("3.5", "9.5", "4.5")
                 rows("SELECT CAST(COALESCE({p}, 0) + qty AS FLOAT) AS r FROM item ORDER BY id", 5) shouldBe
-                    listOf("6", "12")
+                    listOf("6", "12", "7")
+
+                rows("SELECT CAST(qty * {p} AS FLOAT) AS r FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("2.5", "17.5", "5")
+                rows("SELECT CAST(qty / {p} AS FLOAT) AS r FROM item ORDER BY id", 2.5) shouldBe
+                    listOf("0.4", "2.8", "0.8")
+
+                fun where(condition: String) =
+                    rows("SELECT id FROM item WHERE $condition AND name || {t} <> 'x' ORDER BY id", 2.5)
+                where("qty < {p}") shouldBe listOf("1", "3")
+                where("qty <= {p}") shouldBe listOf("1", "3")
+                where("qty > {p}") shouldBe listOf("2")
+                where("qty >= {p}") shouldBe listOf("2")
+                where("qty = {p}") shouldBe emptyList()
+                where("qty <> {p}") shouldBe listOf("1", "2", "3")
+                where("qty BETWEEN {p} AND 6") shouldBe emptyList()
+                where("qty IN ({p}, 7)") shouldBe listOf("2")
+                where("COALESCE({p}, 0) > qty") shouldBe listOf("1", "3")
             }
         }
     })

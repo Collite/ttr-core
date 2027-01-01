@@ -110,7 +110,8 @@ The repair works as soon as the query server has this version. Only a recipe wit
 
 **Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
 not know. The number could be joined as a text, and the answer was wrong without an error: `CAST(quantity + {p} AS FLOAT)` with 1 and 5 gave 15, not 6,
-and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in every version that we tried, from 0.14.5 on. A parameter that is sent with its type is not concerned.
+and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in every version that we tried, from 0.14.5 on. A parameter that is
+sent with its type is not concerned.
 
 - **Beside a number the parameter adds,** also inside `COALESCE`, `NULLIF`, `CASE`, `IIF`, `ISNULL`, `CHOOSE`, `MAX` and `MIN`.
 - **Beside a date it adds days,** in the same way as one that is declared `int`. That is for SQL Server: PostgreSQL has no function of that name and
@@ -118,9 +119,24 @@ and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in 
 - **Beside a text it joins,** as before. So does a parameter that is declared `text`, also beside a number.
 - **Where the type cannot be told, the question is refused** and the message names the parameter: `{p} + {q}`, and `r + 1` where `r` is a parameter that
   an inner question selects. It joined before. Declare the type, `int` or `text`.
-- **Not repaired:** `quantity * {p}` and `quantity / {p}` can still cut off the decimals of a parameter without a type, 2.5 counts as 2. Declare it as `float`.
 
 The repair works as soon as the query server has this version. No recipe has to be built again.
+
+### Fixed — a parameter without a type keeps its decimals beside a whole number (after grammar 0.23.6)
+
+**Look at the same questions for a comparison, a product or a quotient.** Where something else in the statement needed the type of a parameter, such
+as `name || {t}`, `ttr-translator` cast the parameter to the type of the column, and 2.5 counted as 2 without an error:
+
+- **Comparisons lost rows or found too many:** `quantity < {p}` left out the 2, and `quantity = {p}` found it. The same goes for `<=`, `>`, `>=`, `<>`,
+  `BETWEEN`, `IN`, `IS DISTINCT FROM` and `CASE quantity WHEN {p}`.
+- **`quantity * {p}` and `quantity / {p}`** gave 4 and 1 for 2 and 2.5. They give 5 and 0.8 now.
+
+The value is taken as it is sent now, as it was in a statement that has nothing else in it. A comparison with a text or a date stays as it is, and so
+does every parameter that is sent with its type.
+
+- **Refused now:** a comparison, a product or a quotient with a parameter that an inner question selects, as in
+  `WITH a AS (SELECT {p} AS most) SELECT … WHERE quantity < a.most`. It was right for whole numbers only. Declare the type of the parameter.
+- **Not repaired:** two columns that are compared at once, `(quantity, store_id) = ({p}, {q})`. Declare the types there.
 
 ### Changed — an empty parameter can take the type of its column (after grammar 0.23.6)
 

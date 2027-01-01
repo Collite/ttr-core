@@ -58,7 +58,8 @@ internal class UndeclaredParameter(
 /** Nothing in the statement tells whether the value of the parameter is a number, a date or a text. */
 internal class UndeclaredParameterException(
     name: String,
+    operator: String,
 ) : IllegalArgumentException(
-        "Parameter '{$name}' has no type, so this '+' could add numbers or join texts. Declare its type, for example " +
-            "int or text.",
+        "Parameter '{$name}' has no type, and its place at '$operator' does not tell if it is a number or a text. " +
+            "Declare its type, for example int or text.",
     )
