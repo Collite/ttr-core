@@ -30,6 +30,7 @@ import org.slf4j.LoggerFactory
 import org.tatrman.translator.detect.SchemaDecision
 import org.tatrman.translator.detect.SchemaDetector
 import org.tatrman.translator.framework.ModelHandle
+import org.tatrman.translator.framework.NumberBesideDate
 import org.tatrman.translator.framework.TranslatorFramework
 import org.tatrman.translator.joiner.JoinerMessages
 import org.tatrman.translator.joiner.JoinerLogical
@@ -472,10 +473,13 @@ class Translator(
             schema: SchemaCode,
             sql: String,
             marks: List<SqlShuttle> = emptyList(),
+            inCasts: Boolean = false,
         ): Attempt {
             val framework = newFramework(schema)
             val rewriters = preValidation(schema)
-            val result = SqlValidator.validateAndConvert(framework.newPlanner(), sql, rewriters + marks)
+            val names = prepared?.parameterOrder.orEmpty()
+            val result =
+                SqlValidator.validateAndConvert(framework.newPlanner(), sql, rewriters + marks, names, inCasts)
             val modelJoinsSql = rewriters.firstNotNullOfOrNull { it.lastRewrittenSql }
             if (modelJoinsSql != null) log.debug("Model joins rewrote SQL: $modelJoinsSql")
             return Attempt(result, framework, modelJoinsSql)
@@ -483,8 +487,11 @@ class Translator(
 
         fun validateAgainst(schema: SchemaCode): Attempt {
             val hasParameters = prepared != null && prepared.parameterOrder.isNotEmpty()
-            val first =
-                attempt(schema, effectiveSql, if (hasParameters) listOf(ParameterPairs.beforeTypes()) else emptyList())
+            val marks =
+                prepared
+                    ?.takeIf { hasParameters }
+                    ?.let { listOf(ParameterPairs.beforeTypes(), NumberBesideDate.Marker(it)) }
+            val first = attempt(schema, effectiveSql, marks.orEmpty())
             return when (first.result) {
                 is ValidateResult.Success -> first
                 is ValidateResult.Failure ->
@@ -502,9 +509,10 @@ class Translator(
                                 schema,
                                 typed.sql,
                                 listOf(UndeclaredParameter.Marker(typed), ParameterPairs.ofUndeclared()),
+                                inCasts = true,
                             )
                         val error = (retry.result as? ValidateResult.Failure)?.error
-                        if (error == null || error.asksForType) {
+                        if (error == null || error.asksForType || error.isNumberBesideDate) {
                             retry
                         } else {
                             // Another `?` without a type can hide the limit from the first try; the retry gets as far as that.

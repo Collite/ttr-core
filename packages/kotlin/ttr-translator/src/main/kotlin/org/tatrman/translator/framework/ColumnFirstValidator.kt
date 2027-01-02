@@ -15,6 +15,7 @@ import org.apache.calcite.sql.SqlOperatorTable
 import org.apache.calcite.sql.SqlSelect
 import org.apache.calcite.sql.SqlUtil.deriveAliasFromOrdinal
 import org.apache.calcite.sql.SqlUtil.stripAs
+import org.apache.calcite.sql.`fun`.SqlCase
 import org.apache.calcite.sql.util.SqlShuttle
 import org.apache.calcite.sql.validate.AggregatingScope
 import org.apache.calcite.sql.validate.DelegatingScope
@@ -68,7 +69,21 @@ internal class ColumnFirstValidator(
         expr: SqlNode,
     ): RelDataType {
         undeclared?.giveTypes(scope, expr)
-        return super.deriveType(scope, expr)
+        if (expr !is SqlCase) return super.deriveType(scope, expr)
+        val type =
+            try {
+                super.deriveType(scope, expr)
+            } catch (ex: CalciteContextException) {
+                // With an empty value or a `?` among them, Calcite refuses it itself and does not say what to write.
+                try {
+                    NumberBesideDate.refuse(expr, this, scope)
+                } catch (_: CalciteContextException) {
+                    // One of the values is wrong in itself, and [ex] says so.
+                }
+                throw ex
+            }
+        NumberBesideDate.refuse(expr, this, scope)
+        return type
     }
 
     override fun inferUnknownTypes(

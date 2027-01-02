@@ -6,6 +6,22 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a number beside a date in `COALESCE` and `CASE` is refused (after grammar 0.23.7 and translator 0.18.0)
+
+**Look for questions and saved queries that write a whole number where a date is empty,** as in `COALESCE(sold, 0)` or `CASE WHEN open THEN 0 ELSE sold END`.
+They were answered with the day 1970-01-01 for the 0 and 1970-01-06 for a 5, on every database and without an error. Now they are refused when they are
+read, and the message shows the piece of the statement.
+
+- **To find them,** search your SQL for `COALESCE(` with a whole number among its values, and for `THEN` and `ELSE` with one. It is such a form if
+  another value there is a date, a date with a time or a time. A column or a parameter that is a number counts as the 0 does.
+- **What to write instead:** a date, `COALESCE(sold, DATE '2026-01-01')`, or no second value at all, and an empty date stays empty. To get a text, write
+  each value as a text: `COALESCE(CAST(sold AS VARCHAR), '0')`.
+- **A parameter** beside a date is refused if it is declared a number, and beside a number if it is declared a date. Most of these questions ended with
+  an error on PostgreSQL. `COALESCE({p}, 0)` with a date was answered as long as the parameter had a value, and gave 1970-01-01 without one. Declare the
+  type that the other values have. Without a type nothing says that a date will come, and the database refuses it.
+- **Nothing changes** for `COALESCE(quantity, 0)`, for `sold + 1`, for a number of days as in `COALESCE(DATEDIFF(day, sold, paid), 0)`, and where one of
+  the values is a text. A number with a point beside a date was refused before. The message says now what to write.
+
 ### Fixed — a type in braces in the schema of a file is that type (after grammar 0.23.7)
 
 **Values change, on Polars and on PostgreSQL.** Where the schema of a file says `a: { type: int }`, the column was read as a text, and nobody said so. A
