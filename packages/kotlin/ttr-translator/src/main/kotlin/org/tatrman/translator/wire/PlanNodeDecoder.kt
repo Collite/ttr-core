@@ -357,8 +357,7 @@ object PlanNodeDecoder {
             } else {
                 builder
             }
-        val keyFields = aggregate.groupKeysList.map { it.name }
-        val groupKey = b.groupKey(keyFields.map { Expressions.fieldByName(b, it) })
+        val groupKey = b.groupKey(aggregate.groupKeysList.map { Expressions.field(b, it) })
         val aggCalls = aggregate.aggregatesList.map { decodeAggCall(b, it) }
         b.aggregate(groupKey, aggCalls)
         if (boundaryBelow) builder.push(b.build())
@@ -381,7 +380,7 @@ object PlanNodeDecoder {
                     "Aggregate function '${call.function}' is not in the v1 wire format",
                 )
             }
-        val columns: List<RexNode> = call.argsList.map { Expressions.fieldByName(builder, it.name) }
+        val columns: List<RexNode> = call.argsList.map { Expressions.field(builder, it) }
         val args = if (call.hasSeparator()) columns + separatorArg(builder, call.separator.stringValue) else columns
         val unordered = builder.aggregateCall(fn, args)
         val agg =
@@ -428,7 +427,7 @@ object PlanNodeDecoder {
         builder: RelBuilder,
         key: SortKey,
     ): RexNode {
-        val field = Expressions.fieldByName(builder, key.column.name)
+        val field = Expressions.field(builder, key.column)
         val descending = if (key.descending) builder.desc(field) else field
         return when {
             key.nullsFirst -> builder.nullsFirst(descending)
