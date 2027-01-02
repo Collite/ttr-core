@@ -12,7 +12,6 @@ import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.type.SqlTypeUtil
 import org.apache.calcite.sql.util.SqlBasicVisitor
 import org.apache.calcite.sql.util.SqlShuttle
-import org.apache.calcite.sql.validate.SqlValidator
 import org.apache.calcite.sql.validate.SqlValidatorScope
 import org.tatrman.translator.params.PreparedSql
 import org.tatrman.translator.params.SurfaceTypeMapping
@@ -28,7 +27,7 @@ internal object NumberBesideDate {
     /** Looks at the values of [case] once their types are found. */
     fun refuse(
         case: SqlCase,
-        validator: SqlValidator,
+        validator: ColumnFirstValidator,
         scope: SqlValidatorScope,
     ) {
         val values = (case.thenOperands + case.elseOperand).filterNotNull()
@@ -48,11 +47,11 @@ internal object NumberBesideDate {
     /** A parameter has its declared type, and an inner query a row for its type, here with one column in it. */
     private fun typeOf(
         value: SqlNode,
-        validator: SqlValidator,
+        validator: ColumnFirstValidator,
         scope: SqlValidatorScope,
     ): RelDataType {
         if (value is Declared) return value.type
-        val type = validator.deriveType(scope, value)
+        val type = validator.typeOfValue(scope, value)
         return if (type.isStruct && type.fieldCount == 1) type.fieldList.single().type else type
     }
 
