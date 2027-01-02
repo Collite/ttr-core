@@ -3955,6 +3955,11 @@
       "suggestedAlternative": "no cast rule for this type pair — this coercion is undefined; there is no legal cast (B-T5)"
     },
     {
+      "id": "TTRP-TYP-003",
+      "area": "TYP",
+      "suggestedAlternative": "compare a date with a date, such as another column; `is null` finds the empty ones, and without a second value they stay empty"
+    },
+    {
       "id": "TTRP-WLD-001",
       "area": "WLD",
       "suggestedAlternative": "select a world: set `world = \"…\"` under [ttrp] in modeler.toml, or pin one with `uses world \"…\"` (contracts §2)"
