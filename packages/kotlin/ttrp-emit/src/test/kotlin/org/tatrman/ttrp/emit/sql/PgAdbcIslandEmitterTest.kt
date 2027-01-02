@@ -59,6 +59,7 @@ class PgAdbcIslandEmitterTest :
                         PgAdbcIslandEmitter.Output(outputs.getValue("result").text, "out/main_result.arrow"),
                         PgAdbcIslandEmitter.Output(outputs.getValue("low").text, "staging/low.arrow"),
                     ),
+                steps = true,
             )
         }
 
@@ -69,6 +70,8 @@ class PgAdbcIslandEmitterTest :
             script shouldContain
                 "adbc_ingest(\"sales_2026\", _t_sales_2026.to_arrow(), mode=\"create\", temporary=True)"
             script shouldStartWith PolarsHead.TEXT
+            // The container has no SQL text to write a cast in.
+            script shouldNotContain "SQL text"
             GoldenSupport.assertMatchesGolden(script, "pg_adbc/hero_crunch.py")
         }
 
