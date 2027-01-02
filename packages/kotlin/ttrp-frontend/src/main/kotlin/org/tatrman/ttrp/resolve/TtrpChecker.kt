@@ -448,6 +448,12 @@ class TtrpChecker(
         /** Whether the current container is a text that its database runs as it is written. */
         var isDatabaseText = false
 
+        /** Whether the current container's steps become a Polars script. */
+        var onPolars = false
+
+        /** Whether its engine ends the run where a column of texts stands beside a date. */
+        var endsOnTextBesideDate = false
+
         /** Which operand a reference in the container's text names ([org.tatrman.ttrp.ast.FragmentDecomposition]). */
         var refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap()
 
@@ -492,6 +498,9 @@ class TtrpChecker(
         ctx.refOperands = (body as? org.tatrman.ttrp.ast.FragmentBody)?.decomposition?.refOperands.orEmpty()
         val text = body as? org.tatrman.ttrp.ast.FragmentBody
         ctx.isDatabaseText = text?.tag == "sql" && text.decomposition?.compiled != true
+        val engine = EngineReading.engineOf(c, ctx.world)
+        ctx.onPolars = engine?.let(EngineReading::runsSteps) == true
+        ctx.endsOnTextBesideDate = engine?.let(EngineReading::endsOnTextBesideDate) == true
         ctx.typechecker = if (ctx.isDatabaseText) textTypechecker else typechecker
         if (statements != null) {
             // in-ports start unknown (fragment/wiring-fed; interior schema deferred to Stage 2) — except in the
@@ -758,6 +767,9 @@ class TtrpChecker(
         for (c in wiringOrder(containers, feeds)) resolveContainer(c, ctx)
         ctx.refOperands = emptyMap()
         ctx.isDatabaseText = false
+        ctx.onPolars = false
+        // Nobody says here which engine a statement of the program runs on.
+        ctx.endsOnTextBesideDate = world?.engines.orEmpty().all(EngineReading::endsOnTextBesideDate)
         evaluateProgram(doc, ctx)
         return dates.found
     }
@@ -805,7 +817,9 @@ class TtrpChecker(
         }
 
         fun typeOf(e: org.tatrman.ttrp.expr.Expression): TtrpType =
-            dates.typeOf(e, ctx.isDatabaseText) { ref -> sameType(columnsOf(ref)) } ?: UNKNOWN
+            dates.typeOf(e, ctx.isDatabaseText, ctx.onPolars, ctx.endsOnTextBesideDate) { ref ->
+                sameType(columnsOf(ref))
+            } ?: UNKNOWN
 
         val listed =
             op.args.filter { it !in tables }.mapNotNull { arg ->

@@ -26,6 +26,7 @@ import org.apache.calcite.tools.FrameworkConfig
 import org.apache.calcite.tools.Planner
 import org.apache.calcite.tools.ValidationException
 import org.apache.calcite.util.Pair
+import org.tatrman.translator.wire.KeptIn
 
 /**
  * Calcite's own planner, but with [ColumnFirstValidator].
@@ -94,7 +95,7 @@ internal class ColumnFirstPlanner(
         val root = converter.convertQuery(validated, false, true)
         val flat = root.withRel(converter.flattenTypes(root.rel, true))
         val builder = conversion.relBuilderFactory.create(cluster, null)
-        return flat.withRel(ConstantGroups.decorrelate(flat.rel, builder))
+        return flat.withRel(ConstantGroups.decorrelate(KeptIn.restore(flat.rel), builder))
     }
 
     private fun catalog(): CalciteCatalogReader {

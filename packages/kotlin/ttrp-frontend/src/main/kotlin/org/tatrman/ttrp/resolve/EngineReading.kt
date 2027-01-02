@@ -51,5 +51,13 @@ internal object EngineReading {
     /** Whether a program of [engine] is made from the steps of a text, for the engine runs no text of ours. */
     fun runsSteps(engine: ResolvedEngine): Boolean = engine.type == POLARS || engine.extendsRef == POLARS
 
+    /**
+     * Whether [engine] is known to end a run where a column of texts stands beside a date. SQL Server casts the texts by
+     * itself, so there such a step has an answer.
+     */
+    fun endsOnTextBesideDate(engine: ResolvedEngine): Boolean =
+        runsSteps(engine) || listOfNotNull(engine.type, engine.extendsRef).any { it.startsWith(POSTGRES) }
+
     private const val POLARS = "polars"
+    private const val POSTGRES = "postgres"
 }

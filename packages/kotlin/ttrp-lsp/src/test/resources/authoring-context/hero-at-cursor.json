@@ -347,6 +347,10 @@
       "suggestedAlternative": "compare a date with a date, such as another column; `is null` finds the empty ones, and without a second value they stay empty"
     },
     {
+      "id": "TTRP-TYP-004",
+      "suggestedAlternative": "write a date as \"2026-09-18\", and a timestamp as \"2026-09-18\" or \"2026-09-18 10:30:00\"; `cast(x as date)` makes a date of a column with such texts"
+    },
+    {
       "id": "TTRP-WLD-001",
       "suggestedAlternative": "select a world: set `world \u003d \"…\"` under [ttrp] in modeler.toml, or pin one with `uses world \"…\"` (contracts §2)"
     },
