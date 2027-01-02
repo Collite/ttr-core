@@ -32,6 +32,26 @@ class ColumnTypeSpec :
             ColumnType.parse("decimal(12)") shouldBe ColumnType(Kind.DECIMAL, precision = 12, scale = 0)
         }
 
+        "the long form of a type has a short one" {
+            for ((long, short) in mapOf(
+                "{ type: int }" to "int",
+                "{type:int}" to "int",
+                "{ type = date }" to "date",
+                "{type:decimal,length:19,precision:4}" to "decimal(19, 4)",
+                "{ precision: 4, length: 19, type: decimal }" to "decimal(19, 4)",
+                // The commas can be left out, and the parser hands the form on without its spaces.
+                "{type:decimallength:19precision:4}" to "decimal(19, 4)",
+                "{typevarcharlength40}" to "varchar(40)",
+                "{ type: heaps }" to "heaps",
+                "decimal(12, 4)" to "decimal(12, 4)",
+                "int" to "int",
+            )) {
+                ColumnType.short(long) shouldBe short
+            }
+            ColumnType.parse("{type:decimallength:19precision:4}") shouldBe
+                ColumnType(Kind.DECIMAL, precision = 19, scale = 4)
+        }
+
         "money is DECIMAL(19, 4), smallmoney DECIMAL(10, 4)" {
             ColumnType.parse("money") shouldBe ColumnType(Kind.DECIMAL, precision = 19, scale = 4)
             ColumnType.parse("smallmoney") shouldBe ColumnType(Kind.DECIMAL, precision = 10, scale = 4)
