@@ -867,6 +867,7 @@ class ModelReadsGuardSpec :
                 "ModelAttribute.surfaceType" to "the type of an attribute",
                 "ModelAttribute.nullable" to "the null mark of an attribute",
                 "ModelAttribute.isKey" to "the key mark of an attribute",
+                "ModelAttribute.physicalType" to "- a model's attribute gives none: the type comes from its name",
                 "ModelRelation.fromEntity" to "the entities of a relation",
                 "ModelRelation.toEntity" to "the entities of a relation",
                 "ModelRelation.joinPairs" to "the pairs of a relation",

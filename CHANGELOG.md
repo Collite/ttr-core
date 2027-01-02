@@ -32,6 +32,38 @@ in the run. Now both say the same, with the piece and its place.
 - **An SQL text** is meant where its container is on Polars. On a database the text runs as it is written, and the database refuses it.
 - **Nothing changes** for a text beside a date or a number, a boolean beside a number, and `sold + 1`. Recipes are not meant.
 
+### Added — an attribute of a model can hand over its physical type (after translator 0.19.0)
+
+**For whoever builds a `ModelHandle`.** Nothing changes until yours hands over a type: every text stays as it was.
+
+`ModelAttribute` has a last field `physicalType`, as `ModelColumn` has. A decimal in the database is only a `FLOAT` in the model, so
+`SUM(COALESCE(amount, 0))` over an entity cast each amount to a float, and 0.1 + 0.2 was 0.30000000000000004. Fill the field with
+`PhysicalType(PhysicalType.Kind.DECIMAL, 38, 10)`, or without digits, and give the column the same. Then:
+
+- **The text over an entity is the one over its table,** without that cast. This goes too for an entity over a saved query, a logical query, or a
+  query that reads another one. Where a `SavedQueryBody` comes with `outputColumns`, their types are read as before.
+- **An empty column beside such an amount in a `UNION`** is a decimal, as in `SELECT NULL AS r … UNION ALL SELECT amount …`. It was a float, and the
+  database made the whole column one. This goes for tables too. Beside a number that is written in the question it stays a float.
+- **The digits you hand over cut nothing.** They are in no text that makes a value, so a column with 18 decimals keeps them all.
+
+Compile the code again that builds a `ModelAttribute`.
+
+**What stays a float or has fewer digits:**
+
+- A parameter that is sent as `float` beside an amount in a `COALESCE` or a `CASE` still makes the answer a float.
+- Of a number that is written in the question, the first 15 digits are sure.
+- On SQL Server a quotient such as `SUM(COALESCE(a, 0)) / SUM(COALESCE(b, 0))` is divided as a decimal now, as `SUM(a) / SUM(b)` always was, and can
+  have fewer decimals than the float had. Write `CAST(SUM(COALESCE(a, 0)) AS FLOAT) / …` where you need them.
+- Recipes and reports do not hand over a type, so nothing changes there.
+
+**On DuckDB a comparison can end with an error now,** `Casting value … to type DECIMAL(38,19) failed`. An amount and the number it is compared with need
+38 digits or fewer together: those of the amount before the point, and the decimals of the number.
+
+- **A number in quotes,** `amount = '0.1'` or `amount > '0.05'`, is written with 19 decimals, so an amount of 20 digits before the point is too long.
+  Write it without quotes: `amount = 0.1`.
+- **A list of pairs,** `(amount, quantity) IN ((0.1, 4), (7, 3))`, with an amount that has nearly 38 digits before the point. Write
+  `(CAST(amount AS DOUBLE), quantity) IN (…)`; the amount is compared as a float then, as before.
+
 ## Grammar 0.23.8 and translator 0.19.0 — 2027-01-02
 
 **If you run a query server, update in this order:** first `query` and the `compile` tool of `query-mcp`, which put the value of a limit in, then every
