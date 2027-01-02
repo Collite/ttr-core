@@ -21,8 +21,8 @@ before; we tried 0.18.0 and 0.19.0, on PostgreSQL and DuckDB. For SQL Server the
   in a condition that asks for the `ELSE` side. Also with `NOT IN`, `= ANY` and a pair. In the select list `IS TRUE` and `IS FALSE` were empty in
   place of false.
 - **A plain** `IN` **or** `NOT IN` **keeps its text,** and so does every question whose list can hold no empty value by your model.
-- **Such a question gets another text now.** A recipe or a report that reads a saved query with one has to be built again, and a recipe needs its
-  approval again.
+- **Such a question gets another text now,** also where the list leaves the empty ones out with `IS NOT NULL`. A recipe or a report that reads a saved
+  query with one has to be built again, and a recipe needs its approval again.
 - **A saved query** with one in its select list, in `HAVING`, in the `ON` of a join or in `ORDER BY` is right only after the service has read it
   again.
 - **If you run a query server, update in this order:** first every pod of the translate service, then the service that keeps your saved queries, so
@@ -30,6 +30,8 @@ before; we tried 0.18.0 and 0.19.0, on PostgreSQL and DuckDB. For SQL Server the
   made of a question.
 - **Refused now:** in the `ON` of a join, `IS NOT FALSE` and `NOT (… IS FALSE)` over an inner query that names a column of the query around it. They
   lost rows before.
+- **Still wrong:** a fixed value before a list that is tied to the outer row, `(3 IN (SELECT b.quantity FROM sale b WHERE b.store = a.store)) IS TRUE`.
+  Write `EXISTS (SELECT 1 FROM sale b WHERE b.store = a.store AND b.quantity = 3)`, and `NOT EXISTS` for `IS NOT TRUE`.
 
 ### Fixed — a number beside a date in a step of a program is refused (after grammar 0.23.8)
 
