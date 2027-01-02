@@ -50,7 +50,19 @@ object Optimizer {
         return out
     }
 
+    /** What ends with Calcite's own error over two kinds of numbers is asked again with [ExactBounds], and no other. */
     private fun run(
+        rel: RelNode,
+        rules: (HepProgramBuilder) -> Unit,
+    ): RelNode =
+        try {
+            reduced(rel, rules)
+        } catch (e: ClassCastException) {
+            log.debug("two numbers of a filter could not be compared, asked again: {}", e.message)
+            reduced(ExactBounds.apply(rel), rules)
+        }
+
+    private fun reduced(
         rel: RelNode,
         rules: (HepProgramBuilder) -> Unit,
     ): RelNode {

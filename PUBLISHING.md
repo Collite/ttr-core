@@ -297,7 +297,8 @@ directly and need no publish — this lane is for **external** repos only.
 
 The rules:
 
-- **Patch** — bug fix only; no public API surface change.
+- **Patch** — bug fix only; no public API surface change. A new diagnostic code alone is a patch in the grammar bundle, for its minor is the
+  grammar's.
 - **Minor** — additive: new def kinds, new properties, new diagnostic codes.
   While version `< 1.0.0`, minor bumps **may** contain breaking changes —
   document them in `CHANGELOG.md`.

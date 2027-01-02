@@ -130,7 +130,8 @@ class FoundParameterTypesSpec :
             "qty = {p} OR {p} IS NULL" to listOf("unknown:int", none),
             // Two types are none, at every place.
             "qty = {p} OR name = {p}" to listOf(none, none),
-            "qty = {p} OR price = {p}" to listOf(none, none),
+            // But an empty whole number fits beside one with decimals.
+            "qty = {p} OR price = {p}" to listOf("unknown:int", "unknown:int"),
             "qty = {p} OR id IN (SELECT item_id FROM note WHERE val = {p})" to listOf("unknown:int", "unknown:int"),
             "ts = {p} OR sold = {p}" to listOf("unknown:datetime", "unknown:datetime"),
             "qty = {p} OR name = {q}" to listOf("unknown:int", "unknown:text"),
