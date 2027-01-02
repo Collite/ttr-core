@@ -3,6 +3,7 @@ package org.tatrman.translator.params
 
 import com.google.protobuf.Message
 import org.apache.calcite.rel.RelNode
+import org.apache.calcite.rel.core.Sort
 import org.apache.calcite.rex.RexCall
 import org.apache.calcite.rex.RexDynamicParam
 import org.apache.calcite.rex.RexNode
@@ -21,7 +22,8 @@ import org.tatrman.translator.wire.Expressions
  * by it, and a text would be compared without regard to case ([CaseFoldingParams]), so an answer could change.
  *
  * A check (`{p} IS NULL`) and a cast have nothing beside them, and what the validator gives there is a guess. A
- * parameter with two types, at two places, has none.
+ * parameter with two types, at two places, has none. A limit and an offset are no place: a whole number there says
+ * nothing of the column that the same parameter stands beside.
  */
 internal class FoundParameterTypes private constructor(
     private val byIndex: Map<Int, String>,
@@ -55,6 +57,9 @@ internal class FoundParameterTypes private constructor(
         ): FoundParameterTypes {
             val places = mutableListOf<Pair<Int, String>>()
             object : RelTreeRexShuttle() {
+                // Its keys are columns, so a parameter in it is the limit or the offset.
+                override fun visitOwn(rel: RelNode): RelNode = if (rel is Sort) rel else super.visitOwn(rel)
+
                 override fun visitCall(call: RexCall): RexNode =
                     if (call.kind in ALONE && call.operands[0] is RexDynamicParam) call else super.visitCall(call)
 

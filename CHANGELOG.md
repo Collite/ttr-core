@@ -35,7 +35,8 @@ Every other recipe and report keeps its text.
 ### Fixed — a `LIMIT {n}` and an `OFFSET {skip}` stand in the plan: they were lost until now (after grammar 0.23.7 and translator 0.18.0)
 
 In SQL with parameters both were lost without a message, on every database: `LIMIT {n}` gave every row, `OFFSET {skip}` always the first page, and a
-limit in an inner query every row of it. The plan carries them by their names now.
+limit in an inner query every row of it. The plan carries them by their names now. A limit gives its parameter no type: in
+`price = {n} … LIMIT {n}` the plan names the type of `price` for an `{n}` that is sent without one.
 
 **Who has to do something:**
 

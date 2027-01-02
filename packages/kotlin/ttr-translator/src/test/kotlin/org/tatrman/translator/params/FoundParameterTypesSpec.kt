@@ -2,6 +2,7 @@
 package org.tatrman.translator.params
 
 import com.google.protobuf.Message
+import io.kotest.assertions.assertSoftly
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.shouldBe
@@ -65,15 +66,19 @@ class FoundParameterTypesSpec :
             )
         val translator = Translator(InMemoryModelHandle(listOf(item, note)))
 
-        fun plan(
-            condition: String,
+        fun planOf(
+            sql: String,
             declared: String,
         ): PlanNode {
-            val sql = "SELECT id FROM item WHERE $condition"
             val params = listOf("p", "q").filter { "{$it}" in sql }.map { SqlParam(it, declared, null) }
             val parsed = translator.parseToRelNode(sql, Language.SQL, parameters = params)
             return withClue(sql) { parsed.shouldBeInstanceOf<ParseResult.Success>() }.plan
         }
+
+        fun plan(
+            condition: String,
+            declared: String,
+        ): PlanNode = planOf("SELECT id FROM item WHERE $condition", declared)
 
         fun again(plan: PlanNode): PlanNode =
             translator
@@ -137,6 +142,40 @@ class FoundParameterTypesSpec :
                     val plan = plan(condition, declared)
                     types(plan) shouldBe expected
                     types(again(plan)) shouldBe expected
+                }
+            }
+        }
+
+        // A limit and an offset have no column beside them. They take no type, and they take none away.
+        for ((column, type) in listOf(
+            "qty" to "int",
+            "price" to "float",
+            "amt" to "float",
+            "sold" to "datetime",
+            "ts" to "datetime",
+            "name" to "text",
+        )) {
+            for (clause in listOf("LIMIT {p}", "OFFSET {p}", "LIMIT 5 OFFSET {p}", "LIMIT {p} OFFSET {p}")) {
+                "the column's type is in the plan where the parameter is the limit too: $column, $clause" {
+                    val inner = "SELECT id, $column AS c FROM item"
+                    assertSoftly {
+                        for (sql in listOf(
+                            "SELECT id FROM item WHERE $column = {p} ORDER BY id $clause",
+                            "SELECT t.id FROM ($inner ORDER BY id $clause) t WHERE t.c = {p}",
+                            "SELECT t.id FROM ($inner WHERE $column = {p} ORDER BY id $clause) t",
+                            "SELECT t.id FROM ($inner WHERE $column = {p} ORDER BY id $clause) t ORDER BY t.id $clause",
+                            "WITH a AS ($inner ORDER BY id $clause) SELECT a.id FROM a JOIN note n ON a.id = n.val WHERE a.c = {p}",
+                            "($inner WHERE $column = {p} ORDER BY id $clause) UNION ALL SELECT id, $column FROM item",
+                        )) {
+                            for (declared in listOf("", "uuid")) {
+                                val plan = planOf(sql, declared)
+                                withClue(sql) {
+                                    types(plan) shouldBe listOf("unknown:$type")
+                                    types(again(plan)) shouldBe listOf("unknown:$type")
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
