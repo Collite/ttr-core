@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.ttrp.resolve
 
+import org.tatrman.ttr.metadata.world.ResolvedStorageSchema
 import org.tatrman.ttrp.expr.TtrpType
 
 /**
@@ -118,25 +119,33 @@ data class ColumnType(
             }
 
         /**
+         * The [spelling] of a type without the braces of its long form: `int` for `{ type: int }`, and `decimal(19, 4)`
+         * for `{ type: decimal, length: 19, precision: 4 }`, whose commas and colons can be left out. Every other
+         * spelling stays as it is.
+         */
+        fun short(spelling: String): String {
+            val s = spelling.trim()
+            if (!s.startsWith("{") || !s.endsWith("}")) return s
+            val long = s.filterNot { it.isWhitespace() }
+            val name = LONG_TYPE.find(long)?.groupValues?.get(1) ?: return s
+
+            fun number(property: String) =
+                Regex("$property[:=]?(\\d+)", RegexOption.IGNORE_CASE).find(long)?.groupValues?.get(1)
+            val digits = listOfNotNull(number("length") ?: number("precision")?.let { "" }, number("precision"))
+            return if (digits.isEmpty()) name else "$name(${digits.joinToString(", ")})"
+        }
+
+        /** The name in a long form, up to the next property or the end. */
+        private val LONG_TYPE =
+            Regex("type[:=]?([\\w.]+?)(?=[,}]|length[:=]?\\d|precision[:=]?\\d)", RegexOption.IGNORE_CASE)
+
+        /**
          * Parses a written type: a bare name (`decimal`), the TTR-P form (`decimal(19,2)`, `varchar(40)`), or the
          * TTR-M structured form's source text (`{ type: decimal, length: 19, precision: 2 }`, as a world schema
          * field carries it — whitespace optional, `:` or `=`). Null when it is not a scalar column type.
          */
         fun parse(spelling: String): ColumnType? {
-            val s = spelling.trim()
-            if (s.startsWith("{") && s.endsWith("}")) {
-                val props =
-                    s
-                        .removePrefix("{")
-                        .removeSuffix("}")
-                        .split(',')
-                        .mapNotNull { p ->
-                            val kv = p.split(':', '=', limit = 2)
-                            if (kv.size == 2) kv[0].trim().lowercase() to kv[1].trim() else null
-                        }.toMap()
-                val name = props["type"] ?: return null
-                return of(name, props["length"]?.toIntOrNull(), props["precision"]?.toIntOrNull())
-            }
+            val s = short(spelling)
             val name = s.substringBefore('(')
             val args =
                 if ('(' in s) {
@@ -229,3 +238,7 @@ data class ColumnType(
         }
     }
 }
+
+/** The columns of a file by this schema of its storage, each type without the braces of a long form. */
+val ResolvedStorageSchema.columns: Map<String, String>
+    get() = fields.mapValues { (_, type) -> ColumnType.short(type) }

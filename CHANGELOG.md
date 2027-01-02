@@ -17,9 +17,37 @@ read, and the message shows the piece of the statement.
 - **What to write instead:** a date, `COALESCE(sold, DATE '2026-01-01')`, or no second value at all, and an empty date stays empty. To get a text, write
   each value as a text: `COALESCE(CAST(sold AS VARCHAR), '0')`.
 - **A parameter** beside a date is refused if it is declared a number, and beside a number if it is declared a date. Such a question ended with an
-  error on PostgreSQL. Declare the type that the other values have.
+  error on PostgreSQL. Declare the type that the other values have. Without a type nothing says that a date will come, and the database refuses it.
 - **Nothing changes** for `COALESCE(quantity, 0)`, for `sold + 1`, for a number of days as in `COALESCE(DATEDIFF(day, sold, paid), 0)`, and where one of
   the values is a text. A number with a point beside a date was refused before. The message says now what to write.
+
+### Fixed — a type in braces in the schema of a file is that type (after grammar 0.23.7)
+
+**Values change, on Polars and on PostgreSQL.** Where the schema of a file says `a: { type: int }`, the column was read as a text, and nobody said so. A
+comparison of two such columns, a `min` or a `max`, a sort with a limit, a group, a `distinct` or a `+` could be wrong without an error: as texts, 9 is
+more than 10, `01` and `1` are two groups, and on Polars 10 + 9 is `109`. Other programs ended with an error in the run, such as a sum or a join with a
+whole number. Now `{ type: int }` is the same as `int`.
+
+**Which schemas are meant:** a `def schema` inside a `def storage` in a world, with braces around the type of a column:
+
+```
+def storage files { type: local_dir, path: "/data/files", def schema orders { id: int, amount: { type: float } } }
+```
+
+- **To find them,** look in your worlds: `grep -rnE 'def schema.*[:= ] *\{ *(type|length|precision)' --include='*.ttrm' .`, and by eye where such a schema
+  is written over several lines. Nothing changes for `{ type: varchar, length: 40 }` and for other texts.
+- **Always right, and not meant:** `def schema s { columns: [def column a { type: int }] }`, and every `def column a { type: int }` of a table. No file is
+  read by these.
+- **An export changes too.** Such a column is written as a number, a date or a boolean now, and not as a text any more.
+- **Who used such a column as a text declares it as `string`,** and it stays the text that it was. Otherwise `007` is 7 and `10.50` is 10.5 now, also in a
+  display, in an export and in `cast(a as string)`, and no error says so. Other programs end with an error: `a = "10"` in the run on Polars, `length(a)`
+  and `upper(a)` in the run on both engines, and on PostgreSQL `concat`, `substring` and a `coalesce` or a `case` with a text, many of them already in
+  the build (`TTRP-EMT-004`). A word in the file, such as `NA`, ends the run too.
+- **A decimal with its digits,** `{ type: decimal, length: 19, precision: 4 }`, was read as a decimal before too. Now a step on PostgreSQL can compute
+  with it; the build had ended with `TTRP-EMT-004`. And a `def schema` of the program with `decimal(19, 4)` is the same type, and is no longer refused
+  with `TTRP-SCH-004`.
+
+The scripts have to be built again.
 
 ### Fixed — two whole numbers divided in a step keep what follows the point on PostgreSQL (after grammar 0.23.7)
 

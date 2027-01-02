@@ -1039,7 +1039,7 @@ class TtrpChecker(
         ctx.programSchemas[schemaName]?.let { return it }
         val worldSchema = storage.schemas.firstOrNull { it.qname.name.substringAfterLast('.') == schemaName }
         if (worldSchema != null) {
-            return worldSchema.fields.map { Column(it.key, TtrpType.parse(it.value)) }
+            return worldSchema.columns.map { Column(it.key, TtrpType.written(it.value)) }
         }
         // No schema resolved anywhere.
         if (schemaArg != null) {
