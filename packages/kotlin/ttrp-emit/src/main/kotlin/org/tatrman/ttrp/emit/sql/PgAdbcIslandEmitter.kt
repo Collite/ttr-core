@@ -55,12 +55,14 @@ class PgAdbcIslandEmitter {
         val also: List<String> = emptyList(),
     )
 
+    /** With [steps] the rows come from steps, else from an SQL text: the error for a number without room goes by it. */
     fun emit(
         connEnv: String,
         sqlTemps: List<SqlTemp>,
         csvTemps: List<CsvTemp>,
         outputs: List<Output>,
         counts: List<SiteCountQueries> = emptyList(),
+        steps: Boolean = false,
     ): String {
         val texts =
             sqlTemps.map { it.sql } + outputs.map { it.sql } +
@@ -83,7 +85,7 @@ class PgAdbcIslandEmitter {
             appendLine("            _w.write_table(_table)")
             appendLine()
             if (readsNumbers) {
-                NUMBERS.forEach(::appendLine)
+                (if (steps) NUMBERS_OF_STEPS else NUMBERS).forEach(::appendLine)
                 appendLine()
             }
             if (csvTemps.any { PolarsCsv.checks(it.columns) }) {
@@ -164,8 +166,10 @@ class PgAdbcIslandEmitter {
          * bits to 128: from a text it multiplies by ten for each digit after the point, and does not always see that the
          * number has left its 128 bits. 256 bits have room for 76 digits, and behind them it does not see that either.
          */
-        private val NUMBERS =
-            """
+        private fun numbers(
+            advice: String,
+            rest: String,
+        ) = """
             def _numbers(_table):
                 for _i, _field in enumerate(_table.schema):
                     _told = _field.metadata or {}
@@ -190,11 +194,21 @@ class PgAdbcIslandEmitter {
                         _column = _column.cast(_to)
                     except _pa.ArrowInvalid:
                         raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
-                                         + ": it has more digits, or it is no number. Cast it in the SQL text, to a "
-                                         "decimal with fewer digits or to a float") from None
+                                         + ": it has more digits, or it is no number. $advice
+                                         $rest) from None
                     _table = _table.set_column(_i, _pa.field(_field.name, _to, _field.nullable), _column)
                 return _table
             """.trimIndent().lines()
+
+        private val NUMBERS =
+            numbers("Cast it in the SQL text, to a \"", "\"decimal with fewer digits or to a float\"")
+
+        /** A decimal helps with too many digits on either side of the point, a `round` only after it, a float with a NaN. */
+        private val NUMBERS_OF_STEPS =
+            numbers(
+                "Cast it in a step, cast(\"",
+                "+ _field.name + \" as decimal(38, 6)), which rounds it, or to a float\"",
+            )
 
         /**
          * PostgreSQL reads a backslash in a plain literal as a plain sign, as the check does, unless a database or a

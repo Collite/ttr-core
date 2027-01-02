@@ -6,6 +6,7 @@ import io.kotest.core.spec.style.FunSpec
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.shouldNotBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldNotContain
 import org.tatrman.ttrp.conform.BundleInvoker
 import java.nio.file.Files
 
@@ -144,6 +145,39 @@ class HandedOverRowsLiveTest :
                 "Cast it in the SQL text",
             )
             shouldEnd(HandOverPrograms.computed("max(cast('NaN' as numeric))"), "the column v does not fit")
+        }
+
+        // A program of steps has no SQL text to write a cast in.
+        for ((made, why) in mapOf(
+            "cast(amount as decimal(19, 2)) / 7000000" to "a small quotient",
+            "cast(amount as decimal(19, 2)) / 700000 * 1.21" to "a share times a decimal",
+            "cast(amount as decimal(38, 2)) * 1000000000000000" to "digits before the point",
+        )) {
+            test("a number of a step that has no room ends the run, and the cast that the error names helps: $why") {
+                val program = HandOverPrograms.computedInSteps(made)
+                val script = Files.readString(HandOverPrograms.build(program).dir.resolve("islands/few.py"))
+                script shouldContain "Cast it in a step, cast("
+                script shouldNotContain "SQL text"
+                shouldEnd(program, "the column x does not fit", "cast(x as decimal(38, 6))")
+
+                val cast = "cast(x as decimal(38, 6))"
+                rows(HandOverPrograms.build(HandOverPrograms.computedInSteps(made, cast)))?.let {
+                    val inside = HandOverPrograms.computedInSteps("cast($made as decimal(38, 6))")
+                    it shouldBe rows(HandOverPrograms.build(inside))
+                    it.getValue("found").all { x -> x.substringAfter('.').length == 6 } shouldBe true
+                }
+            }
+        }
+
+        test("a number of a step that is none ends the run, and a cast to a float helps") {
+            // The amounts are six above zero and one below it. A `nan` stays one in any decimal.
+            val made = "cast(case when amount > 0 then \"nan\" else \"1\" end as decimal(19, 2))"
+            for (last in listOf("x", "cast(x as decimal(38, 6))")) {
+                shouldEnd(HandOverPrograms.computedInSteps(made, last), "the column x does not fit", "or to a float")
+            }
+            HandOverPrograms
+                .build(HandOverPrograms.computedInSteps(made, "cast(x as float)"))
+                .shouldShow("found" to listOf("1.0") + List(6) { "nan" })
         }
 
         test("a long decimal arrives with every digit where it has room") {

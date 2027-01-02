@@ -84,7 +84,14 @@ object PgIslandScript {
                     )
                 }
 
-        return PgAdbcIslandEmitter().emit(connEnv, sqlTemps, csvTemps, outputs, emitter.countQueries(island, graph))
+        return PgAdbcIslandEmitter().emit(
+            connEnv,
+            sqlTemps,
+            csvTemps,
+            outputs,
+            emitter.countQueries(island, graph),
+            steps = true,
+        )
     }
 
     /**

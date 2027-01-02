@@ -93,7 +93,8 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
   `CAST(x AS decimal(38, 6))`.
 - **A `numeric` of PostgreSQL has the digits of its column in Polars.** One that the SQL text computes, such as a sum or an average, and one whose
   column has no digits get 20 after the point, which leaves room for 18 before it. A value with more digits, before the point or after it, ends the
-  run with an error that names the column. Cast it in the SQL text, `CAST(x AS decimal(38, 6))`, or to a `float`.
+  run with an error that names the column. Cast it in the SQL text, `CAST(x AS decimal(38, 6))`, or to a `float`. In
+  a step write `cast(x as decimal(38, 6))` or `cast(x as float)`; a value that is no number, a `nan`, has room in a `float` alone.
 - **A number with a point in the text is a decimal,** `1.1` with one digit after the point. Beside a `float` column the result is a `float`.
 - **A whole number has 64 bits in Polars,** whatever its column has. So `a * b` of two `integer` columns is right there past 2,147,483,647, where a
   database ends with an error. Past 64 bits, about 9.2 * 10^18, a sum or a product turns over in Polars, and no error says so. A database adds

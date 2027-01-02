@@ -35,8 +35,8 @@ def _numbers(_table):
             _column = _column.cast(_to)
         except _pa.ArrowInvalid:
             raise ValueError("a value of the column " + _field.name + " does not fit into " + str(_to)
-                             + ": it has more digits, or it is no number. Cast it in the SQL text, to a "
-                             "decimal with fewer digits or to a float") from None
+                             + ": it has more digits, or it is no number. Cast it in a step, cast("
+                             + _field.name + " as decimal(38, 6)), which rounds it, or to a float") from None
         _table = _table.set_column(_i, _pa.field(_field.name, _to, _field.nullable), _column)
     return _table
 

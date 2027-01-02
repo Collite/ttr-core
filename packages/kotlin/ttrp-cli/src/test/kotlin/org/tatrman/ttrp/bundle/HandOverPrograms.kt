@@ -131,6 +131,14 @@ object HandOverPrograms {
             "money -> found.t\nfound.found -> display(found)",
         ).joinToString("\n\n")
 
+    /** Steps on PostgreSQL that make the number [made] of each `amount` and show `x`, which the step [last] can change. */
+    fun computedInSteps(
+        made: String,
+        last: String = "x",
+    ) = "container few(out found) target erp_pg {\n    s = load(files.sales_2026, schema: sales_csv)\n" +
+        "    n = s -> calc { x = $made }\n    found = n -> calc { x = $last } -> select(x)\n}\n" +
+        "few.found -> display(found)"
+
     /** One row with each of [values], as PostgreSQL gives it, handed to Polars. */
     fun handedOver(vararg values: String) =
         listOf(
