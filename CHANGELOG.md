@@ -6,6 +6,8 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+## Grammar 0.23.8 and translator 0.19.0 — 2027-01-02
+
 **If you run a query server, update in this order:** first `query` and the `compile` tool of `query-mcp`, which put the value of a limit in, then every
 pod of the translate service, then the service that keeps your saved queries, so that it reads them again: a saved query with a `LIMIT {n}` has lost it
 in the form that is stored. At the end empty the kept questions of `query`, or restart it. For up to an hour it answers with what the old version made of a
@@ -428,6 +430,10 @@ every database), and `!=-1` without a space (`TTRP-SQL-033`).
 
 On Polars and in a recipe nothing changes: there `user` is the column of this name. A bundle that is built already runs on as it is. Each word stands on
 [page 25](docs/manual/en/25-engines-and-targets.md#words-that-postgresql-has-for-itself).
+
+## Grammar 0.23.7, translator 0.18.0 and before
+
+Most entries name the release that they came after.
 
 ### Known limits — questions to a query server, up to translator 0.18.0 (after grammar 0.23.6 and translator 0.17.0)
 
