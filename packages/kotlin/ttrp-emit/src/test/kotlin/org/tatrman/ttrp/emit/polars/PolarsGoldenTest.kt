@@ -128,7 +128,7 @@ class PolarsGoldenTest :
             GoldenSupport.assertMatchesGolden(out, "polars/prelude_decimal_only.py")
         }
 
-        test("prelude_datetime_utc_us — a Cast to datetime ⇒ only the UTC-µs helper") {
+        test("prelude_datetime_utc_us — a Cast to datetime ⇒ the UTC-µs helper and the reader of texts") {
             val l = load("l1", "t", "files.t")
             val p = Project("p1", "cast", loc, listOf(Cast(col("ts"), TtrpType.Datetime, loc)))
             val out =

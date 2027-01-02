@@ -6,6 +6,63 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — `IN` over a list with an empty value loses no row (after translator 0.19.0)
+
+**Look for questions and saved queries that ask whether an `IN (SELECT …)` is true or not true,** where the list can hold an empty value:
+
+```sql
+SELECT id FROM item WHERE (id IN (SELECT quantity FROM sale)) IS NOT TRUE
+```
+
+With one empty quantity this gave no row at all, without an error. It gives every item now whose id is not in the list. It was so in 0.19.0 and
+before; we tried 0.18.0 and 0.19.0, on PostgreSQL and DuckDB. For SQL Server the same text was made, which we have not run.
+
+- **The forms are** `IS NOT TRUE`, `IS NOT FALSE`, a `NOT` around `IS TRUE` or `IS FALSE`, `IS DISTINCT FROM TRUE`, and a `CASE WHEN id IN (SELECT …)`
+  in a condition that asks for the `ELSE` side. Also with `NOT IN`, `= ANY` and a pair. In the select list `IS TRUE` and `IS FALSE` were empty in
+  place of false.
+- **A plain** `IN` **or** `NOT IN` **keeps its text,** and so does every question whose list can hold no empty value by your model.
+- **Such a question gets another text now,** also where the list leaves the empty ones out with `IS NOT NULL`. A recipe or a report that reads a saved
+  query with one has to be built again, and a recipe needs its approval again.
+- **A saved query** with one in its select list, in `HAVING`, in the `ON` of a join or in `ORDER BY` is right only after the service has read it
+  again.
+- **If you run a query server, update in this order:** first every pod of the translate service, then the service that keeps your saved queries, so
+  that it reads them again, and at the end empty the kept questions of `query`, or restart it. For up to an hour it answers with what the old version
+  made of a question.
+- **Refused now:** in the `ON` of a join, `IS NOT FALSE` and `NOT (… IS FALSE)` over an inner query that names a column of the query around it. They
+  lost rows before.
+- **Still wrong:** a fixed value before a list that is tied to the outer row, `(3 IN (SELECT b.quantity FROM sale b WHERE b.store = a.store)) IS TRUE`.
+  Write `EXISTS (SELECT 1 FROM sale b WHERE b.store = a.store AND b.quantity = 3)`, and `NOT EXISTS` for `IS NOT TRUE`.
+
+### Fixed — a fixed date in a step of a program runs on Polars (after grammar 0.23.8)
+
+**Programs that passed `ttrp check` and ended in the run now run.** A fixed date could be written in two ways, and on Polars neither of them worked:
+
+```
+late  = orders -> filter(sold >= "2026-09-18")
+known = orders -> calc { shown = coalesce(sold, cast("2026-09-18" as date)) }
+```
+
+Polars compares no date with a text and casts no text to a date. Now both give the rows that PostgreSQL gives, in `=`, `<>`, `<`, `>`, `<=`, `>=`,
+`between` and `in`, and `cast(ordered as date)` reads a column of texts. The scripts have to be built again.
+
+- **The forms are** `2026-09-18` and, for a timestamp, also `2026-09-18 10:30`, with seconds and up to six digits behind them, a `T` before the time and
+  a `Z` after it. Any other text, such as `18.9.2026`, `today` or `2026-09-18 10:30+02:00`, is refused on Polars with the new `TTRP-TYP-004`, by the
+  build, `ttrp check` and the editor. So is a time of day beside a date that has none. On PostgreSQL these texts are left to the database.
+- **In a column of texts** such a value ends the run on Polars. The error names the column and the number of such texts, and not the texts.
+- **On PostgreSQL and SQL Server** `coalesce(sold, cast("2026-09-18" as date))`, and a `case` with such values, ended the build with `TTRP-EMT-004`. They
+  are built now.
+  Programs that were built before keep their SQL.
+
+**Programs on Polars that gave an answer are refused now:** `cast(quantity as date)` took a whole number as the days since 1970, and `cast(sold as int)`
+gave these days. PostgreSQL ended with an error. Every engine refuses the two now, with `TTRP-TYP-002`, where the type of the column is known.
+
+- **On SQL Server** `cast(sold as int)` of a column of the type `datetime` gave the days since 1900, and is refused now too. Write it in an SQL text that
+  the database runs: `DATEDIFF(day, '1900-01-01', sold)`. The cast counted a time after noon as the next day, and `DATEDIFF` does not.
+- **A column of texts beside a date,** `sold = ordered`, ended the run on Polars and on PostgreSQL and is refused for them now. Write
+  `sold = cast(ordered as date)`. SQL Server casts such a column by itself, so nothing changes there.
+- **Not repaired:** a text as the second value of a date, `coalesce(sold, "2026-09-18")`. On Polars it makes texts of the dates, and on PostgreSQL the
+  build ends. Write the cast.
+
 ### Fixed — a number beside a date in a step of a program is refused (after grammar 0.23.8)
 
 **Programs on Polars that gave an answer are refused now,** with `TTRP-TYP-003`, by the build, `ttrp check` and the editor. Polars takes a date beside a
@@ -31,6 +88,38 @@ in the run. Now both say the same, with the piece and its place.
   of a column, nothing is refused.
 - **An SQL text** is meant where its container is on Polars. On a database the text runs as it is written, and the database refuses it.
 - **Nothing changes** for a text beside a date or a number, a boolean beside a number, and `sold + 1`. Recipes are not meant.
+
+### Added — an attribute of a model can hand over its physical type (after translator 0.19.0)
+
+**For whoever builds a `ModelHandle`.** Nothing changes until yours hands over a type: every text stays as it was.
+
+`ModelAttribute` has a last field `physicalType`, as `ModelColumn` has. A decimal in the database is only a `FLOAT` in the model, so
+`SUM(COALESCE(amount, 0))` over an entity cast each amount to a float, and 0.1 + 0.2 was 0.30000000000000004. Fill the field with
+`PhysicalType(PhysicalType.Kind.DECIMAL, 38, 10)`, or without digits, and give the column the same. Then:
+
+- **The text over an entity is the one over its table,** without that cast. This goes too for an entity over a saved query, a logical query, or a
+  query that reads another one. Where a `SavedQueryBody` comes with `outputColumns`, their types are read as before.
+- **An empty column beside such an amount in a `UNION`** is a decimal, as in `SELECT NULL AS r … UNION ALL SELECT amount …`. It was a float, and the
+  database made the whole column one. This goes for tables too. Beside a number that is written in the question it stays a float.
+- **The digits you hand over cut nothing.** They are in no text that makes a value, so a column with 18 decimals keeps them all.
+
+Compile the code again that builds a `ModelAttribute`.
+
+**What stays a float or has fewer digits:**
+
+- A parameter that is sent as `float` beside an amount in a `COALESCE` or a `CASE` still makes the answer a float.
+- Of a number that is written in the question, the first 15 digits are sure.
+- On SQL Server a quotient such as `SUM(COALESCE(a, 0)) / SUM(COALESCE(b, 0))` is divided as a decimal now, as `SUM(a) / SUM(b)` always was, and can
+  have fewer decimals than the float had. Write `CAST(SUM(COALESCE(a, 0)) AS FLOAT) / …` where you need them.
+- Recipes and reports do not hand over a type, so nothing changes there.
+
+**On DuckDB a comparison can end with an error now,** `Casting value … to type DECIMAL(38,19) failed`. An amount and the number it is compared with need
+38 digits or fewer together: those of the amount before the point, and the decimals of the number.
+
+- **A number in quotes,** `amount = '0.1'` or `amount > '0.05'`, is written with 19 decimals, so an amount of 20 digits before the point is too long.
+  Write it without quotes: `amount = 0.1`.
+- **A list of pairs,** `(amount, quantity) IN ((0.1, 4), (7, 3))`, with an amount that has nearly 38 digits before the point. Write
+  `(CAST(amount AS DOUBLE), quantity) IN (…)`; the amount is compared as a float then, as before.
 
 ## Grammar 0.23.8 and translator 0.19.0 — 2027-01-02
 

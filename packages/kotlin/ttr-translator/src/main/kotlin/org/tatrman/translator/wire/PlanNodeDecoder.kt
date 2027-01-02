@@ -333,6 +333,12 @@ object PlanNodeDecoder {
         // Push each input in order, then collapse the top `n` stack entries into a
         // single set-op node (RelBuilder.union pops n rels and pushes the Union).
         union.inputsList.forEach { pushUnordered(builder, it, catalog) }
+        val halves = List(union.inputsList.size) { builder.peek(union.inputsList.size - 1 - it) }
+        val typed = EmptyBesideDecimal.typed(halves)
+        if (typed !== halves) {
+            repeat(halves.size) { builder.build() }
+            typed.forEach { builder.push(it) }
+        }
         builder.union(union.all, union.inputsList.size)
     }
 
