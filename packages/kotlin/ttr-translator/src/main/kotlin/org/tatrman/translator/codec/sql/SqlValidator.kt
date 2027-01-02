@@ -8,6 +8,7 @@ import org.apache.calcite.sql.validate.SqlValidatorException
 import org.apache.calcite.tools.Planner
 import org.apache.calcite.tools.RelConversionException
 import org.apache.calcite.tools.ValidationException
+import org.tatrman.translator.framework.NumberBesideDateException
 import org.tatrman.translator.params.UndeclaredParameterException
 
 /**
@@ -31,11 +32,15 @@ object SqlValidator {
      * [preValidation] — extra `SqlShuttle`s applied to the parsed statement after the built-in rewrites and
      * before `planner.validate`, in order. MJ: `Translator.parseSql` passes a fresh
      * [ModelJoinRewriter] here for ER-catalog validations (contracts §1); existing callers pass nothing.
+     *
+     * [parameters] — the names of the `?` in [sqlText], for a message; [inCasts] where each has the bridge's cast.
      */
     fun validateAndConvert(
         planner: Planner,
         sqlText: String,
         preValidation: List<SqlShuttle> = emptyList(),
+        parameters: List<String> = emptyList(),
+        inCasts: Boolean = false,
     ): ValidateResult =
         try {
             val parsed = planner.parse(sqlText)
@@ -74,7 +79,12 @@ object SqlValidator {
         } catch (ex: SqlParseException) {
             ValidateResult.Failure(toError("parse_failed", ex))
         } catch (ex: ValidationException) {
-            ValidateResult.Failure(toError("validation_failed", ex))
+            val numberBesideDate =
+                generateSequence<Throwable>(ex) { it.cause }
+                    .firstNotNullOfOrNull { it as? NumberBesideDateException }
+                    ?.messageFor(sqlText, parameters, inCasts)
+                    ?.let { SqlValidationError("validation_failed", it, isNumberBesideDate = true) }
+            ValidateResult.Failure(numberBesideDate ?: toError("validation_failed", ex))
         } catch (ex: SqlValidatorException) {
             ValidateResult.Failure(toError("validation_failed", ex))
         } catch (ex: RelConversionException) {
@@ -136,4 +146,6 @@ data class SqlValidationError(
     val message: String,
     /** The author has to declare the type of a parameter, and [message] names it. */
     val asksForType: Boolean = false,
+    /** [message] shows the piece of the statement and says what to write. */
+    val isNumberBesideDate: Boolean = false,
 )
