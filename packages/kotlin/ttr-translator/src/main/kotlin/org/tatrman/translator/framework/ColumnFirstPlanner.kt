@@ -21,7 +21,6 @@ import org.apache.calcite.schema.SchemaPlus
 import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.util.SqlOperatorTables
 import org.apache.calcite.sql.validate.SqlValidator
-import org.apache.calcite.sql2rel.RelDecorrelator
 import org.apache.calcite.sql2rel.SqlToRelConverter
 import org.apache.calcite.tools.FrameworkConfig
 import org.apache.calcite.tools.Planner
@@ -94,7 +93,7 @@ internal class ColumnFirstPlanner(
         val root = converter.convertQuery(validated, false, true)
         val flat = root.withRel(converter.flattenTypes(root.rel, true))
         val builder = conversion.relBuilderFactory.create(cluster, null)
-        return flat.withRel(RelDecorrelator.decorrelateQuery(flat.rel, builder))
+        return flat.withRel(ConstantGroups.decorrelate(flat.rel, builder))
     }
 
     private fun catalog(): CalciteCatalogReader {

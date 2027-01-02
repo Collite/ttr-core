@@ -1,0 +1,165 @@
+{
+  "cases": [
+    {
+      "id": "EXISTS within EXISTS that finds nothing",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100))",
+      "rows": 0,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\", (SELECT TRUE AS \"i\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t5\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line], (SELECT CAST(1 AS BIT) AS [i] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t5]"
+    },
+    {
+      "id": "NOT EXISTS over an EXISTS that finds nothing",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE NOT EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100))",
+      "rows": 6,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" LEFT JOIN (SELECT TRUE AS \"i\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t5\" ON TRUE WHERE \"t5\".\"i\" IS NULL",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] LEFT JOIN (SELECT CAST(1 AS BIT) AS [i] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t5] ON (1 = 1) WHERE [t5].[i] IS NULL"
+    },
+    {
+      "id": "three levels, and the innermost finds nothing",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE EXISTS (SELECT 1 FROM return_request_line k WHERE EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100) AND l.request_number = k.request_number))",
+      "rows": 0,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\", (SELECT TRUE AS \"i\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"t\".\"request_number\" AS \"request_number5\", TRUE AS \"$f1\" FROM (SELECT * FROM \"return_request_line\" WHERE \"request_number\" IS NOT NULL) AS \"t\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t3\" ON \"t\".\"item\" = \"t3\".\"item\" GROUP BY \"t\".\"request_number\") AS \"t6\" ON \"return_request_line0\".\"request_number\" = \"t6\".\"request_number5\" HAVING COUNT(*) > 0) AS \"t9\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line], (SELECT CAST(1 AS BIT) AS [i] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [t].[request_number] AS [request_number5], CAST(1 AS BIT) AS [$f1] FROM (SELECT * FROM [dbo].[return_request_line] WHERE [request_number] IS NOT NULL) AS [t] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t3] ON [t].[item] = [t3].[item] GROUP BY [t].[request_number]) AS [t6] ON [return_request_line0].[request_number] = [t6].[request_number5] HAVING COUNT(*) > 0) AS [t9]"
+    },
+    {
+      "id": "a constant IN an inner query that finds nothing",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE 1 IN (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100))",
+      "rows": 0,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\", (SELECT TRUE AS \"cs\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t5\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line], (SELECT CAST(1 AS BIT) AS [cs] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t5]"
+    },
+    {
+      "id": "a constant NOT IN an inner query that finds nothing",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE 1 NOT IN (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100))",
+      "rows": 6,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" LEFT JOIN (SELECT TRUE AS \"cs\", \"c\" FROM (SELECT COUNT(*) AS \"c\", COUNT(*) AS \"c0\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\") AS \"t4\" WHERE \"t4\".\"c0\" > 0 FETCH NEXT 1 ROWS ONLY) AS \"t7\" ON TRUE WHERE \"t7\".\"c\" IS NULL OR (NOT \"t7\".\"cs\" OR \"t7\".\"cs\" IS NOT NULL) IS NOT TRUE",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] LEFT JOIN (SELECT TOP (1) CAST(1 AS BIT) AS [cs], [c] FROM (SELECT COUNT(*) AS [c], COUNT(*) AS [c0] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item]) AS [t4] WHERE [t4].[c0] > 0 ORDER BY CASE WHEN CAST(1 AS BIT) IS NULL THEN 0 ELSE 1 END, CAST(1 AS BIT) DESC) AS [t7] ON (1 = 1) WHERE [t7].[c] IS NULL OR CASE WHEN NOT [t7].[cs] = 1 OR [t7].[cs] IS NOT NULL THEN 0 ELSE 1 END = 1"
+    },
+    {
+      "id": "DISTINCT over a constant, with a condition that finds nothing",
+      "question": "SELECT DISTINCT 1 AS k FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100)",
+      "rows": 0,
+      "postgresql": "SELECT 1 AS \"k\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0",
+      "mssql": "SELECT 1 AS [k] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item] HAVING COUNT(*) > 0"
+    },
+    {
+      "id": "DISTINCT over a constant of a step below, with a condition that finds nothing",
+      "question": "SELECT COUNT(*) AS n FROM (SELECT DISTINCT x.k FROM (SELECT 3 AS k, l.item FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100)) x) y",
+      "rows": 1,
+      "postgresql": "SELECT COUNT(*) AS \"n\" FROM (SELECT COUNT(*) AS \"$f0\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t4\"",
+      "mssql": "SELECT COUNT(*) AS [n] FROM (SELECT COUNT(*) AS [$f0] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t4]"
+    },
+    {
+      "id": "a total in a group of a constant, with a condition that finds nothing",
+      "question": "SELECT 5 AS k, COUNT(*) AS n, MAX(l.quantity) AS m FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100) GROUP BY 1",
+      "rows": 0,
+      "postgresql": "SELECT 5 AS \"k\", \"n\", \"m\" FROM (SELECT COUNT(*) AS \"n\", MAX(\"return_request_line\".\"quantity\") AS \"m\", COUNT(*) AS \"n0\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\") AS \"t5\" WHERE \"t5\".\"n0\" > 0",
+      "mssql": "SELECT 5 AS [k], [n], [m] FROM (SELECT COUNT(*) AS [n], MAX([return_request_line].[quantity]) AS [m], COUNT(*) AS [n0] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item]) AS [t5] WHERE [t5].[n0] > 0"
+    },
+    {
+      "id": "DISTINCT over a constant beside a LATERAL that finds nothing",
+      "question": "SELECT DISTINCT 1 AS k FROM return_request_line l, LATERAL (SELECT m.line_id FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100) x",
+      "rows": 0,
+      "postgresql": "SELECT 1 AS \"k\" FROM \"return_request_line\" INNER JOIN (SELECT \"line_id\", \"item\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL) AS \"t0\" ON \"return_request_line\".\"item\" = \"t0\".\"item\" HAVING COUNT(*) > 0",
+      "mssql": "SELECT 1 AS [k] FROM [dbo].[return_request_line] INNER JOIN (SELECT [line_id], [item] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL) AS [t0] ON [return_request_line].[item] = [t0].[item] HAVING COUNT(*) > 0"
+    },
+    {
+      "id": "tied to the outer row, and it finds nothing: as it was",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100) AND l.request_number = a.request_number)",
+      "rows": 0,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" INNER JOIN (SELECT \"t\".\"request_number\" AS \"request_number5\", TRUE AS \"$f1\" FROM (SELECT * FROM \"return_request_line\" WHERE \"request_number\" IS NOT NULL) AS \"t\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t3\" ON \"t\".\"item\" = \"t3\".\"item\" GROUP BY \"t\".\"request_number\") AS \"t6\" ON \"return_request_line\".\"request_number\" = \"t6\".\"request_number5\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] INNER JOIN (SELECT [t].[request_number] AS [request_number5], CAST(1 AS BIT) AS [$f1] FROM (SELECT * FROM [dbo].[return_request_line] WHERE [request_number] IS NOT NULL) AS [t] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t3] ON [t].[item] = [t3].[item] GROUP BY [t].[request_number]) AS [t6] ON [return_request_line].[request_number] = [t6].[request_number5]"
+    },
+    {
+      "id": "EXISTS within EXISTS that finds something",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3))",
+      "rows": 6,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\", (SELECT TRUE AS \"i\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t5\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line], (SELECT CAST(1 AS BIT) AS [i] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t5]"
+    },
+    {
+      "id": "NOT EXISTS over an EXISTS that finds something",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE NOT EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3))",
+      "rows": 0,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" LEFT JOIN (SELECT TRUE AS \"i\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t5\" ON TRUE WHERE \"t5\".\"i\" IS NULL",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] LEFT JOIN (SELECT CAST(1 AS BIT) AS [i] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t5] ON (1 = 1) WHERE [t5].[i] IS NULL"
+    },
+    {
+      "id": "three levels, and the innermost finds something",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE EXISTS (SELECT 1 FROM return_request_line k WHERE EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3) AND l.request_number = k.request_number))",
+      "rows": 6,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\", (SELECT TRUE AS \"i\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"t\".\"request_number\" AS \"request_number5\", TRUE AS \"$f1\" FROM (SELECT * FROM \"return_request_line\" WHERE \"request_number\" IS NOT NULL) AS \"t\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t3\" ON \"t\".\"item\" = \"t3\".\"item\" GROUP BY \"t\".\"request_number\") AS \"t6\" ON \"return_request_line0\".\"request_number\" = \"t6\".\"request_number5\" HAVING COUNT(*) > 0) AS \"t9\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line], (SELECT CAST(1 AS BIT) AS [i] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [t].[request_number] AS [request_number5], CAST(1 AS BIT) AS [$f1] FROM (SELECT * FROM [dbo].[return_request_line] WHERE [request_number] IS NOT NULL) AS [t] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t3] ON [t].[item] = [t3].[item] GROUP BY [t].[request_number]) AS [t6] ON [return_request_line0].[request_number] = [t6].[request_number5] HAVING COUNT(*) > 0) AS [t9]"
+    },
+    {
+      "id": "a constant IN an inner query that finds something",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE 1 IN (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3))",
+      "rows": 6,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\", (SELECT TRUE AS \"cs\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t5\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line], (SELECT CAST(1 AS BIT) AS [cs] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t5]"
+    },
+    {
+      "id": "a constant NOT IN an inner query that finds something",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE 1 NOT IN (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3))",
+      "rows": 0,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" LEFT JOIN (SELECT TRUE AS \"cs\", \"c\" FROM (SELECT COUNT(*) AS \"c\", COUNT(*) AS \"c0\" FROM \"return_request_line\" AS \"return_request_line0\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line0\".\"item\" = \"t2\".\"item\") AS \"t4\" WHERE \"t4\".\"c0\" > 0 FETCH NEXT 1 ROWS ONLY) AS \"t7\" ON TRUE WHERE \"t7\".\"c\" IS NULL OR (NOT \"t7\".\"cs\" OR \"t7\".\"cs\" IS NOT NULL) IS NOT TRUE",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] LEFT JOIN (SELECT TOP (1) CAST(1 AS BIT) AS [cs], [c] FROM (SELECT COUNT(*) AS [c], COUNT(*) AS [c0] FROM [dbo].[return_request_line] AS [return_request_line0] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line0].[item] = [t2].[item]) AS [t4] WHERE [t4].[c0] > 0 ORDER BY CASE WHEN CAST(1 AS BIT) IS NULL THEN 0 ELSE 1 END, CAST(1 AS BIT) DESC) AS [t7] ON (1 = 1) WHERE [t7].[c] IS NULL OR CASE WHEN NOT [t7].[cs] = 1 OR [t7].[cs] IS NOT NULL THEN 0 ELSE 1 END = 1"
+    },
+    {
+      "id": "DISTINCT over a constant, with a condition that finds something",
+      "question": "SELECT DISTINCT 1 AS k FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3)",
+      "rows": 1,
+      "postgresql": "SELECT 1 AS \"k\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0",
+      "mssql": "SELECT 1 AS [k] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item] HAVING COUNT(*) > 0"
+    },
+    {
+      "id": "DISTINCT over a constant of a step below, with a condition that finds something",
+      "question": "SELECT COUNT(*) AS n FROM (SELECT DISTINCT x.k FROM (SELECT 3 AS k, l.item FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3)) x) y",
+      "rows": 1,
+      "postgresql": "SELECT COUNT(*) AS \"n\" FROM (SELECT COUNT(*) AS \"$f0\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0) AS \"t4\"",
+      "mssql": "SELECT COUNT(*) AS [n] FROM (SELECT COUNT(*) AS [$f0] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item] HAVING COUNT(*) > 0) AS [t4]"
+    },
+    {
+      "id": "a total in a group of a constant, with a condition that finds something",
+      "question": "SELECT 5 AS k, COUNT(*) AS n, MAX(l.quantity) AS m FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3) GROUP BY 1",
+      "rows": 1,
+      "postgresql": "SELECT 5 AS \"k\", \"n\", \"m\" FROM (SELECT COUNT(*) AS \"n\", MAX(\"return_request_line\".\"quantity\") AS \"m\", COUNT(*) AS \"n0\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\") AS \"t5\" WHERE \"t5\".\"n0\" > 0",
+      "mssql": "SELECT 5 AS [k], [n], [m] FROM (SELECT COUNT(*) AS [n], MAX([return_request_line].[quantity]) AS [m], COUNT(*) AS [n0] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item]) AS [t5] WHERE [t5].[n0] > 0"
+    },
+    {
+      "id": "DISTINCT over a constant beside a LATERAL that finds something",
+      "question": "SELECT DISTINCT 1 AS k FROM return_request_line l, LATERAL (SELECT m.line_id FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3) x",
+      "rows": 1,
+      "postgresql": "SELECT 1 AS \"k\" FROM \"return_request_line\" INNER JOIN (SELECT \"line_id\", \"item\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL) AS \"t0\" ON \"return_request_line\".\"item\" = \"t0\".\"item\" HAVING COUNT(*) > 0",
+      "mssql": "SELECT 1 AS [k] FROM [dbo].[return_request_line] INNER JOIN (SELECT [line_id], [item] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL) AS [t0] ON [return_request_line].[item] = [t0].[item] HAVING COUNT(*) > 0"
+    },
+    {
+      "id": "tied to the outer row, and it finds something: as it was",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE EXISTS (SELECT 1 FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3) AND l.request_number = a.request_number)",
+      "rows": 6,
+      "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" INNER JOIN (SELECT \"t\".\"request_number\" AS \"request_number5\", TRUE AS \"$f1\" FROM (SELECT * FROM \"return_request_line\" WHERE \"request_number\" IS NOT NULL) AS \"t\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t3\" ON \"t\".\"item\" = \"t3\".\"item\" GROUP BY \"t\".\"request_number\") AS \"t6\" ON \"return_request_line\".\"request_number\" = \"t6\".\"request_number5\"",
+      "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] INNER JOIN (SELECT [t].[request_number] AS [request_number5], CAST(1 AS BIT) AS [$f1] FROM (SELECT * FROM [dbo].[return_request_line] WHERE [request_number] IS NOT NULL) AS [t] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t3] ON [t].[item] = [t3].[item] GROUP BY [t].[request_number]) AS [t6] ON [return_request_line].[request_number] = [t6].[request_number5]"
+    },
+    {
+      "id": "DISTINCT over a constant without an inner query: as it was",
+      "question": "SELECT DISTINCT 1 AS k FROM return_request_line WHERE quantity > 100",
+      "rows": 0,
+      "postgresql": "SELECT \"t0\".\"k\" FROM (SELECT * FROM \"return_request_line\" WHERE \"quantity\" > 100) AS \"t\", (VALUES (1)) AS \"t0\" (\"k\") GROUP BY \"t0\".\"k\"",
+      "mssql": "SELECT 1 AS [k] FROM [dbo].[return_request_line] WHERE [quantity] > 100 GROUP BY 1"
+    },
+    {
+      "id": "a column beside the constant: as it was",
+      "question": "SELECT DISTINCT 1 AS k, l.item FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 3)",
+      "rows": 2,
+      "postgresql": "SELECT 1 AS \"$f0\", \"return_request_line\".\"item\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 3 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\" GROUP BY \"return_request_line\".\"item\"",
+      "mssql": "SELECT 1 AS [$f0], [return_request_line].[item] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 3 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item] GROUP BY [return_request_line].[item]"
+    },
+    {
+      "id": "DISTINCT over a constant that Calcite finds",
+      "question": "SELECT DISTINCT COALESCE(1, 2) AS k FROM return_request_line l WHERE EXISTS (SELECT 1 FROM return_request_line m WHERE m.item = l.item AND m.quantity > 100)",
+      "rows": 0,
+      "postgresql": "SELECT 1 AS \"k\" FROM \"return_request_line\" INNER JOIN (SELECT \"item\", TRUE AS \"$f1\" FROM \"return_request_line\" WHERE \"quantity\" > 100 AND \"item\" IS NOT NULL GROUP BY \"item\") AS \"t2\" ON \"return_request_line\".\"item\" = \"t2\".\"item\" HAVING COUNT(*) > 0",
+      "mssql": "SELECT 1 AS [k] FROM [dbo].[return_request_line] INNER JOIN (SELECT [item], CAST(1 AS BIT) AS [$f1] FROM [dbo].[return_request_line] WHERE [quantity] > 100 AND [item] IS NOT NULL GROUP BY [item]) AS [t2] ON [return_request_line].[item] = [t2].[item] HAVING COUNT(*) > 0"
+    }
+  ]
+}
