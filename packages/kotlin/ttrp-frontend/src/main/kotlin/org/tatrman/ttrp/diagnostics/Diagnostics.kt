@@ -439,6 +439,11 @@ enum class TtrpDiagnosticId(
         "compare a date with a date, such as another column; `is null` finds the empty ones, and without a second " +
             "value they stay empty",
     ),
+    TYP_004(
+        "TTRP-TYP-004",
+        "write a date as \"2026-09-18\", and a timestamp as \"2026-09-18\" or \"2026-09-18 10:30:00\"; " +
+            "`cast(x as date)` makes a date of a column with such texts",
+    ),
 
     // ---- Stage 1.3 resolution ids (WLD / RES / SCH / CFG / MOV) ----
     WLD_001(

@@ -423,20 +423,23 @@ class SqlGraphEmitter(
         )
     }
 
-    /** [n], whose references are resolved in [ins], with its numbers as PostgreSQL needs them ([StepNumbers]). */
+    /**
+     * [n], whose references are resolved in [ins], with its numbers as PostgreSQL needs them ([StepNumbers]) and its
+     * dates as the writer of the statement does ([StepDates]).
+     */
     private fun withNumbers(
         n: Node,
         ins: List<List<EmitColumn>>,
         outs: List<EmitColumn>,
     ): Node {
-        val numbers = numbers ?: return n
         // A condition on groups reads the columns that the grouping makes.
         val rows = if (n is Aggregate) ins + listOf(outs) else ins
         return NodeExpressions.map(n) { e ->
-            numbers.written(e) { ref ->
+            val typeOf = { ref: ColumnRef ->
                 val row = if (ref.port == PortNames.RIGHT && ins.size == 2) listOf(ins[1]) else rows
                 typed(ref.column, row.firstNotNullOfOrNull { cols -> cols.lastOrNull { it.name == ref.column } })
             }
+            StepDates.written(numbers?.written(e, typeOf) ?: e, typeOf)
         }
     }
 
@@ -1126,7 +1129,8 @@ class SqlGraphEmitter(
                         val arg = e.args.firstOrNull()?.let { computedType(it, byName) } ?: "text"
                         if (isNumber(arg) && !integerRoundingIsIdentity(e)) "decimal" else arg
                     }
-                    "coalesce", "abs", "ceil" ->
+                    "coalesce" -> StepDates.typeOf(e.args.map { computedType(it, byName) }) ?: "text"
+                    "abs", "ceil" ->
                         e.args.firstOrNull()?.let { computedType(it, byName) }
                             ?: "text"
                     "add", "sub", "mul", "div", "neg" -> numericOf(e.args.map { computedType(it, byName) })
@@ -1149,10 +1153,10 @@ class SqlGraphEmitter(
             // A NULL branch says nothing of the type (AU-core-P2: `CASE WHEN a IS NULL THEN NULL ELSE … END`).
             is org.tatrman.ttrp.expr.CaseWhen ->
                 (e.branches.map { it.second } + listOfNotNull(e.elseExpr))
-                    .firstOrNull {
+                    .filter {
                         (it as? org.tatrman.ttrp.expr.Literal)?.value !=
                             org.tatrman.ttrp.expr.LiteralValue.Null
-                    }?.let { computedType(it, byName) }
+                    }.let { values -> StepDates.typeOf(values.map { computedType(it, byName) }) }
                     ?: "text"
             else -> "text"
         }
