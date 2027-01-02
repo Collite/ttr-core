@@ -14,6 +14,7 @@ import org.tatrman.plan.v1.SchemaCode
 import org.tatrman.translator.dialects.Dialects
 import org.tatrman.translator.dialects.DuckDbSqlDialect
 import org.tatrman.translator.wire.KeptCast
+import org.tatrman.translator.wire.KeptIn
 import org.tatrman.translator.wire.UnwrittenCast
 
 /**
@@ -107,7 +108,7 @@ object RelToSqlUnparser {
                 identity = storeTarget.identity.namespace to storeTarget.identity.name,
             )
         }
-        val restored = BetweenRestoration.apply(KeptCast.restore(rel))
+        val restored = BetweenRestoration.apply(KeptCast.restore(KeptIn.restore(rel)))
         // SQL Server reads a VARCHAR cast without a length as VARCHAR(30) — drop the redundant ones Calcite
         // wraps around VARCHAR operands (COALESCE's CASE, implicit coercion); see VarcharCastElision.
         // PostgreSQL has to read a parameter's type from the statement; see CheckedParameterTyping.

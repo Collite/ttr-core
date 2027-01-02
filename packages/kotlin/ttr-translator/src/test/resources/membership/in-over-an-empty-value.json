@@ -1,0 +1,220 @@
+{
+  "cases": [
+    {
+      "id": "IS NOT TRUE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "IS NOT FALSE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT FALSE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT FALSE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 6
+    },
+    {
+      "id": "NOT (IS TRUE)",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE NOT ((a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS TRUE)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "NOT (IS FALSE)",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE NOT ((a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS FALSE)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT FALSE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 6
+    },
+    {
+      "id": "IS DISTINCT FROM TRUE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS DISTINCT FROM TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "NOT IN that IS NOT TRUE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id NOT IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT FALSE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 6
+    },
+    {
+      "id": "NOT IN that IS NOT FALSE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id NOT IN (SELECT b.quantity FROM return_request_line b)) IS NOT FALSE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "a CASE that is compared with a number",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE CASE WHEN a.line_id IN (SELECT b.quantity FROM return_request_line b) THEN 1 ELSE 2 END = 2",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 ELSE 2 END = 2",
+      "rows": 3
+    },
+    {
+      "id": "a CASE with conditions as its values",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE CASE WHEN a.line_id IN (SELECT b.quantity FROM return_request_line b) THEN FALSE ELSE TRUE END",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "a CASE over a NOT IN",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE CASE WHEN a.line_id NOT IN (SELECT b.quantity FROM return_request_line b) THEN 1 ELSE 2 END = 2",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT FALSE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] NOT IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 ELSE 2 END = 2",
+      "rows": 6
+    },
+    {
+      "id": "a CASE without an ELSE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE CASE WHEN a.line_id IN (SELECT b.quantity FROM return_request_line b) THEN 1 END IS NULL",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 ELSE NULL END IS NULL",
+      "rows": 3
+    },
+    {
+      "id": "two columns",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE ((a.line_id, a.line_id) IN (SELECT b.quantity, b.line_id FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE (\"line_id\", \"line_id\") IN (SELECT \"quantity\", \"line_id\" FROM \"return_request_line\") IS NOT TRUE",
+      "rows": 6
+    },
+    {
+      "id": "equal to ANY",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id = ANY (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "not equal to ALL",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id <> ALL (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT FALSE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 6
+    },
+    {
+      "id": "a value that a step below has checked",
+      "question": "SELECT a.line_id FROM (SELECT line_id, item FROM return_request_line WHERE item IS NOT NULL) a WHERE (a.item IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM (SELECT \"line_id\", \"item\" FROM \"return_request_line\" WHERE \"item\" IS NOT NULL) AS \"t0\" WHERE \"item\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM (SELECT [line_id], [item] FROM [dbo].[return_request_line] WHERE [item] IS NOT NULL) AS [t0] WHERE CASE WHEN [item] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "in the select list",
+      "question": "SELECT a.line_id, CASE WHEN (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE THEN 1 ELSE 0 END AS missing FROM return_request_line a",
+      "postgresql": "SELECT \"line_id\", CASE WHEN \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE THEN 1 ELSE 0 END AS \"missing\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CASE WHEN CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1 THEN 1 ELSE 0 END AS [missing] FROM [dbo].[return_request_line]",
+      "rows": 6
+    },
+    {
+      "id": "IS FALSE as a column",
+      "question": "SELECT a.line_id, (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS FALSE AS absent FROM return_request_line a",
+      "postgresql": "SELECT \"line_id\", \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS FALSE AS \"absent\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CAST(CASE WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 ELSE 0 END AS BIT) AS [absent] FROM [dbo].[return_request_line]",
+      "rows": 6
+    },
+    {
+      "id": "IS TRUE as a column",
+      "question": "SELECT a.line_id, (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS TRUE AS found FROM return_request_line a",
+      "postgresql": "SELECT \"line_id\", \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS TRUE AS \"found\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CAST(CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 ELSE 0 END AS BIT) AS [found] FROM [dbo].[return_request_line]",
+      "rows": 6
+    },
+    {
+      "id": "IS NOT FALSE as a column",
+      "question": "SELECT a.line_id, (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT FALSE AS possible FROM return_request_line a",
+      "postgresql": "SELECT \"line_id\", \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT FALSE AS \"possible\" FROM \"return_request_line\"",
+      "mssql": "SELECT [line_id], CAST(CASE WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END AS BIT) AS [possible] FROM [dbo].[return_request_line]",
+      "rows": 6
+    },
+    {
+      "id": "in a sum",
+      "question": "SELECT SUM(CASE WHEN (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE THEN 1 ELSE 0 END) AS missing FROM return_request_line a",
+      "postgresql": "SELECT SUM(CASE WHEN \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE THEN 1 ELSE 0 END) AS \"missing\" FROM \"return_request_line\"",
+      "mssql": "SELECT SUM(CASE WHEN CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1 THEN 1 ELSE 0 END) AS [missing] FROM [dbo].[return_request_line]",
+      "rows": 1
+    },
+    {
+      "id": "in HAVING",
+      "question": "SELECT a.line_id, COUNT(*) AS n FROM return_request_line a GROUP BY a.line_id HAVING (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\", COUNT(*) AS \"n\" FROM \"return_request_line\" GROUP BY \"line_id\" HAVING \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id], COUNT(*) AS [n] FROM [dbo].[return_request_line] GROUP BY [line_id] HAVING CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "in the ON of a join",
+      "question": "SELECT a.line_id, c.item FROM return_request_line a JOIN return_request_line c ON a.line_id = c.line_id AND (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"return_request_line\".\"line_id\", \"return_request_line0\".\"item\" FROM \"return_request_line\" INNER JOIN \"return_request_line\" AS \"return_request_line0\" ON \"return_request_line\".\"line_id\" = \"return_request_line0\".\"line_id\" AND \"return_request_line\".\"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [return_request_line].[line_id], [return_request_line0].[item] FROM [dbo].[return_request_line] INNER JOIN [dbo].[return_request_line] AS [return_request_line0] ON [return_request_line].[line_id] = [return_request_line0].[line_id] AND CASE WHEN [return_request_line].[line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 3
+    },
+    {
+      "id": "in the ON of a LEFT JOIN",
+      "question": "SELECT a.line_id, c.item FROM return_request_line a LEFT JOIN return_request_line c ON a.line_id = c.line_id AND (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"return_request_line\".\"line_id\", \"return_request_line0\".\"item\" FROM \"return_request_line\" LEFT JOIN \"return_request_line\" AS \"return_request_line0\" ON \"return_request_line\".\"line_id\" = \"return_request_line0\".\"line_id\" AND \"return_request_line\".\"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [return_request_line].[line_id], [return_request_line0].[item] FROM [dbo].[return_request_line] LEFT JOIN [dbo].[return_request_line] AS [return_request_line0] ON [return_request_line].[line_id] = [return_request_line0].[line_id] AND CASE WHEN [return_request_line].[line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 6
+    },
+    {
+      "id": "in ORDER BY",
+      "question": "SELECT a.line_id FROM return_request_line a ORDER BY CASE WHEN (a.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE THEN 0 ELSE 1 END, a.line_id LIMIT 3",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" ORDER BY CASE WHEN \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE THEN 0 ELSE 1 END NULLS FIRST, \"line_id\" NULLS FIRST FETCH NEXT 3 ROWS ONLY",
+      "mssql": "SELECT TOP (3) [line_id] FROM [dbo].[return_request_line] ORDER BY CASE WHEN CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1 THEN 0 ELSE 1 END, [line_id]",
+      "rows": 3
+    },
+    {
+      "id": "within another IN",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id IN (SELECT c.quantity FROM return_request_line c WHERE (c.line_id IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE) IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line] WHERE CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1) THEN 0 ELSE 1 END = 1",
+      "rows": 4
+    },
+    {
+      "id": "as it was: a plain IN",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE a.line_id IN (SELECT b.quantity FROM return_request_line b)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\")",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line])",
+      "rows": 3
+    },
+    {
+      "id": "as it was: a plain NOT IN",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE a.line_id NOT IN (SELECT b.quantity FROM return_request_line b)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" NOT IN (SELECT \"quantity\" FROM \"return_request_line\")",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE [line_id] NOT IN (SELECT [quantity] FROM [dbo].[return_request_line])",
+      "rows": 0
+    },
+    {
+      "id": "as it was: a list that holds no empty value",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.line_id IN (SELECT b.line_id FROM return_request_line b WHERE b.quantity > 3)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"line_id\" NOT IN (SELECT \"line_id\" FROM \"return_request_line\" WHERE \"quantity\" > 3)",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE [line_id] NOT IN (SELECT [line_id] FROM [dbo].[return_request_line] WHERE [quantity] > 3)",
+      "rows": 4
+    },
+    {
+      "id": "as it was: a value that can be empty",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (a.quantity IN (SELECT b.quantity FROM return_request_line b)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"quantity\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT TRUE",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN [quantity] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE 1 END = 1",
+      "rows": 1
+    },
+    {
+      "id": "as it was: EXISTS",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE (EXISTS (SELECT 1 FROM return_request_line b WHERE b.quantity > 100)) IS NOT TRUE",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE NOT EXISTS (SELECT * FROM \"return_request_line\" WHERE \"quantity\" > 100)",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE NOT EXISTS (SELECT * FROM [dbo].[return_request_line] WHERE [quantity] > 100)",
+      "rows": 6
+    },
+    {
+      "id": "as it was: COALESCE",
+      "question": "SELECT a.line_id FROM return_request_line a WHERE COALESCE(a.line_id IN (SELECT b.quantity FROM return_request_line b), FALSE)",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE CASE WHEN \"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") IS NOT NULL THEN CAST(\"line_id\" IN (SELECT \"quantity\" FROM \"return_request_line\") AS BOOLEAN) ELSE FALSE END",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE CASE WHEN CAST(CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE NULL END AS BIT) IS NOT NULL THEN CASE WHEN [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 1 WHEN NOT [line_id] IN (SELECT [quantity] FROM [dbo].[return_request_line]) THEN 0 ELSE NULL END ELSE 0 END = 1",
+      "rows": 3
+    }
+  ]
+}

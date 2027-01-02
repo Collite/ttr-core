@@ -2,12 +2,14 @@
 package org.tatrman.ttrp.emit.polars
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
 import org.tatrman.ttrp.emit.EmitDiagnosticId
 import org.tatrman.ttrp.emit.TtrpEmitException
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
 import org.tatrman.ttrp.expr.ColumnRef
+import org.tatrman.ttrp.expr.DateText
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
@@ -19,6 +21,7 @@ import org.tatrman.ttrp.expr.TtrpType
 import org.tatrman.ttrp.graph.model.MdStageRef
 import org.tatrman.ttrp.graph.model.NodeExpressions
 import org.tatrman.ttrp.resolve.ColumnType
+import java.util.Locale
 
 /**
  * Renders the TTR-P [Expression] IR to a Polars-expression Python string (`pl.col(...)`,
@@ -129,10 +132,19 @@ class PolarsExprRenderer(
         }
         val target = render(e.expr)
         val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
+        // `is_in` takes no text for a date, and a comparison gets one that is ([beside]).
+        val dates = frame != null && e.expr !is Literal && e.items.any(::isDate)
         // `is_in` rounds a number with a point to the digits of a decimal column, `==` compares the two as they are.
         val rounded = values.any { it is LiteralValue.Num && !isWhole(it) }
-        if (null !in values && !rounded) return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
-        return e.items.joinToString(" | ", "(", ")") { "($target == ${render(it)})" }
+        if (null !in values && !rounded && !dates) {
+            return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
+        }
+        // One comparison for each text would be too deep for Python where the list is long.
+        if (dates && values.all { it is LiteralValue.Str }) {
+            val texts = values.joinToString(", ") { literal(it!!) }
+            return "${PreludeGenerator.ONE_OF}($frame, $target, [$texts])"
+        }
+        return e.items.joinToString(" | ", "(", ")") { "($target == ${beside(it, e.expr) ?: render(it)})" }
     }
 
     /** Aggregate expression body, e.g. `pl.col("amount").sum().alias("total")` (alias added by caller). */
@@ -177,7 +189,11 @@ class PolarsExprRenderer(
         whole: Boolean,
     ): String {
         val name = e.function.name
-        val a = e.args.map { if (whole && isNarrow(it)) render(it, whole = true) else render(it) }
+        val a =
+            e.args.mapIndexed { i, arg ->
+                beside(arg, e.args.getOrNull(1 - i).takeIf { name in COMPARISONS })
+                    ?: if (whole && isNarrow(arg)) render(arg, whole = true) else render(arg)
+            }
         if (name == "div") return "(${a[0]}.cast(pl.Float64) / ${a[1]}.cast(pl.Float64))"
         if (name == "mul" && frame != null && e.args.all(::canBeDecimal)) {
             return "${PreludeGenerator.TIMES}($frame, ${a[0]}, ${a[1]})"
@@ -209,6 +225,22 @@ class PolarsExprRenderer(
             else -> noRendering(e)
         }
     }
+
+    /**
+     * A text of the program that writes a date, where it is compared with [other]: nobody knows the type of that here,
+     * so the script asks for it ([PreludeGenerator.BESIDE]). Null for everything else.
+     */
+    private fun beside(
+        e: Expression,
+        other: Expression?,
+    ): String? {
+        if (frame == null || other == null || other is Literal || !isDate(e)) return null
+        return "${PreludeGenerator.BESIDE}($frame, ${render(other)}, ${literal((e as Literal).value)})"
+    }
+
+    private fun isDate(e: Expression): Boolean = textOf(e)?.let(DateText::timestamp) != null
+
+    private fun textOf(e: Expression): String? = ((e as? Literal)?.value as? LiteralValue.Str)?.value
 
     /** The digits of a `round`, a number in the text: Polars takes no column there, and no digits before the point. */
     private fun digits(e: FunctionCall): String {
@@ -305,9 +337,37 @@ class PolarsExprRenderer(
         val type = polarsType(e)
         val target = ColumnType.plain(e.target)
         val digits = if (target is TtrpType.Decimal) target.scale ?: 0 else 0
+        if (target.kind == TtrpType.Kind.TEMPORAL) return toDate(e, type, isDay = target == TtrpType.Date)
         if (target !is TtrpType.Decimal && target != TtrpType.Integer) return "${render(e.expr)}.cast($type)"
         val toNumber = if (bindings != null) PreludeGenerator.TO_NUMBER_OF_RECIPE else PreludeGenerator.TO_NUMBER
         return PreludeGenerator.toNumber(render(e.expr), type, digits, toNumber)
+    }
+
+    /** Polars casts no text to a date. A text of the program is read here, and a column when the script runs. */
+    private fun toDate(
+        e: Cast,
+        type: String,
+        isDay: Boolean,
+    ): String {
+        if ((e.expr as? Literal)?.value == LiteralValue.Null) return "${render(e.expr)}.cast($type)"
+        val text =
+            textOf(e.expr)
+                ?: return "${render(e.expr)}.map_batches(lambda s: ${PreludeGenerator.TO_DATE}(s, $type), " +
+                    "return_dtype=$type, is_elementwise=True)"
+        val read =
+            (if (isDay) DateText.date(text)?.atStartOfDay() else DateText.timestamp(text))
+                ?: throw TtrpEmitException(
+                    EmitDiagnosticId.UNSUPPORTED_NODE,
+                    detail = "${quote(text)} is no ${if (isDay) "date" else "timestamp"} that Polars reads",
+                    location = e.location,
+                    suggestedAlternative = TtrpDiagnosticId.TYP_004.suggestedAlternative,
+                )
+        val day = "%04d-%02d-%02d".format(Locale.ROOT, read.year, read.monthValue, read.dayOfMonth)
+        if (isDay) return "pl.lit(${quote(day)}).str.to_date(\"%Y-%m-%d\")"
+        val micros = "%06d".format(Locale.ROOT, read.nano / 1000)
+        val time = "%02d:%02d:%02d.%s".format(Locale.ROOT, read.hour, read.minute, read.second, micros)
+        return "pl.lit(${quote("$day $time")})" +
+            ".str.to_datetime(\"%Y-%m-%d %H:%M:%S%.f\", time_unit=\"us\", time_zone=\"UTC\")"
     }
 
     /**
@@ -362,6 +422,8 @@ class PolarsExprRenderer(
     fun needsThreeValued(): Set<String> = emptySet()
 
     companion object {
+        private val COMPARISONS = setOf("eq", "neq", "lt", "lte", "gt", "gte")
+
         private val BINARY =
             mapOf(
                 "and" to "&",

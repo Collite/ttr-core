@@ -476,7 +476,7 @@ class ActionDisplayRunTest :
 
             container review(out late) target pg {
                 late = load(files.orders, schema: orders_csv) -> filter(status = 1) ->
-                    calc { s = cast(order_id as string)  d = cast(status as double)  t = cast(order_id as datetime) } ->
+                    calc { s = cast(order_id as string)  d = cast(status as double)  t = cast(email as datetime) } ->
                     select(order_id, s, d)
             }
             review.late -> display(late)
@@ -494,7 +494,7 @@ class ActionDisplayRunTest :
                 )
             py shouldContain "CAST(\"order_id\" AS text)"
             py shouldContain "CAST(\"status\" AS double precision)"
-            py shouldContain "CAST(\"order_id\" AS timestamp)"
+            py shouldContain "CAST(\"email\" AS timestamp)"
         }
 
         test("Postgres: the cast calc runs (live PG, TTRP_CONFORM_PG=1)") {
@@ -505,7 +505,7 @@ class ActionDisplayRunTest :
             }
             val conn = System.getenv("TTR_CONN_ERP_PG") ?: error("TTRP_CONFORM_PG=1 but TTR_CONN_ERP_PG is unset")
             val r =
-                build("pg_casts.ttrp", source = pgCasts.replace("  t = cast(order_id as datetime)", ""))
+                build("pg_casts.ttrp", source = pgCasts.replace("  t = cast(email as datetime)", ""))
             val island = r.manifest.islands.single()
             val run = IslandRun.run(r.dir, island.file, mapOf("TTR_CONN_PG" to conn))
             withClue("${Files.readString(r.dir.resolve(island.file))}\n---\n${run.output}") { run.exitCode shouldBe 0 }
