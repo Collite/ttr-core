@@ -73,6 +73,9 @@ class TtrpChecker(
 ) {
     private val typechecker = ExpressionTypechecker()
 
+    /** For the steps of an SQL text that the database runs itself. */
+    private val textTypechecker = ExpressionTypechecker(wholeQuotients = true)
+
     data class Report(
         val document: TtrpDocument,
         val diagnostics: List<TtrpDiagnostic>,
@@ -442,6 +445,9 @@ class TtrpChecker(
         /** Which operand a reference in the container's text names ([org.tatrman.ttrp.ast.FragmentDecomposition]). */
         var refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap()
 
+        /** What types the computed columns of the current container. */
+        var typechecker = ExpressionTypechecker()
+
         /** AG-P0: load-op location → the model object's physical source (see [Report.loadSources]). */
         val loadSources = LinkedHashMap<org.tatrman.ttrp.ast.SourceLocation, LoadSource>()
 
@@ -478,6 +484,9 @@ class TtrpChecker(
                 else -> null
             }
         ctx.refOperands = (body as? org.tatrman.ttrp.ast.FragmentBody)?.decomposition?.refOperands.orEmpty()
+        val text = body as? org.tatrman.ttrp.ast.FragmentBody
+        ctx.typechecker =
+            if (text?.tag == "sql" && text.decomposition?.compiled != true) textTypechecker else typechecker
         if (statements != null) {
             // in-ports start unknown (fragment/wiring-fed; interior schema deferred to Stage 2) — except in the
             // display pass, which seeds each from the OUT port wired into it (resolved earlier, topo order).
@@ -625,7 +634,7 @@ class TtrpChecker(
             "select" -> if (ctx.shadow) selectOutput(op, prevOut, scope) else inputOf(op, prevOut, scope)
             "join" -> resolveJoin(op, ctx, scope)
             "aggregate" -> aggregateOutput(op, inputOf(op, prevOut, scope), ctx, scope)
-            "calc" -> calcOutput(op, inputOf(op, prevOut, scope))
+            "calc" -> calcOutput(op, inputOf(op, prevOut, scope), ctx)
             "union" -> if (isFirst) firstSource(op, scope) else prevOut
             "branch", "filter", "sort", "distinct", "limit", "sample", "head", "tail" -> {
                 sourceVar(op)?.let { ctx.varEntity[it] }?.let { recordAttributeRewrites(op, it, ctx) }
@@ -1324,7 +1333,7 @@ class TtrpChecker(
                     }
                 is org.tatrman.ttrp.ast.AssignEntry -> {
                     val t =
-                        typechecker.check(entry.value, schemaMap, aggregatesAllowed = true).type
+                        ctx.typechecker.check(entry.value, schemaMap, aggregatesAllowed = true).type
                             ?: TtrpType.Named("agg")
                     out += Column(entry.name, t)
                 }
@@ -1587,6 +1596,7 @@ class TtrpChecker(
     private fun calcOutput(
         op: OpCall,
         input: List<Column>?,
+        ctx: Ctx,
     ): List<Column>? {
         if (input == null) return null
         val config = op.config ?: return input
@@ -1595,7 +1605,7 @@ class TtrpChecker(
         input.forEach { out[it.name] = it }
         for (entry in config.entries) {
             if (entry is org.tatrman.ttrp.ast.AssignEntry) {
-                val t = typechecker.check(entry.value, schemaMap).type ?: TtrpType.Named("calc")
+                val t = ctx.typechecker.check(entry.value, schemaMap).type ?: TtrpType.Named("calc")
                 out[entry.name] = Column(entry.name, t)
             }
         }

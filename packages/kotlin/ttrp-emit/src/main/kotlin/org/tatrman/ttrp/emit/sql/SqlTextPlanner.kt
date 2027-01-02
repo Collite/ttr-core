@@ -268,6 +268,7 @@ class SqlTextPlanner(
                     fragmentsAsMembers = fragmentsAsMembers,
                     textKeys = textKeys,
                     materializedColumns = materialized.mapValues { it.value.second },
+                    parameters = params.mapValues { it.value.typeTag },
                 ).plansByOutput(container)[port]
                     ?: throw TtrpEmitException(
                         EmitDiagnosticId.UNSUPPORTED_NODE,

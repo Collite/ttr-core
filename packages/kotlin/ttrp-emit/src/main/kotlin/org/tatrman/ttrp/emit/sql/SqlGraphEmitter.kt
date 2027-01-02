@@ -84,7 +84,34 @@ class SqlGraphEmitter(
      */
     private val textKeys: Boolean = false,
     private val materializedColumns: Map<PortRef, List<EmitColumn>> = emptyMap(),
+    /** The type of each parameter that the statement takes ([StepNumbers]). */
+    private val parameters: Map<String, String> = emptyMap(),
 ) {
+    /** The numbers of the steps, where PostgreSQL runs them; null for a recipe and for another engine. */
+    private var numbers: StepNumbers? = null
+
+    /** The types that the model gives the columns of the container's tables, for a `load` that has none itself. */
+    private var modelled: Map<String, String> = emptyMap()
+
+    private fun modelledIn(container: Container): Map<String, String> =
+        container.memberIds
+            .mapNotNull { graph.nodes[it] as? Load }
+            .filter { loadedCols(it).isEmpty() }
+            .flatMap { graph.loadSources[it.id]?.columns.orEmpty() }
+            .groupBy { it.name }
+            .mapNotNull { (name, columns) ->
+                // Two tables can have one name for other numbers: then it is the narrower of two whole ones, or none.
+                val kinds = columns.map { StepNumbers.kindOf(it.type) }
+                val least = kinds.filterNotNull().minOrNull()
+                val one = kinds.distinct().size == 1 || kinds.all { it?.isWhole == true }
+                least?.takeIf { one }?.let { name to it.spelling }
+            }.toMap()
+
+    private fun numbersOf(container: Container): StepNumbers? {
+        val type = world.engines[container.target]?.engine?.type ?: "postgres"
+        return StepNumbers(parameters).takeIf { !fragmentsAsMembers && type.lowercase() in POSTGRES }
+    }
+
     /** The fragment [c] runs as written — none when [fragmentsAsMembers] and [c] decomposed into members. */
     private fun verbatim(c: Container) =
         c.verbatimFragment?.takeUnless { fragmentsAsMembers && c.memberIds.isNotEmpty() }
@@ -99,6 +126,8 @@ class SqlGraphEmitter(
         keyRefs = keyRefsOf(members)
         rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
+        numbers = numbersOf(container)
+        modelled = modelledIn(container)
         StepInputs.check(graph, container, transforms)
         val ordered = topoOrder(transforms)
         val cteNames = SsaNames.assign(ordered, relations(container))
@@ -249,6 +278,8 @@ class SqlGraphEmitter(
         keyRefs = keyRefsOf(members)
         rightRefs = rightRefsOf(members)
         val transforms = members.filter { it !is Load }
+        numbers = numbersOf(container)
+        modelled = modelledIn(container)
         val terminal = transforms.firstOrNull { it.id == nodeId } ?: return null
         val cone = ancestorsAndSelf(terminal, transforms)
         StepInputs.check(graph, container, transforms.filter { it.id in cone })
@@ -379,12 +410,33 @@ class SqlGraphEmitter(
         val ins = inputCols(n, container, outCols)
         return EmitNode(
             cteNames.getValue(n.id),
-            qualify(if (n is Aggregate && n.distinctAllColumns) allColumns(n, ins) else n, ins),
+            withNumbers(
+                qualify(if (n is Aggregate && n.distinctAllColumns) allColumns(n, ins) else n, ins),
+                ins,
+                outCols.getValue(n.id),
+            ),
             inputsOf(n, container, cteNames, outCols),
             outCols.getValue(n.id),
             if (n is Join && ins.size == 2) joinKeep(n, ins[0], ins[1]) else emptySet(),
             judged = RejectSites.judged(graph, container)[n.id].orEmpty(),
         )
+    }
+
+    /** [n], whose references are resolved in [ins], with its numbers as PostgreSQL needs them ([StepNumbers]). */
+    private fun withNumbers(
+        n: Node,
+        ins: List<List<EmitColumn>>,
+        outs: List<EmitColumn>,
+    ): Node {
+        val numbers = numbers ?: return n
+        // A condition on groups reads the columns that the grouping makes.
+        val rows = if (n is Aggregate) ins + listOf(outs) else ins
+        return NodeExpressions.map(n) { e ->
+            numbers.written(e) { ref ->
+                val row = if (ref.port == PortNames.RIGHT && ins.size == 2) listOf(ins[1]) else rows
+                typed(ref.column, row.firstNotNullOfOrNull { cols -> cols.lastOrNull { it.name == ref.column } })
+            }
+        }
     }
 
     /** A `distinct` groups by every column of its row; the graph has only the mark, for the row is known here. */
@@ -474,7 +526,9 @@ class SqlGraphEmitter(
             val call = x as? FunctionCall ?: return@rewrite null
             if (!integerRoundingIsIdentity(call)) return@rewrite null
             val arg = call.args.first()
-            if (isNumber(computedType(arg, cols.associateBy { it.name }))) arg else null
+            val byName = cols.associateBy { it.name }
+            val type = typeOf(numbers?.kindOf(arg) { byName[it.column]?.let(::known) }, computedType(arg, byName))
+            if (isNumber(type)) arg else null
         }
 
     private fun integerRoundingIsIdentity(call: FunctionCall): Boolean =
@@ -798,6 +852,7 @@ class SqlGraphEmitter(
                     fragmentsAsMembers = fragmentsAsMembers,
                     textKeys = textKeys,
                     materializedColumns = materializedColumns,
+                    parameters = parameters,
                 ).plansByOutput(producer)[feed.from.port]
                     ?.lastOrNull()
                     ?.outputColumns
@@ -839,10 +894,20 @@ class SqlGraphEmitter(
         return EmitInput.BaseTable(
             table?.dbSchema ?: LOCAL_NS,
             table?.name ?: tableOf(load),
-            loadedCols(load),
+            loadedCols(load).map { if (isFile(load)) asRead(it) else it },
             table?.dbSchema,
         )
     }
+
+    private fun isFile(load: Load) = HandOver.file(graph, world, load) != null
+
+    /** A column of a file as its table has it: whole numbers have 64 bits there, whatever the schema calls them. */
+    private fun asRead(column: EmitColumn): EmitColumn =
+        if (numbers != null && StepNumbers.kindOf(column.type)?.isWhole == true) {
+            column.copy(type = "bigint")
+        } else {
+            column
+        }
 
     private fun tableOf(load: Load): String = load.source.substringAfterLast('.')
 
@@ -952,7 +1017,8 @@ class SqlGraphEmitter(
         val keys =
             node.groupBy.map { key ->
                 val read = byName[keyColumn(node.source(key), input)]
-                read?.takeIf { it.base == key }?.copy(name = key, entry = null) ?: EmitColumn(key, read?.type ?: "text")
+                read?.takeIf { it.base == key }?.copy(name = key, entry = null)
+                    ?: EmitColumn(key, read?.type ?: "text", guessed = read?.guessed == true)
             }
         val aggs =
             node.aggregations.map { agg ->
@@ -961,7 +1027,9 @@ class SqlGraphEmitter(
                     ((agg.value as? AggregateCall)?.args?.firstOrNull() as? ColumnRef)?.let {
                         byName[(resolveRef(it, input) ?: it).column]?.type
                     }
-                EmitColumn(agg.name, aggType(fn, argType))
+                val kind = numbers?.kindOf(agg.value) { typeIn(it, input, byName) }
+                val type = aggType(fn, argType)
+                EmitColumn(agg.name, typeOf(kind, type), guessed = isGuess(kind, type))
             }
         return keys + aggs
     }
@@ -988,14 +1056,17 @@ class SqlGraphEmitter(
                 val read = (c as? ColumnRef)?.let { byName[(resolveRef(it, input) ?: it).column] }
                 // A plain column carried under its own name keeps what qualifies it.
                 val carried = read?.takeIf { (c as ColumnRef).column == name }
+                val kind = numbers?.kindOf(c) { typeIn(it, input, byName) }
+                val computedAs = computedType(c, byName)
                 EmitColumn(
                     name,
-                    read?.type ?: computedType(c, byName),
+                    read?.type ?: typeOf(kind, computedAs),
                     carried?.qualifiers.orEmpty(),
                     carried?.base ?: name,
                     carried?.entry,
                     carried?.operand,
                     carried?.joined,
+                    guessed = read?.guessed ?: isGuess(kind, computedAs),
                 )
             }
         if (!node.passthrough) return computed
@@ -1004,6 +1075,35 @@ class SqlGraphEmitter(
         val overridden = computed.map { it.name }.toSet()
         return input.filterNot { it.name in overridden || RejectGuardSql.isValidityFlag(it.name) } + computed
     }
+
+    private fun typeIn(
+        ref: ColumnRef,
+        input: List<EmitColumn>,
+        byName: Map<String, EmitColumn>,
+    ): String? {
+        val name = (resolveRef(ref, input) ?: ref).column
+        return typed(name, byName[name])
+    }
+
+    /** The type of the column [name], which is [column] in the row; null where nobody says it. */
+    private fun typed(
+        name: String,
+        column: EmitColumn?,
+    ): String? = if (column == null) modelled[name] else known(column)
+
+    private fun known(column: EmitColumn): String? = column.type.takeUnless { column.guessed }
+
+    /** Whether [written] is a number's type and the numbers it is made of do not say so. */
+    private fun isGuess(
+        kind: StepNumbers.Kind?,
+        written: String,
+    ): Boolean = numbers != null && kind == null && StepNumbers.kindOf(written) != null
+
+    /** [written], the type that is told for a number, or the one of its [kind] where the two do not fit. */
+    private fun typeOf(
+        kind: StepNumbers.Kind?,
+        written: String,
+    ): String = if (kind == null || StepNumbers.kindOf(written) == kind) written else kind.spelling
 
     /** Best-effort SQL type of a computed projection column (cast target / ref passthrough / bool predicate). */
     private fun computedType(
@@ -1103,5 +1203,7 @@ class SqlGraphEmitter(
          * (`FROM sales_2026`, not `FROM "db"."sales_2026"`) — the correct SQL for a `pg_temp` table.
          */
         val LOCAL_NS = CtePlanner.CTE_NAMESPACE
+
+        private val POSTGRES = setOf("postgres", "postgresql")
     }
 }

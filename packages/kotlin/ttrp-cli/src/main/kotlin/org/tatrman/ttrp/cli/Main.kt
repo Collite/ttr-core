@@ -18,6 +18,7 @@ import com.github.ajalt.clikt.parameters.options.convert
 import org.tatrman.ttrp.bundle.BundleAssembler
 import org.tatrman.ttrp.bundle.BundlePlaces
 import org.tatrman.ttrp.bundle.EmitPluginLoader
+import org.tatrman.ttrp.bundle.UntypedQuotients
 import org.tatrman.ttrp.member.ConnectedMemberCatalog
 import org.tatrman.ttrp.bundle.PlaceTaken
 import org.tatrman.ttrp.bundle.PlacementVariants
@@ -919,7 +920,15 @@ object TtrpCli {
                 fileName = abs.toString(),
                 manifestDiagnostics = manifestResult.diagnostics,
             )
-        val findings = report.diagnostics + TtrpPipeline.handOvers(report)
+        val found = report.diagnostics + TtrpPipeline.handOvers(report)
+        val findings =
+            if (found.any { it.severity == Severity.ERROR } || '/' !in source) {
+                found
+            } else {
+                // What a division in a step means to the database is known with the engines that the plan chooses.
+                val pipeline = TtrpPipeline(manifestResult.manifest, modelsRoot)
+                found + UntypedQuotients.of(pipeline.plan(source, abs.toString(), frontendReport = report))
+            }
         for (d in findings.sortedWith(compareBy({ it.location.line }, { it.location.column }))) {
             out(d.render())
             d.suggestedAlternative?.let { out("  ↳ suggested: $it") }

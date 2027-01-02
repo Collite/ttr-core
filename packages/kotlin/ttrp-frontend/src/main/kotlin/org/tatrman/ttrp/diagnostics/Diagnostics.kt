@@ -421,6 +421,11 @@ enum class TtrpDiagnosticId(
         "in a recipe: write the digits as a number, round(x, 2), or give the value its digits first, " +
             "round(cast(x as decimal(19, 4)), n)",
     ),
+    EXP_010(
+        "TTRP-EXP-010",
+        "say the type of the column: with its table in the model or the schema of its file, or here with a cast, " +
+            "cast(total as decimal(19, 2)) / 100",
+    ),
     TYP_001(
         "TTRP-TYP-001",
         "add an explicit cast(x as <type>) — there is no implicit coercion across type kinds (B-T5/Q9-4)",

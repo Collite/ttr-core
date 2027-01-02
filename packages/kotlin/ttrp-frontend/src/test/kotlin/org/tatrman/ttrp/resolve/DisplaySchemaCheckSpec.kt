@@ -87,6 +87,29 @@ class DisplaySchemaCheckSpec :
             r.diagnostics.filter { it.id.id.startsWith("TTRP-DSP-") }.shouldBeEmpty()
         }
 
+        // Two whole numbers divided are a number with a point, so the column that takes them cannot be a whole number.
+        "a quotient of whole numbers is no whole number for a display" {
+            val quotient = review(late = "calc { order_id = order_id / 2 } -> select(recipient, subject, order_id)")
+            dsp(quotient + "review.late -> display(notify)\n").map { it.id.id } shouldBe listOf("TTRP-DSP-002")
+        }
+
+        "in an SQL text that the database runs a quotient of whole numbers is a whole number" {
+            val q = "\"\"\""
+            val text = "SELECT 'a' AS recipient, 'b' AS subject, 5 / 2 AS order_id"
+            val program = header + "container review(out late) target erp ${q}sql\n    $text\n$q\n\n"
+            dsp(program + "review.late -> display(notify)\n").shouldBeEmpty()
+        }
+
+        "a quotient of whole numbers goes on in a calculation with whole numbers and decimals" {
+            val later =
+                review(
+                    late =
+                        "calc { half = order_id / 2 + 1  more = order_id / 2 + amount } -> " +
+                            "select(recipient, subject, order_id)",
+                )
+            check(later + "review.late -> display(notify)\n").errors.shouldBeEmpty()
+        }
+
         "a missing non-optional column is TTRP-DSP-001 (error), naming the column and the schema" {
             val d = dsp(review(late = "select(recipient, order_id)") + "review.late -> display(notify)\n")
             d.map { it.id.id } shouldContainExactly listOf("TTRP-DSP-001")

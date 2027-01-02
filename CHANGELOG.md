@@ -6,6 +6,40 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — two whole numbers divided in a step keep what follows the point on PostgreSQL (after grammar 0.23.7)
+
+**Values change on PostgreSQL.** In a step of a program `5 / 2` was 2 there and 2.5 on Polars, without an error. It is 2.5 on both now. So a `filter`,
+a `join`, a sum or a `round` over such a quotient gives other rows or numbers than before. Look at the programs with a `/` in a step on PostgreSQL:
+
+```
+k = orders -> calc { share = quantity / 2 }
+r = filter(k, share > 2)
+```
+
+- **Who wants a whole number** writes `cast(quantity / 2 as int)`. That rounds and does not cut off, on both engines, and a half goes to the even
+  number: `5 / 2` becomes 2 and `7 / 2` becomes 4.
+- **The quotient is a `number` for the check.** A display whose column is an `int` refuses it with `TTRP-DSP-002`. Such a program was built until now,
+  also for Polars. Cast the quotient, or make the column a `decimal`.
+- **A column without a type is refused** where a step on PostgreSQL divides it and the other side may be whole too: `TTRP-EXP-010`, in the build, in `ttrp
+  check` and in the editor. It happens where the schema of a file has a word for a type that the compiler does not know. Cast the column.
+- **A column that the model calls only `number`** may be a whole number in the database, and then `5 / 2` is 2.5 there too. Where it is a decimal or a
+  float, the quotient is the one that it was; only two columns of the type `real` give more digits now.
+  **A run can end with an error where it gave 0:** a quotient of whole numbers below 0.0001, such as 1 / 30000, can have more than 20 digits after the
+  point, and then it does not fit, as it has always been for a decimal. So can such a quotient below 1 that is multiplied by a decimal, `a / b * 1.21`.
+  The error names the column. Round the quotient, `round(a / b, 6)`.
+- **Nothing changes** where one side has a point, in an SQL text, which the database runs as you wrote it, in a recipe, and on SQL Server, where a step
+  still gives 2. The sum of a `bigint` is an exact decimal on PostgreSQL, so its quotient stays one.
+
+The scripts have to be built again.
+
+### Fixed — a float is rounded in a step on PostgreSQL as on Polars (after grammar 0.23.7)
+
+`round(amount, 2)` of a `float` ended the run on PostgreSQL, which has no such function for it, and `round(amount)` took the even number on a half, 2.5 to
+2. Both give what Polars gives now: a half goes away from zero, 2.5 to 3. A `float` is rounded as the float that it is, so 130.325 with two digits is
+130.32; as a `decimal` it is 130.33. A `decimal` and a recipe are rounded as before.
+
+The scripts have to be built again.
+
 ### Fixed — a parameter in a pair keeps its decimals (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the questions, recipes and reports that compare a pair with a parameter,** as in `(quantity, store) = ({p}, 5)`. 2.5 beside a whole number

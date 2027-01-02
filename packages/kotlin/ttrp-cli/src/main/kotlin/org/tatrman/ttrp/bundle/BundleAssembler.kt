@@ -154,6 +154,8 @@ class BundleAssembler(
         if (!(plan.ok && plan.graph != null && plan.exec != null && plan.bound != null)) {
             throw BundleRefused(plan.diagnostics)
         }
+        val untyped = UntypedQuotients.of(plan)
+        if (untyped.isNotEmpty()) throw BundleRefused(plan.diagnostics + untyped)
         // AU-core-P2: a recipe builds into a recipe bundle (contracts §5.2) — its statements, manifest v3, the catalog.
         if (plan.recipe != null) {
             // every island compiled first: what does not, refused as diagnostics (review-119 M5/M8), not one exception
@@ -818,7 +820,7 @@ class BundleAssembler(
             }
         }
 
-    private companion object {
+    internal companion object {
         /** The host-executed island delivery (AG-P0, the `aip` executor manifest). */
         const val SQL_TEXT = "sql-text"
     }

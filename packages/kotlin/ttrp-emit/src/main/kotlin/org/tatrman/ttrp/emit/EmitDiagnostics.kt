@@ -37,6 +37,9 @@ enum class EmitDiagnosticId(
     /** A statement that the service computes compares with a text that has blanks at its end. */
     PADDED_TEXT("TTRP-EXP-007", "a text to compare with has a blank at its end"),
 
+    /** A step on PostgreSQL divides by or into a column that has no type, and the other side may be whole too. */
+    UNTYPED_QUOTIENT("TTRP-EXP-010", "a column in a division has no type"),
+
     /** DialectRegistry: unknown engine type / version. */
     UNKNOWN_ENGINE("TTRP-WLD-002", "unknown engine type or version"),
 

@@ -225,6 +225,8 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
   - **A `float` is read by its first 15 digits before it is rounded.** 2050.70 * 1.15 is exactly 2358.305; the `float` is
     2358.3049999999994, and `round(x, 2)` gives 2358.31. A quotient and an average are `float` numbers on DuckDB, so the same goes for
     them. A column that the model calls only `number` is rounded like a `float`, for it can be one.
+  - **A step of a program rounds a `float` otherwise.** The `float` 130.325 is 130.33 in a recipe, which goes by the decimal that a person
+    reads, and 130.32 in a step, which [goes by the `float` itself](25-engines-and-targets.md#where-two-engines-differ).
   - **Amounts that have to hold are a `decimal` in the model.** 15 digits are too few for a large amount: with two digits after the point
     from 10^12 on, and with four from 10^10 on, a `float` that lies on a half can be off in its last digit. From 10^15 on `round(x, 2)`
     also gives two values: PostgreSQL keeps 15 digits there and DuckDB all, so 1234567890123456 is 1234567890123460 on PostgreSQL. A
