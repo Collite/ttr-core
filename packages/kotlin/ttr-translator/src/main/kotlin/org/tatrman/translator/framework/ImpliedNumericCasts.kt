@@ -13,6 +13,7 @@ import org.apache.calcite.sql.SqlKind
 import org.apache.calcite.sql.`fun`.SqlInternalOperators
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.parser.SqlParserPos
+import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.type.SqlTypeUtil
 import org.apache.calcite.sql2rel.SqlRexContext
 import org.apache.calcite.sql2rel.SqlRexConvertlet
@@ -56,15 +57,32 @@ internal object ImpliedNumericCasts : SqlRexConvertletTable {
      * product keeps too few digits. Not one of a whole number: `q * 1.0 / 7` is a cast too then, and without it the
      * database divides whole numbers.
      *
-     * A cast of a parameter says its type, and so does one of a NULL.
+     * A cast of a parameter says its type, and so does one of a NULL. One to the type of a parameter without a type is
+     * always the simplifier's, for no statement can name it.
      */
     fun isImplied(rex: RexNode): Boolean {
-        if (rex !is RexCall || rex.kind != SqlKind.CAST || !SqlTypeUtil.isExactNumeric(rex.type)) return false
+        if (rex !is RexCall || rex.kind != SqlKind.CAST) return false
+        if (rex.type.sqlTypeName == SqlTypeName.ANY) return true
+        if (isCaseWithUntyped(rex.operands[0]) && differOnlyInNull(rex.type, rex.operands[0].type)) return true
+        if (!SqlTypeUtil.isExactNumeric(rex.type)) return false
         val value = rex.operands[0]
         if (value is RexLiteral || value is RexDynamicParam) return false
         return SqlTypeUtil.equalSansNullability(value.type, rex.type) ||
             (SqlTypeUtil.isDecimal(value.type) && SqlTypeUtil.isDecimal(rex.type))
     }
+
+    /** An author's cast leaves it open if the value can be NULL, as it was. The simplifier's own says just that. */
+    private fun differOnlyInNull(
+        one: RelDataType,
+        other: RelDataType,
+    ) = one.isNullable != other.isNullable && SqlTypeUtil.equalSansNullability(one, other)
+
+    private fun isCaseWithUntyped(value: RexNode): Boolean =
+        value is RexCall &&
+            value.kind == SqlKind.CASE &&
+            value.operands.any { isUntyped(written(it)) }
+
+    private fun isUntyped(value: RexNode) = value is RexDynamicParam && value.type.sqlTypeName == SqlTypeName.ANY
 
     /** [rex] as a plan has it, without the casts of Calcite's own around it. */
     fun written(rex: RexNode): RexNode {

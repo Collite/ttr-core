@@ -14,18 +14,20 @@ import org.apache.calcite.sql.SqlUtil
 import org.apache.calcite.sql.SqlWith
 import org.apache.calcite.sql.SqlWithItem
 import org.apache.calcite.sql.`fun`.SqlCase
-import org.apache.calcite.sql.`fun`.SqlInternalOperators
+import org.apache.calcite.sql.`fun`.SqlInternalOperators.CAST_NOT_NULL
 import org.apache.calcite.sql.`fun`.SqlStdOperatorTable
 import org.apache.calcite.sql.type.SqlTypeName
 import org.apache.calcite.sql.type.SqlTypeUtil
+import org.apache.calcite.sql.util.SqlBasicVisitor
 import org.apache.calcite.sql.util.SqlShuttle
 import org.apache.calcite.sql.validate.SqlValidator
 import org.apache.calcite.sql.validate.SqlValidatorScope
 import org.tatrman.translator.functions.ConditionalOperators
 import org.tatrman.translator.functions.TsqlPlusOperator
+import org.tatrman.translator.params.KindsInCase
 import org.tatrman.translator.params.UndeclaredParameter
 import org.tatrman.translator.params.UndeclaredParameterException
-import java.util.Collections
+import org.tatrman.translator.wire.UnwrittenCast
 import java.util.IdentityHashMap
 
 /**
@@ -50,10 +52,11 @@ import java.util.IdentityHashMap
 internal class UndeclaredOperands(
     private val validator: SqlValidator,
 ) {
-    private val typed = Collections.newSetFromMap(IdentityHashMap<SqlNode, Boolean>())
+    /** The settled types. Calcite's own note of one is lost when it reads the cast around the same `?` once more. */
+    private val typed = IdentityHashMap<SqlNode, RelDataType>()
 
     /** Its type is settled, and the validator's guess from the first operand must not replace it. */
-    fun isTyped(node: SqlNode): Boolean = node in typed
+    fun isTyped(node: SqlNode): Boolean = node in typed.keys
 
     fun giveTypes(
         scope: SqlValidatorScope,
@@ -78,7 +81,19 @@ internal class UndeclaredOperands(
         val told = places.map { it.typeTold(scope) }
         val known = told.filterNotNull()
         if (isPlus && known.any(SqlTypeUtil::inCharFamily)) return
-        if (!isPlus && (known.isEmpty() || !known.all(SqlTypeUtil::isNumeric))) return
+        val isBesideNumbers = known.isNotEmpty() && known.all(SqlTypeUtil::isNumeric)
+        if (!isPlus || isBesideNumbers) {
+            undeclared.forEachIndexed { at, parameter ->
+                known.forEach {
+                    parameter?.kinds?.add(
+                        parameter.name,
+                        kindOf(it),
+                        isInCase = places[at].node is SqlCase,
+                    )
+                }
+            }
+        }
+        if (!isPlus && !isBesideNumbers) return
         val beside = known.takeIf { it.isNotEmpty() }?.let(validator.typeFactory::leastRestrictive)?.let(::typeBeside)
         val fromInnerQuery = if (isPlus) null else typeThatKeepsDecimals(node, known)
         undeclared.forEachIndexed { at, parameter ->
@@ -90,10 +105,21 @@ internal class UndeclaredOperands(
                 if (isWhole) throw UndeclaredParameterException.selectedByInnerQuery(parameter)
                 return@forEachIndexed
             }
+            if (isBesideNumbers && parameter.kinds.isLeft(parameter.name)) {
+                // Calcite would cast it to the type of the whole number, and 2.5 would be 2.
+                val losesDecimals = node.kind !in ARITHMETIC && known.all(SqlTypeUtil::isIntType)
+                if (isPlus || losesDecimals) put(castOf(places[at].node, parameter, wideDecimal()))
+                return@forEachIndexed
+            }
             // Between numbers it is the type of both sides, or Calcite casts the smaller one.
             val type =
                 (if (isPlus) told[at] else null) ?: beside ?: throw UndeclaredParameterException.nothingTells(parameter)
-            put(withType(places[at].node, parameter, type, fromInnerQuery, scope))
+            val value = withType(places[at].node, parameter, type, fromInnerQuery, scope)
+            // A product of an exact amount and a float is a float, so there the value is an exact number too. Not with an
+            // amount among its own values: that one may have more digits before the point than the cast has room for.
+            val hasAmount = told[at]?.let(SqlTypeUtil::isDecimal) == true
+            val isExact = node.kind in ARITHMETIC && SqlTypeUtil.isDecimal(type) && !hasAmount
+            put(if (isExact) castOf(value, parameter, wideDecimal()) else value)
         }
     }
 
@@ -103,10 +129,42 @@ internal class UndeclaredOperands(
         case: SqlCase,
     ) {
         val parameter = undeclaredIn(case, scope) ?: return
-        val type = typeToldBy(case, scope) ?: return
-        if (SqlTypeUtil.inCharFamily(type)) return
-        val fromInnerQuery = if (SqlTypeUtil.isNumeric(type)) typeThatKeepsDecimals(case, listOf(type)) else type
+        // The parameter can stay a text below, and Calcite makes texts of a date and a number beside it then. With a text
+        // among them that is what the author means.
+        val types = handedOn(case).mapNotNull { typeToldBy(it, scope) }
+        if (types.none(SqlTypeUtil::inCharFamily)) NumberBesideDate.refuse(case, types)
+        if (parameter.kinds.isLeft(parameter.name)) return
+        val type = typeToldBy(case, scope) ?: typeInCondition(case, parameter, scope) ?: return
+        parameter.kinds.add(parameter.name, kindOf(type), isInCase = true)
+        // A date keeps the retry's text: an empty value would need a cast, and one to TIMESTAMP gives a date a time.
+        if (!SqlTypeUtil.isNumeric(type) && !SqlTypeUtil.isBoolean(type)) return
+        val fromInnerQuery = if (SqlTypeUtil.isNumeric(type)) wideDecimal() else type
         withType(case, parameter, type, fromInnerQuery, scope)
+    }
+
+    private fun kindOf(type: RelDataType): KindsInCase.Kind =
+        when {
+            SqlTypeUtil.isNumeric(type) -> KindsInCase.Kind.NUMBER
+            SqlTypeUtil.isBoolean(type) -> KindsInCase.Kind.BOOL
+            else -> KindsInCase.Kind.TEXT
+        }
+
+    /** `NULLIF({p}, price)` is a `CASE` whose one value is the parameter, and what it is compared with tells its type. */
+    private fun typeInCondition(
+        case: SqlCase,
+        parameter: UndeclaredParameter,
+        scope: SqlValidatorScope,
+    ): RelDataType? {
+        case.whenOperands.filterNotNull().forEach { giveTypes(scope, it) }
+        var found: RelDataType? = null
+        case.whenOperands.accept(
+            object : SqlBasicVisitor<Unit>() {
+                override fun visit(param: SqlDynamicParam) {
+                    if (param.index == parameter.index) typed[param]?.let { found = it }
+                }
+            },
+        )
+        return found
     }
 
     /** An operand, or one column of a query that is an operand. A query has no [put]. */
@@ -166,8 +224,10 @@ internal class UndeclaredOperands(
         when {
             beside.any(SqlTypeUtil::isApproximateNumeric) -> validator.typeFactory.createSqlType(SqlTypeName.DOUBLE)
             call.kind in ARITHMETIC && beside.all(SqlTypeUtil::isIntType) -> null
-            else -> validator.typeFactory.createSqlType(SqlTypeName.DECIMAL, WIDE_PRECISION, WIDE_SCALE)
+            else -> wideDecimal()
         }
+
+    private fun wideDecimal() = validator.typeFactory.createSqlType(SqlTypeName.DECIMAL, WIDE_PRECISION, WIDE_SCALE)
 
     /** The undeclared parameter whose value [node] is or can be, or `null`. */
     private fun undeclaredIn(
@@ -256,14 +316,46 @@ internal class UndeclaredOperands(
             )
             node.setOperand(ELSE, node.elseOperand?.let(::inner))
             // `COALESCE` and `NULLIF` have the same `?` in their condition.
-            node.setOperand(WHEN, node.whenOperands.accept(bareWhereTyped))
+            node.setOperand(WHEN, node.whenOperands.accept(WhereTyped(scope, ::inner)))
+            if (SqlTypeUtil.isApproximateNumeric(type)) leaveTypesToTheDatabase(node, type, scope)
             return node
         }
         val places = (node as? SqlCall)?.let(::placesHandedOn).orEmpty()
         if (places.isEmpty()) return castOf(node, undeclared, fromInnerQuery)
+        // A `COALESCE` has one such node at two places, of which the other still has to get its type.
+        if (isChecked(node)) return CAST_NOT_NULL.createCall(node.parserPosition, inner(valueOf(node)))
         places.forEach { (node as SqlCall).setOperand(it, inner(node.operand(it))) }
         return node
     }
+
+    /**
+     * No value of [case] is cast to [type], which is a float for the plan alone: the model calls an exact column so too,
+     * and the cast would take its digits. A database finds the common type of its own columns. Calcite casts the whole
+     * numbers among the values, and each one that a `COALESCE` has checked, so both are numbers in that type already.
+     */
+    private fun leaveTypesToTheDatabase(
+        case: SqlCase,
+        type: RelDataType,
+        scope: SqlValidatorScope,
+    ) {
+        fun number(value: SqlNode): SqlNode {
+            if (SqlUtil.isNullLiteral(value, false)) return value
+            val isChecked = isChecked(value)
+            val own = if (isChecked) valueOf(value) else value
+            val found = validator.deriveType(scope, own)
+            if (!SqlTypeUtil.isNumeric(found) || (!isChecked && SqlTypeUtil.isApproximateNumeric(found))) return value
+            val canBeNull = found.isNullable && !isChecked
+            return UnwrittenCast.of(validator.typeFactory.createTypeWithNullability(type, canBeNull), own)
+        }
+        val values = case.thenOperands
+        case.setOperand(THEN, SqlNodeList(values.filterNotNull().map(::number), values.parserPosition))
+        case.setOperand(ELSE, case.elseOperand?.let(::number))
+    }
+
+    /** A value that a `COALESCE` has checked for an empty one. */
+    private fun isChecked(value: SqlNode) = value is SqlCall && value.operator === CAST_NOT_NULL
+
+    private fun valueOf(checked: SqlNode): SqlNode = (checked as SqlCall).operand(0)
 
     private fun castOf(
         selected: SqlNode,
@@ -280,19 +372,36 @@ internal class UndeclaredOperands(
         parameter: UndeclaredParameter,
         type: RelDataType,
     ): SqlDynamicParam {
-        validator.setValidatedNodeType(parameter, validator.typeFactory.createTypeWithNullability(type, true))
-        typed += parameter
+        val canBeNull = validator.typeFactory.createTypeWithNullability(type, true)
+        validator.setValidatedNodeType(parameter, canBeNull)
+        typed[parameter] = canBeNull
         return parameter
     }
 
-    private val bareWhereTyped =
-        object : SqlShuttle() {
-            override fun visit(call: SqlCall): SqlNode? {
-                val parameter = UndeclaredParameter.inCast(call) ?: return super.visit(call)
-                val same = typed.firstOrNull { (it as UndeclaredParameter).index == parameter.index } ?: return call
-                return bare(parameter, validator.getValidatedNodeType(same))
+    /** Gives a parameter whose type is settled the same type in a condition, and [inValues] gives it in a `CASE` there. */
+    private inner class WhereTyped(
+        private val scope: SqlValidatorScope,
+        private val inValues: (SqlNode) -> SqlNode,
+    ) : SqlShuttle() {
+        override fun visit(call: SqlCall): SqlNode? {
+            // An inner query has tables that [scope] does not know, and gives its own values their types.
+            if (call.kind.belongsTo(SqlKind.QUERY)) return call
+            val parameter = UndeclaredParameter.inCast(call)
+            if (parameter == null) {
+                val isSettled = call is SqlCase && typedLike(undeclaredIn(call, scope)) != null
+                return if (isSettled) inValues(call) else super.visit(call)
             }
+            return typedLike(parameter)?.let { bare(parameter, it) } ?: call
         }
+
+        private fun typedLike(parameter: UndeclaredParameter?): RelDataType? =
+            parameter?.let {
+                typed.entries
+                    .firstOrNull { (node, _) ->
+                        (node as UndeclaredParameter).index == it.index
+                    }?.value
+            }
+    }
 
     /** What the value of [call] can be: the branches of a `CASE`, each value of a `COALESCE`, the operand of a `MAX`. */
     private fun handedOn(call: SqlCall): List<SqlNode> {
@@ -307,7 +416,7 @@ internal class UndeclaredOperands(
 
     private fun placesHandedOn(call: SqlCall): List<Int> =
         when {
-            call.kind in FIRST || call.operator === SqlInternalOperators.CAST_NOT_NULL -> listOf(0)
+            call.kind in FIRST || call.operator === CAST_NOT_NULL -> listOf(0)
             call.operator === ConditionalOperators.ISNULL -> call.operandList.indices.toList()
             call.operator in EACH_BUT_FIRST -> call.operandList.indices.drop(1)
             else -> emptyList()

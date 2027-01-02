@@ -204,6 +204,14 @@ class NumberBesideDateSpec :
             }
         }
 
+        test("nor does it matter that a parameter without a type stands beside a text, too") {
+            refusal("SELECT COALESCE({p}, sold, 0) AS r, COALESCE({p}, name) AS s FROM item") shouldContain
+                "`COALESCE({p}, sold, 0)`"
+            for (sql in listOf("COALESCE({p}, sold)", "COALESCE({p}, 0)", "COALESCE({p}, sold, name, 0)")) {
+                parse("SELECT $sql AS r, COALESCE({p}, name) AS s FROM item").shouldBeInstanceOf<ParseResult.Success>()
+            }
+        }
+
         test("the date itself can be the parameter") {
             for (type in listOf("datetime", "date", "timestamp")) {
                 for (sql in listOf(

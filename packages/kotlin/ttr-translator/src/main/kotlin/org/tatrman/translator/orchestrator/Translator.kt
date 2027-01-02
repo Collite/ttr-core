@@ -36,6 +36,7 @@ import org.tatrman.translator.joiner.JoinerMessages
 import org.tatrman.translator.joiner.JoinerLogical
 import org.tatrman.translator.joiner.JoinerPhysical
 import org.tatrman.translator.params.FoundParameterTypes
+import org.tatrman.translator.params.KindsInCase
 import org.tatrman.translator.params.ParameterBridge
 import org.tatrman.translator.params.ParameterInStringLiteralException
 import org.tatrman.translator.params.ParameterPairs
@@ -504,13 +505,23 @@ class Translator(
                                 typed = true,
                                 bare = limits.places,
                             )
-                        val retry =
+
+                        fun retryWith(kinds: KindsInCase) =
                             attempt(
                                 schema,
                                 typed.sql,
-                                listOf(UndeclaredParameter.Marker(typed), ParameterPairs.ofUndeclared()),
+                                listOf(UndeclaredParameter.Marker(typed, kinds), ParameterPairs.ofUndeclared()),
                                 inCasts = true,
                             )
+                        val kinds = KindsInCase()
+                        val united = retryWith(kinds)
+                        val besideTwoKinds = kinds.besideTwoKinds()
+                        val retry =
+                            besideTwoKinds
+                                .takeIf { it.isNotEmpty() }
+                                ?.let { retryWith(KindsInCase(left = it)) }
+                                ?.takeIf { it.result is ValidateResult.Success }
+                                ?: united
                         val error = (retry.result as? ValidateResult.Failure)?.error
                         if (error == null || error.asksForType || error.isNumberBesideDate) {
                             retry

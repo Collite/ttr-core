@@ -115,7 +115,7 @@ object RelToSqlUnparser {
             when (dialect) {
                 is MssqlSqlDialect -> VarcharCastElision.apply(restored)
                 is DuckDbSqlDialect -> restored
-                is PostgresqlSqlDialect -> CheckedParameterTyping.apply(restored)
+                is PostgresqlSqlDialect -> UntypedNumberInCase.apply(CheckedParameterTyping.apply(restored))
                 else -> restored
             }
         val sqlNode = UnwrittenCast.leaveOut(converter.visitRoot(prepared).asStatement())
