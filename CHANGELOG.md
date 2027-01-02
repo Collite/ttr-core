@@ -26,6 +26,28 @@ So send the type with every parameter, for example `int`, `float` or `text`.
 before, and then only its first 15 digits are sure. Without a type the amount keeps them all. The tool `query` of `query-mcp` gives a number its type by
 itself, and sends a `decimal` as a `float`, so there it goes for a number that you send alone too.
 
+### Fixed — a condition in an inner query of an inner query is kept (after grammar 0.23.7 and translator 0.18.0)
+
+**Look for questions and saved queries with an `EXISTS` within an `EXISTS`,** where the outer one of the two names no column of the query around it:
+
+```sql
+SELECT id FROM item WHERE EXISTS (SELECT 1 FROM shop s WHERE EXISTS (SELECT 1 FROM sale b WHERE b.shop = s.id AND b.quantity > 100))
+```
+
+It gave every item, also where no sale has more than 100, and there was no error. The condition was missing in the SQL text that was made. It was so in
+0.18.0 and before, as far as we have asked (0.14.6), on every database.
+
+- **Look first at those whose condition decides who may see a row.** The condition that somebody wrote was lost. Rules that a query server itself puts on
+  the tables are not lost.
+- **The same with** `NOT EXISTS`, which gave no row; with `1 IN (SELECT 1 …)` and `NOT IN`; with `SELECT DISTINCT 1`, and with a `GROUP BY` of fixed values or
+  parameters only, over a condition that reads another table, or beside a `LATERAL`. Where nothing was found, those gave one row, and they give none now.
+- **Such a question gets another text now.** So does a recipe or a report that reads a saved query with one: build it again, and a recipe needs its
+  approval again.
+- **Some are refused now,** with `is not distinct from` in the message: those with a total or a `NOT IN` inside, such as
+  `EXISTS (SELECT 1 FROM shop s WHERE (SELECT MAX(b.quantity) FROM sale b WHERE b.shop = s.id) > 100)`. Their condition was missing as well. Write a join with
+  a grouped query in its place: `EXISTS (SELECT 1 FROM shop s JOIN (SELECT shop, MAX(quantity) AS most FROM sale GROUP BY shop) t ON t.shop = s.id WHERE
+  t.most > 100)`.
+
 ### Fixed — a parameter in a pair keeps its decimals (after grammar 0.23.7 and translator 0.18.0)
 
 **Look at the questions, recipes and reports that compare a pair with a parameter,** as in `(quantity, store) = ({p}, 5)`. 2.5 beside a whole number
