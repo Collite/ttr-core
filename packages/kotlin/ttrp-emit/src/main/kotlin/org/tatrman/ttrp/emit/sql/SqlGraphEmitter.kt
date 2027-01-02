@@ -36,6 +36,7 @@ import org.tatrman.ttrp.graph.recipe.JoinEntry
 import org.tatrman.ttrp.graph.recipe.JoinOperands
 import org.tatrman.ttrp.graph.recipe.JoinOperands.Companion.variableOf
 import org.tatrman.ttrp.graph.recipe.columnOfTable
+import org.tatrman.ttrp.resolve.columns
 
 /**
  * Walks a normalized **relational** container in the graph and produces, per (non-`rejects`)
@@ -1193,7 +1194,7 @@ class SqlGraphEmitter(
         val storage =
             world.world.storages.firstOrNull { s -> s.schemas.any { matches(it.qname.name) } } ?: return emptyList()
         val schema = storage.schemas.first { matches(it.qname.name) }
-        return schema.fields.entries.map { EmitColumn(it.key, it.value) }
+        return schema.columns.map { EmitColumn(it.key, it.value) }
     }
 
     private companion object {

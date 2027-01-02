@@ -82,6 +82,7 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
 - **A decimal keeps its digits or the run ends.** `7.555` ends it in a column with two digits after the point, and the error names the column and the
   row. `7.500` does not, for zeros at the end do not count. `number` is a decimal with two digits. For more, declare them,
   `{ type: decimal, length: 19, precision: 4 }`, or declare the column as a `float`.
+- **A type in braces is the type:** `{ type: int }` is `int`.
 - **A timestamp has six digits after the second.** More are cut off.
 
 ## Where two engines differ

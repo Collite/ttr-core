@@ -25,6 +25,7 @@ import org.tatrman.ttrp.graph.model.Store
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.resolve.ModelIndex
 import org.tatrman.ttrp.resolve.RecipePlacement
+import org.tatrman.ttrp.resolve.columns
 
 /**
  * How rows go from one container to the next in a bundle that runs its containers as scripts, and what the file between
@@ -293,9 +294,9 @@ object HandOver {
         val own = document.statements.filterIsInstance<SchemaDecl>().associateBy { it.name }
         return graph.nodes.values.filterIsInstance<Load>().mapNotNull { load ->
             val name = load.schemaRef ?: return@mapNotNull null
-            val written = own[name]?.columns?.map { it.name to typeOf(it.type) } ?: return@mapNotNull null
-            val read = file(graph, bound, load)?.map { it.first to typeOf(it.second) } ?: return@mapNotNull null
-            if (written == read) return@mapNotNull null
+            val written = own[name]?.columns?.map { it.name to TtrpType.written(it.type) } ?: return@mapNotNull null
+            val read = file(graph, bound, load) ?: return@mapNotNull null
+            if (written == read.map { it.first to TtrpType.written(it.second) }) return@mapNotNull null
             TtrpDiagnostic(
                 TtrpDiagnosticId.SCH_004,
                 Severity.ERROR,
@@ -306,17 +307,6 @@ object HandOver {
                 load.location,
             )
         }
-    }
-
-    /** A type as a schema writes it, `decimal(19, 4)`; two names of one type are one. */
-    private fun typeOf(written: String): TtrpType {
-        val digits =
-            written
-                .substringAfter('(', "")
-                .substringBefore(')')
-                .split(',')
-                .map { it.trim().toIntOrNull() }
-        return TtrpType.parse(written.substringBefore('(').trim(), digits.getOrNull(0), digits.getOrNull(1))
     }
 
     /** Does a step of [container] read its [input]? Of a text that is sent as it stands we do not know it. */
@@ -340,7 +330,7 @@ object HandOver {
     ): List<Pair<String, String>>? {
         val name = load.schemaRef ?: return null
         val storage = fileStorage(graph, bound, load) ?: return null
-        return schema(storage, name)?.fields?.map { it.key to it.value }
+        return schema(storage, name)?.columns?.map { it.key to it.value }
     }
 
     private fun fileStorage(

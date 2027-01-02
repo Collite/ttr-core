@@ -6,6 +6,32 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a type in braces in the schema of a file is that type (after grammar 0.23.7)
+
+**Values change, on Polars and on PostgreSQL.** Where the schema of a file says `a: { type: int }`, the column was read as a text, and nobody said so. A
+comparison of two such columns, a `min` or a `max`, a sort with a limit, a group, a `distinct` or a `+` could be wrong without an error: as texts, 9 is
+more than 10, `01` and `1` are two groups, and on Polars 10 + 9 is `109`. Other programs ended with an error in the run, such as a sum or a join with a
+whole number. Now `{ type: int }` is the same as `int`.
+
+**Which schemas are meant:** a `def schema` inside a `def storage` in a world, with braces around the type of a column:
+
+```
+def storage files { type: local_dir, path: "/data/files", def schema orders { id: int, amount: { type: float } } }
+```
+
+- **To find them,** look in your worlds: `grep -rnE 'def schema.*: *\{ *(type|length|precision)' --include='*.ttrm' .`, and by eye where such a schema is
+  written over several lines. Nothing changes for `{ type: varchar, length: 40 }` and for other texts.
+- **Always right, and not meant:** `def schema s { columns: [def column a { type: int }] }`, and every `def column a { type: int }` of a table. No file is
+  read by these.
+- **An export changes too.** Such a column is written as a number, a date or a boolean now, and not as a text any more.
+- **Who used such a column as a text has to change the program,** or declare it as `string`. `a = "10"` ends the run on Polars now, and `concat(a, b)` on
+  PostgreSQL, as with an `int`. So does a word in the file, such as `NA`.
+- **A decimal with its digits,** `{ type: decimal, length: 19, precision: 4 }`, was read as a decimal before too. Now a step on PostgreSQL can compute
+  with it; the build had ended with `TTRP-EMT-004`. And a `def schema` of the program with `decimal(19, 4)` is the same type, and is no longer refused
+  with `TTRP-SCH-004`.
+
+The scripts have to be built again.
+
 ### Fixed — two whole numbers divided in a step keep what follows the point on PostgreSQL (after grammar 0.23.7)
 
 **Values change on PostgreSQL.** In a step of a program `5 / 2` was 2 there and 2.5 on Polars, without an error. It is 2.5 on both now. So a `filter`,

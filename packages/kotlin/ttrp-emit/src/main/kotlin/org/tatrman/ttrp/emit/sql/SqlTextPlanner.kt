@@ -31,6 +31,7 @@ import org.tatrman.ttrp.graph.model.Project
 import org.tatrman.ttrp.graph.model.Container
 import org.tatrman.ttrp.graph.model.TtrpGraph
 import org.tatrman.ttrp.resolve.DisplaySchema
+import org.tatrman.ttrp.resolve.columns
 import org.tatrman.ttrp.rules.PaddedText
 
 /**
@@ -622,8 +623,7 @@ class SqlTextPlanner(
             world.world.storages
                 .flatMap { it.schemas }
                 .firstOrNull { it.qname.name.substringAfterLast('.') == port }
-                ?.fields
-                ?.entries
+                ?.columns
                 ?.map { EmitColumn(it.key, it.value) }
                 ?: throw TtrpEmitException(
                     EmitDiagnosticId.UNSUPPORTED_NODE,
