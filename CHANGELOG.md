@@ -19,13 +19,15 @@ whole number. Now `{ type: int }` is the same as `int`.
 def storage files { type: local_dir, path: "/data/files", def schema orders { id: int, amount: { type: float } } }
 ```
 
-- **To find them,** look in your worlds: `grep -rnE 'def schema.*: *\{ *(type|length|precision)' --include='*.ttrm' .`, and by eye where such a schema is
-  written over several lines. Nothing changes for `{ type: varchar, length: 40 }` and for other texts.
+- **To find them,** look in your worlds: `grep -rnE 'def schema.*[:= ] *\{ *(type|length|precision)' --include='*.ttrm' .`, and by eye where such a schema
+  is written over several lines. Nothing changes for `{ type: varchar, length: 40 }` and for other texts.
 - **Always right, and not meant:** `def schema s { columns: [def column a { type: int }] }`, and every `def column a { type: int }` of a table. No file is
   read by these.
 - **An export changes too.** Such a column is written as a number, a date or a boolean now, and not as a text any more.
-- **Who used such a column as a text has to change the program,** or declare it as `string`. `a = "10"` ends the run on Polars now, and `concat(a, b)` on
-  PostgreSQL, as with an `int`. So does a word in the file, such as `NA`.
+- **Who used such a column as a text declares it as `string`,** and it stays the text that it was. Otherwise `007` is 7 and `10.50` is 10.5 now, also in a
+  display, in an export and in `cast(a as string)`, and no error says so. Other programs end with an error: `a = "10"` in the run on Polars, `length(a)`
+  and `upper(a)` in the run on both engines, and on PostgreSQL `concat`, `substring` and a `coalesce` or a `case` with a text, many of them already in
+  the build (`TTRP-EMT-004`). A word in the file, such as `NA`, ends the run too.
 - **A decimal with its digits,** `{ type: decimal, length: 19, precision: 4 }`, was read as a decimal before too. Now a step on PostgreSQL can compute
   with it; the build had ended with `TTRP-EMT-004`. And a `def schema` of the program with `decimal(19, 4)` is the same type, and is no longer refused
   with `TTRP-SCH-004`.
