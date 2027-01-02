@@ -16,8 +16,9 @@ read, and the message shows the piece of the statement.
   another value there is a date, a date with a time or a time. A column or a parameter that is a number counts as the 0 does.
 - **What to write instead:** a date, `COALESCE(sold, DATE '2026-01-01')`, or no second value at all, and an empty date stays empty. To get a text, write
   each value as a text: `COALESCE(CAST(sold AS VARCHAR), '0')`.
-- **A parameter** beside a date is refused if it is declared a number, and beside a number if it is declared a date. Such a question ended with an
-  error on PostgreSQL. Declare the type that the other values have. Without a type nothing says that a date will come, and the database refuses it.
+- **A parameter** beside a date is refused if it is declared a number, and beside a number if it is declared a date. Most of these questions ended with
+  an error on PostgreSQL. `COALESCE({p}, 0)` with a date was answered as long as the parameter had a value, and gave 1970-01-01 without one. Declare the
+  type that the other values have. Without a type nothing says that a date will come, and the database refuses it.
 - **Nothing changes** for `COALESCE(quantity, 0)`, for `sold + 1`, for a number of days as in `COALESCE(DATEDIFF(day, sold, paid), 0)`, and where one of
   the values is a text. A number with a point beside a date was refused before. The message says now what to write.
 
