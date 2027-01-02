@@ -3,11 +3,11 @@ package org.tatrman.ttrp.resolve
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import org.tatrman.ttrp.project.TtrpManifest
-import java.nio.file.Path
 
 /** A text that is no date, where a step needs one: the run would end there, so the check says it before. */
 class TextBesideDateSpec :
@@ -82,22 +82,31 @@ class TextBesideDateSpec :
         }
 
         "SQL Server casts a column of texts beside a date by itself, and a number beside a date is refused there too" {
-            val checker =
-                TtrpChecker(TtrpManifest(world = "shop.worlds.host", manifestDir = DISPLAY), DISPLAY.resolve("models"))
+            val project = tempdir()
+            val world = project.resolve("models/shop/worlds/host.ttrm")
+            world.parentFile.mkdirs()
+            world.writeText(
+                "package shop.worlds\nmodel world\n\ndef world host {\n" +
+                    "    def engine erp { type: mssql, version: \"2019\" }\n    def executor sh { type: bash }\n" +
+                    "    def storage files { type: local_dir, path: \"/data/files\" }\n}\n",
+            )
+            val manifest = TtrpManifest(world = "shop.worlds.host", manifestDir = project.toPath())
+            val checker = TtrpChecker(manifest, project.resolve("models").toPath())
 
             fun onSqlServer(condition: String) =
                 checker
                     .check(
-                        "container few(out rows) target erp {\n    x = load(\"raw\", schema: $rows)\n" +
+                        "container few(out rows) target erp {\n    x = load(files.raw, schema: $rows)\n" +
                             "    rows = x -> filter($condition)\n}\nfew.rows -> display(rows)\n",
                         "dates.ttrp",
                     ).errors
                     .map { it.id.id }
                     .filter { it.startsWith("TTRP-TYP") }
+            // The types are known there, or the empty answers below would say nothing.
+            onSqlServer("d = 1") shouldContainExactly listOf("TTRP-TYP-003")
             for (condition in listOf("d = s", "s > at", "d in (e, s)", "d = upper(s)")) {
                 withClue(condition) { onSqlServer(condition).shouldBeEmpty() }
             }
-            onSqlServer("d = 1") shouldContainExactly listOf("TTRP-TYP-003")
             onSqlServer("cast(d as int) = 1") shouldContainExactly listOf("TTRP-TYP-002")
         }
 
@@ -152,9 +161,4 @@ class TextBesideDateSpec :
             value("coalesce(d, \"none\")").shouldBeEmpty()
             value("case when id > 1 then d else s end").shouldBeEmpty()
         }
-    }) {
-    private companion object {
-        /** The project with a world that has SQL Server. */
-        val DISPLAY: Path = ResolutionFixtures.root.resolve("../display").normalize()
-    }
-}
+    })
