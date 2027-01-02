@@ -80,6 +80,17 @@ sealed class TtrpType(
     enum class Kind { NUMERIC, BOOL, STRING, TEMPORAL, OBJECT, LIST, OTHER }
 
     companion object {
+        /** A type as a schema writes it, with its digits in brackets or without: `decimal(19, 4)`, `int`. */
+        fun written(spelling: String): TtrpType {
+            val digits =
+                spelling
+                    .substringAfter('(', "")
+                    .substringBefore(')')
+                    .split(',')
+                    .map { it.trim().toIntOrNull() }
+            return parse(spelling.substringBefore('(').trim(), digits.getOrNull(0), digits.getOrNull(1))
+        }
+
         /**
          * Normalizes a surface type spelling (S23) to its canonical [TtrpType],
          * collapsing aliases. Unknown spellings become a [Named] custom type (the
