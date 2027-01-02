@@ -5,6 +5,7 @@ import org.tatrman.translator.functions.RoundingOperators
 import org.tatrman.ttrp.expr.AggregateCall
 import org.tatrman.ttrp.expr.CaseWhen
 import org.tatrman.ttrp.expr.Cast
+import org.tatrman.ttrp.expr.DateText
 import org.tatrman.ttrp.expr.Expression
 import org.tatrman.ttrp.expr.FunctionCall
 import org.tatrman.ttrp.expr.InList
@@ -109,6 +110,12 @@ class PreludeGenerator {
             name: String = TO_NUMBER,
         ): String = "$value.map_batches(lambda s: $name(s, $type, $digits), return_dtype=$type, is_elementwise=True)"
 
+        /** A cast to a date or a timestamp. */
+        const val TO_DATE = "_to_date"
+
+        /** A text of the program that stands beside a column. */
+        const val BESIDE = "_beside"
+
         /** A product. */
         const val TIMES = "_times"
 
@@ -145,6 +152,43 @@ class PreludeGenerator {
 
         /** A database rounds a half away from zero, and a float to the even number where the number is a whole one. */
         private val NUMBER = helper(TO_NUMBER, "s.round(digits, mode=\"half_to_even\" if to == pl.Int64 else away)")
+
+        /**
+         * Polars casts no text to a date. It reads one by its form, and a text that has another one ends the script,
+         * without the text in the message. A number would become the days since 1970. [DateText] has the forms.
+         */
+        private val DATES =
+            """
+            def $TO_DATE(s, to):
+                if s.dtype.is_numeric():
+                    raise ValueError(f"{s.name}: a number stands where a date is asked for, and a number is not a date")
+                if s.dtype != pl.String:
+                    return s.cast(to)
+                text, day = s.str.strip_chars(" \t\n\r\x0c\x0b"), to == pl.Date
+                form = r"^${DateText.DAY}" + ("$" if day else r"(${DateText.TIME})?$")
+                text = text.set(~text.str.contains(form), None)
+                found = text.str.to_date("%Y-%m-%d", strict=False).cast(pl.Date if day else pl.Datetime("us", "UTC"))
+                if not day:
+                    text = text.str.replace("T", " ").str.strip_suffix("Z")
+                    for time in ("%H:%M", "%H:%M:%S%.f"):
+                        more = text.str.to_datetime(f"%Y-%m-%d {time}", time_unit="us", time_zone="UTC", strict=False)
+                        found = found.fill_null(more)
+                bad = found.null_count() - s.null_count()
+                if bad:
+                    form = "date. Write 2026-09-18" if day else "timestamp. Write 2026-09-18, or 2026-09-18 10:30:00"
+                    raise ValueError(f"{s.name}: {bad} of {len(s)} texts are no {form}")
+                return found.cast(to)
+            """.trimIndent().lines()
+
+        /** Polars compares no date with a text. The text of a program is a date where the other side is one. */
+        private val TEXT_BESIDE =
+            """
+            def $BESIDE(df, x, text):
+                kind = df.head(0).select(x.alias("")).dtypes[0]
+                if kind not in (pl.Date, pl.Datetime):
+                    return pl.lit(text)
+                return pl.lit($TO_DATE(pl.Series("the program", [text]), kind)[0]).cast(kind)
+            """.trimIndent().lines()
 
         /**
          * Polars keeps the digits of one side and rounds away the rest. A database keeps them all, so one side gets
@@ -239,6 +283,8 @@ class PreludeGenerator {
             listOf(
                 listOf(" = ${PolarsCsv.CHECKED}(") to PolarsCsv.HELPER,
                 listOf("lambda s: $TO_NUMBER(s, ") to NUMBER,
+                listOf("lambda s: $TO_DATE(s, ", "$BESIDE(") to DATES,
+                listOf("$BESIDE(") to TEXT_BESIDE,
                 listOf("$TIMES(") to PRODUCT,
                 listOf("$SUM(") to TOTAL,
                 listOf(" = $UNION([", " = $JOIN(") to TYPE,
