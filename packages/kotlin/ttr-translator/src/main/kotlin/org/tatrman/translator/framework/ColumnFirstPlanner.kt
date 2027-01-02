@@ -32,7 +32,7 @@ import org.apache.calcite.util.Pair
  *
  * It is here because [PlannerImpl] makes its validator in a private method and lets nobody hand in another one. So
  * [validate] and [rel] are written again, step by step as in Calcite 1.41. Everything that they need is read from the
- * one [config] that [PlannerImpl] reads too: nothing is configured here. `ColumnFirstPlannerSpec` compares the plans of
+ * one [config] that [PlannerImpl] reads too: nothing is configured here but [TiedSelectList]. `ColumnFirstPlannerSpec` compares the plans of
  * the two, so that an upgrade of Calcite shows what has moved.
  *
  * As with every [Planner]: one statement, one planner. [transform][Planner.transform] is not served, nothing calls it.
@@ -87,7 +87,8 @@ internal class ColumnFirstPlanner(
             traits.forEach(planner::addRelTraitDef)
         }
         val cluster = RelOptCluster.create(planner, RexBuilder(typeFactory))
-        val conversion = config.sqlToRelConverterConfig.withTrimUnusedFields(false)
+        val conversion =
+            config.sqlToRelConverterConfig.withTrimUnusedFields(false).withRelBuilderFactory(TiedSelectList.FACTORY)
         val converter =
             SqlToRelConverter(this, validator, catalog(), cluster, config.convertletTable, conversion)
         val root = converter.convertQuery(validated, false, true)
