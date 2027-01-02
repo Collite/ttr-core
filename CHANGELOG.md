@@ -33,6 +33,36 @@ before; we tried 0.18.0 and 0.19.0, on PostgreSQL and DuckDB. For SQL Server the
 - **Still wrong:** a fixed value before a list that is tied to the outer row, `(3 IN (SELECT b.quantity FROM sale b WHERE b.store = a.store)) IS TRUE`.
   Write `EXISTS (SELECT 1 FROM sale b WHERE b.store = a.store AND b.quantity = 3)`, and `NOT EXISTS` for `IS NOT TRUE`.
 
+### Fixed — a fixed date in a step of a program runs on Polars (after grammar 0.23.8)
+
+**Programs that passed `ttrp check` and ended in the run now run.** A fixed date could be written in two ways, and on Polars neither of them worked:
+
+```
+late  = orders -> filter(sold >= "2026-09-18")
+known = orders -> calc { shown = coalesce(sold, cast("2026-09-18" as date)) }
+```
+
+Polars compares no date with a text and casts no text to a date. Now both give the rows that PostgreSQL gives, in `=`, `<>`, `<`, `>`, `<=`, `>=`,
+`between` and `in`, and `cast(ordered as date)` reads a column of texts. The scripts have to be built again.
+
+- **The forms are** `2026-09-18` and, for a timestamp, also `2026-09-18 10:30`, with seconds and up to six digits behind them, a `T` before the time and
+  a `Z` after it. Any other text, such as `18.9.2026`, `today` or `2026-09-18 10:30+02:00`, is refused on Polars with the new `TTRP-TYP-004`, by the
+  build, `ttrp check` and the editor. So is a time of day beside a date that has none. On PostgreSQL these texts are left to the database.
+- **In a column of texts** such a value ends the run on Polars. The error names the column and the number of such texts, and not the texts.
+- **On PostgreSQL and SQL Server** `coalesce(sold, cast("2026-09-18" as date))`, and a `case` with such values, ended the build with `TTRP-EMT-004`. They
+  are built now.
+  Programs that were built before keep their SQL.
+
+**Programs on Polars that gave an answer are refused now:** `cast(quantity as date)` took a whole number as the days since 1970, and `cast(sold as int)`
+gave these days. PostgreSQL ended with an error. Every engine refuses the two now, with `TTRP-TYP-002`, where the type of the column is known.
+
+- **On SQL Server** `cast(sold as int)` of a column of the type `datetime` gave the days since 1900, and is refused now too. Write it in an SQL text that
+  the database runs: `DATEDIFF(day, '1900-01-01', sold)`. The cast counted a time after noon as the next day, and `DATEDIFF` does not.
+- **A column of texts beside a date,** `sold = ordered`, ended the run on Polars and on PostgreSQL and is refused for them now. Write
+  `sold = cast(ordered as date)`. SQL Server casts such a column by itself, so nothing changes there.
+- **Not repaired:** a text as the second value of a date, `coalesce(sold, "2026-09-18")`. On Polars it makes texts of the dates, and on PostgreSQL the
+  build ends. Write the cast.
+
 ### Fixed — a number beside a date in a step of a program is refused (after grammar 0.23.8)
 
 **Programs on Polars that gave an answer are refused now,** with `TTRP-TYP-003`, by the build, `ttrp check` and the editor. Polars takes a date beside a

@@ -107,6 +107,14 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
   it (`TTRP-DSP-002`): write `cast(a / b as int)`, which rounds. On PostgreSQL the build has to know whether a number is whole. Where nothing says the
   type of a column, the build, `ttrp check` and, from its next version on, the editor refuse the division (`TTRP-EXP-010`); cast the column. On SQL Server a step still
   gives `2`: write `cast(a as decimal(19, 2)) / b`.
+- **A fixed date in a step is written as a text,** `sold >= "2026-09-18"`, or as `cast("2026-09-18" as date)`, on Polars and on PostgreSQL. A
+  timestamp may have a time of day, `"2026-09-18 10:30:00"`. Without an offset it is meant in UTC on Polars, and on PostgreSQL in the time zone of
+  the session. A step on Polars reads no other form: `18.9.2026`, `today`, an offset such as `+02:00`, and a time of day beside a date without one are
+  refused (`TTRP-TYP-004`) by the build, `ttrp check` and the editor. PostgreSQL reads them by its own rules.
+- **A column of texts beside a date is refused** on Polars and on PostgreSQL. Write `cast(ordered as date)`. In Polars the cast reads the same forms,
+  and any other text in the column ends the run; the error names the column and how many texts there are, and not the texts.
+- **A cast between a number and a date is refused** (`TTRP-TYP-002`) on every engine. For the days since 1900 on SQL Server, write
+  `DATEDIFF(day, '1900-01-01', sold)` in an SQL text that the database runs.
 - **A number beside a date in a step is refused** (`TTRP-TYP-003`), by the build, `ttrp check` and the editor: in `=`, `<>`, `<`, `>`, `<=`, `>=`,
   `between` and `in`, also as the keys of a join, and among the values of a `case` or a `coalesce`. In Polars most of these took the date as its days
   since 1970, PostgreSQL ended with an error, and SQL Server took a number beside a `datetime` as the days since 1900. Put a date there, such as another
