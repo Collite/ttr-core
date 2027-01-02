@@ -257,6 +257,7 @@ object PlanNodeEncoder {
             Expressions.ResolveContext(
                 fieldNames = fieldNames,
                 parameterNames = parameterNames,
+                misread = JoinNames.misread(rel.input),
                 rexBuilder = rel.cluster.rexBuilder,
             )
         rel.projects.forEachIndexed { idx, expr ->
@@ -283,6 +284,7 @@ object PlanNodeEncoder {
             Expressions.ResolveContext(
                 fieldNames = fieldNames,
                 parameterNames = parameterNames,
+                misread = JoinNames.misread(rel.input),
                 rexBuilder = rel.cluster.rexBuilder,
             )
         return PlanNode
@@ -346,6 +348,9 @@ object PlanNodeEncoder {
                     rightFieldNames =
                         rel.right.rowType.fieldList
                             .map { it.name },
+                    misread =
+                        JoinNames.misread(rel.left) +
+                            JoinNames.misread(rel.right).map { it + rel.left.rowType.fieldCount },
                     rexBuilder = rel.cluster.rexBuilder,
                 )
             builder.setCondition(Expressions.encode(rel.condition, ctx))
@@ -384,13 +389,7 @@ object PlanNodeEncoder {
         val builder = AggregateNode.newBuilder().setInput(encode(rel.input, parameterNames))
         // Group keys are represented as positional column refs into the input.
         rel.groupSet.forEach { idx ->
-            val field = rel.input.rowType.fieldList[idx]
-            builder.addGroupKeys(
-                org.tatrman.plan.v1.ColumnRef
-                    .newBuilder()
-                    .setName(field.name)
-                    .setType(Expressions.surfaceTypeOf(field.type)),
-            )
+            builder.addGroupKeys(JoinNames.reference(rel.input, idx))
         }
         rel.aggCallList.forEachIndexed { idx, call ->
             if (call.filterArg >= 0) {
@@ -446,14 +445,7 @@ object PlanNodeEncoder {
     private fun inputColumnRef(
         rel: Aggregate,
         index: Int,
-    ): org.tatrman.plan.v1.ColumnRef {
-        val field = rel.input.rowType.fieldList[index]
-        return org.tatrman.plan.v1.ColumnRef
-            .newBuilder()
-            .setName(field.name)
-            .setType(Expressions.surfaceTypeOf(field.type))
-            .build()
-    }
+    ): org.tatrman.plan.v1.ColumnRef = JoinNames.reference(rel.input, index).build()
 
     private fun encodeSort(
         rel: Sort,
@@ -471,16 +463,11 @@ object PlanNodeEncoder {
 
         val sortBuilder = SortNode.newBuilder().setInput(encode(rel.input, parameterNames))
         rel.collation.fieldCollations.forEach { fc ->
-            val field = rel.input.rowType.fieldList[fc.fieldIndex]
             sortBuilder.addSortKeys(
                 SortKey
                     .newBuilder()
-                    .setColumn(
-                        org.tatrman.plan.v1.ColumnRef
-                            .newBuilder()
-                            .setName(field.name)
-                            .setType(Expressions.surfaceTypeOf(field.type)),
-                    ).setDescending(fc.direction.isDescending)
+                    .setColumn(JoinNames.reference(rel.input, fc.fieldIndex))
+                    .setDescending(fc.direction.isDescending)
                     .setNullsFirst(fc.nullDirection == org.apache.calcite.rel.RelFieldCollation.NullDirection.FIRST),
             )
         }

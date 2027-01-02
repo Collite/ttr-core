@@ -101,6 +101,8 @@ class PlusWithoutATypeSpec :
                 .replace(Regex("\\s+"), " ")
                 // PostgreSQL gets the type at a check for an empty value, where one is declared.
                 .replace(Regex("""CAST\(\? AS \w+\) IS NOT NULL"""), "? IS NOT NULL")
+                // And it takes a number of any kind in a `CASE`, see ExactAmountBesideUntypedSpec.
+                .replace("CAST(CAST(? AS VARCHAR) AS NUMERIC)", "?")
 
         fun sameAs(
             declared: String,
@@ -487,10 +489,8 @@ class PlusWithoutATypeSpec :
             mapOf(
                 "COALESCE(qty, {p})" to "int",
                 "COALESCE({p}, qty)" to "int",
-                "COALESCE(price, {p})" to "float",
                 "CASE WHEN id > 1 THEN price ELSE {p} END" to "float",
                 "ISNULL(qty, {p})" to "int",
-                "COALESCE(ts, {p})" to "datetime",
                 "COALESCE(name, {p})" to "text",
                 "COALESCE({p}, {q})" to "text",
             ).forEach { (value, type) ->

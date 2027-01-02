@@ -9,7 +9,7 @@ import org.apache.calcite.rel.rules.CoreRules
 import org.apache.calcite.rex.RexNode
 import org.apache.calcite.rex.RexShuttle
 import org.apache.calcite.rex.RexSubQuery
-import org.apache.calcite.sql2rel.RelDecorrelator
+import org.tatrman.translator.framework.ConstantGroups
 import org.tatrman.translator.framework.TranslatorFramework
 import org.tatrman.translator.wire.KeptCast
 
@@ -28,7 +28,7 @@ import org.tatrman.translator.wire.KeptCast
  * sub-queries keep their `SubqueryExpression` encoding and the two-half pipeline's REL_NODE
  * re-entry stays byte-stable (a decorrelated tree has no `RexSubQuery`, so re-entry is a no-op;
  * an uncorrelated tree is never touched). Decorrelation runs `SubQueryRemoveRule`
- * (`RexSubQuery` → `Correlate`) then [RelDecorrelator.decorrelateQuery] (`Correlate` → a
+ * (`RexSubQuery` → `Correlate`) then [ConstantGroups.decorrelate] (`Correlate` → a
  * correlation-free tree).
  *
  * **Shape note (Calcite 1.41):** the decorrelator lowers correlated `NOT EXISTS` to the classic
@@ -56,7 +56,7 @@ object SubqueryNormalizer {
         planner.root = rel
         val correlated = planner.findBestExp()
         return KeptCast.asEmptyAsTheirValue(correlated) {
-            RelDecorrelator.decorrelateQuery(it, framework.newRelBuilder())
+            ConstantGroups.decorrelate(it, framework.newRelBuilder())
         }
     }
 

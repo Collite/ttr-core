@@ -16,6 +16,7 @@ import org.apache.calcite.sql.SqlSelect
 import org.apache.calcite.sql.SqlUtil.deriveAliasFromOrdinal
 import org.apache.calcite.sql.SqlUtil.stripAs
 import org.apache.calcite.sql.`fun`.SqlCase
+import org.apache.calcite.sql.util.SqlBasicVisitor
 import org.apache.calcite.sql.util.SqlShuttle
 import org.apache.calcite.sql.validate.AggregatingScope
 import org.apache.calcite.sql.validate.DelegatingScope
@@ -69,21 +70,63 @@ internal class ColumnFirstValidator(
         expr: SqlNode,
     ): RelDataType {
         undeclared?.giveTypes(scope, expr)
-        if (expr !is SqlCase) return super.deriveType(scope, expr)
         val type =
             try {
                 super.deriveType(scope, expr)
-            } catch (ex: CalciteContextException) {
+            } catch (ex: RuntimeException) {
+                answers[expr] = unknownType
                 // With an empty value or a `?` among them, Calcite refuses it itself and does not say what to write.
-                try {
-                    NumberBesideDate.refuse(expr, this, scope)
-                } catch (_: CalciteContextException) {
-                    // One of the values is wrong in itself, and [ex] says so.
-                }
+                if (expr is SqlCase && ex is CalciteContextException) lookAgain(expr, scope)
                 throw ex
             }
-        NumberBesideDate.refuse(expr, this, scope)
+        answers[expr] = type
+        if (expr is SqlCase) NumberBesideDate.refuse(expr, this, scope)
         return type
+    }
+
+    /** What [deriveType] has said of each expression the last time: its type, and the unknown type for a refusal. */
+    private val answers = IdentityHashMap<SqlNode, RelDataType>()
+
+    /** While the types of a `CASE` are looked at that Calcite has refused. */
+    private var isLookingAgain = false
+
+    private fun lookAgain(
+        case: SqlCase,
+        scope: SqlValidatorScope,
+    ) {
+        val before = isLookingAgain
+        isLookingAgain = true
+        try {
+            NumberBesideDate.refuse(case, this, scope)
+        } catch (_: CalciteContextException) {
+            // One of the values is wrong in itself, and Calcite's own message says so.
+        } finally {
+            isLookingAgain = before
+        }
+    }
+
+    /**
+     * The type of a [value] of a `CASE`, which Calcite has mostly found by then. Nothing is asked twice. Calcite keeps
+     * neither a refusal nor a type that is not known, so with each level of a nested `CASE` the time would double. And
+     * it goes in circles over an inner query that it has refused. So after a refusal no other query is asked either,
+     * for it can read the refused one by its name.
+     */
+    fun typeOfValue(
+        scope: SqlValidatorScope,
+        value: SqlNode,
+    ): RelDataType = answers[value] ?: if (isLookingAgain && hasQuery(value)) unknownType else deriveType(scope, value)
+
+    private fun hasQuery(node: SqlNode): Boolean {
+        var isFound = false
+        node.accept(
+            object : SqlBasicVisitor<Unit>() {
+                override fun visit(call: SqlCall) {
+                    if (call.kind.belongsTo(SqlKind.QUERY)) isFound = true
+                    if (!isFound) super.visit(call)
+                }
+            },
+        )
+        return isFound
     }
 
     override fun inferUnknownTypes(

@@ -21,18 +21,21 @@ internal class UndeclaredParameter(
     val sentAs: String,
     index: Int,
     position: SqlParserPos,
+    /** Of the whole statement. */
+    val kinds: KindsInCase,
 ) : SqlDynamicParam(index, position) {
-    override fun clone(position: SqlParserPos): SqlNode = UndeclaredParameter(name, sentAs, index, position)
+    override fun clone(position: SqlParserPos): SqlNode = UndeclaredParameter(name, sentAs, index, position, kinds)
 
     /** Marks them in the parsed statement of the typed retry, where each `?` but a limit's stands in the bridge's cast. */
     class Marker(
         private val statement: PreparedSql,
+        private val kinds: KindsInCase,
     ) : SqlShuttle() {
         override fun visit(param: SqlDynamicParam): SqlNode {
             val name = statement.parameterOrder.getOrNull(param.index) ?: return param
             val declared = statement.values[name]?.type.orEmpty()
             val isKnown = SurfaceTypeMapping.sqlTypeNameOrNull(declared) != null || SurfaceTypeMapping.isText(declared)
-            return if (isKnown) param else UndeclaredParameter(name, declared, param.index, param.parserPosition)
+            return if (isKnown) param else UndeclaredParameter(name, declared, param.index, param.parserPosition, kinds)
         }
     }
 

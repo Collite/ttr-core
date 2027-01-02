@@ -21,7 +21,6 @@ import org.apache.calcite.schema.SchemaPlus
 import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.util.SqlOperatorTables
 import org.apache.calcite.sql.validate.SqlValidator
-import org.apache.calcite.sql2rel.RelDecorrelator
 import org.apache.calcite.sql2rel.SqlToRelConverter
 import org.apache.calcite.tools.FrameworkConfig
 import org.apache.calcite.tools.Planner
@@ -33,7 +32,7 @@ import org.apache.calcite.util.Pair
  *
  * It is here because [PlannerImpl] makes its validator in a private method and lets nobody hand in another one. So
  * [validate] and [rel] are written again, step by step as in Calcite 1.41. Everything that they need is read from the
- * one [config] that [PlannerImpl] reads too: nothing is configured here. `ColumnFirstPlannerSpec` compares the plans of
+ * one [config] that [PlannerImpl] reads too: nothing is configured here but [TiedSelectList]. `ColumnFirstPlannerSpec` compares the plans of
  * the two, so that an upgrade of Calcite shows what has moved.
  *
  * As with every [Planner]: one statement, one planner. [transform][Planner.transform] is not served, nothing calls it.
@@ -88,13 +87,14 @@ internal class ColumnFirstPlanner(
             traits.forEach(planner::addRelTraitDef)
         }
         val cluster = RelOptCluster.create(planner, RexBuilder(typeFactory))
-        val conversion = config.sqlToRelConverterConfig.withTrimUnusedFields(false)
+        val conversion =
+            config.sqlToRelConverterConfig.withTrimUnusedFields(false).withRelBuilderFactory(TiedSelectList.FACTORY)
         val converter =
             SqlToRelConverter(this, validator, catalog(), cluster, config.convertletTable, conversion)
         val root = converter.convertQuery(validated, false, true)
         val flat = root.withRel(converter.flattenTypes(root.rel, true))
         val builder = conversion.relBuilderFactory.create(cluster, null)
-        return flat.withRel(RelDecorrelator.decorrelateQuery(flat.rel, builder))
+        return flat.withRel(ConstantGroups.decorrelate(flat.rel, builder))
     }
 
     private fun catalog(): CalciteCatalogReader {

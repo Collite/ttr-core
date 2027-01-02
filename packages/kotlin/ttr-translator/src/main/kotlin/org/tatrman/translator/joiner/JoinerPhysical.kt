@@ -117,8 +117,8 @@ object JoinerPhysical {
         // Don't-double-join.
         if (join.hasCondition()) return withChildren
 
-        val left = collectTableScans(join.left)
-        val right = collectTableScans(join.right)
+        val left = collectTableScans(join.left, model)
+        val right = collectTableScans(join.right, model)
         if (left.isEmpty() || right.isEmpty()) {
             // ttr-core#204 — a side that reaches its tables only through something other than Join / Filter /
             // Project (an Aggregate: an entity stacked on a GROUP BY query) has no table to match an FK against.
@@ -192,10 +192,13 @@ object JoinerPhysical {
      * MAP_TO_PHYSICAL itself puts above a query-backed entity's body; a served estate's `*__filter` entities).
      * A `Project` is recorded as a name map on the [ScanRef] — only its bare column-ref expressions expose
      * a name; a computed expression, an aggregate or a subquery hide the column, as the narrowed descent
-     * intends. The handle is the scan node plus that map chain, which the condition resolves through.
+     * intends. The handle is the scan node plus that map chain, which the condition resolves through. Over a
+     * join a name can stand for the column of another table; a projection with such a name is read by position
+     * ([JoinSideNames]).
      */
     internal fun collectTableScans(
         plan: PlanNode,
+        model: ModelHandle,
         projections: List<Map<String, String>> = emptyList(),
     ): List<SideRef<ScanRef>> =
         when (plan.nodeCase) {
@@ -206,13 +209,13 @@ object JoinerPhysical {
                     emptyList()
                 }
             PlanNode.NodeCase.JOIN ->
-                collectTableScans(plan.join.left, projections) + collectTableScans(plan.join.right, projections)
-            PlanNode.NodeCase.FILTER -> collectTableScans(plan.filter.input, projections)
+                collectTableScans(plan.join.left, model, projections) +
+                    collectTableScans(plan.join.right, model, projections)
+            PlanNode.NodeCase.FILTER -> collectTableScans(plan.filter.input, model, projections)
             PlanNode.NodeCase.PROJECT ->
-                collectTableScans(
-                    plan.project.input,
-                    listOf(aliasMap(plan.project)) + projections,
-                )
+                JoinSideNames.belowMarked(plan.project, model)?.flatMap { (input, exposed) ->
+                    collectTableScans(input, model, listOf(exposed) + projections)
+                } ?: collectTableScans(plan.project.input, model, listOf(aliasMap(plan.project)) + projections)
             PlanNode.NodeCase.ROW_WRITES -> emptyList()
             else -> emptyList()
         }

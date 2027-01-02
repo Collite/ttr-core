@@ -102,6 +102,8 @@ object Expressions {
         val leftFieldNames: List<String> = emptyList(),
         val rightFieldNames: List<String> = emptyList(),
         val rexBuilder: RexBuilder? = null,
+        /** The places whose names alone would find another column, see [JoinNames]. */
+        val misread: Set<Int> = emptySet(),
     ) {
         companion object {
             /** Marker for places that haven't been migrated yet — falls back to positional encoding. */
@@ -302,8 +304,10 @@ object Expressions {
                         ctx.rightFieldNames.getOrNull(rex.index - split)
                     }
                 builder.setName(perInput ?: ctx.fieldNames[rex.index])
+                if (rex.index in ctx.misread) builder.setAlias(JoinNames.MARK)
             } else {
                 builder.setName(ctx.fieldNames[rex.index])
+                if (rex.index in ctx.misread) builder.setSourceAlias(JoinNames.MARK)
             }
         }
         return Expression
@@ -619,8 +623,8 @@ object Expressions {
         // the bare `field(name)` only sees the top-of-stack rel and a join's right-side reference
         // mis-resolves into the right input by index, going out of range.
         when (ref.sourceAlias) {
-            LEFT_INPUT_TAG -> return fieldByName(builder, 2, 0, name)
-            RIGHT_INPUT_TAG -> return fieldByName(builder, 2, 1, name)
+            LEFT_INPUT_TAG -> return field(builder, 2, 0, ref)
+            RIGHT_INPUT_TAG -> return field(builder, 2, 1, ref)
         }
         // A `$`-prefix means a positional ref ONLY when the remainder is an integer — the encoder's
         // sole positional fallback shape is `$<index>` (see [encodeInputRef]). Calcite also mints
@@ -633,11 +637,32 @@ object Expressions {
             val idx = name.drop(1).toIntOrNull()
             if (idx != null) return builder.field(idx)
         }
-        return fieldByName(builder, name)
+        return field(builder, ref)
+    }
+
+    /** The column that [ref] means: by the name of the join where it is marked ([JoinNames]), or by [fieldByName]. */
+    internal fun field(
+        builder: RelBuilder,
+        ref: ColumnRef,
+    ): RexNode = field(builder, 1, 0, ref)
+
+    private fun field(
+        builder: RelBuilder,
+        inputCount: Int,
+        inputOrdinal: Int,
+        ref: ColumnRef,
+    ): RexNode {
+        if (JoinNames.isMarked(ref)) {
+            val names = builder.peek(inputCount, inputOrdinal).rowType.fieldNames
+            val ordinal = names.indexOf(ref.name)
+            require(ordinal >= 0) { "field [${ref.name}] not found; the columns of the join are: $names" }
+            return builder.field(inputCount, inputOrdinal, ordinal)
+        }
+        return fieldByName(builder, inputCount, inputOrdinal, ref.name)
     }
 
     /**
-     * TF-P1.S2 (G A3, contracts §3.2) — resolve [name] against the top of the builder stack, falling back
+     * TF-P1.S2 (G A3, contracts §3.2) — resolve [name] against an input on the builder stack, falling back
      * to the row type's ordinal.
      *
      * Above a join whose inputs share a column name, the encoder names a ref from the `LogicalJoin` row
@@ -646,19 +671,14 @@ object Expressions {
      * `field("NAME0")` threw `field [NAME0] not found`. Frame and row type share positions, so the row
      * type's ordinal is the exact field: `field(ordinal)` is a plain `RexInputRef`, so the decoded plan —
      * and its re-encoding — is unchanged. When neither lookup matches, the original error is rethrown.
+     *
+     * The input [inputOrdinal] of [inputCount] is a join condition's `$L`/`$R` lookup. The same gap applies when
+     * that input is itself a join: in `A JOIN B … JOIN C ON c.x = b.ID` the second condition names `ID0` from the
+     * first join's row type (legacy `podprodukty_pro_firmu`).
+     *
+     * Where the frame has an `ID0` of its own, the encoder marks the join's one, and [field] finds it.
      */
-    internal fun fieldByName(
-        builder: RelBuilder,
-        name: String,
-    ): RexNode = fieldByName(builder, 1, 0, name)
-
-    /**
-     * [fieldByName] for input [inputOrdinal] of [inputCount] — a join condition's `$L`/`$R` lookup. The
-     * same frame-vs-row-type gap applies when that input is itself a join: in `A JOIN B … JOIN C ON c.x =
-     * b.ID` the second condition names `ID0` from the first join's row type (legacy
-     * `podprodukty_pro_firmu`).
-     */
-    internal fun fieldByName(
+    private fun fieldByName(
         builder: RelBuilder,
         inputCount: Int,
         inputOrdinal: Int,

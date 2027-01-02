@@ -22,7 +22,8 @@ import org.tatrman.translator.wire.Expressions
  * by it, and a text would be compared without regard to case ([CaseFoldingParams]), so an answer could change.
  *
  * A check (`{p} IS NULL`) and a cast have nothing beside them, and what the validator gives there is a guess. A
- * parameter with two types, at two places, has none. A limit and an offset are no place: a whole number there says
+ * parameter with two types, at two places, has none, but an `int` and a `float` are an `int`: an empty one fits beside
+ * both, and an empty number with decimals would make a whole number beside it one too. A limit and an offset are no place: a whole number there says
  * nothing of the column that the same parameter stands beside.
  */
 internal class FoundParameterTypes private constructor(
@@ -48,6 +49,7 @@ internal class FoundParameterTypes private constructor(
     companion object {
         private const val UNKNOWN = "unknown:"
         private const val NOT_FOUND = "unknown:ANY"
+        private const val WHOLE = "int"
         private val ALONE = setOf(SqlKind.IS_NULL, SqlKind.IS_NOT_NULL, SqlKind.CAST, SqlKind.SAFE_CAST)
 
         /** From the validated tree, before [ParameterTyper] puts the declared types in. */
@@ -72,9 +74,19 @@ internal class FoundParameterTypes private constructor(
             val found =
                 places
                     .groupBy { (index, _) -> parameterOrder.getOrNull(index) }
-                    .filter { (name, at) -> name != null && at.distinctBy { it.second }.size == 1 }
-            return FoundParameterTypes(found.values.flatten().toMap())
+                    .filterKeys { it != null }
+                    .values
+                    .flatMap { at ->
+                        typeOfAll(at.map { it.second }.toSet())
+                            ?.let { type ->
+                                at.map { it.first to type }
+                            }.orEmpty()
+                    }
+            return FoundParameterTypes(found.toMap())
         }
+
+        private fun typeOfAll(types: Set<String>): String? =
+            types.singleOrNull() ?: WHOLE.takeIf { types == setOf(WHOLE, "float") }
 
         /** From a plan that comes back, which has them already. */
         fun of(plan: PlanNode): FoundParameterTypes {
