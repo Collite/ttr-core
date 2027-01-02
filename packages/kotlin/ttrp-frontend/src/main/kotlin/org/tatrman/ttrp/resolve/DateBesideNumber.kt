@@ -2,6 +2,7 @@
 package org.tatrman.ttrp.resolve
 
 import org.tatrman.ttrp.ast.SourceLocation
+import org.tatrman.ttrp.ast.codePoints
 import org.tatrman.ttrp.diagnostics.Severity
 import org.tatrman.ttrp.diagnostics.TtrpDiagnostic
 import org.tatrman.ttrp.diagnostics.TtrpDiagnosticId
@@ -27,9 +28,11 @@ import org.tatrman.ttrp.expr.catalog.ReturnTypeRule
  *
  * It types an expression more carefully than [org.tatrman.ttrp.expr.ExpressionTypechecker], which takes the average of
  * a date for a decimal and what it does not know for the number beside it. Here such a type is not known, and nothing
- * is said.
+ * is said. A message shows its piece as it is written in [source].
  */
-internal class DateBesideNumber {
+internal class DateBesideNumber(
+    private val source: String,
+) {
     private val byPlace = LinkedHashMap<SourceLocation, TtrpDiagnostic>()
 
     /** One for each place, also where a step was looked at twice, and for a `between`, which is two comparisons. */
@@ -41,20 +44,45 @@ internal class DateBesideNumber {
         isOnlyTyped: Boolean,
         columnType: (ColumnRef) -> TtrpType?,
     ): TtrpType? {
-        val reading = Reading(columnType)
+        val reading = Reading(columnType, ::written)
         val type = reading.typeOf(expression)
         if (!isOnlyTyped) reading.refused.forEach { byPlace.putIfAbsent(it.location, it) }
         return type
     }
 
+    /**
+     * [e], which reads the columns [read], as the person wrote it: in a step that is made from an SQL text, `q.d` is
+     * `left.d`.
+     */
+    private fun written(
+        e: Expression,
+        read: List<ColumnRef>,
+    ): String {
+        val made = ExprText.render(e)
+        val (from, to) = e.location.offsetStart to e.location.offsetEnd
+        if (from !in 0..to || to > codePoints(source)) return made
+        val piece =
+            source
+                .substring(source.offsetByCodePoints(0, from), source.offsetByCodePoints(0, to))
+                .trim()
+                .replace(BLANKS, " ")
+        // A text from another file has places of its own.
+        return if (read.all { piece.contains(it.column, ignoreCase = true) }) piece else made
+    }
+
     private class Reading(
         private val columnType: (ColumnRef) -> TtrpType?,
+        private val written: (Expression, List<ColumnRef>) -> String,
     ) {
         val refused = mutableListOf<TtrpDiagnostic>()
+        private val read = mutableListOf<ColumnRef>()
 
         fun typeOf(e: Expression): TtrpType? =
             when (e) {
-                is ColumnRef -> columnType(e)?.let(ColumnType::plain)
+                is ColumnRef -> {
+                    read += e
+                    columnType(e)?.let(ColumnType::plain)
+                }
                 is Literal -> literal(e.value)
                 is Cast -> {
                     typeOf(e.expr)
@@ -128,13 +156,14 @@ internal class DateBesideNumber {
             values: List<Expression>,
         ): TtrpType? {
             val before = refused.size
+            val readBefore = read.size
             val types = values.filterNot { it is Literal && it.value is LiteralValue.Null }.map(::typeOf)
             // One message is enough for what stands inside of another.
             if (refused.size > before) return null
             val date = types.firstOrNull { it != null && isDate(it) }
             val number = types.firstOrNull { it?.kind == TtrpType.Kind.NUMERIC }
             if (date != null && number != null) {
-                refused += refusal(whole, date, number)
+                refused += refusal(whole, read.drop(readBefore), date, number)
                 return null
             }
             val first = types.firstOrNull() ?: return null
@@ -143,12 +172,13 @@ internal class DateBesideNumber {
 
         private fun refusal(
             whole: Expression,
+            read: List<ColumnRef>,
             date: TtrpType,
             number: TtrpType,
         ): TtrpDiagnostic {
             val word = if (isTime(date)) "time" else "date"
             val what = if (number == TtrpType.Integer) "a whole number" else "a number"
-            val text = ExprText.render(whole)
+            val text = written(whole, read)
             val piece = if (text.length > LONGEST) text.take(LONGEST) + " …" else text
             return TtrpDiagnostic(
                 TtrpDiagnosticId.TYP_003,
@@ -161,6 +191,7 @@ internal class DateBesideNumber {
 
     private companion object {
         const val LONGEST = 120
+        val BLANKS = Regex("\\s+")
         val COMPARISONS =
             setOf(CatalogId.EQ, CatalogId.NEQ, CatalogId.LT, CatalogId.LTE, CatalogId.GT, CatalogId.GTE)
         val ARITHMETIC = setOf(CatalogId.ADD, CatalogId.SUB, CatalogId.MUL, CatalogId.DIV, CatalogId.NEG)

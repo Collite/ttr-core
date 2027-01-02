@@ -19,10 +19,13 @@ none = orders -> filter(sold > 0)
 `shown` was 20455 for 2026-01-02, and `none` had every order with a date after 1970. On PostgreSQL the same programs ended with an error, in the build or
 in the run. Now both say the same, with the piece and its place.
 
+**On SQL Server this refuses steps that ran,** where the column is a `datetime`: that database reads a number there as the days since 1900-01-01, so
+`coalesce(at, 0)` made 1900-01-01 out of an empty value, without an error.
+
 - **Which places:** the two sides of `=`, `<>`, `<`, `>`, `<=`, `>=` and `between`, in a `filter`, in a condition and as the keys of a join; a list after
   `in`; the values of a `case` and of a `coalesce`. A timestamp and a time count as the date does.
 - **What to write instead:** another date, `coalesce(sold, ordered)`, or no second value, and an empty date stays empty. To find the empty ones, write
-  `sold is null`.
+  `sold is null`. Where a number in your data does stand for a day, cast it to a date by your own rule, before you compare it.
 - **The types come from** the schema of a file, the model, a cast and the steps before, also from one container to the next. Where nothing says the type
   of a column, nothing is refused.
 - **An SQL text** is meant where its container is on Polars. On a database the text runs as it is written, and the database refuses it.

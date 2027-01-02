@@ -160,6 +160,68 @@ class DateBesideNumberSpec :
                 .shouldBeEmpty()
         }
 
+        "a name that a step gives to another column has the type of that one" {
+            for (step in listOf(
+                "project(id, d: a)",
+                "project(id, d: a, a: d)",
+                "project(id, d: a + 1)",
+                "project(id, d: f) -> distinct() -> sort(id)",
+                "calc { d = a }",
+                "aggregate { group by id  d = count(d) }",
+                "aggregate { group by id  d = max(a) }",
+            )) {
+                withClue(step) { steps("rows = x -> $step -> filter(d > 5)").shouldBeEmpty() }
+            }
+            for (step in listOf(
+                "project(id, a: d)",
+                "project(id, a: coalesce(d, e))",
+                "calc { a = d }",
+                "aggregate { group by id  a = max(d) }",
+            )) {
+                withClue(step) { steps("rows = x -> $step -> filter(a > 5)").size shouldBe 1 }
+            }
+            steps("rows = x -> project(id, z: coalesce(d, 0))").size shouldBe 1
+        }
+
+        "tables that are put together have a type where all of them have it" {
+            for (op in listOf("union", "intersect", "except")) {
+                withClue(op) {
+                    steps("k = x -> project(d: a)\nl = x -> project(d: big)\nrows = $op(k, l) -> filter(d > 5)")
+                        .shouldBeEmpty()
+                    steps("k = x -> project(d)\nl = x -> project(d: e)\nrows = $op(k, l) -> filter(d > 5)")
+                        .size shouldBe 1
+                }
+            }
+        }
+
+        "a side of a join that is not known is not read from the other one" {
+            fun joined(on: String) =
+                errors(
+                    "raw = load(files.raw)\ncontainer few(in i, out rows) target polars {\n" +
+                        "    x = load(files.raw, schema: $rows)\n" +
+                        "    rows = join(left: i, right: x, on: $on, type: inner)\n}\n" +
+                        "raw -> few.i\nfew.rows -> display(rows)\n",
+                )
+            joined("left.d = right.a").shouldBeEmpty()
+            joined("left.id = right.id and right.d = 1").size shouldBe 1
+            steps(
+                "v = y -> project(k, d: k)\nrows = join(left: x, right: v, on: left.a = right.d, type: inner)",
+            ).shouldBeEmpty()
+        }
+
+        "a name that a WITH gives to another column has the type of that one" {
+            fun text(sql: String) =
+                errors(
+                    "raw = load(files.raw, schema: $rows)\n" +
+                        "container few(in o, out rows) target polars \"\"\"sql\n$sql\n\"\"\"\n" +
+                        "raw -> few.o\nfew.rows -> display(rows)\n",
+                )
+            text("WITH q AS (SELECT id, a AS d FROM o) SELECT q.id FROM q WHERE q.d > 5").shouldBeEmpty()
+            text("WITH q AS (SELECT id, d AS a, a AS d FROM o) SELECT id FROM q WHERE d > 5").shouldBeEmpty()
+            text("WITH q AS (SELECT id, d AS a FROM o) SELECT q.id FROM q WHERE q.a  >  5").single().message shouldBe
+                "a whole number stands beside a date in `q.a > 5`, and a number is not a date"
+        }
+
         "the message shows the piece, its place and what to write" {
             val found = steps("rows = x -> calc { z = coalesce(d, 0) }\nmore = x -> filter(at > 1.5 and d <> 7)")
             found.map { "${it.location.line}:${it.location.column}" } shouldContainExactly

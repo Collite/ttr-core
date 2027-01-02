@@ -361,7 +361,7 @@ class TtrpChecker(
 
         // ---- action displays (DSP, grammar 0.14): display(<name>) held to an imported row schema ----
         val displaySchemas = checkDisplays(doc, world, imports, programSchemas, diags)
-        diags += datesBesideNumbers(doc, world, imports, programSchemas)
+        diags += datesBesideNumbers(effectiveSource, doc, world, imports, programSchemas)
 
         // ---- expression typing via the resolved schema source (EXP/FN/AGG/TYP) + MD dot-paths ----
         // `asof` is the compile-time parameter (D17): the manifest's declared value, else defaulted
@@ -613,6 +613,7 @@ class TtrpChecker(
         if (ctx.shadow && ref.parts.size >= 2 && head in ctx.containerNames && !scope.containsKey(head)) {
             return ctx.schemasByScope[head]?.get(ref.parts[1])
         }
+        if (ctx.dates != null && ref.parts.drop(1).any { it in OTHER_ROWS }) return null
         return scope[head]
     }
 
@@ -623,10 +624,10 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
         isFirst: Boolean,
     ): List<Column>? {
+        ctx.dates?.let { return typedOutput(op, prevOut, it, ctx, scope, isFirst) }
         refuseExpressions(op, prevOut, ctx, scope)
         refuseUnnamed(op, ctx)
-        val out = outputOf(op, prevOut, ctx, scope, isFirst)
-        return ctx.dates?.let { knownTypes(op, prevOut, out, it, ctx, scope) } ?: out
+        return outputOf(op, prevOut, ctx, scope, isFirst)
     }
 
     private fun outputOf(
@@ -689,9 +690,16 @@ class TtrpChecker(
         ctx: Ctx,
         scope: MutableMap<String, List<Column>?>,
     ) {
-        if (op.name in SOURCES_AND_SINKS) return
-        val operands = operandsOf(op, prevOut, ctx, scope)
-        val refs = operands.expressions.flatMapTo(mutableListOf()) { exprColumnRefs(it) }
+        if (op.name in setOf("load", "store", "display")) return
+        val source = op.args.firstOrNull { it.name == null }?.takeIf { firstSource(op, scope) != null }
+        val ports = mutableMapOf<String, List<Column>>()
+        val refs = mutableListOf<ColumnRef>()
+        for (arg in op.args) {
+            val expr = (arg.value as? ExprArg)?.expr ?: continue
+            if (arg === source) continue
+            val rows = (expr as? ColumnRef)?.takeIf { arg.name != null && it.port == null }?.let { scope[it.column] }
+            if (rows != null) ports[arg.name!!] = rows else refs += exprColumnRefs(expr)
+        }
         for (entry in op.config?.entries.orEmpty()) {
             when (entry) {
                 is org.tatrman.ttrp.ast.AssignEntry -> refs += exprColumnRefs(entry.value)
@@ -699,45 +707,19 @@ class TtrpChecker(
                     refs += entry.keys.map { entry.sources[it] ?: ColumnRef(null, it, entry.location) }
             }
         }
-        for (ref in refs) {
-            val named = operands.columnsOf(ref)
-            if (named.any { it.expression == null }) continue // a column of that name is carried
-            named.firstOrNull()?.expression?.let {
-                ctx.diags += diag(TtrpDiagnosticId.RES_005, "attribute `$it` $BOUND_TO_EXPRESSION", ref.location)
-            }
-        }
-    }
-
-    /** The [expressions] among the arguments of an operation, and the columns that a reference in them can mean. */
-    private class Operands(
-        val expressions: List<org.tatrman.ttrp.expr.Expression>,
-        val columnsOf: (ColumnRef) -> List<Column>,
-    )
-
-    private fun operandsOf(
-        op: OpCall,
-        prevOut: List<Column>?,
-        ctx: Ctx,
-        scope: MutableMap<String, List<Column>?>,
-    ): Operands {
-        val source = op.args.firstOrNull { it.name == null }?.takeIf { firstSource(op, scope) != null }
-        val ports = mutableMapOf<String, List<Column>>()
-        val expressions = mutableListOf<org.tatrman.ttrp.expr.Expression>()
-        for (arg in op.args) {
-            val expr = (arg.value as? ExprArg)?.expr ?: continue
-            if (arg === source) continue
-            val rows = (expr as? ColumnRef)?.takeIf { arg.name != null && it.port == null }?.let { scope[it.column] }
-            if (rows != null) ports[arg.name!!] = rows else expressions += expr
-        }
         val input = inputOf(op, prevOut, scope) ?: ports.values.flatten()
-        return Operands(expressions) { ref ->
+        for (ref in refs) {
             // Behind a join with a port the rows are unknown, and a reference in SQL still says which table it means.
             // In a text that reads one table, its alias is no side of a join.
             val columns =
                 ctx.refOperands[ref.location]?.let { scope[SqlOperands.variable(it)] }
                     ?: ref.port?.let { ports[it] }
                     ?: input
-            columns.filter { it.name == ref.column }
+            val named = columns.filter { it.name == ref.column }
+            if (named.any { it.expression == null }) continue // a column of that name is carried
+            named.firstOrNull()?.expression?.let {
+                ctx.diags += diag(TtrpDiagnosticId.RES_005, "attribute `$it` $BOUND_TO_EXPRESSION", ref.location)
+            }
         }
     }
 
@@ -749,6 +731,7 @@ class TtrpChecker(
      * before the containers, and again behind them, when the types of their outputs are known.
      */
     private fun datesBesideNumbers(
+        source: String,
         doc: TtrpDocument,
         world: ResolvedWorld?,
         imports: List<ImportScope>,
@@ -756,7 +739,7 @@ class TtrpChecker(
     ): List<TtrpDiagnostic> {
         val containers = doc.statements.filterIsInstance<ContainerDecl>()
         val feeds = feedsOf(doc, containers, withVariables = true)
-        val dates = DateBesideNumber()
+        val dates = DateBesideNumber(source)
         val ctx =
             Ctx(
                 world,
@@ -779,46 +762,95 @@ class TtrpChecker(
         return dates.found
     }
 
-    /** The columns [out] of [op], and a type only for those that have one for certain. */
-    private fun knownTypes(
+    /**
+     * The columns that [op] gives, each with its type where that is certain, and null where nobody knows which columns
+     * there are. The other passes guess here and there, for a wrong guess costs them a better message. Here it would
+     * refuse a program that has an answer.
+     */
+    private fun typedOutput(
         op: OpCall,
         prevOut: List<Column>?,
-        out: List<Column>?,
         dates: DateBesideNumber,
         ctx: Ctx,
         scope: MutableMap<String, List<Column>?>,
+        isFirst: Boolean,
     ): List<Column>? {
-        if (op.name in SOURCES_AND_SINKS) return out
-        val operands = operandsOf(op, prevOut, ctx, scope)
+        if (op.name in SOURCES_AND_SINKS) return if (op.name == "load") resolveLoad(op, ctx, scope) else null
 
-        fun typeOf(e: org.tatrman.ttrp.expr.Expression) =
-            dates.typeOf(e, ctx.isDatabaseText) { ref ->
-                operands
-                    .columnsOf(ref)
-                    .map { it.type }
-                    .distinct()
-                    .singleOrNull()
-            }
-        operands.expressions.forEach(::typeOf)
-        val types = mutableMapOf<String, TtrpType?>()
-        for (entry in op.config?.entries.orEmpty()) {
-            when (entry) {
-                is org.tatrman.ttrp.ast.AssignEntry -> types[entry.name] = typeOf(entry.value)
-                is org.tatrman.ttrp.ast.GroupByEntry ->
-                    entry.keys.forEach {
-                        types[it] = typeOf(entry.sources[it] ?: ColumnRef(null, it, entry.location))
-                    }
-            }
+        fun rowsOf(arg: Arg?): List<Column>? {
+            val table = (arg?.value as? ExprArg)?.expr as? ColumnRef ?: return null
+            // The rows that a step has rejected are not those that it gives.
+            return if (table.port != null && table.column in OTHER_ROWS) null else scope[table.port ?: table.column]
         }
-        if (op.name == "join") {
-            val sides = op.args.mapNotNull { arg -> (arg.value as? ExprArg)?.let(::colName)?.let { scope[it] } }
-            // Which of two columns with one name goes on is not asked here.
-            sides.flatten().groupBy { it.name }.forEach { (name, columns) ->
-                if (columns.map { it.type }.distinct().size > 1) types[name] = null
-            }
+        val source = op.args.firstOrNull { it.name == null }?.takeIf { isFirst && op.name != "join" }
+        val input = if (source != null) rowsOf(source) else prevOut
+        val sides = op.args.filter { it.name in SIDES && (op.name == "join" || op.name in OF_TABLES) }
+        val tables = if (op.name in OF_TABLES) op.args.filter { it.value is ExprArg } else sides + listOfNotNull(source)
+        val joined =
+            // In a chain the left side is what stands before the join.
+            mapOf("left" to prevOut, "right" to null) + sides.associate { it.name!! to rowsOf(it) }
+
+        fun columnsOf(ref: ColumnRef): List<Column> {
+            // A reference in an SQL text says which table it means, also behind a join. In a text that reads one table
+            // its alias is no side of a join.
+            val operand = ctx.refOperands[ref.location]
+            val rows =
+                when {
+                    operand != null -> scope[SqlOperands.variable(operand)]
+                    op.name != "join" -> input
+                    ref.port != null -> joined[ref.port]
+                    else -> bothSides(joined)
+                }
+            return rows.orEmpty().filter { it.name == ref.column }
         }
-        return out?.map { if (it.name in types) it.copy(type = types[it.name] ?: UNKNOWN) else it }
+
+        fun typeOf(e: org.tatrman.ttrp.expr.Expression): TtrpType =
+            dates.typeOf(e, ctx.isDatabaseText) { ref -> sameType(columnsOf(ref)) } ?: UNKNOWN
+
+        val listed =
+            op.args.filter { it !in tables }.mapNotNull { arg ->
+                val value = (arg.value as? ExprArg)?.expr ?: return@mapNotNull null
+                val type = typeOf(value)
+                (arg.name ?: (value as? ColumnRef)?.column)?.let { Column(it, type) }
+            }
+        val written =
+            op.config?.entries.orEmpty().flatMap { entry ->
+                when (entry) {
+                    is org.tatrman.ttrp.ast.AssignEntry -> listOf(Column(entry.name, typeOf(entry.value)))
+                    is org.tatrman.ttrp.ast.GroupByEntry ->
+                        entry.keys.map {
+                            Column(it, typeOf(entry.sources[it] ?: ColumnRef(null, it, entry.location)))
+                        }
+                }
+            }
+        return when (op.name) {
+            "project", "select" -> listed
+            "aggregate" -> written
+            "calc" -> input?.filter { old -> written.none { it.name == old.name } }?.plus(written)
+            "join" -> bothSides(joined)?.let(::eachOnce)
+            in OF_TABLES -> {
+                val all = listOfNotNull(prevOut.takeUnless { isFirst }) + tables.map { rowsOf(it) ?: return null }
+                if (!isFirst && prevOut == null) return null
+                // The first one names the columns, and a type is known where all of them have it.
+                all.firstOrNull()?.map { column ->
+                    val same = all.map { rows -> sameType(rows.filter { it.name == column.name }) }.distinct()
+                    Column(column.name, same.singleOrNull() ?: UNKNOWN)
+                }
+            }
+            in KEEPS_COLUMNS -> input
+            else -> null
+        }
     }
+
+    /** The columns of both sides of a join, or null where those of one are not known. */
+    private fun bothSides(joined: Map<String, List<Column>?>): List<Column>? =
+        joined.values.map { it ?: return null }.flatten()
+
+    /** Which of two columns with one name goes on is not asked here, so their type is known where it is the same. */
+    private fun eachOnce(columns: List<Column>): List<Column> =
+        columns.groupBy { it.name }.map { (name, same) -> Column(name, sameType(same) ?: UNKNOWN) }
+
+    private fun sameType(columns: List<Column>): TtrpType? = columns.map { it.type }.distinct().singleOrNull()
 
     /** The bare source variable name of a single-input op (its first unnamed arg). */
     private fun sourceVar(op: OpCall): String? {
@@ -1793,6 +1825,31 @@ class TtrpChecker(
 
         /** What computes nothing of its rows. */
         val SOURCES_AND_SINKS = setOf("load", "store", "display")
+
+        /** The names of the two tables of an operation. */
+        val SIDES = setOf("left", "right")
+
+        /** They put the rows of tables with the same columns together. */
+        val OF_TABLES = setOf("union", "intersect", "except")
+
+        /** They take rows away or put them in an order. */
+        val KEEPS_COLUMNS =
+            setOf(
+                "filter",
+                "branch",
+                "switch",
+                "sort",
+                "distinct",
+                "limit",
+                "sample",
+                "head",
+                "tail",
+                "latest",
+                "within",
+            )
+
+        /** What a step gives beside its rows, `checked.rejects`. */
+        val OTHER_ROWS = setOf("rejects", "err")
 
         /** The type of a column of which nothing is known. */
         val UNKNOWN = TtrpType.Named("")
