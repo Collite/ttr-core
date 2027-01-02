@@ -6,6 +6,28 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a number beside a date in a step of a program is refused (after grammar 0.23.8)
+
+**Programs on Polars that gave an answer are refused now,** with `TTRP-TYP-003`, by the build, `ttrp check` and the editor. Polars takes a date beside a
+whole number as its days since 1970, without an error:
+
+```
+late = orders -> calc { shown = coalesce(sold, 0) }
+none = orders -> filter(sold > 0)
+```
+
+`shown` was 20455 for 2026-01-02, and `none` had every order with a date after 1970. On PostgreSQL the same programs ended with an error, in the build or
+in the run. Now both say the same, with the piece and its place.
+
+- **Which places:** the two sides of `=`, `<>`, `<`, `>`, `<=`, `>=` and `between`, in a `filter`, in a condition and as the keys of a join; a list after
+  `in`; the values of a `case` and of a `coalesce`. A timestamp and a time count as the date does.
+- **What to write instead:** another date, `coalesce(sold, ordered)`, or no second value, and an empty date stays empty. To find the empty ones, write
+  `sold is null`.
+- **The types come from** the schema of a file, the model, a cast and the steps before, also from one container to the next. Where nothing says the type
+  of a column, nothing is refused.
+- **An SQL text** is meant where its container is on Polars. On a database the text runs as it is written, and the database refuses it.
+- **Nothing changes** for a text beside a date or a number, a boolean beside a number, and `sold + 1`. Recipes are not meant.
+
 ### Fixed — a number beside a date in `COALESCE` and `CASE` is refused (after grammar 0.23.7 and translator 0.18.0)
 
 **Look for questions and saved queries that write a whole number where a date is empty,** as in `COALESCE(sold, 0)` or `CASE WHEN open THEN 0 ELSE sold END`.

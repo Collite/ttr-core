@@ -434,6 +434,11 @@ enum class TtrpDiagnosticId(
         "TTRP-TYP-002",
         "no cast rule for this type pair — this coercion is undefined; there is no legal cast (B-T5)",
     ),
+    TYP_003(
+        "TTRP-TYP-003",
+        "compare a date with a date, such as another column; `is null` finds the empty ones, and without a second " +
+            "value they stay empty",
+    ),
 
     // ---- Stage 1.3 resolution ids (WLD / RES / SCH / CFG / MOV) ----
     WLD_001(
