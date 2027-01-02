@@ -112,7 +112,8 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
   `120.5` to `120`. That is so in Polars as in DuckDB.
 - **A quotient on a half can be rounded to either side.** It is a float in Polars and DuckDB, whatever you cast before, and so is an average of
   decimals. Its last bit can differ. `201 / 200` with two digits is `1.01` in Polars and `1.00` in DuckDB, both for `ROUND` and for `CAST`. Where
-  the 200 is a column, it is `1.00` in Polars too. PostgreSQL gives `1.01` for a decimal.
+  the 200 is a column, it is `1.00` in Polars too, and it can be so where there is one row instead of more. PostgreSQL gives `1.01` for a decimal and
+  `1.00` for two whole numbers in a step.
 - **`ROUND` of a float on a half in an SQL text** goes away from zero in Polars and DuckDB, `2.5` to `3`. PostgreSQL takes the even number, `2`, and
   has no `ROUND(x, 2)` for a float. A decimal goes to `3` on all of them. In a step of the flow form `round(x)` and `round(x, 2)` of a float give on
   PostgreSQL what Polars gives.

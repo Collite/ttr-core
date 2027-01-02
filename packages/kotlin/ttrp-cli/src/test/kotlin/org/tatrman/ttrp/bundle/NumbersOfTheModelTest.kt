@@ -20,15 +20,15 @@ import java.nio.file.Path
 class NumbersOfTheModelTest :
     FunSpec({
         val schema =
-            "def schema nums { id: int, i: number, l: number, n: number, f: number, big: bigint, whole: int, " +
-                "d: { type: decimal, length: 19, precision: 4 }, e: { type: int } }"
-        val columns = "id,i,l,n,f,big,whole,d,e"
-        val numbers = listOf("1,5,5,5,5,201,201,130.325,5", "2,-5,-5,-5,-5,-201,-201,0.325,-5")
+            "def schema nums { id: int, i: number, l: number, n: number, f: number, r: number, third: number, " +
+                "big: bigint, whole: int, d: { type: decimal, length: 19, precision: 4 }, e: { type: int } }"
+        val columns = "id,i,l,n,f,r,third,big,whole,d,e"
+        val numbers = listOf("1,5,5,5,5,5,3,201,201,130.325,5", "2,-5,-5,-5,-5,-5,3,-201,-201,0.325,-5")
 
         /** The same rows, each column as its table could hold it. */
         val table =
             numbers.joinToString(" union all ") { row ->
-                val types = "int int bigint numeric(24,4) float8 bigint int numeric(19,4) int".split(" ")
+                val types = "int int bigint numeric(24,4) float8 float4 float4 bigint int numeric(19,4) int".split(" ")
                 val cells = row.split(",").zip(types.zip(columns.split(",")))
                 "select " + cells.joinToString(", ") { (value, of) -> "cast($value as ${of.first}) as ${of.second}" }
             }
@@ -107,7 +107,7 @@ class NumbersOfTheModelTest :
             val place = "$engine, a ${if (ofTable) "table" else "file"}"
 
             test("$place: a column that the model calls only a number is divided with its point") {
-                for (column in listOf("i", "l", "n", "f")) {
+                for (column in listOf("i", "l", "n", "f", "r")) {
                     for ((steps, expected) in mapOf(
                         "rows = nums -> calc { z = $column / 2 }" to listOf("2.5", "-2.5"),
                         "rows = nums -> calc { z = 7 / $column }" to listOf("1.4", "-1.4"),
@@ -138,6 +138,11 @@ class NumbersOfTheModelTest :
                     withClue(steps) { run(engine, steps, ofTable)?.let { it shouldBe expected } }
                 }
             }
+        }
+
+        test("erp_pg: a quotient of two columns of the type real has the digits of a double") {
+            val expected = listOf("1.6666666666666667", "-1.6666666666666667")
+            run("erp_pg", "rows = nums -> calc { z = r / third }", ofTable = true)?.let { it shouldBe expected }
         }
 
         // 1.005 is the half itself as a decimal, and as a float a little less. PostgreSQL adds up a bigint to a
