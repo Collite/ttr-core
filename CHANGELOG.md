@@ -6,6 +6,31 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — `IN` over a list with an empty value loses no row (after translator 0.19.0)
+
+**Look for questions and saved queries that ask whether an `IN (SELECT …)` is true or not true,** where the list can hold an empty value:
+
+```sql
+SELECT id FROM item WHERE (id IN (SELECT quantity FROM sale)) IS NOT TRUE
+```
+
+With one empty quantity this gave no row at all, without an error. It gives every item now whose id is not in the list. It was so in 0.19.0 and
+before; we tried 0.18.0 and 0.19.0, on PostgreSQL and DuckDB. For SQL Server the same text was made, which we have not run.
+
+- **The forms are** `IS NOT TRUE`, `IS NOT FALSE`, a `NOT` around `IS TRUE` or `IS FALSE`, `IS DISTINCT FROM TRUE`, and a `CASE WHEN id IN (SELECT …)`
+  in a condition that asks for the `ELSE` side. Also with `NOT IN`, `= ANY` and a pair. In the select list `IS TRUE` and `IS FALSE` were empty in
+  place of false.
+- **A plain** `IN` **or** `NOT IN` **keeps its text,** and so does every question whose list can hold no empty value by your model.
+- **Such a question gets another text now.** A recipe or a report that reads a saved query with one has to be built again, and a recipe needs its
+  approval again.
+- **A saved query** with one in its select list, in `HAVING`, in the `ON` of a join or in `ORDER BY` is right only after the service has read it
+  again.
+- **If you run a query server, update in this order:** first every pod of the translate service, then the service that keeps your saved queries, so
+  that it reads them again, and at the end empty the kept questions of `query`, or restart it. For up to an hour it answers with what the old version
+  made of a question.
+- **Refused now:** in the `ON` of a join, `IS NOT FALSE` and `NOT (… IS FALSE)` over an inner query that names a column of the query around it. They
+  lost rows before.
+
 ### Fixed — a number beside a date in a step of a program is refused (after grammar 0.23.8)
 
 **Programs on Polars that gave an answer are refused now,** with `TTRP-TYP-003`, by the build, `ttrp check` and the editor. Polars takes a date beside a
