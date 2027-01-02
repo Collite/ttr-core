@@ -350,6 +350,17 @@ class ExactAmountBesideUntypedSpec :
                 rows("SELECT COALESCE(($noRow), qty) AS r FROM item ORDER BY id", 2.5)
                     .map { BigDecimal(it).compareTo(BigDecimal("2.5")) } shouldBe listOf(0, 0)
             }
+            test("an inner query that depends on the outer row is one of the values") {
+                listOf("amount" to "0.1", "loose" to "0.1", "price" to "0.1").forEach { (column, expected) ->
+                    val inner = "SELECT MAX(COALESCE(b.$column, {p})) FROM item b WHERE b.qty = a.qty"
+                    listOf("COALESCE(a.$column, ($inner))", "COALESCE(($inner), a.$column)").forEach { value ->
+                        listOf(null, 2.5).forEach { sent ->
+                            val found = rows("SELECT $value AS r FROM item a WHERE a.id = 2", sent).single()
+                            BigDecimal(found).compareTo(BigDecimal(expected)) shouldBe 0
+                        }
+                    }
+                }
+            }
             test("ROUND to a number of places takes the value") {
                 rows("SELECT ROUND(NULLIF({p}, qty), 1) AS r FROM item ORDER BY id", 2.25) shouldBe listOf("2.3", "2.3")
                 rows("SELECT ROUND(NULLIF({p}, qty), 1) AS r FROM item ORDER BY id", 3L) shouldBe listOf(null, "3.0")

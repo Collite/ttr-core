@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 package org.tatrman.translator.wire
 
+import org.apache.calcite.plan.Strong
 import org.apache.calcite.rel.type.RelDataType
 import org.apache.calcite.rex.RexBuilder
 import org.apache.calcite.rex.RexNode
@@ -14,6 +15,7 @@ import org.apache.calcite.sql.type.ReturnTypes
 import org.apache.calcite.sql.util.SqlShuttle
 import org.apache.calcite.sql.validate.SqlValidator
 import org.apache.calcite.sql.validate.SqlValidatorScope
+import java.util.function.Supplier
 
 /**
  * A number in the type that Calcite gives it, written without a cast to that type. It stands in place of a cast that
@@ -30,6 +32,9 @@ internal class UnwrittenCast private constructor(
         OperandTypes.ANY,
         SqlFunctionCategory.USER_DEFINED_FUNCTION,
     ) {
+    /** It is empty where its value is. A correlated query becomes a join by `IS NOT DISTINCT FROM` otherwise. */
+    override fun getStrongPolicyInference(): Supplier<Strong.Policy> = Supplier { Strong.Policy.ANY }
+
     /** A function is looked up by its name otherwise, and no statement can name this one. */
     override fun deriveType(
         validator: SqlValidator,
