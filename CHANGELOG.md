@@ -117,6 +117,24 @@ as it is, and so does every parameter that is sent with its type. A pair with `=
 - **What is refused now,** see the list above, was right there for whole values, and 2.5 counted as 2.
 - **A number that is sent as a text** is no longer cast to the type of the column, and PostgreSQL ends with an error. Send it as a number.
 
+### Fixed — with two tables that share a column name, a column could be read from a third one (after translator 0.18.0)
+
+**Values change, without an error before, on every database.** Where a question joined two tables that both have a column `id`, the second `id` could be
+read from another part of the question, which has a column `id0` of its own. Such a name does not have to be written by anybody: an inner query that uses
+the `id` of both tables is enough.
+
+- **To find them,** look for questions and saved queries with a join of two or more tables that share a column name, such as `id`, and with one of these:
+  - an inner query that uses that column of both tables, in `EXISTS`, `NOT EXISTS`, `IN` or as a value:
+    `… FROM orders o JOIN shipments s ON s.area = o.area WHERE EXISTS (SELECT 1 FROM visits v WHERE v.id > o.id AND v.id <= s.id)`
+  - a table or an inner query with a column whose name is the shared one with a 0 behind it: `id0`, `name0`.
+- **What was wrong:** the second table's column, wherever the question uses it: in its list, in `WHERE`, `ON`, `GROUP BY` or `ORDER BY`. It was empty or
+  the value of another row, and rows could be missing or too many.
+- **In the plan,** such a column has the mark `$J` in `source_alias`, or in `alias` inside the condition of a join. No other plan changes. An older translator
+  does not know the mark and takes the column by its name, as before.
+- **Nothing changes** for a plan that you write yourself: `id0` above a join is the column `id0` of a table there, if one has it.
+- **What to do:** nothing in the question. Where you keep the SQL that was written for it, a plan or a built bundle, make it again, and run again what you
+  have kept of its results.
+
 ### Fixed — an inner query for each row, in the list of a select over another select: its neighbours were read from the wrong column (after translator 0.18.0)
 
 **Values change, without an error before, on every database.** Where a select reads a `WITH` or a select in brackets, and its list has an inner query that
