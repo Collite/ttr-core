@@ -32,7 +32,14 @@ internal object NumberBesideDate {
         scope: SqlValidatorScope,
     ) {
         val values = (case.thenOperands + case.elseOperand).filterNotNull()
-        val types = values.map { typeOf(it, validator, scope) }
+        refuse(case, values.map { typeOf(it, validator, scope) })
+    }
+
+    /** [types] are those of the values of [case], as far as they are known. */
+    fun refuse(
+        case: SqlCase,
+        types: List<RelDataType>,
+    ) {
         val date = types.firstOrNull { SqlTypeUtil.isDatetime(it) } ?: return
         val number = types.firstOrNull { SqlTypeUtil.isNumeric(it) } ?: return
         throw NumberBesideDateException(case, SqlTypeUtil.isIntType(number), date.sqlTypeName in TIMES)

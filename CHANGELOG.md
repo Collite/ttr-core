@@ -105,8 +105,20 @@ Every other recipe and report keeps its text.
 
 ### Fixed — `COALESCE` and `CASE` with a parameter without a type (after grammar 0.23.7 and translator 0.18.0)
 
-- **`COALESCE(quantity, {p})` and a `CASE` with such a parameter** have the type of the other values now. Those were cast to texts before, and PostgreSQL
-  and DuckDB ended with an error in most of these questions. A 2.5 keeps its decimals beside whole numbers.
+- **Beside numbers and yes/no values, `COALESCE(quantity, {p})` and a `CASE` with such a parameter** have the type of the other values now. Those were
+  cast to texts before, and PostgreSQL and DuckDB ended with an error in most of these questions. A 2.5 keeps its decimals beside whole numbers, and an
+  amount keeps all its digits. Whole numbers among themselves are still divided as whole numbers. Beside an amount PostgreSQL also takes a number that is
+  sent as a text.
+- **They sort as numbers now,** and `COALESCE({p}, amount) * 2` and a `SUM` of it are exact. Sorted as texts, 10 came before 9.
+- **`NULLIF({p}, quantity)`** compares the value as it is sent, and a product or a quotient with it keeps its decimals. 2.5 was taken for a 2 there.
+- **A parameter that stands beside a number in one place and beside a text, a date or a yes/no value in another** is left as it was in all of them, if
+  one of the places is a `COALESCE` or a `CASE`: an empty value has one type for the whole question. Two things are better there: a comparison with a
+  whole number keeps the decimals of a 2.5, and a sum is a sum. In a product or a quotient with a whole number 2.5 still counts as 2. Send its type.
+- **A range with a default, `price BETWEEN COALESCE({p}, 0) AND 100`,** is answered with `{p}` declared as `decimal` too. It ended with an error about
+  `Double` and `BigDecimal`, and so did other pairs of conditions on one column with decimals, where one has such a default and one a number.
+- **Beside a date or a timestamp nothing changes:** a date that is sent without a type ends with an error there. Send the type with it.
+- **A parameter that an inner query selects,** as in `COALESCE(x.v, amount)` with `(SELECT {p} AS v) x`, is a number with up to 19 digits on either side
+  of the point there. A larger one ends with an error. Send its type, or write the parameter into the `COALESCE` itself.
 - **Not repaired: `{p} * {q}` on DuckDB,** where neither has a type. It ends with an error there as soon as the product is 1 or more, or is compared with
   a column. Send the types with the values. PostgreSQL gives the right product.
 

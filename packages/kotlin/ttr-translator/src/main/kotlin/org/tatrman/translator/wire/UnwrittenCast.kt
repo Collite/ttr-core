@@ -12,13 +12,15 @@ import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.type.OperandTypes
 import org.apache.calcite.sql.type.ReturnTypes
 import org.apache.calcite.sql.util.SqlShuttle
+import org.apache.calcite.sql.validate.SqlValidator
+import org.apache.calcite.sql.validate.SqlValidatorScope
 
 /**
  * A number in the type that Calcite gives it, written without a cast to that type. It stands in place of a cast that
  * nobody wrote, where the tree needs the type: Calcite holds that a node and its expressions have the same types.
  */
 internal class UnwrittenCast private constructor(
-    target: RelDataType,
+    private val target: RelDataType,
 ) : SqlFunction(
         // The name holds the type, as for a [KeptCast].
         "NUMBER AS ${target.fullTypeString}",
@@ -28,12 +30,28 @@ internal class UnwrittenCast private constructor(
         OperandTypes.ANY,
         SqlFunctionCategory.USER_DEFINED_FUNCTION,
     ) {
+    /** A function is looked up by its name otherwise, and no statement can name this one. */
+    override fun deriveType(
+        validator: SqlValidator,
+        scope: SqlValidatorScope,
+        call: SqlCall,
+    ): RelDataType {
+        call.operandList.forEach { validator.deriveType(scope, it) }
+        return target
+    }
+
     companion object {
         fun of(
             rexBuilder: RexBuilder,
             target: RelDataType,
             value: RexNode,
         ): RexNode = rexBuilder.makeCall(target, UnwrittenCast(target), listOf(value))
+
+        /** The same in a statement that is not validated yet. */
+        fun of(
+            target: RelDataType,
+            value: SqlNode,
+        ): SqlNode = UnwrittenCast(target).createCall(value.parserPosition, value)
 
         /** [statement] with the numbers alone. */
         fun leaveOut(statement: SqlNode): SqlNode =
