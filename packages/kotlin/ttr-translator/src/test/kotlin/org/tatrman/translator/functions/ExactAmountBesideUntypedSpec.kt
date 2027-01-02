@@ -330,6 +330,26 @@ class ExactAmountBesideUntypedSpec :
                 rows(sql, "2.5") shouldBe listOf("1", "2")
                 rows(sql, 200L) shouldBe emptyList()
             }
+            // Its tables are not those of the outer query, in the condition that a COALESCE becomes too.
+            test("an inner query with such a value is the first value of another") {
+                listOf(
+                    "SELECT COALESCE(MIN(b.amount), {p}) FROM item b",
+                    "SELECT COALESCE(MIN(b.amount), {p}) FROM item b GROUP BY b.id HAVING b.id = 2",
+                    "SELECT COALESCE(MIN(b.amount), {p}) FROM item b JOIN item d ON d.id = b.id",
+                    "SELECT COALESCE((SELECT COALESCE(MIN(d.amount), {p}) FROM item d), MIN(b.amount)) FROM item b",
+                ).forEach { inner ->
+                    listOf("COALESCE(($inner), amount)", "COALESCE(($inner), amount, 0)").forEach { value ->
+                        listOf(null, 2.5).forEach { sent ->
+                            val found = rows("SELECT $value AS r FROM item WHERE id = 1", sent).single()
+                            BigDecimal(found).compareTo(BigDecimal("0.1")) shouldBe 0
+                        }
+                    }
+                }
+                val noRow = "SELECT COALESCE(MAX(b.qty), {p}) FROM item b WHERE b.id = 9"
+                rows("SELECT COALESCE(($noRow), qty) AS r FROM item ORDER BY id", null) shouldBe listOf("3", "7")
+                rows("SELECT COALESCE(($noRow), qty) AS r FROM item ORDER BY id", 2.5)
+                    .map { BigDecimal(it).compareTo(BigDecimal("2.5")) } shouldBe listOf(0, 0)
+            }
             test("ROUND to a number of places takes the value") {
                 rows("SELECT ROUND(NULLIF({p}, qty), 1) AS r FROM item ORDER BY id", 2.25) shouldBe listOf("2.3", "2.3")
                 rows("SELECT ROUND(NULLIF({p}, qty), 1) AS r FROM item ORDER BY id", 3L) shouldBe listOf(null, "3.0")

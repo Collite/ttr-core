@@ -384,6 +384,8 @@ internal class UndeclaredOperands(
         private val inValues: (SqlNode) -> SqlNode,
     ) : SqlShuttle() {
         override fun visit(call: SqlCall): SqlNode? {
+            // An inner query has tables that [scope] does not know, and gives its own values their types.
+            if (call.kind.belongsTo(SqlKind.QUERY)) return call
             val parameter = UndeclaredParameter.inCast(call)
             if (parameter == null) {
                 val isSettled = call is SqlCase && typedLike(undeclaredIn(call, scope)) != null

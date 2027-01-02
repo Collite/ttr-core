@@ -121,6 +121,11 @@ Every other recipe and report keeps its text.
 - **Beside a date or a timestamp nothing changes:** a date that is sent without a type ends with an error there. Send the type with it.
 - **A parameter that an inner query selects,** as in `COALESCE(x.v, amount)` with `(SELECT {p} AS v) x`, is a number with up to 19 digits on either side
   of the point there. A larger one ends with an error. Send its type, or write the parameter into the `COALESCE` itself.
+  The same holds for an amount that the inner query selects with it: `COALESCE(amount, (SELECT COALESCE(MAX(x.amount), {p}) FROM sales x))` ends with an
+  error for an `x.amount` with more than 19 digits before the point.
+- **An inner query that depends on the outer row, inside a `COALESCE`,** as in `COALESCE(a.price, (SELECT MAX(COALESCE(b.price, {p})) FROM sales b WHERE
+  b.shop = a.shop))`, can end with an error that names `is not distinct from`. Without a parameter such a question had that error before, for most
+  columns. Where it was answered, send `{p}` with the type `float`.
 - **Not repaired: `{p} * {q}` on DuckDB,** where neither has a type. It ends with an error there as soon as the product is 1 or more, or is compared with
   a column. Send the types with the values. PostgreSQL gives the right product.
 
