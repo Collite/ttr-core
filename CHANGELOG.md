@@ -37,8 +37,8 @@ SELECT id FROM item WHERE EXISTS (SELECT 1 FROM shop s WHERE EXISTS (SELECT 1 FR
 It gave every item, also where no sale has more than 100, and there was no error. The condition was missing in the SQL text that was made. It was so in
 0.18.0 and before, as far as we have asked (0.14.6), on every database.
 
-- **Look first at those whose condition decides who may see a row.** The condition that somebody wrote was lost. Rules that a query server itself puts on
-  the tables are not lost.
+- **Look first at those whose condition decides who may see a row.** The condition that somebody wrote was lost. Row rules that `ttr-server`
+  puts on the tables of a plan are not lost.
 - **The same with** `NOT EXISTS`, which gave no row; with `1 IN (SELECT 1 …)` and `NOT IN`; with `SELECT DISTINCT 1`, and with a `GROUP BY` of fixed values or
   parameters only, over a condition that reads another table, or beside a `LATERAL`. Where nothing was found, those gave one row, and they give none now.
 - **Such a question gets another text now.** So does a recipe or a report that reads a saved query with one: build it again, and a recipe needs its
