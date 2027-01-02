@@ -57,7 +57,7 @@ class EntityCalciteTable(
     override fun getRowType(typeFactory: RelDataTypeFactory): RelDataType {
         val builder = typeFactory.builder()
         for (attr in source.attributes) {
-            val type = TypeMapping.fromSurface(attr.surfaceType, typeFactory)
+            val type = TypeMapping.toRelDataType(attr, typeFactory)
             builder.add(attr.name, type).nullable(attr.nullable)
         }
         return builder.build()

@@ -14,6 +14,7 @@ import org.apache.calcite.schema.Table
 import org.apache.calcite.schema.impl.AbstractSchema
 import org.apache.calcite.schema.impl.AbstractTable
 import org.apache.calcite.sql.type.SqlTypeName
+import org.tatrman.translator.framework.ModelAttribute
 import org.tatrman.translator.framework.ModelColumn
 import org.tatrman.translator.framework.ModelHandle
 import org.tatrman.translator.framework.ModelTable
@@ -78,10 +79,18 @@ object TypeMapping {
     fun toRelDataType(
         col: ModelColumn,
         factory: RelDataTypeFactory,
-    ): RelDataType {
-        col.physicalType?.let { return fromPhysical(it, factory) }
-        return fromSurface(col.surfaceType, factory)
-    }
+    ): RelDataType = of(col.physicalType, col.surfaceType, factory)
+
+    fun toRelDataType(
+        attribute: ModelAttribute,
+        factory: RelDataTypeFactory,
+    ): RelDataType = of(attribute.physicalType, attribute.surfaceType, factory)
+
+    private fun of(
+        physical: PhysicalType?,
+        surface: SurfaceType,
+        factory: RelDataTypeFactory,
+    ): RelDataType = physical?.let { fromPhysical(it, factory) } ?: fromSurface(surface, factory)
 
     fun fromSurface(
         t: SurfaceType,

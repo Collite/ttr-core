@@ -154,11 +154,17 @@ data class ModelColumn(
     val physicalType: PhysicalType? = null,
 )
 
+/**
+ * One attribute of an entity. [physicalType] is the type of the column behind it, as in [ModelColumn]. A question over the
+ * entity then calculates with the same numbers as one over the table: an amount that is `decimal(24,4)` there and only
+ * [SurfaceType.FLOAT] here is added up as a float. `null`, the default, keeps the type of [surfaceType].
+ */
 data class ModelAttribute(
     val name: String,
     val surfaceType: SurfaceType,
     val nullable: Boolean = true,
     val isKey: Boolean = false,
+    val physicalType: PhysicalType? = null,
 )
 
 data class ModelRelation(
