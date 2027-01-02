@@ -116,6 +116,8 @@ Every other recipe and report keeps its text.
   whole number keeps the decimals of a 2.5, and a sum is a sum. In a product or a quotient with a whole number 2.5 still counts as 2. Send its type.
 - **A range with a default, `price BETWEEN COALESCE({p}, 0) AND 100`,** is answered with `{p}` declared as `decimal` too. It ended with an error about
   `Double` and `BigDecimal`, and so did other pairs of conditions on one column with decimals, where one has such a default and one a number.
+- **`ROUND(COALESCE({p}, price), 1)` beside a column that is a float in the database** ends with an error on PostgreSQL, as `ROUND(price, 1)` does. An empty
+  value was answered before. Write `ROUND(CAST(COALESCE({p}, price) AS DECIMAL(18, 4)), 1)`. Beside an amount a `{p}` without a type needs no cast.
 - **Beside a date or a timestamp nothing changes:** a date that is sent without a type ends with an error there. Send the type with it.
 - **A parameter that an inner query selects,** as in `COALESCE(x.v, amount)` with `(SELECT {p} AS v) x`, is a number with up to 19 digits on either side
   of the point there. A larger one ends with an error. Send its type, or write the parameter into the `COALESCE` itself.
