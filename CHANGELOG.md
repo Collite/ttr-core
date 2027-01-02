@@ -6,6 +6,34 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+### Fixed — a number beside a date in a step of a program is refused (after grammar 0.23.8)
+
+**Programs on Polars that gave an answer are refused now,** with `TTRP-TYP-003`, by the build, `ttrp check` and the editor. Polars takes a date beside a
+whole number as its days since 1970, without an error:
+
+```
+late = orders -> calc { shown = coalesce(sold, 0) }
+none = orders -> filter(sold > 0)
+```
+
+`shown` was 20455 for 2026-01-02, and `none` had every order with a date after 1970. On PostgreSQL the same programs ended with an error, in the build or
+in the run. Now both say the same, with the piece and its place.
+
+**On SQL Server this refuses steps that ran,** where the column is a `datetime`: that database reads a number there as the days since 1900-01-01, so
+`coalesce(at, 0)` made 1900-01-01 out of an empty value, without an error.
+
+- **Which places:** the two sides of `=`, `<>`, `<`, `>`, `<=`, `>=` and `between`, in a `filter`, in a condition and as the keys of a join; a list after
+  `in`; the values of a `case` and of a `coalesce`. A timestamp and a time count as the date does.
+- **What to write instead:** another date, `coalesce(sold, ordered)`, or no second value, and an empty date stays empty. To find the empty ones, write
+  `sold is null`. Where a whole number `n` in your data does stand for a day, make a date of it in an SQL text that the database runs:
+  `DATE '1970-01-01' + n` on PostgreSQL, `DATEADD(day, n, '1900-01-01')` on SQL Server, with the day from which your numbers count.
+- **The types come from** the schema of a file, the model, a cast and the steps before, also from one container to the next. Where nothing says the type
+  of a column, nothing is refused.
+- **An SQL text** is meant where its container is on Polars. On a database the text runs as it is written, and the database refuses it.
+- **Nothing changes** for a text beside a date or a number, a boolean beside a number, and `sold + 1`. Recipes are not meant.
+
+## Grammar 0.23.8 and translator 0.19.0 — 2027-01-02
+
 **If you run a query server, update in this order:** first `query` and the `compile` tool of `query-mcp`, which put the value of a limit in, then every
 pod of the translate service, then the service that keeps your saved queries, so that it reads them again: a saved query with a `LIMIT {n}` has lost it
 in the form that is stored. At the end empty the kept questions of `query`, or restart it. For up to an hour it answers with what the old version made of a
@@ -428,6 +456,10 @@ every database), and `!=-1` without a space (`TTRP-SQL-033`).
 
 On Polars and in a recipe nothing changes: there `user` is the column of this name. A bundle that is built already runs on as it is. Each word stands on
 [page 25](docs/manual/en/25-engines-and-targets.md#words-that-postgresql-has-for-itself).
+
+## Grammar 0.23.7, translator 0.18.0 and before
+
+Most entries name the release that they came after.
 
 ### Known limits — questions to a query server, up to translator 0.18.0 (after grammar 0.23.6 and translator 0.17.0)
 

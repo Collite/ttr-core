@@ -361,6 +361,7 @@ class TtrpChecker(
 
         // ---- action displays (DSP, grammar 0.14): display(<name>) held to an imported row schema ----
         val displaySchemas = checkDisplays(doc, world, imports, programSchemas, diags)
+        diags += datesBesideNumbers(effectiveSource, doc, world, imports, programSchemas)
 
         // ---- expression typing via the resolved schema source (EXP/FN/AGG/TYP) + MD dot-paths ----
         // `asof` is the compile-time parameter (D17): the manifest's declared value, else defaulted
@@ -441,7 +442,12 @@ class TtrpChecker(
          * own past verdicts before the P2 compile has written their catalog. Name → columns.
          */
         val recipeEntities: Map<String, List<Column>> = emptyMap(),
+        /** What looks for a number beside a date, in the pass that is made for it ([datesBesideNumbers]). */
+        val dates: DateBesideNumber? = null,
     ) {
+        /** Whether the current container is a text that its database runs as it is written. */
+        var isDatabaseText = false
+
         /** Which operand a reference in the container's text names ([org.tatrman.ttrp.ast.FragmentDecomposition]). */
         var refOperands: Map<org.tatrman.ttrp.ast.SourceLocation, String> = emptyMap()
 
@@ -485,8 +491,8 @@ class TtrpChecker(
             }
         ctx.refOperands = (body as? org.tatrman.ttrp.ast.FragmentBody)?.decomposition?.refOperands.orEmpty()
         val text = body as? org.tatrman.ttrp.ast.FragmentBody
-        ctx.typechecker =
-            if (text?.tag == "sql" && text.decomposition?.compiled != true) textTypechecker else typechecker
+        ctx.isDatabaseText = text?.tag == "sql" && text.decomposition?.compiled != true
+        ctx.typechecker = if (ctx.isDatabaseText) textTypechecker else typechecker
         if (statements != null) {
             // in-ports start unknown (fragment/wiring-fed; interior schema deferred to Stage 2) — except in the
             // display pass, which seeds each from the OUT port wired into it (resolved earlier, topo order).
@@ -607,6 +613,7 @@ class TtrpChecker(
         if (ctx.shadow && ref.parts.size >= 2 && head in ctx.containerNames && !scope.containsKey(head)) {
             return ctx.schemasByScope[head]?.get(ref.parts[1])
         }
+        if (ctx.dates != null && ref.parts.drop(1).any { it in OTHER_ROWS }) return null
         return scope[head]
     }
 
@@ -617,9 +624,20 @@ class TtrpChecker(
         scope: MutableMap<String, List<Column>?>,
         isFirst: Boolean,
     ): List<Column>? {
+        ctx.dates?.let { return typedOutput(op, prevOut, it, ctx, scope, isFirst) }
         refuseExpressions(op, prevOut, ctx, scope)
         refuseUnnamed(op, ctx)
-        return when (op.name) {
+        return outputOf(op, prevOut, ctx, scope, isFirst)
+    }
+
+    private fun outputOf(
+        op: OpCall,
+        prevOut: List<Column>?,
+        ctx: Ctx,
+        scope: MutableMap<String, List<Column>?>,
+        isFirst: Boolean,
+    ): List<Column>? =
+        when (op.name) {
             "load" -> resolveLoad(op, ctx, scope).also { cols -> if (cols != null) ctx.loadSchemas[op.location] = cols }
             "store" -> {
                 resolveStore(op, ctx)
@@ -642,7 +660,6 @@ class TtrpChecker(
             }
             else -> inputOf(op, prevOut, scope)
         }
-    }
 
     /**
      * A `sort` and a `select` hold columns by name, so an expression without one would be left out without a word. A
@@ -705,6 +722,135 @@ class TtrpChecker(
             }
         }
     }
+
+    // ----- a number beside a date -----
+
+    /**
+     * Looks for a number beside a date in the steps. The types go from one container to the next, as for the displays,
+     * and from a variable of the program into a container that reads it. So the program's own statements are evaluated
+     * before the containers, and again behind them, when the types of their outputs are known.
+     */
+    private fun datesBesideNumbers(
+        source: String,
+        doc: TtrpDocument,
+        world: ResolvedWorld?,
+        imports: List<ImportScope>,
+        programSchemas: Map<String, List<Column>>,
+    ): List<TtrpDiagnostic> {
+        val containers = doc.statements.filterIsInstance<ContainerDecl>()
+        val feeds = feedsOf(doc, containers, withVariables = true)
+        val dates = DateBesideNumber(source, doc.location.file)
+        val ctx =
+            Ctx(
+                world,
+                imports,
+                programSchemas,
+                mutableMapOf(),
+                mutableMapOf(),
+                mutableListOf(),
+                mutableListOf(),
+                shadow = true,
+                containerNames = containers.map { it.name }.toSet(),
+                inPortFeeds = feeds,
+                dates = dates,
+            )
+        evaluateProgram(doc, ctx)
+        for (c in wiringOrder(containers, feeds)) resolveContainer(c, ctx)
+        ctx.refOperands = emptyMap()
+        ctx.isDatabaseText = false
+        evaluateProgram(doc, ctx)
+        return dates.found
+    }
+
+    /**
+     * The columns that [op] gives, each with its type where that is certain, and null where nobody knows which columns
+     * there are. The other passes guess here and there, for a wrong guess costs them a better message. Here it would
+     * refuse a program that has an answer.
+     */
+    private fun typedOutput(
+        op: OpCall,
+        prevOut: List<Column>?,
+        dates: DateBesideNumber,
+        ctx: Ctx,
+        scope: MutableMap<String, List<Column>?>,
+        isFirst: Boolean,
+    ): List<Column>? {
+        if (op.name in SOURCES_AND_SINKS) return if (op.name == "load") resolveLoad(op, ctx, scope) else null
+
+        fun rowsOf(arg: Arg?): List<Column>? {
+            val table = (arg?.value as? ExprArg)?.expr as? ColumnRef ?: return null
+            // The rows that a step has rejected are not those that it gives.
+            return if (table.port != null && table.column in OTHER_ROWS) null else scope[table.port ?: table.column]
+        }
+        val source = op.args.firstOrNull { it.name == null }?.takeIf { isFirst && op.name != "join" }
+        val input = if (source != null) rowsOf(source) else prevOut
+        val sides = op.args.filter { it.name in SIDES && (op.name == "join" || op.name in OF_TABLES) }
+        val tables = if (op.name in OF_TABLES) op.args.filter { it.value is ExprArg } else sides + listOfNotNull(source)
+        val joined =
+            // In a chain the left side is what stands before the join.
+            mapOf("left" to prevOut, "right" to null) + sides.associate { it.name!! to rowsOf(it) }
+
+        fun columnsOf(ref: ColumnRef): List<Column> {
+            // A reference in an SQL text says which table it means, also behind a join. In a text that reads one table
+            // its alias is no side of a join.
+            val operand = ctx.refOperands[ref.location]
+            val rows =
+                when {
+                    operand != null -> scope[SqlOperands.variable(operand)]
+                    op.name != "join" -> input
+                    ref.port != null -> joined[ref.port]
+                    else -> bothSides(joined)
+                }
+            return rows.orEmpty().filter { it.name == ref.column }
+        }
+
+        fun typeOf(e: org.tatrman.ttrp.expr.Expression): TtrpType =
+            dates.typeOf(e, ctx.isDatabaseText) { ref -> sameType(columnsOf(ref)) } ?: UNKNOWN
+
+        val listed =
+            op.args.filter { it !in tables }.mapNotNull { arg ->
+                val value = (arg.value as? ExprArg)?.expr ?: return@mapNotNull null
+                val type = typeOf(value)
+                (arg.name ?: (value as? ColumnRef)?.column)?.let { Column(it, type) }
+            }
+        val written =
+            op.config?.entries.orEmpty().flatMap { entry ->
+                when (entry) {
+                    is org.tatrman.ttrp.ast.AssignEntry -> listOf(Column(entry.name, typeOf(entry.value)))
+                    is org.tatrman.ttrp.ast.GroupByEntry ->
+                        entry.keys.map {
+                            Column(it, typeOf(entry.sources[it] ?: ColumnRef(null, it, entry.location)))
+                        }
+                }
+            }
+        return when (op.name) {
+            "project", "select" -> listed
+            "aggregate" -> written
+            "calc" -> input?.filter { old -> written.none { it.name == old.name } }?.plus(written)
+            "join" -> bothSides(joined)?.let(::eachOnce)
+            in OF_TABLES -> {
+                val all = listOfNotNull(prevOut.takeUnless { isFirst }) + tables.map { rowsOf(it) ?: return null }
+                if (!isFirst && prevOut == null) return null
+                // The first one names the columns, and a type is known where all of them have it.
+                all.firstOrNull()?.map { column ->
+                    val same = all.map { rows -> sameType(rows.filter { it.name == column.name }) }.distinct()
+                    Column(column.name, same.singleOrNull() ?: UNKNOWN)
+                }
+            }
+            in KEEPS_COLUMNS -> input
+            else -> null
+        }
+    }
+
+    /** The columns of both sides of a join, or null where those of one are not known. */
+    private fun bothSides(joined: Map<String, List<Column>?>): List<Column>? =
+        joined.values.map { it ?: return null }.flatten()
+
+    /** Which of two columns with one name goes on is not asked here, so their type is known where it is the same. */
+    private fun eachOnce(columns: List<Column>): List<Column> =
+        columns.groupBy { it.name }.map { (name, same) -> Column(name, sameType(same) ?: UNKNOWN) }
+
+    private fun sameType(columns: List<Column>): TtrpType? = columns.map { it.type }.distinct().singleOrNull()
 
     /** The bare source variable name of a single-input op (its first unnamed arg). */
     private fun sourceVar(op: OpCall): String? {
@@ -1388,18 +1534,7 @@ class TtrpChecker(
     ): Map<SourceLocation, DisplaySchema> {
         val containers = doc.statements.filterIsInstance<ContainerDecl>()
         val names = containers.map { it.name }.toSet()
-        // Program-level wiring `a.p -> b.q`: (b, q) is fed by (a, p).
-        val feeds = LinkedHashMap<Pair<String, String>, Pair<String, String>>()
-        for (stmt in doc.statements) {
-            val elems = (stmt as? ChainStmt)?.chain?.elements ?: continue
-            for ((x, y) in elems.zipWithNext()) {
-                val from = x as? DottedRef ?: continue
-                val to = y as? DottedRef ?: continue
-                if (from.parts.size == 2 && to.parts.size == 2 && from.parts[0] in names && to.parts[0] in names) {
-                    feeds.putIfAbsent(to.parts[0] to to.parts[1], from.parts[0] to from.parts[1])
-                }
-            }
-        }
+        val feeds = feedsOf(doc, containers, withVariables = false)
         val ctx =
             Ctx(
                 world,
@@ -1415,13 +1550,7 @@ class TtrpChecker(
                 displaySites = mutableListOf(),
             )
         for (c in wiringOrder(containers, feeds)) resolveContainer(c, ctx)
-        for (stmt in doc.statements) {
-            when (stmt) {
-                is Assignment -> assign(stmt.target, stmt.chain.elements, ctx, scope = "")
-                is ChainStmt -> evalChain(stmt.chain.elements, ctx, ctx.varSchema)
-                else -> Unit
-            }
-        }
+        evaluateProgram(doc, ctx)
         val sites = ctx.displaySites!!.sortedWith(compareBy({ it.op.location.line }, { it.op.location.column }))
 
         val out = LinkedHashMap<SourceLocation, DisplaySchema>()
@@ -1489,6 +1618,46 @@ class TtrpChecker(
             }
         }
         return out
+    }
+
+    private fun evaluateProgram(
+        doc: TtrpDocument,
+        ctx: Ctx,
+    ) {
+        for (stmt in doc.statements) {
+            when (stmt) {
+                is Assignment -> assign(stmt.target, stmt.chain.elements, ctx, scope = "")
+                is ChainStmt -> evalChain(stmt.chain.elements, ctx, ctx.varSchema)
+                else -> Unit
+            }
+        }
+    }
+
+    /**
+     * Program-level wiring `a.p -> b.q`: (b, q) is fed by (a, p). [withVariables] has `v -> b.q` too, where the scope
+     * of `v` is the program's, the empty name.
+     */
+    private fun feedsOf(
+        doc: TtrpDocument,
+        containers: List<ContainerDecl>,
+        withVariables: Boolean,
+    ): Map<Pair<String, String>, Pair<String, String>> {
+        val names = containers.map { it.name }.toSet()
+        val feeds = LinkedHashMap<Pair<String, String>, Pair<String, String>>()
+        for (stmt in doc.statements) {
+            val elems = (stmt as? ChainStmt)?.chain?.elements ?: continue
+            for ((x, y) in elems.zipWithNext()) {
+                val from = (x as? DottedRef)?.parts ?: continue
+                val to = (y as? DottedRef)?.parts ?: continue
+                if (to.size != 2 || to[0] !in names) continue
+                if (from.size == 2 && from[0] in names) {
+                    feeds.putIfAbsent(to[0] to to[1], from[0] to from[1])
+                } else if (withVariables && from.size == 1) {
+                    feeds.putIfAbsent(to[0] to to[1], "" to from[0])
+                }
+            }
+        }
+        return feeds
     }
 
     /** DSP-001/002/003 for one action-display site; an unknown input row type is deferred. */
@@ -1653,6 +1822,37 @@ class TtrpChecker(
 
     private companion object {
         const val ONE_FILE = "on many computers the files of both are one"
+
+        /** What computes nothing of its rows. */
+        val SOURCES_AND_SINKS = setOf("load", "store", "display")
+
+        /** The names of the two tables of an operation. */
+        val SIDES = setOf("left", "right")
+
+        /** They put the rows of tables with the same columns together. */
+        val OF_TABLES = setOf("union", "intersect", "except")
+
+        /** They take rows away or put them in an order. */
+        val KEEPS_COLUMNS =
+            setOf(
+                "filter",
+                "branch",
+                "switch",
+                "sort",
+                "distinct",
+                "limit",
+                "sample",
+                "head",
+                "tail",
+                "latest",
+                "within",
+            )
+
+        /** What a step gives beside its rows, `checked.rejects`. */
+        val OTHER_ROWS = setOf("rejects", "err")
+
+        /** The type of a column of which nothing is known. */
+        val UNKNOWN = TtrpType.Named("")
     }
 }
 
