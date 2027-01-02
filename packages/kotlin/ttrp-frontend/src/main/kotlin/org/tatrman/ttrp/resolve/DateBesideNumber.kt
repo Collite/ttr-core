@@ -28,10 +28,11 @@ import org.tatrman.ttrp.expr.catalog.ReturnTypeRule
  *
  * It types an expression more carefully than [org.tatrman.ttrp.expr.ExpressionTypechecker], which takes the average of
  * a date for a decimal and what it does not know for the number beside it. Here such a type is not known, and nothing
- * is said. A message shows its piece as it is written in [source].
+ * is said. A message shows its piece as it is written in [source], the text of [file].
  */
 internal class DateBesideNumber(
     private val source: String,
+    private val file: String,
 ) {
     private val byPlace = LinkedHashMap<SourceLocation, TtrpDiagnostic>()
 
@@ -60,13 +61,13 @@ internal class DateBesideNumber(
     ): String {
         val made = ExprText.render(e)
         val (from, to) = e.location.offsetStart to e.location.offsetEnd
-        if (from !in 0..to || to > codePoints(source)) return made
+        if (e.location.file != file || from !in 0..to || to > codePoints(source)) return made
         val piece =
             source
                 .substring(source.offsetByCodePoints(0, from), source.offsetByCodePoints(0, to))
                 .trim()
                 .replace(BLANKS, " ")
-        // A text from another file has places of its own.
+        // A place that does not show the columns is not the one of this expression.
         return if (read.all { piece.contains(it.column, ignoreCase = true) }) piece else made
     }
 

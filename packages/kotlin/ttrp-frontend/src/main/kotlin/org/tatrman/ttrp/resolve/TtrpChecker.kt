@@ -739,7 +739,7 @@ class TtrpChecker(
     ): List<TtrpDiagnostic> {
         val containers = doc.statements.filterIsInstance<ContainerDecl>()
         val feeds = feedsOf(doc, containers, withVariables = true)
-        val dates = DateBesideNumber(source)
+        val dates = DateBesideNumber(source, doc.location.file)
         val ctx =
             Ctx(
                 world,

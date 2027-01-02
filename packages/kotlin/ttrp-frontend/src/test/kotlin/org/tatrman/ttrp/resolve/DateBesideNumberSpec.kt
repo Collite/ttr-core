@@ -3,10 +3,12 @@ package org.tatrman.ttrp.resolve
 
 import io.kotest.assertions.withClue
 import io.kotest.core.spec.style.StringSpec
+import io.kotest.engine.spec.tempdir
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
 import io.kotest.matchers.string.shouldContain
+import io.kotest.matchers.string.shouldEndWith
 
 /** A number beside a date in a step is refused: Polars takes the date as its days since 1970, and a database ends. */
 class DateBesideNumberSpec :
@@ -15,12 +17,14 @@ class DateBesideNumberSpec :
             "{ id: integer, a: integer, big: bigint, f: float, m: decimal, d: date, e: date, at: timestamp, " +
                 "t: time, s: string, ok: boolean, odd: heaps }"
 
-        fun errors(program: String) =
-            ResolutionFixtures
-                .checker()
-                .check(program, "dates.ttrp")
-                .errors
-                .filter { it.id.id == "TTRP-TYP-003" }
+        fun errors(
+            program: String,
+            file: String = "dates.ttrp",
+        ) = ResolutionFixtures
+            .checker()
+            .check(program, file)
+            .errors
+            .filter { it.id.id == "TTRP-TYP-003" }
 
         fun steps(
             steps: String,
@@ -220,6 +224,19 @@ class DateBesideNumberSpec :
             text("WITH q AS (SELECT id, d AS a, a AS d FROM o) SELECT id FROM q WHERE d > 5").shouldBeEmpty()
             text("WITH q AS (SELECT id, d AS a FROM o) SELECT q.id FROM q WHERE q.a  >  5").single().message shouldBe
                 "a whole number stands beside a date in `q.a > 5`, and a number is not a date"
+        }
+
+        "the message for an SQL text from a file of its own shows nothing of the program" {
+            val folder = tempdir()
+            folder.resolve("far.ttr.sql").writeText("SELECT q.id FROM o q WHERE q.d > 5\n")
+            val program =
+                "// the day of an order is its d\n".repeat(2) +
+                    "raw = load(files.raw, schema: $rows)\n" +
+                    "container few(in o, out rows) target polars from \"far.ttr.sql\"\n" +
+                    "raw -> few.o\nfew.rows -> display(rows)\n"
+            val found = errors(program, folder.resolve("dates.ttrp").path).single()
+            found.location.file shouldEndWith "far.ttr.sql"
+            found.message shouldBe "a whole number stands beside a date in `left.d > 5`, and a number is not a date"
         }
 
         "the message shows the piece, its place and what to write" {
