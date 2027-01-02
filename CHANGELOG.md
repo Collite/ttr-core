@@ -117,6 +117,24 @@ as it is, and so does every parameter that is sent with its type. A pair with `=
 - **What is refused now,** see the list above, was right there for whole values, and 2.5 counted as 2.
 - **A number that is sent as a text** is no longer cast to the type of the column, and PostgreSQL ends with an error. Send it as a number.
 
+### Fixed — an inner query for each row, in the list of a select over another select: its neighbours were read from the wrong column (after translator 0.18.0)
+
+**Values change, without an error before, on every database.** Where a select reads a `WITH` or a select in brackets, and its list has an inner query that
+depends on the row, the other columns of the list could be taken from another column of the table:
+
+`SELECT x.i, x.q, (SELECT MAX(s.qty) FROM sale s WHERE s.grp = x.g) AS r FROM (SELECT qty AS q, grp AS g, id AS i FROM item) x`
+
+- **To find them,** look for questions and saved queries with an inner query in the list of a select, `(SELECT … WHERE … = x.…)`, and with one of these in
+  its `FROM`:
+  - a `WITH` or a select in brackets that names its columns in another order than the table, or leaves one out in the middle;
+  - a join with a calculation in its `ON`, as `ON b.id = a.id + 1`.
+- **What was wrong:** the other columns of that list, each replaced by the one that stands at its place in the table. The value of the inner query itself
+  was the right one. A filter, a sort, a `LIMIT` or a sum outside then took the wrong column too, and so other rows. Where the order is that of the table,
+  nothing was wrong.
+- **Some of them ended with an error,** such as `ArrayIndexOutOfBoundsException`, and are answered now.
+- **What to do:** nothing in the question. Where you keep the SQL that was written for it, a plan or a built bundle, make it again, and run again what you
+  have kept of its results.
+
 ### Fixed — a number beside a date in `COALESCE` and `CASE` is refused (after grammar 0.23.7 and translator 0.18.0)
 
 **Look for questions and saved queries that write a whole number where a date is empty,** as in `COALESCE(sold, 0)` or `CASE WHEN open THEN 0 ELSE sold END`.
