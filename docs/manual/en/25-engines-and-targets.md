@@ -105,7 +105,7 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
   `2.5` with `CAST(a AS decimal(19, 2)) / b`. A recipe may run on either, so it [refuses that division](18-recipes.md#expressions-in-recipes).
 - **In a step of the flow form `a / b` is `2.5`,** on Polars and on PostgreSQL. So the quotient is no `int`, and an `int` column of a display refuses
   it (`TTRP-DSP-002`): write `cast(a / b as int)`, which rounds. On PostgreSQL the build has to know whether a number is whole. Where nothing says the
-  type of a column, the build, `ttrp check` and the editor refuse the division (`TTRP-EXP-010`); cast the column. On SQL Server a step still
+  type of a column, the build, `ttrp check` and, from its next version on, the editor refuse the division (`TTRP-EXP-010`); cast the column. On SQL Server a step still
   gives `2`: write `cast(a as decimal(19, 2)) / b`.
 - **A division by zero** gives `inf` in Polars and DuckDB, and `0 / 0` gives `nan`. PostgreSQL ends with an error.
 - **The `MAX` of a `float` column with `nan` in it** is the greatest number in Polars. In PostgreSQL it is `nan`, which is greater than every
@@ -156,12 +156,12 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   [`[schemas.<name>]`](10-packages-and-imports.md), in the upper and lower case that the database has. A container with steps on PostgreSQL reads a
   loaded table from there, whatever the search path is. Where the schema or the table does not exist, the run ends with an error that names both.
   - **Without a `db-schema`** the database looks for the table by its name alone. It reads the first one of this name on the search path, also if it is
-    another table. `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`). If the container has an input or a file of the
+    another table. `ttrp check`, the build and, from its next version on, the editor warn of it at the `load` (`TTRP-MOV-008`). If the container has an input or a file of the
     table's name too, the build refuses a `load` inside it, for the database would read that one.
   - **An SQL text keeps its own words.** If it reads a loaded table `accounts` without the schema, the search path decides. Where `modeler.toml` has
     the schema, the same warning says so at the arrow. A full name in a text begins with the package of the model, so `sales.accounts` can stand
     there only if the package is called like the schema. A file that is one SQL text gets no such warning.
-- **Some programs build although nobody brings the rows.** `ttrp check`, the editor and the build warn of each at its place (`TTRP-MOV-007`):
+- **Some programs build although nobody brings the rows.** `ttrp check`, the build and, from its next version on, the editor warn of each at its place (`TTRP-MOV-007`):
   - An input that no arrow leads to. On Polars the run ends with an error. A database reads its own table of that name, which can be meant.
   - A table that is loaded in front of a container on Polars or inside it, also with a `schema:`. The run ends with an error that names the missing
     file.
@@ -171,7 +171,7 @@ text. `ttrp check`, the editor and the build refuse it with the place of the arr
   A file that is one SQL or `pandas` text gets no such warning.
 - **A file is read by the `schema:` of its own storage.** A container on PostgreSQL that loads a file without one is refused (`TTRP-MOV-005`), for the
   database would read its own table of that name. Where the program has a schema of that name too, with other columns, other types or in
-  another order, `ttrp check`, the editor and the build refuse the `load` (`TTRP-SCH-004`): the run would not read the file as the program says. Give
+  another order, `ttrp check`, the build and, from its next version on, the editor refuse the `load` (`TTRP-SCH-004`): the run would not read the file as the program says. Give
   the program's schema another name, or leave it out.
 - **An output of a flow form on a database that two take is read twice,** once for each. When somebody writes the table between the two, they see
   different rows. The rows of an SQL text are [read once for all](#the-rows-of-an-sql-text-on-postgresql).
