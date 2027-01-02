@@ -20,6 +20,7 @@ import org.apache.calcite.sql.SqlNode
 import org.apache.calcite.sql.SqlNodeList
 import org.apache.calcite.sql.SqlSelect
 import org.apache.calcite.sql.SqlSetOperator
+import org.apache.calcite.sql.SqlUtil
 import org.apache.calcite.sql.dialect.MysqlSqlDialect
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect
 import org.apache.calcite.sql.`fun`.SqlInternalOperators
@@ -144,7 +145,8 @@ class TypedEmptyValuesRelToSqlConverter internal constructor(
         rel: RelNode,
     ): SqlImplementor.Result {
         val written = super.setOpToSql(operator, rel)
-        var part: SqlNode? = written.asStatement()
+        // Not `asStatement`: that takes the names `EXPR$0` out of the parts themselves, and a query outside reads them.
+        var part: SqlNode? = SqlUtil.stripAs(written.asFrom())
         while (part is SqlCall && part.operator is SqlSetOperator) {
             part.operandList.filterIsInstance<SqlSelect>().forEach { select ->
                 val from = select.from

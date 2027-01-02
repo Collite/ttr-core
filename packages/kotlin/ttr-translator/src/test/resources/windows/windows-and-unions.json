@@ -279,6 +279,36 @@
       "question": "SELECT r.line_id FROM return_request_line AS r JOIN (SELECT item AS x FROM return_request_line UNION SELECT quantity AS x FROM return_request_line UNION SELECT line_id AS x FROM return_request_line) AS t ON r.line_id = t.x",
       "postgresql": "SELECT \"return_request_line\".\"line_id\" FROM \"return_request_line\" INNER JOIN (SELECT * FROM (SELECT \"item\" AS \"x\" FROM \"return_request_line\" UNION SELECT \"quantity\" AS \"x\" FROM \"return_request_line\") AS \"t\" UNION SELECT \"line_id\" AS \"x\" FROM \"return_request_line\") AS \"t3\" ON \"return_request_line\".\"line_id\" = \"t3\".\"x\"",
       "mssql": "SELECT [return_request_line].[line_id] FROM [dbo].[return_request_line] INNER JOIN (SELECT * FROM (SELECT [item] AS [x] FROM [dbo].[return_request_line] UNION SELECT [quantity] AS [x] FROM [dbo].[return_request_line]) AS [t] UNION SELECT [line_id] AS [x] FROM [dbo].[return_request_line]) AS [t3] ON [return_request_line].[line_id] = [t3].[x]"
+    },
+    {
+      "id": "a calculation without a name first, named outside",
+      "question": "SELECT t.a, t.b FROM (SELECT quantity + 1, line_id FROM return_request_line UNION ALL SELECT 1, 2) AS t(a, b)",
+      "postgresql": "SELECT \"EXPR$0\" AS \"a\", \"line_id\" AS \"b\" FROM (SELECT \"quantity\" + 1 AS \"EXPR$0\", \"line_id\" FROM \"return_request_line\" UNION ALL SELECT * FROM (VALUES (1, 2)) AS \"t\" (\"EXPR$0\", \"EXPR$1\")) AS \"t1\"",
+      "mssql": "SELECT [EXPR$0] AS [a], [line_id] AS [b] FROM (SELECT [quantity] + 1 AS [EXPR$0], [line_id] FROM [dbo].[return_request_line] UNION ALL SELECT * FROM (VALUES (1, 2)) AS [t] ([EXPR$0], [EXPR$1])) AS [t1]"
+    },
+    {
+      "id": "two calculations without a name first, three parts",
+      "question": "WITH t(a, b) AS (SELECT MAX(quantity), COUNT(*) FROM return_request_line GROUP BY item UNION ALL SELECT 1, 2 UNION ALL SELECT 3, 4) SELECT a, SUM(b) AS n FROM t GROUP BY a",
+      "postgresql": "SELECT \"EXPR$0\" AS \"a\", SUM(\"EXPR$1\") AS \"n\" FROM (SELECT * FROM (SELECT MAX(\"quantity\") AS \"EXPR$0\", COUNT(*) AS \"EXPR$1\" FROM \"return_request_line\" GROUP BY \"item\" UNION ALL SELECT * FROM (VALUES (1, 2)) AS \"t\" (\"EXPR$0\", \"EXPR$1\")) AS \"t\" UNION ALL SELECT * FROM (VALUES (3, 4)) AS \"t\" (\"EXPR$0\", \"EXPR$1\")) AS \"t5\" GROUP BY \"EXPR$0\"",
+      "mssql": "SELECT [EXPR$0] AS [a], SUM([EXPR$1]) AS [n] FROM (SELECT * FROM (SELECT MAX([quantity]) AS [EXPR$0], COUNT(*) AS [EXPR$1] FROM [dbo].[return_request_line] GROUP BY [item] UNION ALL SELECT * FROM (VALUES (1, 2)) AS [t] ([EXPR$0], [EXPR$1])) AS [t] UNION ALL SELECT * FROM (VALUES (3, 4)) AS [t] ([EXPR$0], [EXPR$1])) AS [t5] GROUP BY [EXPR$0]"
+    },
+    {
+      "id": "a calculation without a name, sorted by its number",
+      "question": "SELECT quantity + 1 FROM return_request_line UNION ALL SELECT 2 ORDER BY 1",
+      "postgresql": "SELECT * FROM (SELECT \"quantity\" + 1 AS \"EXPR$0\" FROM \"return_request_line\" UNION ALL SELECT * FROM (VALUES (2)) AS \"t\" (\"EXPR$0\")) AS \"t1\" ORDER BY \"EXPR$0\" NULLS FIRST",
+      "mssql": "SELECT * FROM (SELECT [quantity] + 1 AS [EXPR$0] FROM [dbo].[return_request_line] UNION ALL SELECT * FROM (VALUES (2)) AS [t] ([EXPR$0])) AS [t1] ORDER BY [EXPR$0]"
+    },
+    {
+      "id": "a constant without a name, and a part in brackets",
+      "question": "SELECT t.a FROM (SELECT 1 FROM return_request_line UNION ALL (SELECT quantity * 2 FROM return_request_line UNION SELECT 3)) AS t(a) WHERE t.a > 1",
+      "postgresql": "SELECT \"EXPR$0\" AS \"a\" FROM (SELECT 1 AS \"EXPR$0\" FROM \"return_request_line\" UNION ALL SELECT * FROM (SELECT \"quantity\" * 2 AS \"EXPR$0\" FROM \"return_request_line\" UNION SELECT * FROM (VALUES (3)) AS \"t\" (\"EXPR$0\")) AS \"t\") AS \"t3\" WHERE \"EXPR$0\" > 1",
+      "mssql": "SELECT [EXPR$0] AS [a] FROM (SELECT 1 AS [EXPR$0] FROM [dbo].[return_request_line] UNION ALL SELECT * FROM (SELECT [quantity] * 2 AS [EXPR$0] FROM [dbo].[return_request_line] UNION SELECT * FROM (VALUES (3)) AS [t] ([EXPR$0])) AS [t]) AS [t3] WHERE [EXPR$0] > 1"
+    },
+    {
+      "id": "a calculation without a name in IN",
+      "question": "SELECT line_id FROM return_request_line WHERE quantity IN (SELECT t.a FROM (SELECT quantity + 1 FROM return_request_line UNION SELECT 3) AS t(a))",
+      "postgresql": "SELECT \"line_id\" FROM \"return_request_line\" WHERE \"quantity\" IN (SELECT \"EXPR$0\" AS \"a\" FROM (SELECT \"quantity\" + 1 AS \"EXPR$0\" FROM \"return_request_line\" UNION SELECT * FROM (VALUES (3)) AS \"t\" (\"EXPR$0\")) AS \"t1\")",
+      "mssql": "SELECT [line_id] FROM [dbo].[return_request_line] WHERE [quantity] IN (SELECT [EXPR$0] AS [a] FROM (SELECT [quantity] + 1 AS [EXPR$0] FROM [dbo].[return_request_line] UNION SELECT * FROM (VALUES (3)) AS [t] ([EXPR$0])) AS [t1])"
     }
   ]
 }
