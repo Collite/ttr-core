@@ -264,9 +264,10 @@ checker refuses it with `TTRP-CUT-024`: a recipe ends with its decision, and a w
     this holds for a parameter of the type `text`, `int`, `float`, `bool` or `datetime` that is sent with its type. An empty one that is declared
     `date`, `decimal`, `bigint` or `timestamp` ends with an error there, and so does an empty one that is sent without a type and compared with
     a column that is not a text.
-  - **There, a parameter without a type adds at a `+` beside a number and joins beside a text.** Up to grammar 0.23.7 `cast(quantity + {p} as float)`
+  - **There, a parameter without a type adds at a `+` beside a number and joins beside a text.** Up to translator 0.18.0 `cast(quantity + {p} as float)`
     could join: 1 and 5 gave 15, without an error. And `quantity < {p}` could count 2.5 as 2. Where the type cannot be told, as in `{p} + {q}`, the
-    statement is refused and asks for it. So send the type with every parameter.
+    statement is refused and asks for it. So send the type with every parameter. Beside an exact amount in a `coalesce` or a `case` an `int` or a
+    `float` can make the answer a `float`, of which the first 15 digits are sure; without a type the amount keeps them all.
   - **There, a `datetime` with a time of day beside a column of the type `date`** needs the form `{p} IS NULL OR day = {p}`, which finds the rows
     of that day. `day = COALESCE({p}, day)` finds none, for it compares the time too.
   - **There, a limit can be a parameter only if the query server puts its value in,** `LIMIT {n}`, `OFFSET {skip}`. A server that does not do so yet

@@ -6,6 +6,117 @@ changes (see [`PUBLISHING.md`](PUBLISHING.md) → Semver discipline).
 
 ## Unreleased
 
+**If you run a query server, update in this order:** first `query` and the `compile` tool of `query-mcp`, which put the value of a limit in, then every
+pod of the translate service, then the service that keeps your saved queries, so that it reads them again: a saved query with a `LIMIT {n}` has lost it
+in the form that is stored. At the end empty the kept questions of `query`, or restart it. For up to an hour it answers with what the old version made of a
+question. The names and the way back are in the changelog of ttr-server.
+
+**The next four entries are on parameters that are sent without a type.** Who sends the type with every parameter has only the pairs with `=` to look
+at. Where a type is missing and cannot be told, the question is refused now, and the message names the parameter:
+
+- `{p} + {q}`, also for two texts, `name = {first} + {last}`;
+- a parameter that an inner question selects, with a `+`, or with a `*` or a `/` beside whole numbers only: `quantity * a.most`, also
+  through a `COALESCE`, as in `COALESCE((SELECT {p}), quantity) / 2`, with an empty value too;
+- `quantity IN (SELECT {p})` with a whole number on the left, also through a `COALESCE`, and the same as a pair,
+  `(quantity, store) IN (SELECT {p}, {q})`, also with `VALUES`, and with an empty value too.
+
+So send the type with every parameter, for example `int`, `float` or `text`.
+
+**One exception: beside an exact amount in a `COALESCE` or a `CASE`.** A parameter that is sent as `int` or `float` can make the answer a float there, as
+before, and then only its first 15 digits are sure. Without a type the amount keeps them all. The tool `query` of `query-mcp` gives a number its type by
+itself, and sends a `decimal` as a `float`, so there it goes for a number that you send alone too.
+
+### Fixed — a parameter in a pair keeps its decimals (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions, recipes and reports that compare a pair with a parameter,** as in `(quantity, store) = ({p}, 5)`. 2.5 beside a whole number
+counted as 2, and the answer was wrong without an error.
+
+- **With `=` also where the parameter is sent with its type:** a declared `float` was compared as a whole number too. Such a question gets another
+  text now. So does a recipe or a report that reads a saved query with one: build it again, and a recipe needs its approval again. To find such a
+  query, search your model for `) = (`, with or without spaces and across a line end; it is one if a parameter in braces stands in either pair.
+  - **A text in such a pair that is sent with its type** is compared without regard to upper and lower case now, as `name = {p}` always was:
+    `(name, quantity) = ({p}, 2)` with CD finds cd. Without a type the case counts, in both. The tool `query` of `query-mcp` gives a text its type by
+    itself, so there CD finds cd also where you send the text alone.
+  - **A date in such a pair beside a value with a time of day:** on PostgreSQL `(sold_on, quantity) = ({p}, 2)` with `2026-12-01T10:30:00` finds the rows
+    of 2026-12-01 now, as `sold_on = {p}` always did. Before, such a pair found none.
+  - **A value of another kind than the column** is no longer cast to the type of the column there, and PostgreSQL ends with an error, as it does for
+    `quantity = {p}`: a number or a date that is sent as a text, or a number beside a text column or a yes/no column. Send it in the kind of the column.
+- **Without a type also with `<>`, `IN` and `NOT IN`,** against a list of pairs and an inner question. Each value is taken as it is sent now. Some lists
+  with more than one pair were refused and are answered now.
+
+Every other recipe and report keeps its text.
+
+### Fixed — `COALESCE` and `CASE` with a parameter without a type (after grammar 0.23.7 and translator 0.18.0)
+
+Questions behind a query server are concerned. No recipe, program or report has to be built again.
+
+- **Beside numbers and yes/no values, `COALESCE(quantity, {p})` and a `CASE` with such a parameter** have the type of the other values now. Those were
+  cast to texts before, and PostgreSQL and DuckDB ended with an error in most of these questions. A 2.5 keeps its decimals beside whole numbers, and an
+  amount keeps all its digits. Whole numbers among themselves are still divided as whole numbers. Beside an amount PostgreSQL also takes a number that is
+  sent as a text.
+- **They sort as numbers now,** and `COALESCE({p}, amount) * 2` and a `SUM` of it are exact. Sorted as texts, 10 came before 9. So an `ORDER BY`
+  or a `MAX` over one can give another answer, and the new one is right.
+- **As without a parameter, now also with an empty value that is sent without a type:**
+  - An exact amount beside a float loses digits, `COALESCE({p}, amount, price)`.
+  - A yes/no value beside a number or a date is an error, `COALESCE(COALESCE({p}, open), 0)`.
+  - `SUM(COALESCE(quantity, {p})) / 2` is divided as whole numbers, as `SUM(quantity) / 2` is, where the empty value reaches PostgreSQL without any type.
+    With our query server the answer stays as it was.
+- **A text that is no number is an error beside an amount or a whole number,** `COALESCE({p}, amount)` with `n/a`, where it comes without a type. The tool
+  `query` of `query-mcp` gives it the type of a text, and there the answer stays as it was.
+- **`NULLIF({p}, quantity)`** compares the value as it is sent, and a product or a quotient with it keeps its decimals. 2.5 was taken for a 2 there. On
+  DuckDB `amount - NULLIF({p}, quantity)` with 2.5 is a float.
+- **A parameter that stands beside a number in one place and beside a text, a date or a yes/no value in another** is left as it was in all of them, if
+  one of the places is a `COALESCE` or a `CASE`: an empty value has one type for the whole question. Two things are better there: a comparison with a
+  whole number keeps the decimals of a 2.5, and a sum is a sum. In a product or a quotient with a whole number 2.5 still counts as 2. Send its type.
+- **A range with a default, `price BETWEEN COALESCE({p}, 0) AND 100`,** is answered with `{p}` declared as `decimal` too. It ended with an error about
+  `Double` and `BigDecimal`, and so did other pairs of conditions on one column with decimals, where one has such a default and one a number.
+- **`ROUND(COALESCE({p}, price), 1)` beside a column that is a float in the database** ends with an error on PostgreSQL, as `ROUND(price, 1)` does. An empty
+  value was answered before. Write `ROUND(CAST(COALESCE({p}, price) AS DECIMAL(18, 4)), 1)`. Beside an amount a `{p}` without a type needs no cast.
+- **Beside a date or a timestamp nothing changes:** a date that is sent without a type ends with an error there. Send the type with it.
+- **A parameter that an inner query selects,** as in `COALESCE(x.v, amount)` with `(SELECT {p} AS v) x`, is a number with up to 19 digits on either side
+  of the point there. A larger one ends with an error. Write the parameter into the `COALESCE` itself, or send its type, and the answer can be
+  a float then, see above.
+  The same holds for an amount that the inner query selects with it: `COALESCE(amount, (SELECT COALESCE(MAX(x.amount), {p}) FROM sales x))` ends with an
+  error for an `x.amount` with more than 19 digits before the point.
+- **Not repaired: `{p} * {q}` on DuckDB,** where neither has a type. It ends with an error there as soon as the product is 1 or more, or is compared with
+  a column. Send the types with the values. PostgreSQL gives the right product.
+
+### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
+not know. The number could be joined as a text, and the answer was wrong without an error: `CAST(quantity + {p} AS FLOAT)` with 1 and 5 gave 15, not 6,
+and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in every version that we tried, from 0.14.5 on. A parameter that is
+sent with its type is not concerned.
+
+- **Beside a number the parameter adds,** also inside `COALESCE`, `NULLIF`, `CASE`, `IIF`, `ISNULL`, `CHOOSE`, `MAX` and `MIN`.
+- **Beside a date it adds days,** in the same way as one that is declared `int`. That is for SQL Server: PostgreSQL has no function of that name and
+  ends with an error, where the date and the number were joined before.
+- **Beside a text it joins,** as before. So does a parameter that is declared `text`, `nvarchar` or another type of text, also beside a number.
+- **Where the type cannot be told, the question is refused,** see the list above. It joined before, which was right for two texts.
+
+It works for a question as soon as the query server has this version and its kept questions are emptied, see above. No recipe has to be built again for
+it.
+
+### Fixed — a parameter without a type keeps its decimals beside a whole number (after grammar 0.23.7 and translator 0.18.0)
+
+**Look at the same questions for a comparison, a product or a quotient.** Where something else in the statement needed the type of a parameter, such
+as `name || {t}`, `ttr-translator` cast the parameter to the type of the column, and 2.5 counted as 2 without an error.
+No recipe, program or report has to be built again.
+
+- **Comparisons lost rows or found too many:** `quantity < {p}` left out the 2, and `quantity = {p}` found it. The same goes for `<=`, `>`, `>=`, `<>`,
+  `BETWEEN`, `IN`, `IS DISTINCT FROM` and `CASE quantity WHEN {p}`.
+- **`quantity * {p}` and `quantity / {p}`** gave 4 and 1 for 2 and 2.5. They give 5 and 0.8 now.
+
+The value is taken as it is sent now, as it was in a statement that has nothing else in it. Outside of a pair, a comparison with a text or a date stays
+as it is, and so does every parameter that is sent with its type. A pair with `=`, `(quantity, store) = ({p}, 5)`, has an entry of its own.
+
+- **A parameter that an inner question selects** keeps its decimals in a comparison too, as in
+  `WITH a AS (SELECT {p} AS most) SELECT … WHERE quantity < a.most`. It may have 19 digits before the point there.
+  A longer one ends with an error, as it did before at most comparisons, and now also at a `BETWEEN`. Send the type with such a value; of a `float`
+  only the first 15 digits are sure.
+- **What is refused now,** see the list above, was right there for whole values, and 2.5 counted as 2.
+- **A number that is sent as a text** is no longer cast to the type of the column, and PostgreSQL ends with an error. Send it as a number.
+
 ### Fixed — a number beside a date in `COALESCE` and `CASE` is refused (after grammar 0.23.7 and translator 0.18.0)
 
 **Look for questions and saved queries that write a whole number where a date is empty,** as in `COALESCE(sold, 0)` or `CASE WHEN open THEN 0 ELSE sold END`.
@@ -19,6 +130,7 @@ read, and the message shows the piece of the statement.
 - **A parameter** beside a date is refused if it is declared a number, and beside a number if it is declared a date. Most of these questions ended with
   an error on PostgreSQL. `COALESCE({p}, 0)` with a date was answered as long as the parameter had a value, and gave 1970-01-01 without one. Declare the
   type that the other values have. Without a type nothing says that a date will come, and the database refuses it.
+  With an empty parameter that is sent without a type, `COALESCE({p}, sold, 0)` was answered with texts, and is refused now too.
 - **Nothing changes** for `COALESCE(quantity, 0)`, for `sold + 1`, for a number of days as in `COALESCE(DATEDIFF(day, sold, paid), 0)`, and where one of
   the values is a text. A number with a point beside a date was refused before. The message says now what to write.
 
@@ -65,7 +177,7 @@ r = filter(k, share > 2)
 - **The quotient is a `number` for the check.** A display whose column is an `int` refuses it with `TTRP-DSP-002`. Such a program was built until now,
   also for Polars. Cast the quotient, or make the column a `decimal`.
 - **A column without a type is refused** where a step on PostgreSQL divides it and the other side may be whole too: `TTRP-EXP-010`, in the build, in `ttrp
-  check` and in the editor. It happens where the schema of a file has a word for a type that the compiler does not know. Cast the column.
+  check` and, from its next version on, in the editor. It happens where the schema of a file has a word for a type that the compiler does not know. Cast the column.
 - **A column that the model calls only `number`** may be a whole number in the database, and then `5 / 2` is 2.5 there too. Where it is a decimal or a
   float, the quotient is the one that it was; only two columns of the type `real` give more digits now.
   **A run can end with an error where it gave 0:** a quotient of whole numbers below 0.0001, such as 1 / 30000, can have more than 20 digits after the
@@ -84,52 +196,10 @@ The scripts have to be built again.
 
 The scripts have to be built again.
 
-### Fixed — a parameter in a pair keeps its decimals (after grammar 0.23.7 and translator 0.18.0)
-
-**Look at the questions, recipes and reports that compare a pair with a parameter,** as in `(quantity, store) = ({p}, 5)`. 2.5 beside a whole number
-counted as 2, and the answer was wrong without an error.
-
-- **With `=` also where the parameter is sent with its type:** a declared `float` was compared as a whole number too. Such a question gets another
-  text now. So does a recipe or a report that reads a saved query with one: build it again, and a recipe needs its approval again. To find such a
-  query, search your model for `) = (`, with or without spaces and across a line end; it is one if a parameter in braces stands in either pair.
-  - **A text in such a pair that is sent with its type** is compared without regard to upper and lower case now, as `name = {p}` always was:
-    `(name, quantity) = ({p}, 2)` with CD finds cd. Without a type the case counts, in both.
-  - **A number or a date that is sent as a text** is no longer cast to the type of the column there, and PostgreSQL ends with an error, as it does for
-    `quantity = {p}`. Send it as a number or a date.
-- **Without a type also with `<>`, `IN` and `NOT IN`,** against a list of pairs and an inner question. Each value is taken as it is sent now. Some lists
-  with more than one pair were refused and are answered now.
-- **Refused now: `(quantity, store) IN (SELECT {p}, {q})`** with a whole number on the left, as `quantity IN (SELECT {p})` is, and the same two with
-  `VALUES`. The message names the parameter. Send the type with the value.
-
-Every other recipe and report keeps its text.
-
-### Fixed — `COALESCE` and `CASE` with a parameter without a type (after grammar 0.23.7 and translator 0.18.0)
-
-- **Beside numbers and yes/no values, `COALESCE(quantity, {p})` and a `CASE` with such a parameter** have the type of the other values now. Those were
-  cast to texts before, and PostgreSQL and DuckDB ended with an error in most of these questions. A 2.5 keeps its decimals beside whole numbers, and an
-  amount keeps all its digits. Whole numbers among themselves are still divided as whole numbers. Beside an amount PostgreSQL also takes a number that is
-  sent as a text.
-- **They sort as numbers now,** and `COALESCE({p}, amount) * 2` and a `SUM` of it are exact. Sorted as texts, 10 came before 9.
-- **`NULLIF({p}, quantity)`** compares the value as it is sent, and a product or a quotient with it keeps its decimals. 2.5 was taken for a 2 there.
-- **A parameter that stands beside a number in one place and beside a text, a date or a yes/no value in another** is left as it was in all of them, if
-  one of the places is a `COALESCE` or a `CASE`: an empty value has one type for the whole question. Two things are better there: a comparison with a
-  whole number keeps the decimals of a 2.5, and a sum is a sum. In a product or a quotient with a whole number 2.5 still counts as 2. Send its type.
-- **A range with a default, `price BETWEEN COALESCE({p}, 0) AND 100`,** is answered with `{p}` declared as `decimal` too. It ended with an error about
-  `Double` and `BigDecimal`, and so did other pairs of conditions on one column with decimals, where one has such a default and one a number.
-- **`ROUND(COALESCE({p}, price), 1)` beside a column that is a float in the database** ends with an error on PostgreSQL, as `ROUND(price, 1)` does. An empty
-  value was answered before. Write `ROUND(CAST(COALESCE({p}, price) AS DECIMAL(18, 4)), 1)`. Beside an amount a `{p}` without a type needs no cast.
-- **Beside a date or a timestamp nothing changes:** a date that is sent without a type ends with an error there. Send the type with it.
-- **A parameter that an inner query selects,** as in `COALESCE(x.v, amount)` with `(SELECT {p} AS v) x`, is a number with up to 19 digits on either side
-  of the point there. A larger one ends with an error. Send its type, or write the parameter into the `COALESCE` itself.
-  The same holds for an amount that the inner query selects with it: `COALESCE(amount, (SELECT COALESCE(MAX(x.amount), {p}) FROM sales x))` ends with an
-  error for an `x.amount` with more than 19 digits before the point.
-- **Not repaired: `{p} * {q}` on DuckDB,** where neither has a type. It ends with an error there as soon as the product is 1 or more, or is compared with
-  a column. Send the types with the values. PostgreSQL gives the right product.
-
 ### Fixed — a `LIMIT {n}` and an `OFFSET {skip}` stand in the plan: they were lost until now (after grammar 0.23.7 and translator 0.18.0)
 
 In SQL with parameters both were lost without a message, on every database: `LIMIT {n}` gave every row, `OFFSET {skip}` always the first page, and a
-limit in an inner query every row of it. The plan carries them by their names now. A limit gives its parameter no type: in
+limit in an inner query every row of it. The plan carries them by their names now. A limit or an offset gives its parameter no type: in
 `price = {n} … LIMIT {n}` the plan names the type of `price` for an `{n}` that is sent without one.
 
 **Who has to do something:**
@@ -138,7 +208,7 @@ limit in an inner query every row of it. The plan carries them by their names no
   beside `limit` and `offset`. Put the value into `limit` or `offset` and clear the parameter before the plan runs. A reader that is built with an
   older version does not see them and loses the limit without a message.
 - **Whoever runs a query server.** Its `query` and its `compile` tool have to put the values in. With this translator and a server that does not do so
-  yet, a question with such a limit ends with the code `limit_by_name`. So they are updated first, and the translator after them.
+  yet, a question with such a limit ends with the code `limit_by_name`. So the order above counts.
 
 **What is refused, with the code `limit_by_name`:**
 
@@ -155,7 +225,8 @@ Where another schema stood first on the search path and had a table of that name
 
 - **A container with steps reads the table from the `db-schema` that `modeler.toml` gives it** under `[schemas.<name>]`, in front of the container and
   inside it. The search path does not matter any more.
-- **Without a `db-schema`** the name stands alone as before, and `ttrp check`, the editor and the build warn of it at the `load` (`TTRP-MOV-008`).
+- **Without a `db-schema`** the name stands alone as before, and `ttrp check` and the build warn of it at the `load` (`TTRP-MOV-008`), and the
+  editor, from its next version on.
 - **An SQL text keeps its own words.** The same warning tells it where it reads a loaded table without the schema that the model knows.
   [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the rules.
 
@@ -171,8 +242,8 @@ Where another schema stood first on the search path and had a table of that name
 
 ### Added — a warning of rows that nobody brings (after grammar 0.23.7)
 
-`ttrp check`, the editor and the build warn where a program builds and nobody brings the rows (`TTRP-MOV-007`), at the place of the input or the
-`load`. [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the list.
+`ttrp check` and the build warn where a program builds and nobody brings the rows (`TTRP-MOV-007`), at the place of the input or the `load`, and the
+editor, from its next version on. [Page 25](docs/manual/en/25-engines-and-targets.md#from-one-container-to-the-next) has the list.
 
 - **An input that no arrow leads to:** on Polars the run ends with an error. On PostgreSQL the database reads its own table of that name, which was
   silent until now.
@@ -210,12 +281,12 @@ wrong without an error: 3 for 3 and 4, where 3.5 is right. It is the first of th
   running average of decimals, one with an `ORDER BY` in the window, has 6 digits after the point where it had 13. That is SQL Server's own rule for an
   average; we have not run it there.
 
-The repair works as soon as the query server has the new version. **Restart its query service after the translate service:** it keeps compiled questions
-for up to an hour, and they still have the old average. No program and no recipe is concerned, for neither takes an `OVER`.
+Until the kept questions are emptied, they still have the old average. No program and no recipe is concerned, for neither takes an `OVER`.
 
 ### Fixed — totals beside single rows, and unions of three parts, on SQL Server (after grammar 0.23.7 and translator 0.18.0)
 
-SQL Server refused two things that we wrote, and the question ended with an error:
+SQL Server refused two things that we wrote, and the question ended with an error. Questions behind a query server are concerned. No recipe and no program
+has to be built again.
 
 - **A total over a window without `ORDER BY`,** `SUM(x) OVER ()` or `COUNT(*) OVER (PARTITION BY g)` (error 10756). We wrote a frame over all rows, and SQL
   Server takes a frame only beside an `ORDER BY`. Without one it means all rows, so the frame is left out. A frame that an author wrote over a part of
@@ -228,7 +299,7 @@ Both are checked by the text that goes out. We have not run the new texts on a S
 
 `EXCLUDE CURRENT ROW`, `EXCLUDE GROUP` and `EXCLUDE TIES` in a window were dropped without a word, so the rows that should be left out were counted. Such
 a question is refused now, and the message names the word. For a sum without the row itself write `SUM(x) OVER (PARTITION BY g) - x`; where `x` can be
-empty, `COALESCE(x, 0)`.
+empty, `COALESCE(x, 0)`. Questions behind a query server are concerned. No recipe and no program has to be built again.
 
 ### Fixed — the rows of an SQL text on PostgreSQL were lost without a word (after grammar 0.23.7)
 
@@ -269,43 +340,6 @@ k = s -> calc { n = cast(customer as int)  size = case when amount > 100 then 'l
 is. It is empty now, as in every `calc` without a cast and as on Polars. Look at the programs with both in one `calc`, and write
 `concat(coalesce(a, ''), b)` where the other side has to stay. Their scripts have to be built again.
 
-### Fixed — a `+` with a parameter without a type adds: it could join texts until now (after grammar 0.23.7 and translator 0.18.0)
-
-**Look at the questions behind a query server that have a `+` with a parameter that is sent without a type,** or with a type that the translator does
-not know. The number could be joined as a text, and the answer was wrong without an error: `CAST(quantity + {p} AS FLOAT)` with 1 and 5 gave 15, not 6,
-and `WHERE quantity + {p} > 8` compared with 15 too. `ttr-translator` did so in every version that we tried, from 0.14.5 on. A parameter that is
-sent with its type is not concerned.
-
-- **Beside a number the parameter adds,** also inside `COALESCE`, `NULLIF`, `CASE`, `IIF`, `ISNULL`, `CHOOSE`, `MAX` and `MIN`.
-- **Beside a date it adds days,** in the same way as one that is declared `int`. That is for SQL Server: PostgreSQL has no function of that name and
-  ends with an error, where the date and the number were joined before.
-- **Beside a text it joins,** as before. So does a parameter that is declared `text`, `nvarchar` or another type of text, also beside a number.
-- **Where the type cannot be told, the question is refused** and the message names the parameter: `{p} + {q}`, and `r + 1` where `r` is a parameter that
-  an inner question selects. It joined before, which was right for two texts: `name = {first} + {last}` is refused now too. Send the type with the
-  value, for example `int`, `float` or `text`.
-
-The repair works as soon as the query server has this version. No recipe has to be built again.
-
-### Fixed — a parameter without a type keeps its decimals beside a whole number (after grammar 0.23.7 and translator 0.18.0)
-
-**Look at the same questions for a comparison, a product or a quotient.** Where something else in the statement needed the type of a parameter, such
-as `name || {t}`, `ttr-translator` cast the parameter to the type of the column, and 2.5 counted as 2 without an error:
-
-- **Comparisons lost rows or found too many:** `quantity < {p}` left out the 2, and `quantity = {p}` found it. The same goes for `<=`, `>`, `>=`, `<>`,
-  `BETWEEN`, `IN`, `IS DISTINCT FROM` and `CASE quantity WHEN {p}`.
-- **`quantity * {p}` and `quantity / {p}`** gave 4 and 1 for 2 and 2.5. They give 5 and 0.8 now.
-
-The value is taken as it is sent now, as it was in a statement that has nothing else in it. A comparison with a text or a date stays as it is, and so
-does every parameter that is sent with its type.
-
-- **A parameter that an inner question selects** keeps its decimals in a comparison too, as in
-  `WITH a AS (SELECT {p} AS most) SELECT … WHERE quantity < a.most`. It may have 19 digits before the point there.
-  A longer one ends with an error, as it did before at most comparisons, and now also at a `BETWEEN`. Send the type with such a value.
-- **Refused now:** such a parameter in a product or a quotient with whole numbers only, `quantity * a.most`, and `quantity IN (SELECT {p})`. Whole
-  values were right there, and 2.5 counted as 2. Send the type with the value.
-- **A number that is sent as a text** is no longer cast to the type of the column. PostgreSQL may refuse to compare it with a number. Send it as
-  a number.
-
 ### Fixed — words that PostgreSQL reads as its own are refused in an SQL text (after grammar 0.23.7)
 
 **Look at the programs with an SQL text on PostgreSQL.** Such a text goes to the database as it is written. Where PostgreSQL has a word of its own, the
@@ -336,15 +370,15 @@ every database), and `!=-1` without a space (`TTRP-SQL-033`).
 On Polars and in a recipe nothing changes: there `user` is the column of this name. A bundle that is built already runs on as it is. Each word stands on
 [page 25](docs/manual/en/25-engines-and-targets.md#words-that-postgresql-has-for-itself).
 
-### Known limits — questions to a query server, older than this release (after grammar 0.23.6 and translator 0.17.0)
+### Known limits — questions to a query server, up to translator 0.18.0 (after grammar 0.23.6 and translator 0.17.0)
 
-We found four while we tested this release. Translator 0.17.0 has them too, and they are not repaired yet. Recipes are not concerned, for a recipe takes
-no `OVER` and no `UNION`.
+We found four while we tested grammar 0.23.7 and translator 0.18.0. They are in every version up to these two and are repaired after them: see the average
+over a window and the totals above. Recipes are not concerned, for a recipe takes no `OVER` and no `UNION`.
 
 **One gives a wrong number without an error:**
 
-- **On PostgreSQL an average of whole numbers over a window,** `AVG(quantity) OVER (…)`, is cut to a whole number: 3 for 3.5. Write
-  `AVG(CAST(quantity AS FLOAT)) OVER (…)`. An `AVG(quantity)` without `OVER` is right, also with `GROUP BY`.
+- **On PostgreSQL an average of whole numbers over a window,** `AVG(quantity) OVER (…)`, is cut to a whole number: 3 for 3.5. Up to
+  translator 0.18.0 write `AVG(CAST(quantity AS DECIMAL(19, 4))) OVER (…)`. An `AVG(quantity)` without `OVER` is right, also with `GROUP BY`.
 
 **Three end with an error of the database:**
 
