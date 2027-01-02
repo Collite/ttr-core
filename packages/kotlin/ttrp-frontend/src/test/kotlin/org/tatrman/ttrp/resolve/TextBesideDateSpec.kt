@@ -6,6 +6,8 @@ import io.kotest.core.spec.style.StringSpec
 import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldContainExactly
 import io.kotest.matchers.shouldBe
+import org.tatrman.ttrp.project.TtrpManifest
+import java.nio.file.Path
 
 /** A text that is no date, where a step needs one: the run would end there, so the check says it before. */
 class TextBesideDateSpec :
@@ -79,6 +81,47 @@ class TextBesideDateSpec :
             }
         }
 
+        "SQL Server casts a column of texts beside a date by itself, and a number beside a date is refused there too" {
+            val checker =
+                TtrpChecker(TtrpManifest(world = "shop.worlds.host", manifestDir = DISPLAY), DISPLAY.resolve("models"))
+
+            fun onSqlServer(condition: String) =
+                checker
+                    .check(
+                        "container few(out rows) target erp {\n    x = load(\"raw\", schema: $rows)\n" +
+                            "    rows = x -> filter($condition)\n}\nfew.rows -> display(rows)\n",
+                        "dates.ttrp",
+                    ).errors
+                    .map { it.id.id }
+                    .filter { it.startsWith("TTRP-TYP") }
+            for (condition in listOf("d = s", "s > at", "d in (e, s)", "d = upper(s)")) {
+                withClue(condition) { onSqlServer(condition).shouldBeEmpty() }
+            }
+            onSqlServer("d = 1") shouldContainExactly listOf("TTRP-TYP-003")
+            onSqlServer("cast(d as int) = 1") shouldContainExactly listOf("TTRP-TYP-002")
+        }
+
+        "a date beside a timestamp makes a timestamp, which has a time of day" {
+            val together =
+                listOf(
+                    "coalesce(d, at)",
+                    "coalesce(at, d)",
+                    "coalesce(d, null, e, at)",
+                    "coalesce(d, cast(s as timestamp))",
+                    "case when id > 1 then d else at end",
+                    "case when id > 1 then d when id > 2 then null else coalesce(e, at) end",
+                )
+            for (value in together) {
+                withClue(value) {
+                    condition("$value >= \"2025-12-31 12:00\"").shouldBeEmpty()
+                    said("k = x -> calc { z = $value }\n    rows = k -> filter(z >= \"2025-12-31 12:00\")", "polars")
+                        .shouldBeEmpty()
+                    condition("$value >= \"31.12.2025\"").size shouldBe 1
+                }
+            }
+            condition("coalesce(d, e) >= \"2025-12-31 12:00\"").size shouldBe 1
+        }
+
         "a cast between a number and a date is refused on each engine, whatever the number comes from" {
             for (engine in listOf("polars", "erp_pg")) {
                 value("cast(id as date)", engine) shouldContainExactly listOf("002 no cast rule integer → date")
@@ -109,4 +152,9 @@ class TextBesideDateSpec :
             value("coalesce(d, \"none\")").shouldBeEmpty()
             value("case when id > 1 then d else s end").shouldBeEmpty()
         }
-    })
+    }) {
+    private companion object {
+        /** The project with a world that has SQL Server. */
+        val DISPLAY: Path = ResolutionFixtures.root.resolve("../display").normalize()
+    }
+}

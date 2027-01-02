@@ -31,7 +31,8 @@ gave these days. PostgreSQL ended with an error. Every engine refuses the two no
 
 - **On SQL Server** `cast(sold as int)` of a column of the type `datetime` gave the days since 1900, and is refused now too. Write it in an SQL text that
   the database runs: `DATEDIFF(day, '1900-01-01', sold)`. The cast counted a time after noon as the next day, and `DATEDIFF` does not.
-- **A column of texts beside a date,** `sold = ordered`, ended the run on both engines and is refused now. Write `sold = cast(ordered as date)`.
+- **A column of texts beside a date,** `sold = ordered`, ended the run on Polars and on PostgreSQL and is refused for them now. Write
+  `sold = cast(ordered as date)`. SQL Server casts such a column by itself, so nothing changes there.
 - **Not repaired:** a text as the second value of a date, `coalesce(sold, "2026-09-18")`. On Polars it makes texts of the dates, and on PostgreSQL the
   build ends. Write the cast.
 

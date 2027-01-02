@@ -111,8 +111,8 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
   timestamp may have a time of day, `"2026-09-18 10:30:00"`. Without an offset it is meant in UTC on Polars, and on PostgreSQL in the time zone of
   the session. A step on Polars reads no other form: `18.9.2026`, `today`, an offset such as `+02:00`, and a time of day beside a date without one are
   refused (`TTRP-TYP-004`) by the build, `ttrp check` and the editor. PostgreSQL reads them by its own rules.
-- **A column of texts beside a date is refused** on both engines. Write `cast(ordered as date)`. In Polars the cast reads the same forms, and any
-  other text in the column ends the run; the error names the column and how many texts there are, and not the texts.
+- **A column of texts beside a date is refused** on Polars and on PostgreSQL. Write `cast(ordered as date)`. In Polars the cast reads the same forms,
+  and any other text in the column ends the run; the error names the column and how many texts there are, and not the texts.
 - **A cast between a number and a date is refused** (`TTRP-TYP-002`) on every engine. For the days since 1900 on SQL Server, write
   `DATEDIFF(day, '1900-01-01', sold)` in an SQL text that the database runs.
 - **A number beside a date in a step is refused** (`TTRP-TYP-003`), by the build, `ttrp check` and the editor: in `=`, `<>`, `<`, `>`, `<=`, `>=`,

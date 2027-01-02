@@ -71,9 +71,18 @@ class PolarsDatesTest :
             }
             inFrame.render(call("op.lt", day, col("d"))) shouldBe
                 "(_beside(t, pl.col(\"d\"), \"2026-01-02\") < pl.col(\"d\"))"
-            inFrame.render(InList(col("d"), listOf(day, text("2026-01-03")), false, at)) shouldBe
-                "((pl.col(\"d\") == _beside(t, pl.col(\"d\"), \"2026-01-02\")) | " +
-                "(pl.col(\"d\") == _beside(t, pl.col(\"d\"), \"2026-01-03\")))"
+        }
+
+        test("a list of texts asks once, and one with something else beside each of its values") {
+            val day = text("2026-01-02")
+            inFrame.render(InList(col("d"), listOf(day, text("abc")), false, at)) shouldBe
+                "_one_of(t, pl.col(\"d\"), [\"2026-01-02\", \"abc\"])"
+            inFrame.render(InList(col("d"), listOf(day), true, at)) shouldBe
+                "(~_one_of(t, pl.col(\"d\"), [\"2026-01-02\"]))"
+            inFrame.render(InList(col("d"), listOf(day, col("e")), false, at)) shouldBe
+                "((pl.col(\"d\") == _beside(t, pl.col(\"d\"), \"2026-01-02\")) | (pl.col(\"d\") == pl.col(\"e\")))"
+            inFrame.render(InList(text("abc"), listOf(day), false, at)) shouldBe
+                "pl.lit(\"abc\").is_in([\"2026-01-02\"])"
         }
 
         test("every other text stays") {
@@ -93,6 +102,9 @@ class PolarsDatesTest :
             helpers("a = b.select([${cast(col("s"), TtrpType.Date)}])") shouldBe listOf("def _to_date")
             helpers("a = b.filter(${inFrame.render(call("op.eq", col("d"), text("2026-01-02")))})") shouldBe
                 listOf("def _to_date", "def _beside")
+            helpers(
+                "a = b.filter(${inFrame.render(InList(col("d"), listOf(text("2026-01-02")), false, at))})",
+            ) shouldBe listOf("def _to_date", "def _one_of")
             helpers("a = b.select([${cast(text("2026-01-02"), TtrpType.Date)}])") shouldBe emptyList()
         }
     })

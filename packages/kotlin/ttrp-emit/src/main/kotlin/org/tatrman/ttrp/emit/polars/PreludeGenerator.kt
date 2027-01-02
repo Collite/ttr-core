@@ -116,6 +116,9 @@ class PreludeGenerator {
         /** A text of the program that stands beside a column. */
         const val BESIDE = "_beside"
 
+        /** A list of such texts behind an `in`. */
+        const val ONE_OF = "_one_of"
+
         /** A product. */
         const val TIMES = "_times"
 
@@ -188,6 +191,16 @@ class PreludeGenerator {
                 if kind not in (pl.Date, pl.Datetime):
                     return pl.lit(text)
                 return pl.lit($TO_DATE(pl.Series("the program", [text]), kind)[0]).cast(kind)
+            """.trimIndent().lines()
+
+        /** The same for a list of texts: the table is asked once, and one of them that is no date ends the script. */
+        private val TEXTS =
+            """
+            def $ONE_OF(df, x, texts):
+                kind = df.head(0).select(x.alias("")).dtypes[0]
+                if kind not in (pl.Date, pl.Datetime):
+                    return x.is_in(texts)
+                return x.is_in(pl.lit($TO_DATE(pl.Series("the program", texts), kind)).implode())
             """.trimIndent().lines()
 
         /**
@@ -283,8 +296,9 @@ class PreludeGenerator {
             listOf(
                 listOf(" = ${PolarsCsv.CHECKED}(") to PolarsCsv.HELPER,
                 listOf("lambda s: $TO_NUMBER(s, ") to NUMBER,
-                listOf("lambda s: $TO_DATE(s, ", "$BESIDE(") to DATES,
+                listOf("lambda s: $TO_DATE(s, ", "$BESIDE(", "$ONE_OF(") to DATES,
                 listOf("$BESIDE(") to TEXT_BESIDE,
+                listOf("$ONE_OF(") to TEXTS,
                 listOf("$TIMES(") to PRODUCT,
                 listOf("$SUM(") to TOTAL,
                 listOf(" = $UNION([", " = $JOIN(") to TYPE,

@@ -133,11 +133,16 @@ class PolarsExprRenderer(
         val target = render(e.expr)
         val values = e.items.map { (it as? Literal)?.value?.takeIf { v -> v != LiteralValue.Null } }
         // `is_in` takes no text for a date, and a comparison gets one that is ([beside]).
-        val dates = frame != null && e.items.any(::isDate)
+        val dates = frame != null && e.expr !is Literal && e.items.any(::isDate)
         // `is_in` rounds a number with a point to the digits of a decimal column, `==` compares the two as they are.
         val rounded = values.any { it is LiteralValue.Num && !isWhole(it) }
         if (null !in values && !rounded && !dates) {
             return "$target.is_in([${values.joinToString(", ") { literal(it!!) }}])"
+        }
+        // One comparison for each text would be too deep for Python where the list is long.
+        if (dates && values.all { it is LiteralValue.Str }) {
+            val texts = values.joinToString(", ") { literal(it!!) }
+            return "${PreludeGenerator.ONE_OF}($frame, $target, [$texts])"
         }
         return e.items.joinToString(" | ", "(", ")") { "($target == ${beside(it, e.expr) ?: render(it)})" }
     }

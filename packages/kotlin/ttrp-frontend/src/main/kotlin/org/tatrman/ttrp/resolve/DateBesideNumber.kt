@@ -29,7 +29,7 @@ import org.tatrman.ttrp.expr.catalog.ReturnTypeRule
  * The same with a cast of the one to the other.
  *
  * And it refuses a text that is no date where a date is asked for, which ends the run: another column beside a date on
- * every engine, and on Polars a text of the program that [DateText] does not read.
+ * Polars and PostgreSQL, and on Polars a text of the program that [DateText] does not read.
  *
  * It types an expression more carefully than [org.tatrman.ttrp.expr.ExpressionTypechecker], which takes the average of
  * a date for a decimal and what it does not know for the number beside it. Here such a type is not known, and nothing
@@ -46,15 +46,17 @@ internal class DateBesideNumber(
 
     /**
      * The type of [expression], or null where it is not known. Refuses what stands in it, unless [isOnlyTyped].
-     * [onPolars] says that it becomes a part of a Polars script.
+     * [onPolars] says that it becomes a part of a Polars script, and [endsOnText] that its engine ends the run where a
+     * column of texts stands beside a date.
      */
     fun typeOf(
         expression: Expression,
         isOnlyTyped: Boolean,
         onPolars: Boolean,
+        endsOnText: Boolean,
         columnType: (ColumnRef) -> TtrpType?,
     ): TtrpType? {
-        val reading = Reading(onPolars, columnType, ::written)
+        val reading = Reading(onPolars, endsOnText, columnType, ::written)
         val type = reading.typeOf(expression)
         if (!isOnlyTyped) reading.refused.forEach { byPlace.putIfAbsent(it.location, it) }
         return type
@@ -82,6 +84,7 @@ internal class DateBesideNumber(
 
     private class Reading(
         private val onPolars: Boolean,
+        private val endsOnText: Boolean,
         private val columnType: (ColumnRef) -> TtrpType?,
         private val written: (Expression, List<ColumnRef>) -> String,
     ) {
@@ -197,7 +200,8 @@ internal class DateBesideNumber(
         }
 
         /**
-         * Refuses a number beside a date among [values], and gives the type that all of them have. Where they are
+         * Refuses a number beside a date among [values], and gives the type that all of them have, which is a timestamp
+         * where one of them is and the others are dates. Where they are
          * compared, [isCompared], a text beside a date has to be one; as a value beside it Polars makes texts of both.
          */
         private fun together(
@@ -219,7 +223,7 @@ internal class DateBesideNumber(
             if (isCompared && date != null && isDay(date)) {
                 val texts = given.zip(types).filter { (_, type) -> type?.kind == TtrpType.Kind.STRING }
                 val written = texts.mapNotNull { (value, _) -> textOf(value) }
-                if (written.size < texts.size) {
+                if (written.size < texts.size && endsOnText) {
                     refuseText(whole, "a text stands beside a date in `${piece(whole)}`, and a text is not a date")
                 } else {
                     // One message for each place.
@@ -227,7 +231,8 @@ internal class DateBesideNumber(
                 }
             }
             val first = types.firstOrNull() ?: return null
-            return first.takeIf { types.all { it?.kind == first.kind } }
+            val known = types.takeIf { all -> all.all { it?.kind == first.kind } } ?: return null
+            return if (isDay(first)) known.firstOrNull { it != TtrpType.Date } ?: first else first
         }
 
         private fun refusal(

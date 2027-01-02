@@ -127,6 +127,17 @@ class DateInAStepTest :
                     if (rows != null) rows.joinToString(" ") { it["z"] ?: "-" } shouldBe expected
                 }
             }
+            test("$engine: a list of 10,000 texts, beside dates, timestamps and texts") {
+                fun texts(last: String) =
+                    (0 until 9_999)
+                        .map { "${1900 + it / 336}-${it / 28 % 12 + 1}-${it % 28 + 1}" }
+                        .plus(last)
+                        .joinToString(", ") { "\"$it\"" }
+                for ((name, last) in mapOf("d" to "2026-01-02", "at" to "2026-01-02 10:00", "s" to "2026-01-02")) {
+                    val rows = run(engine, "r = w -> filter($name in (${texts(last)}))")
+                    withClue(name) { if (rows != null) rows.map(::key) shouldBe listOf(1) }
+                }
+            }
             test("$engine: beside an aggregate") {
                 val steps = "r = w -> aggregate { group by amount  m = max(d) } -> filter(m >= \"2026-01-01\")"
                 val rows = run(engine, steps)
