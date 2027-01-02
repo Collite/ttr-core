@@ -132,7 +132,7 @@ object Expressions {
         node: RexNode,
         ctx: ResolveContext,
     ): Expression =
-        when (val rex = ImpliedNumericCasts.written(node)) {
+        when (val rex = KeptIn.written(ImpliedNumericCasts.written(node))) {
             is RexLiteral ->
                 Expression
                     .newBuilder()
@@ -933,10 +933,13 @@ object Expressions {
             "scalar" -> RexSubQuery.scalar(subRel)
             "exists" -> RexSubQuery.exists(subRel)
             "in" ->
-                RexSubQuery.`in`(
-                    subRel,
-                    com.google.common.collect.ImmutableList
-                        .copyOf(sub.operandsList.map { decode(builder, it, catalog) }),
+                KeptIn.of(
+                    builder.rexBuilder,
+                    RexSubQuery.`in`(
+                        subRel,
+                        com.google.common.collect.ImmutableList
+                            .copyOf(sub.operandsList.map { decode(builder, it, catalog) }),
+                    ),
                 )
             else -> throw UnsupportedOperationException(
                 "Subquery kind '${sub.kind}' is not in the v1 wire format",
