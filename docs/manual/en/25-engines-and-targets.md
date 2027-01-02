@@ -110,8 +110,8 @@ A container on Polars and one on PostgreSQL read a file in the same way, `load(f
 - **A number beside a date in a step is refused** (`TTRP-TYP-003`), by the build, `ttrp check` and the editor: in `=`, `<>`, `<`, `>`, `<=`, `>=`,
   `between` and `in`, also as the keys of a join, and among the values of a `case` or a `coalesce`. In Polars most of these took the date as its days
   since 1970, PostgreSQL ended with an error, and SQL Server took a number beside a `datetime` as the days since 1900. Put a date there, such as another
-  column, or ask `is null`. Where a number stands for a day, cast it to a date by your own rule first. An SQL text that a database runs is the
-  database's to refuse.
+  column, or ask `is null`. Where a number stands for a day, make a date of it in an SQL text that the database runs, as
+  `DATE '1970-01-01' + n` on PostgreSQL. An SQL text that a database runs is the database's to refuse.
 - **A division by zero** gives `inf` in Polars and DuckDB, and `0 / 0` gives `nan`. PostgreSQL ends with an error.
 - **The `MAX` of a `float` column with `nan` in it** is the greatest number in Polars. In PostgreSQL it is `nan`, which is greater than every
   number there.

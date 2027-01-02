@@ -25,7 +25,8 @@ in the run. Now both say the same, with the piece and its place.
 - **Which places:** the two sides of `=`, `<>`, `<`, `>`, `<=`, `>=` and `between`, in a `filter`, in a condition and as the keys of a join; a list after
   `in`; the values of a `case` and of a `coalesce`. A timestamp and a time count as the date does.
 - **What to write instead:** another date, `coalesce(sold, ordered)`, or no second value, and an empty date stays empty. To find the empty ones, write
-  `sold is null`. Where a number in your data does stand for a day, cast it to a date by your own rule, before you compare it.
+  `sold is null`. Where a number in your data does stand for a day, make a date of it in an SQL text that the database runs:
+  `DATE '1970-01-01' + n` on PostgreSQL, `DATEADD(day, n, '1900-01-01')` on SQL Server.
 - **The types come from** the schema of a file, the model, a cast and the steps before, also from one container to the next. Where nothing says the type
   of a column, nothing is refused.
 - **An SQL text** is meant where its container is on Polars. On a database the text runs as it is written, and the database refuses it.
