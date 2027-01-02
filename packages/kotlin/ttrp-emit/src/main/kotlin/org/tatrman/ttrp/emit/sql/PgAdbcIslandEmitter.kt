@@ -203,9 +203,12 @@ class PgAdbcIslandEmitter {
         private val NUMBERS =
             numbers("Cast it in the SQL text, to a \"", "\"decimal with fewer digits or to a float\"")
 
-        /** This cast helps with too many digits on either side of the point, a `round` only with those after it. */
+        /** A decimal helps with too many digits on either side of the point, a `round` only after it, a float with a NaN. */
         private val NUMBERS_OF_STEPS =
-            numbers("Cast it in a step, cast(\"", "+ _field.name + \" as decimal(38, 6)), which rounds it\"")
+            numbers(
+                "Cast it in a step, cast(\"",
+                "+ _field.name + \" as decimal(38, 6)), which rounds it, or to a float\"",
+            )
 
         /**
          * PostgreSQL reads a backslash in a plain literal as a plain sign, as the check does, unless a database or a

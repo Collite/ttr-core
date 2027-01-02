@@ -169,6 +169,17 @@ class HandedOverRowsLiveTest :
             }
         }
 
+        test("a number of a step that is none ends the run, and a cast to a float helps") {
+            // The amounts are six above zero and one below it. A `nan` stays one in any decimal.
+            val made = "cast(case when amount > 0 then \"nan\" else \"1\" end as decimal(19, 2))"
+            for (last in listOf("x", "cast(x as decimal(38, 6))")) {
+                shouldEnd(HandOverPrograms.computedInSteps(made, last), "the column x does not fit", "or to a float")
+            }
+            HandOverPrograms
+                .build(HandOverPrograms.computedInSteps(made, "cast(x as float)"))
+                .shouldShow("found" to listOf("1.0") + List(6) { "nan" })
+        }
+
         test("a long decimal arrives with every digit where it has room") {
             val long = "999999999999999999.99999999999999999999"
             val computed = listOf(long, "0.00001000000000000001", "123456789012345678")
